@@ -41,3 +41,19 @@ _Avoid_: Disabled (that is a different thing)
 
 **Multi action**:
 An action that accepts several selected items at once, its plural variables expanding to all of them.
+
+**Built-in action**:
+An action shipped with the client, layered underneath the user file; changed or switched off by naming its action id in a config file, never by copying it.
+_Avoid_: Predefined action, default action
+
+**User file**:
+The config file for one person across all their repos; holds their actions and settings.
+_Avoid_: Global config, settings file
+
+**Repo file**:
+The config file committed at the root of a repo; holds actions shared by everyone who clones it.
+_Avoid_: Project config, local config
+
+**Override**:
+A config entry that names an existing action id and sets only the fields it changes; the action's other fields come from the layer underneath.
+_Avoid_: Merge, patch
