@@ -80,3 +80,11 @@ _Avoid_: Approval, consent
 **Unreviewed action**:
 An action whose latest config change came from an agent; its first run from the window always shows the resolved command for confirmation.
 _Avoid_: Untrusted action (that is about repo files), agent action
+
+**Pane**:
+A self-contained part of the main window with its own divider: the history list, the commit details, the working-directory changes, or the commit box. The top bar and the repo file banner are not panes.
+_Avoid_: Panel, view, section
+
+**Zone**:
+One of the two halves of the working-directory changes pane: _Unstaged_ or _Staged_. A file, hunk or line sits in exactly one zone and moves between them when staged or unstaged.
+_Avoid_: Area, list, column
