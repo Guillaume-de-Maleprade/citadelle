@@ -105,6 +105,10 @@ _Avoid_: Job, task, execution
 The list of recent runs in the window, each with its command, outcome and output; it lives only until the app closes.
 _Avoid_: Console, output panel, history (that is the commit list)
 
+**Refresh**:
+Reloading the window's views from the repo after it changed, whether the change came from the app or from outside it; a _full refresh_ reloads every view at once.
+_Avoid_: Reload, sync, poll
+
 **Pane**:
 A self-contained part of the main window with its own divider: the history list, the commit details, the working-directory changes, or the commit box. The top bar and the repo file banner are not panes.
 _Avoid_: Panel, view, section
