@@ -108,3 +108,11 @@ _Avoid_: Panel, view, section
 **Zone**:
 One of the two halves of the working-directory changes pane: _Unstaged_ or _Staged_. A file, hunk or line sits in exactly one zone and moves between them when staged or unstaged.
 _Avoid_: Area, list, column
+
+**Hunk**:
+One block of nearby changed lines in a file's diff; the unit a change is staged, unstaged or discarded by, unless single lines are picked.
+_Avoid_: Chunk, block
+
+**Discard**:
+Throwing away an unstaged change (a file, hunk or lines) in the working directory; Git cannot bring it back.
+_Avoid_: Revert (that adds a commit), reset
