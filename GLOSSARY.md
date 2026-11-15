@@ -21,7 +21,7 @@ The one line of text that explains what an action does, shown in its tooltip abo
 _Avoid_: Help text, tooltip (the tooltip also shows the command and shortcut)
 
 **Place**:
-A spot in the window where an action can appear: the toolbar, the command palette, or the context menu of a commit, the working directory, a file or a branch.
+A spot in the window where an action can appear: the toolbar, the command palette, the commit box, or the context menu of a commit, the working directory, a file or a branch.
 _Avoid_: Scope, context, location, target
 
 **Variable**:
@@ -53,6 +53,10 @@ _Avoid_: Action form, settings
 **Actions list**:
 The list of every action, disabled ones and those with no place included, grouped by config file; picking one opens the action editor.
 _Avoid_: Action manager
+
+**AI action**:
+An action marked as calling an AI agent; it shows and runs only while the user has turned AI actions on.
+_Avoid_: Agent action, smart action
 
 **Built-in action**:
 An action shipped with the client, layered underneath the user file; changed or switched off by naming its action id in a config file, never by copying it.
