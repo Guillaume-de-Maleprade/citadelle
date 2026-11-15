@@ -42,6 +42,14 @@ _Avoid_: Disabled (that is a different thing)
 **Multi action**:
 An action that accepts several selected items at once, its plural variables expanding to all of them.
 
+**Action editor**:
+The dialog for creating or changing one action: its fields, a preview of the resolved command for the selection, a Test button that runs it, and its history of config changes.
+_Avoid_: Action form, settings
+
+**Actions list**:
+The list of every action, disabled ones and those with no place included, grouped by config file; picking one opens the action editor.
+_Avoid_: Action manager
+
 **Built-in action**:
 An action shipped with the client, layered underneath the user file; changed or switched off by naming its action id in a config file, never by copying it.
 _Avoid_: Predefined action, default action
