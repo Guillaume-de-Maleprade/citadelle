@@ -36,7 +36,7 @@ An action switched off in config: still listed and editable wherever actions are
 _Avoid_: Hidden action, inactive action
 
 **Greyed-out**:
-The state of an action that appears in a place but cannot run for the current selection, because a variable cannot be filled or too many items are selected.
+The state of an action that appears in a place but cannot run for the current selection, because a variable cannot be filled, too many items are selected, or another run is going.
 _Avoid_: Disabled (that is a different thing)
 
 **Multi action**:
@@ -80,6 +80,14 @@ _Avoid_: Approval, consent
 **Unreviewed action**:
 An action whose latest config change came from an agent; its first run from the window always shows the resolved command for confirmation.
 _Avoid_: Untrusted action (that is about repo files), agent action
+
+**Run**:
+One execution of an action, from start to its end: done, failed (non-zero exit) or cancelled. Only one run goes at a time in the window.
+_Avoid_: Job, task, execution
+
+**Run log**:
+The list of recent runs in the window, each with its command, outcome and output; it lives only until the app closes.
+_Avoid_: Console, output panel, history (that is the commit list)
 
 **Pane**:
 A self-contained part of the main window with its own divider: the history list, the commit details, the working-directory changes, or the commit box. The top bar and the repo file banner are not panes.
