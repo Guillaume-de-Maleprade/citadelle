@@ -61,3 +61,22 @@ _Avoid_: Merge, patch
 **Config change**:
 One recorded edit to an action in a config file, holding the action's state before and after, so that edit can be undone on its own.
 _Avoid_: Change (alone: that means edits in the working directory), revision, history entry
+
+**Trusted repo file**:
+A repo file whose exact content the user has approved for this repo; only a trusted repo file's actions and overrides take effect.
+_Avoid_: Safe repo, allowed config
+
+**Untrusted repo file**:
+A repo file whose content the user has not yet approved (new, or changed since last approved); it has no effect until reviewed.
+_Avoid_: Blocked file, pending file
+
+**Ignored repo file**:
+A repo file content the user has chosen not to trust; it stays without effect and is not offered for review again.
+
+**Trust review**:
+The screen where the user reads a repo file's commands, and what changed since the version they last trusted, then trusts or ignores it.
+_Avoid_: Approval, consent
+
+**Unreviewed action**:
+An action whose latest config change came from an agent; its first run from the window always shows the resolved command for confirmation.
+_Avoid_: Untrusted action (that is about repo files), agent action
