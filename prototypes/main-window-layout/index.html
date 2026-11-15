@@ -1,0 +1,549 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Lives only on branch prototype/main-window-layout.
+  Question (ticket "Prototype the main window layout"): how are the history list, the
+  working-directory pseudo-commit, commit details, inline diff, commit box, branch switcher
+  and action buttons arranged in one window? Plus the untrusted-repo-file banner, the trust
+  review screen and greyed-out actions.
+  Three structurally different variants, switchable with ?variant=A|B|C, the bottom bar, or ← →.
+  Fake data, no persistence. Ctrl+K opens the command palette in every variant. Right-click a
+  commit, file, branch or the working-directory row for its context menu.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Main window prototype</title>
+<style>
+:root {
+  --bg: #f6f4ef; --panel: #fffdf8; --panel2: #efece4; --line: #ddd8cc; --text: #26241f; --muted: #7a7466;
+  --accent: #2f7d6d; --accent-soft: #d9ece6; --warn: #b8741a; --warn-soft: #f7ead2;
+  --add: #e3f1dc; --add-text: #2d6a1f; --del: #f6dfdb; --del-text: #9a3324; --sel: #fff1b8;
+  --radius: 8px; --mono: "Cascadia Code", Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  --bg: #17191c; --panel: #1f2226; --panel2: #262a2f; --line: #33383e; --text: #e4e1d8; --muted: #8d8a80;
+  --accent: #5cc3ab; --accent-soft: #1d3a34; --warn: #e3a64a; --warn-soft: #3a2f1d;
+  --add: #1f3320; --add-text: #9fd78a; --del: #3a2120; --del-text: #f09a8c; --sel: #4a4320;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+button { font: inherit; color: inherit; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled, .greyed { opacity: .42; cursor: not-allowed; }
+button.ghost { background: transparent; border-color: transparent; }
+input, textarea, select { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; width: 100%; }
+textarea { resize: none; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.muted { color: var(--muted); }
+.row { display: flex; align-items: center; gap: 8px; }
+.grow { flex: 1; min-width: 0; }
+.ellip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app { height: 100vh; display: flex; flex-direction: column; }
+.ref { font-size: 11px; padding: 0 6px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.ref.remote { background: var(--panel2); color: var(--muted); }
+.badge { font-size: 10px; font-weight: 600; padding: 0 5px; border-radius: 4px; }
+.st-M { color: var(--warn); } .st-A { color: var(--add-text); } .st-D { color: var(--del-text); } .st-U { color: var(--accent); }
+.unrev { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); margin-left: 4px; vertical-align: middle; }
+.repo-tag { font-size: 10px; color: var(--warn); margin-left: 4px; }
+
+/* banner */
+.banner { display: flex; align-items: center; gap: 10px; background: var(--warn-soft); border-bottom: 1px solid var(--line); padding: 6px 12px; }
+.banner b { color: var(--warn); }
+
+/* history */
+.hist-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); cursor: default; }
+.hist-item:hover { background: var(--panel2); }
+.hist-item.selected { background: var(--accent-soft); }
+.hist-item .dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--accent); flex: none; }
+.hist-item.wd .dot { border-style: dashed; border-color: var(--warn); }
+
+/* files */
+.file { display: flex; align-items: center; gap: 6px; padding: 3px 10px; cursor: default; border-radius: 4px; }
+.file:hover { background: var(--panel2); }
+.file.selected { background: var(--accent-soft); }
+.section-h { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 8px 10px 4px; display: flex; align-items: center; }
+
+/* diff */
+.diff { font-family: var(--mono); font-size: 12px; }
+.hunk { border: 1px solid var(--line); border-radius: var(--radius); margin: 8px; overflow: hidden; background: var(--panel); }
+.hunk.staged { opacity: .5; }
+.hunk-h { display: flex; align-items: center; gap: 8px; background: var(--panel2); padding: 3px 8px; color: var(--muted); }
+.hunk-h .acts { margin-left: auto; display: flex; gap: 4px; }
+.hunk-h button { padding: 1px 8px; font-family: inherit; font-size: 11px; }
+.dl { display: flex; white-space: pre; cursor: default; }
+.dl .n { width: 38px; text-align: right; padding-right: 6px; color: var(--muted); user-select: none; flex: none; }
+.dl .c { flex: 1; padding-left: 6px; }
+.dl.add { background: var(--add); color: var(--add-text); }
+.dl.del { background: var(--del); color: var(--del-text); }
+.dl.add, .dl.del { cursor: pointer; }
+.dl.picked { box-shadow: inset 3px 0 0 var(--warn); background: var(--sel); color: var(--text); }
+
+/* commit box */
+.commitbox { padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.commitbox textarea { height: 64px; }
+
+/* overlays */
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: flex-start; justify-content: center; padding-top: 8vh; z-index: 50; }
+.dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: min(760px, 92vw); max-height: 80vh; overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+.dialog h2 { font-size: 15px; margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.dialog .body { padding: 12px 16px; }
+.dialog .foot { padding: 10px 16px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; }
+.tr-action { border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 10px; overflow: hidden; }
+.tr-action .h { padding: 6px 10px; background: var(--panel2); display: flex; gap: 8px; align-items: center; }
+.tr-action pre { margin: 0; padding: 8px 10px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
+.tr-new { font-size: 10px; font-weight: 700; color: var(--add-text); background: var(--add); padding: 0 5px; border-radius: 4px; }
+.tr-chg { font-size: 10px; font-weight: 700; color: var(--warn); background: var(--warn-soft); padding: 0 5px; border-radius: 4px; }
+.palette input { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 12px 16px; font-size: 15px; background: transparent; }
+.pal-item { padding: 7px 16px; display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.pal-item.active { background: var(--accent-soft); }
+.pal-item.greyed { cursor: not-allowed; }
+.kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--muted); }
+.ctx { position: fixed; z-index: 60; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-width: 220px; padding: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.ctx .it { padding: 5px 10px; border-radius: 5px; display: flex; gap: 8px; cursor: pointer; }
+.ctx .it:hover:not(.greyed) { background: var(--accent-soft); }
+.ctx .sep { height: 1px; background: var(--line); margin: 4px 0; }
+.toast { position: fixed; right: 16px; bottom: 70px; background: var(--text); color: var(--bg); padding: 8px 12px; border-radius: 8px; max-width: 460px; font-size: 12px; z-index: 70; }
+.dropdown { position: absolute; z-index: 40; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; width: 280px; padding: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.dropdown .it { padding: 5px 8px; border-radius: 5px; cursor: pointer; display: flex; gap: 6px; }
+.dropdown .it:hover { background: var(--accent-soft); }
+
+/* switcher (not part of the design) */
+#switcher { position: fixed; bottom: 48px; left: 50%; transform: translateX(-50%); z-index: 100; background: #111; color: #fff; border-radius: 999px; padding: 4px; display: flex; gap: 4px; align-items: center; box-shadow: 0 6px 24px rgba(0,0,0,.4); font: 12px system-ui; }
+#switcher button { background: #333; color: #fff; border: 0; border-radius: 999px; padding: 4px 10px; }
+#switcher span { padding: 0 8px; }
+
+/* ===== Variant A: three panes ===== */
+.A-top { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); position: relative; }
+.A-main { flex: 1; display: grid; grid-template-columns: 380px 1fr; min-height: 0; }
+.A-hist { border-right: 1px solid var(--line); overflow: auto; background: var(--panel); }
+.A-right { display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+.A-details { border-bottom: 1px solid var(--line); background: var(--panel); max-height: 45vh; overflow: auto; }
+.A-diff { overflow: auto; }
+.A-wd { display: grid; grid-template-columns: 1fr 1fr; }
+
+/* ===== Variant B: diff first ===== */
+.B-main { flex: 1; display: grid; grid-template-columns: 250px 220px 1fr 300px; min-height: 0; }
+.B-rail { background: var(--panel2); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.B-rail .hist-item { padding: 5px 10px; font-size: 12px; }
+.B-files { background: var(--panel); border-right: 1px solid var(--line); overflow: auto; }
+.B-diff { overflow: auto; }
+.B-side { background: var(--panel); border-left: 1px solid var(--line); overflow: auto; display: flex; flex-direction: column; }
+.B-status { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--panel); border-top: 1px solid var(--line); }
+.B-status button { padding: 2px 8px; font-size: 12px; }
+
+/* ===== Variant C: timeline ===== */
+.C-head { display: flex; align-items: center; gap: 10px; padding: 10px 20px; position: relative; }
+.C-scroll { flex: 1; overflow: auto; padding: 0 20px 80px; }
+.C-col { max-width: 980px; margin: 0 auto; }
+.C-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; overflow: hidden; }
+.C-card.open { box-shadow: 0 4px 18px rgba(0,0,0,.08); border-color: var(--accent); }
+.C-card .hist-item { border-bottom: 0; padding: 10px 14px; }
+.C-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 14px 10px; }
+.C-chips button { border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+.C-inner { border-top: 1px solid var(--line); display: grid; grid-template-columns: 240px 1fr; }
+.C-inner .files { border-right: 1px solid var(--line); padding: 6px 0; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="switcher"><button id="prev">←</button><span id="vlabel"></span><button id="next">→</button></div>
+<script>
+// ---------------- fake data ----------------
+const repoName = "simple-git";
+const branches = [
+  { name: "main", current: true }, { name: "feature/action-editor" }, { name: "fix/hunk-staging" },
+  { name: "origin/main", remote: true }, { name: "origin/feature/action-editor", remote: true },
+];
+const recentRepos = ["simple-git", "internal-os-vault", "t3code", "dotfiles"];
+const commits = [
+  { hash: "49aec61", subject: "Add glossary terms for action safety", author: "Guillaume", when: "2 h ago", refs: ["main", "origin/main"], body: "Trusted, untrusted and ignored repo file; trust review; unreviewed action." },
+  { hash: "1862877", subject: "Add config change to glossary", author: "Guillaume", when: "5 h ago", refs: [], body: "" },
+  { hash: "f1af80a", subject: "Add ADR for separate CLI and MCP binary", author: "Guillaume", when: "yesterday", refs: [], body: "Two executables from one workspace." },
+  { hash: "5e42714", subject: "Add ADR for git CLI repo access", author: "Guillaume", when: "yesterday", refs: ["feature/action-editor"], body: "" },
+  { hash: "3332e32", subject: "Add glossary terms for config layers", author: "Guillaume", when: "2 days ago", refs: [], body: "" },
+  { hash: "a91c0de", subject: "Define action places", author: "Claude", when: "3 days ago", refs: [], body: "Toolbar, palette, commit, working directory, file, branch." },
+  { hash: "77e2b10", subject: "Draft config layering notes", author: "Guillaume", when: "4 days ago", refs: ["fix/hunk-staging"], body: "" },
+  { hash: "0c4f9aa", subject: "Add issue tracker docs", author: "Guillaume", when: "last week", refs: [], body: "" },
+  { hash: "e5d1b72", subject: "Add app icon", author: "Guillaume", when: "last week", refs: [], body: "" },
+  { hash: "1a2b3c4", subject: "Initial commit", author: "Guillaume", when: "2 weeks ago", refs: [], body: "" },
+];
+const commitFiles = {
+  "49aec61": [{ path: "GLOSSARY.md", st: "M" }],
+  "f1af80a": [{ path: "docs/adr/0002-separate-console-binary-for-cli-and-mcp.md", st: "A" }],
+  default: [{ path: "GLOSSARY.md", st: "M" }, { path: "README.md", st: "M" }],
+};
+let wdFiles = [
+  { path: "src-tauri/src/git/diff.rs", st: "M", staged: false },
+  { path: "src/app/history/history.component.ts", st: "M", staged: false },
+  { path: "simple-git.toml", st: "M", staged: false },
+  { path: "notes/todo.txt", st: "U", staged: false },
+  { path: "Cargo.toml", st: "M", staged: true },
+];
+function hunksFor(path) {
+  const seed = path.length;
+  return [
+    { header: "@@ -12,7 +12,9 @@ fn parse_hunks(raw: &str)", lines: [
+      [" ", 12, "    let mut hunks = Vec::new();"], ["-", 13, "    for line in raw.lines() {"],
+      ["+", 13, "    for (i, line) in raw.lines().enumerate() {"], ["+", 14, "        trace!(\"line {i}\");"],
+      [" ", 15, "        if line.starts_with(\"@@\") {"], [" ", 16, "            hunks.push(Hunk::new(line));"], [" ", 17, "        }"] ] },
+    { header: "@@ -48,6 +50,8 @@ pub fn stage_lines(", lines: [
+      [" ", 50, "    let patch = build_patch(&file, &picked);"], ["-", 51, "    run_git(&[\"apply\", \"--cached\"], &patch)?;"],
+      ["+", 51, "    run_git(&[\"apply\", \"--cached\", \"--unidiff-zero\"], &patch)?;"],
+      ["+", 52, "    // " + seed + " lines picked"], [" ", 53, "    Ok(())"] ] },
+  ];
+}
+
+// actions: places = toolbar, palette, commit, wd, file, branch
+const actions = [
+  { id: "fetch", label: "Fetch", places: ["toolbar", "palette"], cmd: "git fetch --all --prune", src: "built-in", shortcut: "Ctrl+Shift+F" },
+  { id: "pull", label: "Pull", places: ["toolbar", "palette"], cmd: "git pull --ff-only", src: "built-in" },
+  { id: "push", label: "Push", places: ["toolbar", "palette"], cmd: "git push", src: "built-in", shortcut: "Ctrl+Shift+P" },
+  { id: "stash", label: "Stash", places: ["toolbar", "wd", "palette"], cmd: "git stash push", src: "built-in" },
+  { id: "copy-hash", label: "Copy hash", places: ["commit", "palette"], cmd: "echo ${commit} | clip", src: "user", needs: "commit" },
+  { id: "cherry-pick", label: "Cherry-pick", places: ["commit", "palette"], cmd: "git cherry-pick ${commit}", src: "built-in", needs: "commit" },
+  { id: "squash", label: "Squash selected", places: ["commit"], cmd: "git rebase -i ${commits}", src: "user", needs: "commit", multiMin: 2 },
+  { id: "rebase-main", label: "Rebase onto main", places: ["branch", "palette"], cmd: "git rebase main ${branch}", src: "user", needs: "branch", unreviewed: true },
+  { id: "open-editor", label: "Open in editor", places: ["file", "palette"], cmd: "code ${file}", src: "user", needs: "file" },
+  { id: "checkout", label: "Check out", places: ["branch"], cmd: "git switch ${branch}", src: "built-in", needs: "branch" },
+  { id: "discard", label: "Discard changes", places: ["file", "wd"], cmd: "git restore ${file}", src: "built-in", needs: "file", confirm: true },
+  // repo file (untrusted until reviewed)
+  { id: "run-tests", label: "Run tests", places: ["toolbar", "palette"], cmd: "cargo test --workspace && pnpm test", src: "repo", trNew: true },
+  { id: "lint-staged", label: "Lint staged", places: ["wd", "palette"], cmd: "pnpm lint-staged", src: "repo", trNew: false,
+    prevCmd: "pnpm eslint --fix $(git diff --cached --name-only)" },
+  { id: "preview", label: "Deploy preview", places: ["branch"], cmd: "curl -X POST https://ci.example.dev/preview?ref=${branch}", src: "repo", needs: "branch", trNew: true },
+];
+
+// ---------------- state ----------------
+const S = {
+  variant: new URLSearchParams(location.search).get("variant") || "A",
+  theme: "light",
+  sel: "wd",            // "wd" or commit hash
+  multi: [],            // extra selected commits (ctrl-click)
+  file: "src-tauri/src/git/diff.rs",
+  repoTrust: "untrusted", // untrusted | trusted | ignored
+  overlay: null,        // "trust" | "palette" | {confirm: action}
+  stagedHunks: {},      // path -> Set(index)
+  picked: {},           // path -> Set("h:i")
+  msg: "",
+  ctx: null,            // {x,y,place}
+  dropdown: null,       // "branch" | "repo"
+  palQuery: "", palIdx: 0,
+  toast: null,
+};
+const VARIANTS = { A: "Three panes", B: "Diff first", C: "Timeline" };
+
+// ---------------- helpers ----------------
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const curBranch = () => branches.find(b => b.current).name;
+const selCommit = () => commits.find(c => c.hash === S.sel);
+const filesNow = () => S.sel === "wd" ? wdFiles : (commitFiles[S.sel] || commitFiles.default);
+function visibleActions(place) {
+  return actions.filter(a => a.places.includes(place) && !(a.src === "repo" && S.repoTrust === "ignored"));
+}
+function whyGreyed(a, ctx = {}) {
+  if (a.src === "repo" && S.repoTrust === "untrusted") return "Repo file not trusted yet";
+  if (a.needs === "commit" && S.sel === "wd" && !ctx.commit) return "Needs a commit";
+  if (a.multiMin && (S.multi.length + 1) < a.multiMin) return `Select at least ${a.multiMin} commits`;
+  if (a.needs === "file" && !(ctx.file || S.file)) return "Needs a file";
+  return null;
+}
+function resolve(a, ctx = {}) {
+  return a.cmd.replace("${commit}", ctx.commit || S.sel).replace("${commits}", [S.sel, ...S.multi].join(" "))
+    .replace("${branch}", ctx.branch || curBranch()).replace("${file}", ctx.file || S.file);
+}
+function actBtn(a, ctx = {}, cls = "") {
+  const why = whyGreyed(a, ctx);
+  const tag = a.src === "repo" ? `<span class="repo-tag">repo</span>` : "";
+  const dot = a.unreviewed ? `<span class="unrev" title="Unreviewed: made by an agent"></span>` : "";
+  return `<button class="${cls}" ${why ? `disabled title="${esc(why)}"` : `title="${esc(resolve(a, ctx))}"`} data-run="${a.id}" data-ctx='${esc(JSON.stringify(ctx))}'>${esc(a.label)}${tag}${dot}</button>`;
+}
+function run(id, ctx = {}) {
+  const a = actions.find(x => x.id === id);
+  if (!a || whyGreyed(a, ctx)) return;
+  if (a.unreviewed || a.confirm) { S.overlay = { confirm: a, ctx }; return render(); }
+  toast(`Ran ${a.label}: <span class="mono">${esc(resolve(a, ctx))}</span>`);
+}
+function toast(html) { S.toast = html; render(); clearTimeout(toast.t); toast.t = setTimeout(() => { S.toast = null; render(); }, 2600); }
+const untrustedCount = () => actions.filter(a => a.src === "repo").length;
+
+// ---------------- shared pieces ----------------
+function banner(compact) {
+  if (S.repoTrust !== "untrusted") return "";
+  if (compact) return `<button data-do="trust" style="border-color:var(--warn);color:var(--warn)">⚠ Repo file: ${untrustedCount()} actions — Review</button>`;
+  return `<div class="banner"><b>⚠</b><span>This repo defines ${untrustedCount()} actions in <span class="mono">simple-git.toml</span>. They stay off until you review them.</span><span class="grow"></span><button data-do="trust">Review</button></div>`;
+}
+function histRow(c, opts = {}) {
+  const refs = c.refs.map(r => `<span class="ref ${r.startsWith("origin/") ? "remote" : ""}">${esc(r)}</span>`).join("");
+  const sel = S.sel === c.hash || S.multi.includes(c.hash);
+  return `<div class="hist-item ${sel ? "selected" : ""}" data-commit="${c.hash}">
+    <span class="dot"></span>
+    <span class="grow ellip">${esc(c.subject)}</span>${refs}
+    ${opts.compact ? "" : `<span class="muted mono">${c.hash}</span><span class="muted" style="width:76px;text-align:right;white-space:nowrap">${c.when}</span>`}
+  </div>`;
+}
+function wdRow(opts = {}) {
+  const n = wdFiles.length, st = wdFiles.filter(f => f.staged).length;
+  return `<div class="hist-item wd ${S.sel === "wd" ? "selected" : ""}" data-commit="wd" data-place="wd">
+    <span class="dot"></span><span class="grow ellip"><b>Working directory</b></span>
+    <span class="muted">${n} changed · ${st} staged</span></div>`;
+}
+function fileRow(f) {
+  return `<div class="file ${S.file === f.path ? "selected" : ""}" data-file="${esc(f.path)}" data-place="file">
+    <span class="badge st-${f.st}">${f.st}</span><span class="grow ellip">${esc(f.path)}</span></div>`;
+}
+function fileLists() {
+  if (S.sel !== "wd") return `<div class="section-h">Files</div>${filesNow().map(fileRow).join("")}`;
+  const un = wdFiles.filter(f => !f.staged), st = wdFiles.filter(f => f.staged);
+  return `<div class="section-h"><span class="grow">Unstaged (${un.length})</span><button class="ghost" data-do="stage-all">Stage all</button></div>${un.map(fileRow).join("")}
+          <div class="section-h"><span class="grow">Staged (${st.length})</span><button class="ghost" data-do="unstage-all">Unstage all</button></div>${st.map(fileRow).join("")}`;
+}
+function details() {
+  const c = selCommit(); if (!c) return "";
+  return `<div style="padding:10px 12px">
+    <div style="font-size:15px;font-weight:600">${esc(c.subject)}</div>
+    <div class="muted" style="margin:4px 0">${esc(c.author)} · ${c.when} · <span class="mono">${c.hash}</span>${S.multi.length ? ` · <b>${S.multi.length + 1} selected</b>` : ""}</div>
+    ${c.body ? `<div>${esc(c.body)}</div>` : ""}
+    <div class="row" style="margin-top:8px;flex-wrap:wrap">${visibleActions("commit").map(a => actBtn(a, { commit: c.hash })).join("")}</div>
+  </div>`;
+}
+function diffView(path) {
+  if (!path) return `<div class="muted" style="padding:20px">Select a file.</div>`;
+  const wd = S.sel === "wd";
+  const staged = S.stagedHunks[path] || new Set(), picked = S.picked[path] || new Set();
+  return `<div class="diff">
+    <div class="row" style="padding:8px 10px 0"><b class="mono grow ellip">${esc(path)}</b>
+      ${wd && picked.size ? `<button class="primary" data-do="stage-lines">Stage ${picked.size} line${picked.size > 1 ? "s" : ""}</button>` : ""}
+      ${visibleActions("file").map(a => actBtn(a, { file: path })).join("")}</div>
+    ${hunksFor(path).map((h, hi) => `<div class="hunk ${staged.has(hi) ? "staged" : ""}">
+      <div class="hunk-h"><span>${esc(h.header)}</span>${wd ? `<span class="acts">${staged.has(hi) ? `<button data-unstage-hunk="${hi}">Unstage hunk</button>` : `<button data-stage-hunk="${hi}">Stage hunk</button><button data-discard-hunk="${hi}">Discard</button>`}</span>` : ""}</div>
+      ${h.lines.map((l, li) => {
+        const k = hi + ":" + li, cls = l[0] === "+" ? "add" : l[0] === "-" ? "del" : "";
+        return `<div class="dl ${cls} ${picked.has(k) ? "picked" : ""}" ${wd && cls && !staged.has(hi) ? `data-pick="${k}"` : ""}><span class="n">${l[1]}</span><span class="c">${l[0]} ${esc(l[2])}</span></div>`;
+      }).join("")}
+    </div>`).join("")}
+    ${wd ? `<div class="muted" style="padding:0 10px 10px">Click + / − lines to pick them, then “Stage N lines”.</div>` : ""}
+  </div>`;
+}
+function commitBox() {
+  const st = wdFiles.filter(f => f.staged).length;
+  return `<div class="commitbox">
+    <textarea id="msg" placeholder="Commit message">${esc(S.msg)}</textarea>
+    <div class="row"><label class="row muted" style="gap:4px"><input type="checkbox" style="width:auto"> Amend</label><span class="grow"></span>
+    <button class="primary" data-do="commit" ${st ? "" : "disabled title='Nothing staged'"}>Commit ${st} file${st === 1 ? "" : "s"}</button></div>
+  </div>`;
+}
+function branchSwitcher(style = "") {
+  return `<button data-dd="branch" data-place="branch" data-branch="${curBranch()}" style="${style}">⎇ ${esc(curBranch())} ▾</button>`;
+}
+function repoSwitcher() { return `<button class="ghost" data-dd="repo"><b>${repoName}</b> ▾</button>`; }
+function themeBtn() { return `<button class="ghost" data-do="theme" title="Toggle theme">${S.theme === "dark" ? "☀" : "☾"}</button>`; }
+function paletteBtn(label = "Commands") { return `<button data-do="palette">${label} <span class="kbd">Ctrl K</span></button>`; }
+
+// ---------------- variant A: three panes ----------------
+function VariantA() {
+  const wd = S.sel === "wd";
+  return `<div class="app">
+    <div class="A-top">${repoSwitcher()}${branchSwitcher()}<span class="grow"></span>
+      ${visibleActions("toolbar").map(a => actBtn(a)).join("")}${paletteBtn("⌘")}${themeBtn()}</div>
+    ${banner()}
+    <div class="A-main">
+      <div class="A-hist">${wdRow()}${commits.map(c => histRow(c)).join("")}</div>
+      <div class="A-right">
+        <div class="A-details">${wd ? `<div class="A-wd"><div>${fileLists()}</div><div style="border-left:1px solid var(--line)">
+          <div class="section-h">Commit</div>${commitBox()}
+          <div class="row" style="padding:0 10px 10px;flex-wrap:wrap">${visibleActions("wd").map(a => actBtn(a)).join("")}</div></div></div>`
+          : details() + fileLists()}</div>
+        <div class="A-diff">${diffView(S.file)}</div>
+      </div>
+    </div></div>`;
+}
+
+// ---------------- variant B: diff first ----------------
+function VariantB() {
+  const wd = S.sel === "wd";
+  return `<div class="app">
+    <div class="B-main">
+      <div class="B-rail">
+        <div style="padding:8px;display:flex;flex-direction:column;gap:6px">${repoSwitcher()}${branchSwitcher("text-align:left")}</div>
+        <div style="overflow:auto;flex:1">${wdRow({ compact: true })}${commits.map(c => histRow(c, { compact: true })).join("")}</div>
+      </div>
+      <div class="B-files">${fileLists()}</div>
+      <div class="B-diff">${diffView(S.file)}</div>
+      <div class="B-side">${wd ? `<div class="section-h">Commit</div>${commitBox()}
+          <div class="section-h">Working directory</div><div class="row" style="padding:0 10px;flex-wrap:wrap">${visibleActions("wd").map(a => actBtn(a)).join("")}</div>`
+        : details()}</div>
+    </div>
+    <div class="B-status">${banner(true)}<span class="grow"></span>${visibleActions("toolbar").map(a => actBtn(a)).join("")}${paletteBtn()}${themeBtn()}</div>
+  </div>`;
+}
+
+// ---------------- variant C: timeline ----------------
+function VariantC() {
+  const wd = S.sel === "wd";
+  const toolbar = visibleActions("toolbar");
+  const card = (inner, open) => `<div class="C-card ${open ? "open" : ""}">${inner}</div>`;
+  const wdCard = card(wdRow() + (wd ? `<div class="C-chips">${visibleActions("wd").map(a => actBtn(a)).join("")}</div>
+    <div class="C-inner"><div class="files">${fileLists()}<div class="section-h">Commit</div>${commitBox()}</div><div>${diffView(S.file)}</div></div>` : ""), wd);
+  const rows = commits.map(c => {
+    const open = S.sel === c.hash;
+    return card(histRow(c) + (open ? `<div class="C-chips">${visibleActions("commit").map(a => actBtn(a, { commit: c.hash })).join("")}</div>
+      <div class="C-inner"><div class="files">${c.body ? `<div style="padding:4px 10px 8px">${esc(c.body)}</div>` : ""}${fileLists()}</div><div>${diffView(S.file)}</div></div>` : ""), open);
+  }).join("");
+  return `<div class="app">
+    <div class="C-head">${repoSwitcher()}${branchSwitcher("border-radius:999px")}<span class="grow"></span>
+      ${toolbar.slice(0, 3).map(a => actBtn(a)).join("")}
+      <button data-do="palette">More… <span class="kbd">Ctrl K</span></button>${themeBtn()}</div>
+    <div class="C-scroll"><div class="C-col">
+      ${S.repoTrust === "untrusted" ? `<div class="C-card" style="border-color:var(--warn)">${banner()}</div>` : ""}
+      ${wdCard}${rows}</div></div>
+  </div>`;
+}
+
+// ---------------- overlays ----------------
+function trustReview() {
+  const repoActs = actions.filter(a => a.src === "repo");
+  return `<div class="overlay" data-close><div class="dialog">
+    <h2>Review <span class="mono">simple-git.toml</span> — ${repoActs.length} actions</h2>
+    <div class="body">
+      <p class="muted" style="margin-top:0">Changed since the version you trusted on Nov 2 (commit <span class="mono">77e2b10</span>). Each command runs with <span class="mono">sh -c</span> in the repo folder.</p>
+      ${repoActs.map(a => `<div class="tr-action">
+        <div class="h">${a.trNew ? `<span class="tr-new">NEW</span>` : `<span class="tr-chg">CHANGED</span>`}<b>${esc(a.label)}</b><span class="muted mono">${a.id}</span><span class="grow"></span><span class="muted">${a.places.join(", ")}</span></div>
+        ${a.prevCmd ? `<div class="dl del"><span class="n">−</span><span class="c">${esc(a.prevCmd)}</span></div><div class="dl add"><span class="n">+</span><span class="c">${esc(a.cmd)}</span></div>` : `<pre>${esc(a.cmd)}</pre>`}
+      </div>`).join("")}
+    </div>
+    <div class="foot"><button data-do="ignore">Ignore this version</button><span class="grow"></span><button data-do="close">Later</button><button class="primary" data-do="trust-ok">Trust</button></div>
+  </div></div>`;
+}
+function confirmDlg(o) {
+  const a = o.confirm;
+  return `<div class="overlay" data-close><div class="dialog" style="width:520px">
+    <h2>${a.unreviewed ? "Unreviewed action — check the command" : esc(a.label) + "?"}</h2>
+    <div class="body">${a.unreviewed ? `<p class="muted" style="margin-top:0">An agent last changed <b>${esc(a.label)}</b>. This is what will run:</p>` : ""}
+      <pre class="mono" style="background:var(--panel2);padding:10px;border-radius:6px;white-space:pre-wrap">${esc(resolve(a, o.ctx))}</pre></div>
+    <div class="foot"><button data-do="close">Cancel</button><button class="primary" data-do="confirm-run">Run</button></div>
+  </div></div>`;
+}
+function palette() {
+  const q = S.palQuery.toLowerCase();
+  const items = visibleActions("palette").filter(a => a.label.toLowerCase().includes(q));
+  S.palItems = items;
+  return `<div class="overlay" data-close><div class="dialog palette" style="width:560px">
+    <input id="palq" placeholder="Run an action…" value="${esc(S.palQuery)}" autocomplete="off">
+    ${items.map((a, i) => { const why = whyGreyed(a); return `<div class="pal-item ${i === S.palIdx ? "active" : ""} ${why ? "greyed" : ""}" data-run="${a.id}">
+      <span class="grow">${esc(a.label)}${a.src === "repo" ? `<span class="repo-tag">repo</span>` : ""}${a.unreviewed ? `<span class="unrev"></span>` : ""}</span>
+      ${why ? `<span class="muted">${esc(why)}</span>` : `<span class="muted mono ellip" style="max-width:220px">${esc(resolve(a))}</span>`}
+      ${a.shortcut ? `<span class="kbd">${a.shortcut}</span>` : ""}</div>`; }).join("") || `<div class="pal-item muted">No match</div>`}
+    <div class="muted" style="padding:6px 16px;font-size:11px">${S.repoTrust === "untrusted" ? "Greyed: repo-file actions wait for review." : ""}</div>
+  </div></div>`;
+}
+function ctxMenu() {
+  const c = S.ctx, place = c.place;
+  const ctx = c.data || {};
+  const items = visibleActions(place);
+  return `<div class="ctx" style="left:${c.x}px;top:${c.y}px">
+    <div class="muted" style="padding:3px 10px;font-size:11px">${place === "wd" ? "Working directory" : place}${ctx.commit ? " " + ctx.commit : ctx.file ? " " + ctx.file.split("/").pop() : ctx.branch ? " " + ctx.branch : ""}</div><div class="sep"></div>
+    ${items.map(a => { const why = whyGreyed(a, ctx); return `<div class="it ${why ? "greyed" : ""}" ${why ? `title="${esc(why)}"` : ""} data-run="${a.id}" data-ctx='${esc(JSON.stringify(ctx))}'>
+      <span class="grow">${esc(a.label)}${a.src === "repo" ? `<span class="repo-tag">repo</span>` : ""}${a.unreviewed ? `<span class="unrev"></span>` : ""}</span>${a.shortcut ? `<span class="kbd">${a.shortcut}</span>` : ""}</div>`; }).join("")}
+    <div class="sep"></div><div class="it muted" data-do="edit-actions">Edit actions…</div>
+  </div>`;
+}
+function dropdown() {
+  const btn = document.querySelector(`[data-dd="${S.dropdown}"]`); if (!btn) return "";
+  const r = btn.getBoundingClientRect();
+  const top = r.bottom + 4 + 280 > innerHeight ? r.top - 284 : r.bottom + 4;
+  if (S.dropdown === "repo") return `<div class="dropdown" style="left:${r.left}px;top:${top}px"><div class="section-h">Recent repos</div>
+    ${recentRepos.map(n => `<div class="it">${n === repoName ? "●" : "○"} ${n}</div>`).join("")}<div class="it muted">Open folder…</div></div>`;
+  return `<div class="dropdown" style="left:${r.left}px;top:${top}px"><input id="brq" placeholder="Switch branch…">
+    <div class="section-h">Local</div>${branches.filter(b => !b.remote).map(b => `<div class="it" data-switch="${b.name}" data-place="branch" data-branch="${b.name}">${b.current ? "✓" : "&nbsp;&nbsp;"} ${b.name}</div>`).join("")}
+    <div class="section-h">Remote</div>${branches.filter(b => b.remote).map(b => `<div class="it muted" data-place="branch" data-branch="${b.name}">&nbsp;&nbsp; ${b.name}</div>`).join("")}
+    <div class="muted" style="font-size:11px;padding:4px 8px">Right-click a branch for its actions.</div></div>`;
+}
+
+// ---------------- render + events ----------------
+function render() {
+  document.documentElement.dataset.theme = S.theme;
+  const V = { A: VariantA, B: VariantB, C: VariantC }[S.variant] || VariantA;
+  const focusPal = document.activeElement && document.activeElement.id === "palq";
+  $("#root").innerHTML = V()
+    + (S.overlay === "trust" ? trustReview() : S.overlay === "palette" ? palette() : S.overlay && S.overlay.confirm ? confirmDlg(S.overlay) : "")
+    + (S.ctx ? ctxMenu() : "") + (S.toast ? `<div class="toast">${S.toast}</div>` : "");
+  if (S.dropdown) $("#root").insertAdjacentHTML("beforeend", dropdown());
+  $("#vlabel").textContent = `${S.variant} (${VARIANTS[S.variant]}) · repo file: ${S.repoTrust}`;
+  const pq = $("#palq"); if (pq) { pq.focus(); pq.setSelectionRange(pq.value.length, pq.value.length); }
+  const m = $("#msg"); if (m) m.oninput = e => { S.msg = e.target.value; };
+}
+function setVariant(v) { S.variant = v; const u = new URL(location); u.searchParams.set("variant", v); history.replaceState(null, "", u); render(); }
+function cycle(d) { const k = Object.keys(VARIANTS); setVariant(k[(k.indexOf(S.variant) + d + k.length) % k.length]); }
+$("#prev").onclick = () => cycle(-1); $("#next").onclick = () => cycle(1);
+
+document.addEventListener("click", e => {
+  const t = e.target;
+  if (S.ctx && !t.closest(".ctx")) { S.ctx = null; render(); if (!t.closest("[data-run],[data-commit],[data-file]")) return; }
+  const run_ = t.closest("[data-run]");
+  if (run_) { const ctx = JSON.parse(run_.dataset.ctx || "{}"); S.ctx = null; if (S.overlay === "palette") S.overlay = null; render(); return run(run_.dataset.run, ctx); }
+  const dd = t.closest("[data-dd]"); if (dd) { S.dropdown = S.dropdown === dd.dataset.dd ? null : dd.dataset.dd; return render(); }
+  const sw = t.closest("[data-switch]"); if (sw) { branches.forEach(b => b.current = b.name === sw.dataset.switch); S.dropdown = null; toast(`Ran Check out: <span class="mono">git switch ${esc(sw.dataset.switch)}</span>`); return; }
+  if (S.dropdown && !t.closest(".dropdown")) { S.dropdown = null; render(); }
+  const c = t.closest("[data-commit]");
+  if (c) {
+    const h = c.dataset.commit;
+    if ((e.ctrlKey || e.metaKey) && h !== "wd" && S.sel !== "wd") { if (h !== S.sel) S.multi = S.multi.includes(h) ? S.multi.filter(x => x !== h) : [...S.multi, h]; }
+    else { S.sel = (S.variant === "C" && S.sel === h && h !== "wd") ? null : h; S.multi = []; S.file = filesNow()[0]?.path; }
+    return render();
+  }
+  const f = t.closest("[data-file]"); if (f) { S.file = f.dataset.file; return render(); }
+  const p = t.closest("[data-pick]");
+  if (p) { const s = S.picked[S.file] ||= new Set(); s.has(p.dataset.pick) ? s.delete(p.dataset.pick) : s.add(p.dataset.pick); return render(); }
+  const sh = t.closest("[data-stage-hunk]"); if (sh) { (S.stagedHunks[S.file] ||= new Set()).add(+sh.dataset.stageHunk); return toast(`Staged hunk via <span class="mono">git apply --cached</span>`); }
+  const uh = t.closest("[data-unstage-hunk]"); if (uh) { S.stagedHunks[S.file].delete(+uh.dataset.unstageHunk); return render(); }
+  const dh = t.closest("[data-discard-hunk]"); if (dh) return toast("Would ask to confirm, then discard this hunk");
+  if (t.matches("[data-close]")) { S.overlay = null; return render(); }
+  const d = t.closest("[data-do]")?.dataset.do;
+  if (!d) return;
+  if (d === "theme") S.theme = S.theme === "dark" ? "light" : "dark";
+  if (d === "trust") S.overlay = "trust";
+  if (d === "palette") { S.overlay = "palette"; S.palQuery = ""; S.palIdx = 0; }
+  if (d === "close") S.overlay = null;
+  if (d === "trust-ok") { S.repoTrust = "trusted"; S.overlay = null; return toast("Repo file trusted — its 3 actions are live"); }
+  if (d === "ignore") { S.repoTrust = "ignored"; S.overlay = null; return toast("Repo file ignored — its actions are hidden"); }
+  if (d === "confirm-run") { const o = S.overlay; S.overlay = null; render(); return toast(`Ran ${o.confirm.label}: <span class="mono">${esc(resolve(o.confirm, o.ctx))}</span>`); }
+  if (d === "stage-all") wdFiles.forEach(f => f.staged = true);
+  if (d === "unstage-all") wdFiles.forEach(f => f.staged = false);
+  if (d === "stage-lines") { const n = S.picked[S.file].size; S.picked[S.file] = new Set(); return toast(`Staged ${n} lines via a patch to <span class="mono">git apply --cached</span>`); }
+  if (d === "commit") { const n = wdFiles.filter(f => f.staged).length; wdFiles = wdFiles.filter(f => !f.staged); S.msg = ""; return toast(`Committed ${n} file(s)`); }
+  if (d === "edit-actions") { S.ctx = null; return toast("Stage 2: opens the action editor form"); }
+  render();
+});
+document.addEventListener("contextmenu", e => {
+  const t = e.target.closest("[data-place],[data-commit],[data-file]"); if (!t) return;
+  e.preventDefault();
+  let place, data = {};
+  if (t.dataset.commit === "wd" || t.dataset.place === "wd") place = "wd";
+  else if (t.dataset.commit) { place = "commit"; data.commit = t.dataset.commit; }
+  else if (t.dataset.file) { place = "file"; data.file = t.dataset.file; }
+  else if (t.dataset.branch) { place = "branch"; data.branch = t.dataset.branch; }
+  S.ctx = { x: Math.min(e.clientX, innerWidth - 240), y: Math.min(e.clientY, innerHeight - 260), place, data };
+  render();
+});
+document.addEventListener("input", e => { if (e.target.id === "palq") { S.palQuery = e.target.value; S.palIdx = 0; render(); } });
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); S.overlay = S.overlay === "palette" ? null : "palette"; S.palQuery = ""; S.palIdx = 0; return render(); }
+  if (e.key === "Escape") { S.overlay = null; S.ctx = null; S.dropdown = null; return render(); }
+  if (S.overlay === "palette") {
+    if (e.key === "ArrowDown") { S.palIdx = Math.min(S.palIdx + 1, (S.palItems || []).length - 1); e.preventDefault(); return render(); }
+    if (e.key === "ArrowUp") { S.palIdx = Math.max(S.palIdx - 1, 0); e.preventDefault(); return render(); }
+    if (e.key === "Enter") { const a = (S.palItems || [])[S.palIdx]; S.overlay = null; render(); if (a) run(a.id); return; }
+    return;
+  }
+  if (e.target.closest("input, textarea, [contenteditable]")) return;
+  if (e.key === "ArrowLeft") cycle(-1);
+  if (e.key === "ArrowRight") cycle(1);
+});
+render();
+</script>
+</body>
+</html>
