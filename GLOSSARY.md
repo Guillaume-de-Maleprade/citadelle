@@ -57,3 +57,7 @@ _Avoid_: Project config, local config
 **Override**:
 A config entry that names an existing action id and sets only the fields it changes; the action's other fields come from the layer underneath.
 _Avoid_: Merge, patch
+
+**Config change**:
+One recorded edit to an action in a config file, holding the action's state before and after, so that edit can be undone on its own.
+_Avoid_: Change (alone: that means edits in the working directory), revision, history entry
