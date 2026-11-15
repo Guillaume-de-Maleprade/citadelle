@@ -286,6 +286,16 @@ function ravelins(n, cx, cy, R, o = {}) {
   return d;
 }
 function poly(n, cx, cy, r, rot = 0) { return 'M' + Array.from({ length: n }, (_, i) => polar(cx, cy, r, rot + i * 360 / n).map(v => v.toFixed(1)).join(' ')).join('L') + 'Z'; }
+/* Round 5: a true bastioned trace. Square body (half-size h) with curtains; at each corner a bastion:
+   flank root on the curtain (w in from the corner), flank (length f) out at right angles, faces meeting at
+   the salient (s beyond the corner on the diagonal). Rotated 45° so the salients point N, E, S, W. */
+function bastioned(cx, cy, h, w, f, sx, rot = 45) {
+  const one = [[h - w, -h], [h - w, -h - f], [h + sx, -h - sx], [h + f, -h + w], [h, -h + w]];
+  const pts = [];
+  for (let k = 0; k < 4; k++) { const t = (k * 90 + rot) * Math.PI / 180, c = Math.cos(t), sn = Math.sin(t);
+    for (const [x, y] of one) pts.push([cx + x * c - y * sn, cy + x * sn + y * c]); }
+  return 'M' + pts.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z';
+}
 const PLATE = id => `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a4fc4"/><stop offset="1" stop-color="#241e63"/></linearGradient>
   <linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5d27a"/><stop offset="1" stop-color="#c4901f"/></linearGradient></defs>
   <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#${id})"/>`;
@@ -302,6 +312,12 @@ const ICON_CANDIDATES = {
       <circle cx="111" cy="114" r="8" fill="#f5d27a"/><circle cx="145" cy="114" r="8" fill="#f5d27a"/><circle cx="111" cy="156" r="9" fill="#2a2370" stroke="#f5d27a" stroke-width="6"/></svg>`; })() },
   C4: { name: 'Four bastions', note: 'Four-bastion square fort, set on its point, commit at the centre.', svg: (() => { const f = fort(4, 128, 128, 108, { a: 27, b: 21, sh: .74, rt: .66 }); return `<svg viewBox="0 0 256 256">${PLATE('k4')}
       <path d="${f}" fill="url(#k4g)"/><path d="${poly(4, 128, 128, 40, 45)}" fill="#2a2370"/><circle cx="128" cy="128" r="12" fill="#f5d27a"/></svg>`; })() },
+  C7: { name: 'Bastioned square', note: 'Square body with curtain walls, a bastion at each corner with flanks, salients on the compass points.', svg: (() => { const f = bastioned(128, 128, 48, 24, 24, 30);
+      return `<svg viewBox="0 0 256 256">${PLATE('k7')}<path d="${f}" fill="url(#k7g)"/><path d="${poly(4, 128, 128, 34, 45)}" fill="#2a2370"/><circle cx="128" cy="128" r="10" fill="#f5d27a"/></svg>`; })() },
+  C8: { name: 'Bastioned + rampart', note: 'Same trace with an inner rampart line, the double wall of the engraving.', svg: (() => { const f = bastioned(128, 128, 48, 24, 24, 30), g = bastioned(128, 128, 34, 17, 17, 21);
+      return `<svg viewBox="0 0 256 256">${PLATE('k8')}<path d="${f}" fill="url(#k8g)"/><path d="${g}" fill="none" stroke="#2a2370" stroke-width="5" stroke-linejoin="miter"/><path d="${poly(4, 128, 128, 22, 45)}" fill="#2a2370"/><circle cx="128" cy="128" r="8" fill="#f5d27a"/></svg>`; })() },
+  C9: { name: 'Sharper bastions', note: 'Longer salients and deeper flanks: more star, still a fort; inner rampart line kept.', svg: (() => { const f = bastioned(128, 128, 44, 22, 20, 34), g = bastioned(128, 128, 31, 15, 14, 24);
+      return `<svg viewBox="0 0 256 256">${PLATE('k9')}<path d="${f}" fill="url(#k9g)"/><path d="${g}" fill="none" stroke="#2a2370" stroke-width="5" stroke-linejoin="miter"/><path d="${poly(4, 128, 128, 19, 45)}" fill="#2a2370"/><circle cx="128" cy="128" r="7" fill="#f5d27a"/></svg>`; })() },
   C5: { name: 'Compass + demi-lunes', note: 'Four bastions on the compass points, a demi-lune in front of each curtain, as on the engraving rotated.', svg: (() => { const f = fort(4, 128, 128, 104), r = ravelins(4, 128, 128, 124);
       return `<svg viewBox="0 0 256 256">${PLATE('k5')}
       <path d="${r}" fill="#d9a83a"/><path d="${f}" fill="url(#k5g)"/><path d="${poly(4, 128, 128, 32, 45)}" fill="#2a2370"/><circle cx="128" cy="128" r="11" fill="#f5d27a"/></svg>`; })() },
@@ -314,7 +330,7 @@ const VARIANTS = { A: 'Keep', B: 'Bastion', C: 'Crest' };
 const NOTES = {
   A: 'Warm stone and terracotta. Flat bordered panes, rounded 1.75px line icons, Segoe UI Variable. App icon: a tower whose windows are a commit line.',
   B: 'Blueprint ink with a cyan accent (blue in light). Dense rows, square corners, hairline grid behind panes, square-cap 2px icons, Bahnschrift + Cascadia Mono. App icon: a Vauban star fort with three commits at its bastion tips.',
-  C: 'Violet night and gold. Floating cards (round 2: tighter 5px gaps, 6/9px radii) with soft shadows, duotone icons, Sitka serif headings. App icon: star-fort candidates after the Citadelle de Lille plan; pick one with 1–6 or click it.',
+  C: 'Violet night and gold. Floating cards (round 2: tighter 5px gaps, 6/9px radii) with soft shadows, duotone icons, Sitka serif headings. App icon: star-fort candidates after the Citadelle de Lille plan; pick one with 1–9 or click it.',
 };
 
 /* ---------- fake data ---------- */
@@ -345,7 +361,7 @@ const COMMIT_FILES = [
 ];
 
 /* ---------- state ---------- */
-const S = { v: new URLSearchParams(location.search).get('variant') || 'A', theme: 'dark', sel: 'wd', sheet: false, icon: 'C4' };
+const S = { v: new URLSearchParams(location.search).get('variant') || 'A', theme: 'dark', sel: 'wd', sheet: false, icon: 'C7' };
 const appIcon = () => S.v === 'C' ? ICON_CANDIDATES[S.icon].svg : APP_ICON[S.v];
 if (!VARIANTS[S.v]) S.v = 'A';
 try { S.theme = localStorage.getItem('cit-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch {}
