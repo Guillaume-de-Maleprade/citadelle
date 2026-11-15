@@ -300,8 +300,8 @@ const ICON_CANDIDATES = {
       <path d="${f}" fill="url(#k3g)"/><path d="${poly(5, 128, 134, 46)}" fill="#2a2370"/>
       <path d="M111 114v40M145 114c0 22-34 18-34 40" fill="none" stroke="#f5d27a" stroke-width="8" stroke-linecap="round"/>
       <circle cx="111" cy="114" r="8" fill="#f5d27a"/><circle cx="145" cy="114" r="8" fill="#f5d27a"/><circle cx="111" cy="156" r="9" fill="#2a2370" stroke="#f5d27a" stroke-width="6"/></svg>`; })() },
-  C4: { name: 'Four bastions', note: 'Four-bastion square fort, set on its point, commit at the centre.', svg: (() => { const f = fort(4, 128, 128, 112); return `<svg viewBox="0 0 256 256">${PLATE('k4')}
-      <path d="${f}" fill="url(#k4g)"/><path d="${poly(4, 128, 128, 36, 45)}" fill="#2a2370"/><circle cx="128" cy="128" r="12" fill="#f5d27a"/></svg>`; })() },
+  C4: { name: 'Four bastions', note: 'Four-bastion square fort, set on its point, commit at the centre.', svg: (() => { const f = fort(4, 128, 128, 108, { a: 27, b: 21, sh: .74, rt: .66 }); return `<svg viewBox="0 0 256 256">${PLATE('k4')}
+      <path d="${f}" fill="url(#k4g)"/><path d="${poly(4, 128, 128, 40, 45)}" fill="#2a2370"/><circle cx="128" cy="128" r="12" fill="#f5d27a"/></svg>`; })() },
   C5: { name: 'Compass + demi-lunes', note: 'Four bastions on the compass points, a demi-lune in front of each curtain, as on the engraving rotated.', svg: (() => { const f = fort(4, 128, 128, 104), r = ravelins(4, 128, 128, 124);
       return `<svg viewBox="0 0 256 256">${PLATE('k5')}
       <path d="${r}" fill="#d9a83a"/><path d="${f}" fill="url(#k5g)"/><path d="${poly(4, 128, 128, 32, 45)}" fill="#2a2370"/><circle cx="128" cy="128" r="11" fill="#f5d27a"/></svg>`; })() },
