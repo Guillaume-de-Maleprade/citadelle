@@ -1,0 +1,434 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Lives only on branch prototype/icon-and-theme. Never merge.
+  Question (ticket "Prototype the icon and visual theme"): what do Citadelle's app icon,
+  in-app icon set, and dark and light themes look like?
+  Plan: three visual directions on the settled three-pane layout (variant A of the main
+  window prototype), switchable with ?variant=A|B|C, the bottom bar, or ← →.
+    A  Keep    — warm stone, terracotta accent, flat bordered panes, rounded line icons, tower app icon.
+    B  Bastion — blueprint ink, cyan/blue accent, dense hairline grid, square-cap icons, Vauban star-fort app icon.
+    C  Crest   — violet night + gold, floating cards, duotone icons, heraldic shield app icon.
+  Each direction has its own dark and light theme (T or the sun/moon button) and an icon sheet
+  (I or the bottom bar) with the app icon at taskbar sizes and the full in-app icon set.
+  Fonts are Windows system fonts only (Segoe UI Variable, Bahnschrift, Sitka, Cascadia).
+  Clean room: every icon and colour here is drawn from scratch; nothing comes from Sublime Merge.
+  Fake data, no persistence. Click history rows to switch between working directory and commit.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Citadelle look prototype</title>
+<style>
+/* ---------- tokens per direction × theme ---------- */
+:root[data-v="A"] {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --head: var(--font);
+  --mono: "Cascadia Code", Consolas, monospace; --radius: 7px; --radius-lg: 10px; --gap: 0px;
+  --row: 30px; --shadow: none; --stroke: 1.75; --cap: round;
+  --bg: #f4f1ea; --panel: #fbf9f4; --panel2: #ebe6db; --line: #dbd3c4; --text: #2a2520; --muted: #7d7366;
+  --accent: #b5502b; --on-accent: #fff; --accent-soft: #f3ddd2; --accent2: #5e7d4a;
+  --warn: #a8661a; --warn-soft: #f5e6cc; --add: #e4efd8; --add-text: #3f6a22; --del: #f5dcd4; --del-text: #9a3a24; --sel: #fbeaa8;
+}
+:root[data-v="A"][data-theme="dark"] {
+  --bg: #1c1a17; --panel: #24211d; --panel2: #2d2924; --line: #3a352e; --text: #ece6da; --muted: #9a9083;
+  --accent: #e07a52; --on-accent: #1c1a17; --accent-soft: #3d2a20; --accent2: #9cc07f;
+  --warn: #e0a756; --warn-soft: #3a2e1c; --add: #23301c; --add-text: #a8d48a; --del: #3b2420; --del-text: #f0a08a; --sel: #4a4020;
+}
+:root[data-v="B"] {
+  --font: "Bahnschrift", "Segoe UI", system-ui, sans-serif; --head: "Bahnschrift SemiCondensed", "Bahnschrift", sans-serif;
+  --mono: "Cascadia Mono", Consolas, monospace; --radius: 2px; --radius-lg: 3px; --gap: 0px;
+  --row: 26px; --shadow: none; --stroke: 2; --cap: square;
+  --bg: #e9eef5; --panel: #ffffff; --panel2: #e1e8f1; --line: #c6d1df; --text: #0d1726; --muted: #56677d;
+  --accent: #1f6feb; --on-accent: #fff; --accent-soft: #dbe8fd; --accent2: #0f8a7e;
+  --warn: #b35c00; --warn-soft: #fde9cf; --add: #dcf3e6; --add-text: #0b6b3a; --del: #fde0e0; --del-text: #b0231f; --sel: #fff3a6;
+}
+:root[data-v="B"][data-theme="dark"] {
+  --bg: #0a0f17; --panel: #0e1520; --panel2: #131d2c; --line: #1f2d42; --text: #d4e0f0; --muted: #6f85a3;
+  --accent: #3fd0e0; --on-accent: #06222a; --accent-soft: #0e3040; --accent2: #7ee08a;
+  --warn: #ffb547; --warn-soft: #33260f; --add: #0d2a1f; --add-text: #6fe3a0; --del: #33141a; --del-text: #ff8a8a; --sel: #3d3a10;
+}
+:root[data-v="C"] {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --head: "Sitka Subheading", "Sitka Text", Georgia, serif;
+  --mono: "Cascadia Code", Consolas, monospace; --radius: 10px; --radius-lg: 16px; --gap: 10px;
+  --row: 36px; --shadow: 0 1px 2px rgba(30,20,80,.06), 0 6px 20px rgba(30,20,80,.07); --stroke: 1.6; --cap: round;
+  --bg: #ecebf4; --panel: #ffffff; --panel2: #f2f0f8; --line: #e0dcec; --text: #1d1a33; --muted: #6e6a86;
+  --accent: #463c9e; --on-accent: #fff; --accent-soft: #e7e3fa; --accent2: #b8861c;
+  --warn: #b8861c; --warn-soft: #f8edd2; --add: #e2f4e6; --add-text: #2a7a40; --del: #fbe3e6; --del-text: #b23a4c; --sel: #fbefc0;
+}
+:root[data-v="C"][data-theme="dark"] {
+  --bg: #100e22; --panel: #1a1834; --panel2: #221f40; --line: #2f2b52; --text: #e8e5f5; --muted: #9893b8;
+  --accent: #b6a4ff; --on-accent: #17142e; --accent-soft: #2e2860; --accent2: #e6b84a;
+  --warn: #e6b84a; --warn-soft: #3a3018; --add: #17321f; --add-text: #8fe0a4; --del: #3a1a26; --del-text: #ff9db0; --sel: #4a4220;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 13px/1.4 var(--font); overflow: hidden; transition: background .2s; }
+button { font: inherit; color: inherit; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.icon { padding: 5px; background: transparent; border-color: transparent; }
+button.icon:hover { background: var(--panel2); border-color: var(--line); }
+button.tool { background: transparent; border-color: transparent; }
+button.tool:hover { background: var(--panel2); border-color: var(--line); }
+.greyed { opacity: .42; }
+textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 7px 9px; width: 100%; resize: none; }
+textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.mono { font-family: var(--mono); font-size: 12px; }
+.muted { color: var(--muted); }
+.row { display: flex; align-items: center; gap: 8px; }
+.grow { flex: 1; min-width: 0; }
+.ellip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: var(--stroke); stroke-linecap: var(--cap); }
+:root[data-v="B"] svg.i { stroke-linejoin: miter; }
+:root:not([data-v="B"]) svg.i { stroke-linejoin: round; }
+svg.i .duo { display: none; }
+:root[data-v="C"] svg.i .duo { display: inline; fill: var(--accent); stroke: none; opacity: .22; }
+
+.app { height: 100vh; display: flex; flex-direction: column; }
+
+/* custom title bar (Tauri decorations off) */
+.titlebar { height: 32px; display: flex; align-items: center; gap: 8px; padding-left: 10px; background: var(--bg); font-size: 12px; color: var(--muted); user-select: none; }
+.titlebar .win { margin-left: auto; display: flex; }
+.titlebar .win span { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 10px; width: 46px; height: 32px; display: grid; place-items: center; }
+.titlebar .win span:hover { background: var(--panel2); }
+
+.top { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.switch { font-weight: 600; background: transparent; border-color: transparent; }
+.switch:hover { background: var(--panel2); }
+.vsep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+.kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--muted); }
+.palette-btn { min-width: 220px; justify-content: flex-start; color: var(--muted); background: var(--bg); }
+
+.banner { display: flex; align-items: center; gap: 10px; background: var(--warn-soft); border-bottom: 1px solid var(--line); padding: 6px 12px; color: var(--text); }
+.banner .i { color: var(--warn); }
+
+.main { flex: 1; display: grid; grid-template-columns: 360px 1fr; min-height: 0; gap: var(--gap); padding: var(--gap); }
+.pane { background: var(--panel); min-height: 0; overflow: auto; }
+.hist { border-right: 1px solid var(--line); }
+.right { display: grid; grid-template-rows: auto 1fr; min-height: 0; gap: var(--gap); }
+
+.section-h { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); padding: 8px 12px 6px; display: flex; align-items: center; gap: 6px; font-family: var(--head); }
+.hist-item { display: flex; align-items: center; gap: 9px; min-height: var(--row); padding: 4px 12px; border-bottom: 1px solid var(--line); cursor: default; }
+.hist-item:hover { background: var(--panel2); }
+.hist-item.selected { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.hist-item .dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--accent); flex: none; }
+.hist-item.wd .dot { border-style: dashed; border-color: var(--warn); }
+.ref { font-size: 11px; padding: 0 7px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; display: inline-flex; gap: 3px; align-items: center; }
+.ref svg.i { width: 11px; height: 11px; }
+.ref.remote { background: var(--panel2); color: var(--muted); }
+.ref.tag { background: var(--warn-soft); color: var(--warn); }
+
+.details { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.details h3 { margin: 0 0 4px; font: 600 16px/1.3 var(--head); }
+.diffs { overflow: auto; }
+.zones { display: grid; grid-template-columns: 1fr 1fr; min-height: 100%; gap: var(--gap); }
+.zone { min-width: 0; }
+.zone + .zone { border-left: 1px solid var(--line); }
+.file-h { display: flex; align-items: center; gap: 7px; padding: 6px 10px; margin: 8px 8px 0; background: var(--panel2); border: 1px solid var(--line); border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; font-size: 12.5px; }
+.st { font-family: var(--mono); font-size: 11px; font-weight: 700; width: 14px; text-align: center; }
+.st-M { color: var(--warn); } .st-A { color: var(--add-text); } .st-D { color: var(--del-text); }
+.hunk { border: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); margin: 0 8px 8px; overflow: hidden; background: var(--panel); font-family: var(--mono); font-size: 12px; }
+.hunk-h { display: flex; align-items: center; gap: 8px; background: var(--panel2); padding: 2px 8px; color: var(--muted); border-top: 1px solid var(--line); }
+.hunk-h .acts { margin-left: auto; display: flex; gap: 2px; }
+.hunk-h button { padding: 1px 6px; font-size: 11px; font-family: var(--font); }
+.dl { display: flex; white-space: pre; }
+.dl .n { width: 34px; text-align: right; padding-right: 6px; color: var(--muted); user-select: none; flex: none; opacity: .8; }
+.dl .c { flex: 1; padding-left: 6px; }
+.dl.add { background: var(--add); color: var(--add-text); }
+.dl.del { background: var(--del); color: var(--del-text); }
+.dl.picked { box-shadow: inset 3px 0 0 var(--warn); background: var(--sel); color: var(--text); }
+
+.commitbox { padding: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.commitbox textarea { height: 58px; }
+
+.toast { position: fixed; right: 16px; bottom: 150px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--del-text); box-shadow: 0 8px 30px rgba(0,0,0,.25); color: var(--text); padding: 8px 12px; border-radius: var(--radius); max-width: 380px; font-size: 12px; z-index: 70; display: flex; gap: 8px; }
+.toast .i { color: var(--del-text); margin-top: 1px; }
+
+/* ----- direction B: blueprint grid + uppercase heads ----- */
+:root[data-v="B"] .top, :root[data-v="B"] .titlebar { border-bottom: 1px solid var(--line); }
+:root[data-v="B"] .main { background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 24px 24px; }
+:root[data-v="B"] .pane { background: var(--panel); }
+:root[data-v="B"] .hist-item .dot { border-radius: 1px; transform: rotate(45deg); width: 8px; height: 8px; }
+:root[data-v="B"] .ref { border-radius: 1px; font-family: var(--mono); font-size: 10.5px; }
+:root[data-v="B"] .details h3 { text-transform: none; font-weight: 600; letter-spacing: .01em; }
+:root[data-v="B"] .switch, :root[data-v="B"] button.primary { text-transform: uppercase; letter-spacing: .06em; font-size: 12px; }
+:root[data-v="B"] .file-h { font-family: var(--mono); font-size: 12px; }
+:root[data-v="B"] .hist-item.selected { box-shadow: inset 2px 0 0 var(--accent), inset 0 0 0 1px var(--accent); }
+/* ----- direction C: floating cards ----- */
+:root[data-v="C"] .top { margin: 0 var(--gap); border: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 8px 12px; }
+:root[data-v="C"] .banner { margin: var(--gap) var(--gap) 0; border: 0; border-radius: var(--radius-lg); }
+:root[data-v="C"] .pane { border: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+:root[data-v="C"] .hist-item { border-bottom: 0; margin: 2px 6px; border-radius: var(--radius); }
+:root[data-v="C"] .hist-item.selected { box-shadow: none; }
+:root[data-v="C"] .zone + .zone { border-left: 0; }
+:root[data-v="C"] .zones .zone { background: var(--panel); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+:root[data-v="C"] .diffs { background: transparent; box-shadow: none; }
+:root[data-v="C"] button.primary, :root[data-v="C"] .palette-btn { border-radius: 999px; }
+:root[data-v="C"] .ref { border-radius: 999px; }
+:root[data-v="C"] .details h3 { font-size: 19px; font-weight: 600; }
+:root[data-v="C"] .section-h { font-size: 13px; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--text); }
+:root[data-v="C"] .hist-item .dot { background: var(--accent2); border-color: var(--accent2); }
+:root[data-v="C"] .file-h { border: 0; background: transparent; padding: 10px 12px 4px; font-weight: 600; }
+:root[data-v="C"] .hunk { border-radius: var(--radius); }
+
+/* ---------- icon sheet ---------- */
+.sheet { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 80; display: flex; align-items: center; justify-content: center; }
+.sheet .card { background: var(--panel); color: var(--text); border-radius: 14px; border: 1px solid var(--line); width: min(980px, 94vw); max-height: 86vh; overflow: auto; padding: 22px 26px; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+.sheet h2 { font: 600 20px var(--head); margin: 0 0 2px; }
+.sheet h4 { font: 600 12px var(--head); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 20px 0 10px; }
+.sizes { display: flex; gap: 28px; align-items: flex-end; flex-wrap: wrap; }
+.sizes figure { margin: 0; text-align: center; font-size: 11px; color: var(--muted); }
+.taskbars { display: flex; gap: 12px; flex-wrap: wrap; }
+.taskbar { display: flex; align-items: center; gap: 14px; padding: 8px 16px; border-radius: 8px; }
+.taskbar.light { background: #eef0f3; } .taskbar.dark { background: #1f1f1f; }
+.taskbar .ph { width: 24px; height: 24px; border-radius: 5px; opacity: .55; }
+.iconsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.iconsgrid div { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px 8px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 11px; color: var(--muted); }
+.iconsgrid svg.i { width: 22px; height: 22px; color: var(--text); }
+.swatches { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.swatches .set { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border-radius: var(--radius); }
+.swatches .set span { width: 64px; font-size: 10px; text-align: center; }
+.swatches .set i { display: block; height: 30px; border-radius: 5px; margin-bottom: 3px; border: 1px solid rgba(128,128,128,.25); }
+
+/* switcher (not part of the design) */
+#switcher { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 100; background: #111; color: #fff; border-radius: 999px; padding: 4px; display: flex; gap: 4px; align-items: center; box-shadow: 0 6px 24px rgba(0,0,0,.45); font: 12px system-ui; }
+#switcher button { background: #333; color: #fff; border: 0; border-radius: 999px; padding: 4px 10px; font: 12px system-ui; }
+#switcher span { padding: 0 8px; min-width: 150px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="switcher">
+  <button id="prev">←</button><span id="vlabel"></span><button id="next">→</button>
+  <button id="themeBtn">Theme (T)</button><button id="sheetBtn">Icon sheet (I)</button>
+</div>
+<script>
+/* ---------- in-app icon set: one skeleton on a 24 grid, three treatments ---------- */
+const ICONS = {
+  fetch:   { d: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4.5h-4.5"/>', duo: '<circle cx="12" cy="12" r="8"/>' },
+  pull:    { d: '<path d="M12 3v11"/><path d="M7.5 9.5 12 14l4.5-4.5"/><path d="M4 16v4h16v-4"/>', duo: '<path d="M4 16h16v4H4z"/>' },
+  push:    { d: '<path d="M12 20V9"/><path d="M7.5 13.5 12 9l4.5 4.5"/><path d="M4 4h16"/>', duo: '<path d="M4 4h16v3H4z"/>' },
+  branch:  { d: '<circle cx="7" cy="5.5" r="2.2"/><circle cx="7" cy="18.5" r="2.2"/><circle cx="17" cy="7.5" r="2.2"/><path d="M7 7.7v8.6"/><path d="M17 9.7c0 4-4 3.5-8.4 7.4"/>', duo: '<circle cx="17" cy="7.5" r="3"/>' },
+  commit:  { d: '<circle cx="12" cy="12" r="3.8"/><path d="M2.5 12h5.7M16.3 12h5.2"/>', duo: '<circle cx="12" cy="12" r="3.8"/>' },
+  merge:   { d: '<circle cx="7" cy="5.5" r="2.2"/><circle cx="7" cy="18.5" r="2.2"/><circle cx="17" cy="12" r="2.2"/><path d="M7 7.7v8.6"/><path d="M7.5 7.8c1.5 3 4 4.2 7.3 4.2"/>', duo: '<circle cx="17" cy="12" r="3"/>' },
+  stash:   { d: '<path d="M4 6h16v4H4z"/><path d="M5.5 10v9h13v-9"/><path d="M10 14h4"/>', duo: '<path d="M5.5 10h13v9h-13z"/>' },
+  tag:     { d: '<path d="M3.5 12.5V3.5h9l8 8-9 9z"/><circle cx="8" cy="8" r="1.4"/>', duo: '<path d="M3.5 12.5V3.5h9l8 8-9 9z"/>' },
+  stage:   { d: '<path d="M12 5v14M5 12h14"/>', duo: '<rect x="4" y="4" width="16" height="16" rx="3"/>' },
+  unstage: { d: '<path d="M5 12h14"/>', duo: '<rect x="4" y="4" width="16" height="16" rx="3"/>' },
+  discard: { d: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>', duo: '<circle cx="14.5" cy="14.5" r="5.5"/>' },
+  file:    { d: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>', duo: '<path d="M6 3h8l4 4v14H6z"/>' },
+  repo:    { d: '<path d="M3 6.5h6l2 2h10V19H3z"/>', duo: '<path d="M3 8.5h18V19H3z"/>' },
+  search:  { d: '<circle cx="11" cy="11" r="6.2"/><path d="m20 20-4.6-4.6"/>', duo: '<circle cx="11" cy="11" r="6.2"/>' },
+  run:     { d: '<path d="M4 5h16v14H4z"/><path d="m8 10 3 2.5L8 15"/><path d="M13 15h3.5"/>', duo: '<path d="M4 5h16v14H4z"/>' },
+  shield:  { d: '<path d="M12 3 19.5 6v5.5c0 4.8-3.3 8-7.5 9.5-4.2-1.5-7.5-4.7-7.5-9.5V6z"/><path d="m9 12 2.2 2.2L15.2 10"/>', duo: '<path d="M12 3 19.5 6v5.5c0 4.8-3.3 8-7.5 9.5-4.2-1.5-7.5-4.7-7.5-9.5V6z"/>' },
+  warning: { d: '<path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.2v.3"/>', duo: '<path d="M12 3.5 21.5 20h-19z"/>' },
+  copy:    { d: '<path d="M8.5 8.5h11.5V20H8.5z"/><path d="M15.5 8.5V4H4v11.5h4.5"/>', duo: '<path d="M8.5 8.5h11.5V20H8.5z"/>' },
+  undo:    { d: '<path d="M9 5 4 10l5 5"/><path d="M4 10h10a6 6 0 0 1 0 12"/>', duo: '' },
+  edit:    { d: '<path d="M4 20h4.2L19.5 8.7l-4.2-4.2L4 15.8z"/><path d="m13.5 6.3 4.2 4.2"/>', duo: '<path d="M4 20h4.2L19.5 8.7l-4.2-4.2L4 15.8z"/>' },
+  ai:      { d: '<path d="M11 3.5 12.8 9l5.7 1.8-5.7 1.8L11 18.2l-1.8-5.6-5.7-1.8L9.2 9z"/><path d="M18.5 15.5v4M16.5 17.5h4"/>', duo: '<path d="M11 3.5 12.8 9l5.7 1.8-5.7 1.8L11 18.2l-1.8-5.6-5.7-1.8L9.2 9z"/>' },
+  history: { d: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', duo: '<circle cx="12" cy="12" r="8.5"/>' },
+  settings:{ d: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>', duo: '<circle cx="15" cy="7" r="3"/>' },
+  sun:     { d: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>', duo: '<circle cx="12" cy="12" r="4"/>' },
+  moon:    { d: '<path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.3 6.3 0 0 0 10 10z"/>', duo: '<path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.3 6.3 0 0 0 10 10z"/>' },
+  chevron: { d: '<path d="m7 10 5 5 5-5"/>', duo: '' },
+  check:   { d: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', duo: '' },
+  close:   { d: '<path d="M6 6l12 12M18 6 6 18"/>', duo: '' },
+  external:{ d: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v6H4V6h6"/>', duo: '' },
+};
+const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24"><g class="duo">${ICONS[n].duo}</g>${ICONS[n].d}</svg>`;
+
+/* ---------- app icons: one per direction ---------- */
+const APP_ICON = {
+  // A Keep: a stone tower on terracotta; its windows are a commit line climbing the keep.
+  A: `<svg viewBox="0 0 256 256"><defs><linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d0643a"/><stop offset="1" stop-color="#94381d"/></linearGradient></defs>
+      <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#gA)"/>
+      <path d="M66 216 76 98V58h22v20h19V58h22v20h19V58h22v40l10 118z" fill="#fbf3e8"/>
+      <path d="M76 98h104v10H76z" fill="#e3cfb6"/>
+      <path d="M128 196v-62" stroke="#b5502b" stroke-width="10" stroke-linecap="round"/>
+      <circle cx="128" cy="196" r="11" fill="#b5502b"/><circle cx="128" cy="164" r="11" fill="#b5502b"/><circle cx="128" cy="132" r="11" fill="#fbf3e8" stroke="#b5502b" stroke-width="8"/>
+    </svg>`,
+  // B Bastion: a Vauban star fort (a citadel's plan) in blueprint lines; three bastion tips are commits on a graph.
+  B: `<svg viewBox="0 0 256 256"><rect x="8" y="8" width="240" height="240" rx="28" fill="#0b1422"/>
+      <g stroke="#1f3555" stroke-width="2"><path d="M8 72h240M8 128h240M8 184h240M72 8v240M128 8v240M184 8v240"/></g>
+      <path d="M128 30 150 82 206 74 176 120 214 162 160 166 148 222 116 182 70 208 82 156 38 128 86 104 72 56 120 74z" fill="none" stroke="#3fd0e0" stroke-width="10" stroke-linejoin="miter"/>
+      <path d="M128 128 128 30M128 128 214 162M128 128 70 208" stroke="#3fd0e0" stroke-width="6" stroke-dasharray="0" opacity=".55"/>
+      <rect x="114" y="114" width="28" height="28" transform="rotate(45 128 128)" fill="#3fd0e0"/>
+      <circle cx="128" cy="30" r="12" fill="#0b1422" stroke="#7ee08a" stroke-width="7"/>
+      <circle cx="214" cy="162" r="12" fill="#0b1422" stroke="#7ee08a" stroke-width="7"/>
+      <circle cx="70" cy="208" r="12" fill="#0b1422" stroke="#7ee08a" stroke-width="7"/>
+    </svg>`,
+  // C Crest: a gold heraldic shield on violet; the charge is a pall (Y), which reads as two branches merging.
+  C: `<svg viewBox="0 0 256 256"><defs><linearGradient id="gC" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a4fc4"/><stop offset="1" stop-color="#2a2370"/></linearGradient>
+      <linearGradient id="gC2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3cd6a"/><stop offset="1" stop-color="#c4901f"/></linearGradient></defs>
+      <rect x="8" y="8" width="240" height="240" rx="72" fill="url(#gC)"/>
+      <path d="M128 40 200 64v58c0 48-30 80-72 96-42-16-72-48-72-96V64z" fill="url(#gC2)"/>
+      <path d="M86 84l42 50 42-50M128 134v58" fill="none" stroke="#2a2370" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="86" cy="84" r="14" fill="#2a2370"/><circle cx="170" cy="84" r="14" fill="#2a2370"/><circle cx="128" cy="134" r="14" fill="#f8e3a6" stroke="#2a2370" stroke-width="8"/>
+    </svg>`,
+};
+const VARIANTS = { A: 'Keep', B: 'Bastion', C: 'Crest' };
+const NOTES = {
+  A: 'Warm stone and terracotta. Flat bordered panes, rounded 1.75px line icons, Segoe UI Variable. App icon: a tower whose windows are a commit line.',
+  B: 'Blueprint ink with a cyan accent (blue in light). Dense rows, square corners, hairline grid behind panes, square-cap 2px icons, Bahnschrift + Cascadia Mono. App icon: a Vauban star fort with three commits at its bastion tips.',
+  C: 'Violet night and gold. Floating rounded cards with soft shadows, duotone icons, Sitka serif headings. App icon: a gold shield whose charge is a pall (Y), read as two branches merging.',
+};
+
+/* ---------- fake data ---------- */
+const COMMITS = [
+  { sha: 'a41f9c2', msg: 'Load actions from the user file with live reload', who: 'Guillaume', when: '2 h ago', refs: [['main','head'],['origin/main','remote']] },
+  { sha: '7be2d01', msg: 'Add patch builder for line staging', who: 'Guillaume', when: '5 h ago', refs: [] },
+  { sha: 'e09c113', msg: 'Merge branch "zones"', who: 'Guillaume', when: 'yesterday', refs: [], merge: true },
+  { sha: '3c88aa4', msg: 'Split working directory into Unstaged and Staged zones', who: 'Guillaume', when: 'yesterday', refs: [['zones','head']] },
+  { sha: '51d7e6b', msg: 'Run log drawer and sticky failure toasts', who: 'Claude', when: '2 days ago', refs: [] },
+  { sha: '0fa2b9e', msg: 'Trust review dialog for repo action files', who: 'Guillaume', when: '3 days ago', refs: [['v0.1.0','tag']] },
+  { sha: 'c6e4d5a', msg: 'Git module: one write at a time', who: 'Guillaume', when: '4 days ago', refs: [] },
+  { sha: '9d13f70', msg: 'Initial Tauri + Angular shell', who: 'Guillaume', when: '1 week ago', refs: [] },
+];
+const UNSTAGED = [
+  { st: 'M', path: 'src-tauri/src/actions/reload.rs', hunks: [{ h: '@@ -18,7 +18,9 @@ fn watch(dir: &Path)', lines: [
+    [' ', 18, '    let (tx, rx) = channel();'], ['-', 19, '    let mut w = notify::recommended_watcher(tx)?;'], ['+', 19, '    let mut w = notify::recommended_watcher(tx)'], ['+', 20, '        .context("cannot watch config folder")?;', true], ['+', 21, '    debounce(&rx, Duration::from_millis(150));', true], [' ', 22, '    w.watch(dir, RecursiveMode::NonRecursive)?;'] ] }] },
+  { st: 'A', path: 'src/app/theme/tokens.css', hunks: [{ h: '@@ -0,0 +1,4 @@', lines: [
+    ['+', 1, ':root {'], ['+', 2, '  --accent: var(--brand);'], ['+', 3, '  --radius: 7px;'], ['+', 4, '}'] ] }] },
+];
+const STAGED = [
+  { st: 'M', path: 'src/app/history/history.component.ts', hunks: [{ h: '@@ -41,6 +41,7 @@ export class HistoryComponent', lines: [
+    [' ', 41, '  readonly commits = input.required<Commit[]>();'], ['+', 42, '  readonly pinned = computed(() => this.wd());'], [' ', 43, ''], ['-', 44, '  select(c: Commit) { this.sel = c; }'], ['+', 44, '  select(c: Commit) { this.selected.set(c); }'] ] }] },
+  { st: 'D', path: 'src/app/legacy/toolbar.ts', hunks: [] },
+];
+const COMMIT_FILES = [
+  { st: 'M', path: 'src-tauri/src/actions/load.rs', hunks: [{ h: '@@ -3,6 +3,10 @@ use crate::config::Layer;', lines: [
+    [' ', 3, 'pub fn load(layers: &[Layer]) -> Result<Actions> {'], ['+', 4, '    let mut out = Actions::builtin();'], ['+', 5, '    for l in layers {'], ['+', 6, '        out.merge(l.parse()?);'], ['+', 7, '    }'], ['-', 4, '    todo!()'], [' ', 8, '}'] ] }] },
+];
+
+/* ---------- state ---------- */
+const S = { v: new URLSearchParams(location.search).get('variant') || 'A', theme: 'dark', sel: 'wd', sheet: false };
+if (!VARIANTS[S.v]) S.v = 'A';
+try { S.theme = localStorage.getItem('cit-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch {}
+
+/* ---------- render ---------- */
+function fileBlock(f, zone) {
+  const btn = zone === 'unstaged' ? `<button class="tool" title="Stage file">${ic('stage')}</button><button class="tool" title="Discard file">${ic('discard')}</button>`
+            : zone === 'staged' ? `<button class="tool" title="Unstage file">${ic('unstage')}</button>` : `<button class="tool" title="Open file">${ic('external')}</button>`;
+  const hunks = f.hunks.length ? f.hunks.map(h => `
+    <div class="hunk"><div class="hunk-h"><span class="ellip">${h.h}</span><span class="acts">
+      ${zone === 'unstaged' ? `<button>${ic('stage')}Stage hunk</button>` : zone === 'staged' ? `<button>${ic('unstage')}Unstage hunk</button>` : ''}</span></div>
+      ${h.lines.map(([k, n, c, picked]) => `<div class="dl ${k === '+' ? 'add' : k === '-' ? 'del' : ''} ${picked && zone === 'unstaged' ? 'picked' : ''}"><span class="n">${n}</span><span class="c">${k === ' ' ? ' ' : k} ${esc(c)}</span></div>`).join('')}
+    </div>`).join('') : `<div class="hunk"><div class="dl"><span class="n"></span><span class="c muted" style="font-family:var(--font)">File deleted</span></div></div>`;
+  return `<div class="file-h"><span class="st st-${f.st}">${f.st}</span>${ic('file')}<span class="grow ellip">${f.path}</span>${btn}</div>${hunks}`;
+}
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+function render() {
+  document.documentElement.dataset.v = S.v;
+  document.documentElement.dataset.theme = S.theme;
+  document.title = `Citadelle look — ${S.v} ${VARIANTS[S.v]}`;
+  const icon16 = APP_ICON[S.v].replace('<svg', '<svg width="16" height="16"');
+  const sel = S.sel === 'wd' ? null : COMMITS.find(c => c.sha === S.sel);
+  const right = sel ? `
+    <div class="pane details">
+      <div class="row" style="margin-bottom:6px">${sel.refs.map(refHtml).join('')}<span class="muted mono">${sel.sha}</span>
+        <span class="grow"></span>
+        <button class="tool">${ic('branch')}Branch here</button><button class="tool">${ic('tag')}Tag</button><button class="tool">${ic('copy')}Copy SHA</button><button class="tool">${ic('undo')}Revert</button></div>
+      <h3>${sel.msg}</h3>
+      <div class="muted">${sel.who} · ${sel.when} · 1 file changed</div>
+    </div>
+    <div class="pane diffs">${COMMIT_FILES.map(f => fileBlock(f, 'commit')).join('')}</div>` : `
+    <div class="pane details" style="padding:8px 14px">
+      <div class="row"><span style="font:600 15px var(--head)">Working directory</span><span class="muted">4 files changed · 2 staged</span><span class="grow"></span>
+        <button class="tool">${ic('stash')}Stash</button><button class="tool">${ic('discard')}Discard all</button></div>
+    </div>
+    <div class="diffs pane" style="display:flex;flex-direction:column">
+      <div class="zones" style="flex:1">
+        <div class="zone"><div class="section-h">${ic('file')}Unstaged <span class="muted">2</span><span class="grow"></span><button class="tool">${ic('stage')}Stage all</button></div>${UNSTAGED.map(f => fileBlock(f, 'unstaged')).join('')}</div>
+        <div class="zone" style="display:flex;flex-direction:column"><div class="section-h">${ic('check')}Staged <span class="muted">2</span><span class="grow"></span><button class="tool">${ic('unstage')}Unstage all</button></div>
+          <div style="flex:1">${STAGED.map(f => fileBlock(f, 'staged')).join('')}</div>
+          <div class="commitbox"><textarea placeholder="Commit message">Pin the working directory first in history</textarea>
+            <div class="row"><button class="tool">${ic('ai')}Draft</button><span class="grow"></span><span class="muted kbd">Ctrl+Enter</span><button class="primary">${ic('commit')}Commit 2 files</button></div></div>
+        </div>
+      </div>
+    </div>`;
+
+  document.getElementById('root').innerHTML = `
+  <div class="app">
+    <div class="titlebar">${icon16}<span>Citadelle</span><span>—</span><span>citadelle</span>
+      <div class="win"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+    <div class="top">
+      <button class="switch">${ic('repo')}citadelle${ic('chevron')}</button>
+      <button class="switch">${ic('branch')}main${ic('chevron')}</button>
+      <span class="vsep"></span>
+      <button class="tool">${ic('fetch')}Fetch</button><button class="tool">${ic('pull')}Pull</button><button class="tool">${ic('push')}Push</button>
+      <button class="tool greyed" title="Untrusted repo action">${ic('run')}Deploy preview <span class="muted" style="font-size:10px">repo</span></button>
+      <span class="grow"></span>
+      <button class="palette-btn">${ic('search')}Search actions…<span class="grow"></span><span class="kbd">Ctrl+K</span></button>
+      <button class="icon" title="Run log">${ic('history')}</button>
+      <button class="icon" id="themeTop" title="Toggle theme">${ic(S.theme === 'dark' ? 'sun' : 'moon')}</button>
+      <button class="icon" title="Settings">${ic('settings')}</button>
+    </div>
+    <div class="banner">${ic('shield')}<span>This repo defines <b>3 actions</b>. They stay disabled until you review them.</span><span class="grow"></span><button>Review</button></div>
+    <div class="main">
+      <div class="pane hist">
+        <div class="section-h">${ic('history')}History</div>
+        <div class="hist-item wd ${S.sel === 'wd' ? 'selected' : ''}" data-sel="wd"><span class="dot"></span><span class="grow ellip"><b>Working directory</b></span><span class="muted">4 changes</span></div>
+        ${COMMITS.map(c => `<div class="hist-item ${S.sel === c.sha ? 'selected' : ''}" data-sel="${c.sha}"><span class="dot"></span>
+          <span class="grow ellip">${c.merge ? `<span class="muted">${ic('merge')}</span> ` : ''}${c.msg}</span>${c.refs.map(refHtml).join('')}<span class="muted" style="font-size:11.5px;white-space:nowrap">${c.when}</span></div>`).join('')}
+      </div>
+      <div class="right">${right}</div>
+    </div>
+  </div>
+  <div class="toast">${ic('warning')}<div><b>Push rejected</b><div class="muted">origin/main has 2 commits you don't have. Pull first. <u>Open Run log</u></div></div></div>
+  ${S.sheet ? sheetHtml() : ''}`;
+
+  document.querySelectorAll('[data-sel]').forEach(el => el.onclick = () => { S.sel = el.dataset.sel; render(); });
+  document.getElementById('themeTop').onclick = toggleTheme;
+  const sh = document.querySelector('.sheet'); if (sh) sh.onclick = e => { if (e.target === sh) { S.sheet = false; render(); } };
+  document.getElementById('vlabel').textContent = `${S.v} (${VARIANTS[S.v]}) · ${S.theme}`;
+}
+function refHtml([n, k]) { return `<span class="ref ${k === 'remote' ? 'remote' : k === 'tag' ? 'tag' : ''}">${k === 'tag' ? ic('tag') : k === 'head' ? ic('branch') : ''}${n}</span>`; }
+
+function sheetHtml() {
+  const svg = APP_ICON[S.v];
+  const sized = n => svg.replace('<svg', `<svg width="${n}" height="${n}"`);
+  const tokenNames = ['bg','panel','panel2','line','text','muted','accent','accent-soft','accent2','warn','add','del'];
+  const swatch = theme => {
+    const cs = getComputedStyle(document.documentElement);
+    // read tokens for the other theme by flipping temporarily
+    const prev = document.documentElement.dataset.theme; document.documentElement.dataset.theme = theme;
+    const vals = tokenNames.map(t => [t, getComputedStyle(document.documentElement).getPropertyValue('--' + t).trim()]);
+    document.documentElement.dataset.theme = prev;
+    const bg = vals[0][1], fg = vals[4][1];
+    return `<div class="set" style="background:${bg};color:${fg}"><div style="width:100%;font-weight:600;margin-bottom:4px">${theme}</div>${vals.map(([t, v]) => `<span><i style="background:${v}"></i>${t}<br>${v}</span>`).join('')}</div>`;
+  };
+  return `<div class="sheet"><div class="card">
+    <div class="row"><h2 class="grow">${S.v} · ${VARIANTS[S.v]}</h2><button class="icon" onclick="S.sheet=false;render()">${ic('close')}</button></div>
+    <div class="muted">${NOTES[S.v]}</div>
+    <h4>App icon</h4>
+    <div class="sizes">${[256, 128, 64, 48, 32, 24, 16].map(n => `<figure>${sized(n)}<figcaption>${n}px</figcaption></figure>`).join('')}</div>
+    <h4>On the taskbar</h4>
+    <div class="taskbars">${['light', 'dark'].map(t => `<div class="taskbar ${t}"><span class="ph" style="background:#4a8fe7"></span><span class="ph" style="background:#e7a24a"></span>${sized(24)}<span class="ph" style="background:#57b26a"></span><span class="ph" style="background:#8b6fd6"></span></div>`).join('')}</div>
+    <h4>In-app icons (${Object.keys(ICONS).length})</h4>
+    <div class="iconsgrid">${Object.keys(ICONS).map(n => `<div>${ic(n)}${n}</div>`).join('')}</div>
+    <h4>Theme tokens</h4>
+    <div class="swatches">${swatch('light')}${swatch('dark')}</div>
+  </div></div>`;
+}
+
+function setVariant(v) { S.v = v; const u = new URL(location); u.searchParams.set('variant', v); history.replaceState(null, '', u); render(); }
+function cycle(d) { const k = Object.keys(VARIANTS); setVariant(k[(k.indexOf(S.v) + d + k.length) % k.length]); }
+function toggleTheme() { S.theme = S.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('cit-theme', S.theme); } catch {} render(); }
+document.getElementById('prev').onclick = () => cycle(-1);
+document.getElementById('next').onclick = () => cycle(1);
+document.getElementById('themeBtn').onclick = toggleTheme;
+document.getElementById('sheetBtn').onclick = () => { S.sheet = !S.sheet; render(); };
+addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') cycle(-1); else if (e.key === 'ArrowRight') cycle(1);
+  else if (e.key.toLowerCase() === 't') toggleTheme();
+  else if (e.key.toLowerCase() === 'i') { S.sheet = !S.sheet; render(); }
+  else if (e.key === 'Escape' && S.sheet) { S.sheet = false; render(); }
+});
+render();
+</script>
+</body>
+</html>
