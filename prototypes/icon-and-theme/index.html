@@ -49,8 +49,8 @@
 }
 :root[data-v="C"] {
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --head: "Sitka Subheading", "Sitka Text", Georgia, serif;
-  --mono: "Cascadia Code", Consolas, monospace; --radius: 10px; --radius-lg: 16px; --gap: 10px;
-  --row: 36px; --shadow: 0 1px 2px rgba(30,20,80,.06), 0 6px 20px rgba(30,20,80,.07); --stroke: 1.6; --cap: round;
+  --mono: "Cascadia Code", Consolas, monospace; --radius: 6px; --radius-lg: 9px; --gap: 5px;
+  --row: 32px; --shadow: 0 1px 2px rgba(30,20,80,.06), 0 6px 20px rgba(30,20,80,.07); --stroke: 1.6; --cap: round;
   --bg: #ecebf4; --panel: #ffffff; --panel2: #f2f0f8; --line: #e0dcec; --text: #1d1a33; --muted: #6e6a86;
   --accent: #463c9e; --on-accent: #fff; --accent-soft: #e7e3fa; --accent2: #b8861c;
   --warn: #b8861c; --warn-soft: #f8edd2; --add: #e2f4e6; --add-text: #2a7a40; --del: #fbe3e6; --del-text: #b23a4c; --sel: #fbefc0;
@@ -268,11 +268,46 @@ const APP_ICON = {
       <circle cx="86" cy="84" r="14" fill="#2a2370"/><circle cx="170" cy="84" r="14" fill="#2a2370"/><circle cx="128" cy="134" r="14" fill="#f8e3a6" stroke="#2a2370" stroke-width="8"/>
     </svg>`,
 };
+/* Star-fort app icons for C (round 2), after the plan of the Citadelle de Lille.
+   fort(): a bastioned polygon. Each bastion = flank root on the curtain, shoulder, salient, shoulder, root. */
+function polar(cx, cy, r, deg) { const t = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(t), cy + r * Math.sin(t)]; }
+function fort(n, cx, cy, R, o = {}) {
+  const step = 360 / n, rot = o.rot || 0, a = o.a ?? step * .34, b = o.b ?? step * .29, sh = o.sh ?? .7, rt = o.rt ?? .6;
+  const pts = [];
+  for (let i = 0; i < n; i++) { const t = rot + i * step;
+    pts.push(polar(cx, cy, R * rt, t - b), polar(cx, cy, R * sh, t - a), polar(cx, cy, R, t), polar(cx, cy, R * sh, t + a), polar(cx, cy, R * rt, t + b)); }
+  return 'M' + pts.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z';
+}
+function ravelins(n, cx, cy, R, o = {}) {
+  const step = 360 / n, rot = o.rot || 0; let d = '';
+  for (let i = 0; i < n; i++) { const t = rot + i * step + step / 2;
+    const p = [polar(cx, cy, R * .58, t - step * .1), polar(cx, cy, R * .86, t), polar(cx, cy, R * .58, t + step * .1)];
+    d += 'M' + p.map(q => q.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z'; }
+  return d;
+}
+function poly(n, cx, cy, r, rot = 0) { return 'M' + Array.from({ length: n }, (_, i) => polar(cx, cy, r, rot + i * 360 / n).map(v => v.toFixed(1)).join(' ')).join('L') + 'Z'; }
+const PLATE = id => `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a4fc4"/><stop offset="1" stop-color="#241e63"/></linearGradient>
+  <linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5d27a"/><stop offset="1" stop-color="#c4901f"/></linearGradient></defs>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#${id})"/>`;
+const ICON_CANDIDATES = {
+  C1: { name: 'Five bastions', note: 'Gold five-bastion fort, violet courtyard, one commit at the centre.', svg: (() => { const f = fort(5, 128, 134, 112); return `<svg viewBox="0 0 256 256">${PLATE('k1')}
+      <path d="${f}" fill="url(#k1g)"/><path d="${poly(5, 128, 134, 34)}" fill="#2a2370"/><circle cx="128" cy="134" r="12" fill="#f5d27a"/></svg>`; })() },
+  C2: { name: 'Lille plan', note: 'Five bastions with ravelins between them and a moat line around, as on the Lille plan.', svg: (() => { const f = fort(5, 128, 134, 96), r = ravelins(5, 128, 134, 110);
+      return `<svg viewBox="0 0 256 256">${PLATE('k2')}
+      <path d="${f}" fill="none" stroke="#9d8cf0" stroke-width="34" stroke-linejoin="round"/><path d="${f}" fill="none" stroke="#3a318f" stroke-width="22" stroke-linejoin="round"/>
+      <path d="${r}" fill="#e2b54a"/><path d="${f}" fill="url(#k2g)"/><path d="${poly(5, 128, 134, 28)}" fill="#2a2370"/><circle cx="128" cy="134" r="10" fill="#f5d27a"/></svg>`; })() },
+  C3: { name: 'Five bastions + graph', note: 'Five-bastion fort; the courtyard holds a branch merging (three commits, two paths).', svg: (() => { const f = fort(5, 128, 134, 112); return `<svg viewBox="0 0 256 256">${PLATE('k3')}
+      <path d="${f}" fill="url(#k3g)"/><path d="${poly(5, 128, 134, 46)}" fill="#2a2370"/>
+      <path d="M111 114v40M145 114c0 22-34 18-34 40" fill="none" stroke="#f5d27a" stroke-width="8" stroke-linecap="round"/>
+      <circle cx="111" cy="114" r="8" fill="#f5d27a"/><circle cx="145" cy="114" r="8" fill="#f5d27a"/><circle cx="111" cy="156" r="9" fill="#2a2370" stroke="#f5d27a" stroke-width="6"/></svg>`; })() },
+  C4: { name: 'Four bastions', note: 'Four-bastion square fort, set on its point, commit at the centre.', svg: (() => { const f = fort(4, 128, 128, 112); return `<svg viewBox="0 0 256 256">${PLATE('k4')}
+      <path d="${f}" fill="url(#k4g)"/><path d="${poly(4, 128, 128, 36, 45)}" fill="#2a2370"/><circle cx="128" cy="128" r="12" fill="#f5d27a"/></svg>`; })() },
+};
 const VARIANTS = { A: 'Keep', B: 'Bastion', C: 'Crest' };
 const NOTES = {
   A: 'Warm stone and terracotta. Flat bordered panes, rounded 1.75px line icons, Segoe UI Variable. App icon: a tower whose windows are a commit line.',
   B: 'Blueprint ink with a cyan accent (blue in light). Dense rows, square corners, hairline grid behind panes, square-cap 2px icons, Bahnschrift + Cascadia Mono. App icon: a Vauban star fort with three commits at its bastion tips.',
-  C: 'Violet night and gold. Floating rounded cards with soft shadows, duotone icons, Sitka serif headings. App icon: a gold shield whose charge is a pall (Y), read as two branches merging.',
+  C: 'Violet night and gold. Floating cards (round 2: tighter 5px gaps, 6/9px radii) with soft shadows, duotone icons, Sitka serif headings. App icon: star-fort candidates after the Citadelle de Lille plan; pick one with 1–4 or click it.',
 };
 
 /* ---------- fake data ---------- */
@@ -303,7 +338,8 @@ const COMMIT_FILES = [
 ];
 
 /* ---------- state ---------- */
-const S = { v: new URLSearchParams(location.search).get('variant') || 'A', theme: 'dark', sel: 'wd', sheet: false };
+const S = { v: new URLSearchParams(location.search).get('variant') || 'A', theme: 'dark', sel: 'wd', sheet: false, icon: 'C1' };
+const appIcon = () => S.v === 'C' ? ICON_CANDIDATES[S.icon].svg : APP_ICON[S.v];
 if (!VARIANTS[S.v]) S.v = 'A';
 try { S.theme = localStorage.getItem('cit-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch {}
 
@@ -324,7 +360,7 @@ function render() {
   document.documentElement.dataset.v = S.v;
   document.documentElement.dataset.theme = S.theme;
   document.title = `Citadelle look — ${S.v} ${VARIANTS[S.v]}`;
-  const icon16 = APP_ICON[S.v].replace('<svg', '<svg width="16" height="16"');
+  const icon16 = appIcon().replace('<svg', '<svg width="16" height="16"');
   const sel = S.sel === 'wd' ? null : COMMITS.find(c => c.sha === S.sel);
   const right = sel ? `
     <div class="pane details">
@@ -382,13 +418,14 @@ function render() {
 
   document.querySelectorAll('[data-sel]').forEach(el => el.onclick = () => { S.sel = el.dataset.sel; render(); });
   document.getElementById('themeTop').onclick = toggleTheme;
-  const sh = document.querySelector('.sheet'); if (sh) sh.onclick = e => { if (e.target === sh) { S.sheet = false; render(); } };
+  const sh = document.querySelector('.sheet'); document.querySelectorAll('[data-icon]').forEach(el => el.onclick = () => { S.icon = el.dataset.icon; render(); });
+  if (sh) sh.onclick = e => { if (e.target === sh) { S.sheet = false; render(); } };
   document.getElementById('vlabel').textContent = `${S.v} (${VARIANTS[S.v]}) · ${S.theme}`;
 }
 function refHtml([n, k]) { return `<span class="ref ${k === 'remote' ? 'remote' : k === 'tag' ? 'tag' : ''}">${k === 'tag' ? ic('tag') : k === 'head' ? ic('branch') : ''}${n}</span>`; }
 
 function sheetHtml() {
-  const svg = APP_ICON[S.v];
+  const svg = appIcon();
   const sized = n => svg.replace('<svg', `<svg width="${n}" height="${n}"`);
   const tokenNames = ['bg','panel','panel2','line','text','muted','accent','accent-soft','accent2','warn','add','del'];
   const swatch = theme => {
@@ -403,7 +440,7 @@ function sheetHtml() {
   return `<div class="sheet"><div class="card">
     <div class="row"><h2 class="grow">${S.v} · ${VARIANTS[S.v]}</h2><button class="icon" onclick="S.sheet=false;render()">${ic('close')}</button></div>
     <div class="muted">${NOTES[S.v]}</div>
-    <h4>App icon</h4>
+    ${S.v === 'C' ? `<h4>Star-fort candidates</h4><div class="sizes">${Object.entries(ICON_CANDIDATES).map(([k, c]) => `<figure data-icon="${k}" style="max-width:200px;cursor:pointer;padding:8px;border-radius:12px;${k === S.icon ? 'outline:2px solid var(--accent)' : ''}">${c.svg.replace('<svg', '<svg width="128" height="128"')}<figcaption><b>${k.slice(1)} · ${c.name}</b><br>${c.note}</figcaption></figure>`).join('')}</div><h4>Selected: ${ICON_CANDIDATES[S.icon].name}</h4>` : '<h4>App icon</h4>'}
     <div class="sizes">${[256, 128, 64, 48, 32, 24, 16].map(n => `<figure>${sized(n)}<figcaption>${n}px</figcaption></figure>`).join('')}</div>
     <h4>On the taskbar</h4>
     <div class="taskbars">${['light', 'dark'].map(t => `<div class="taskbar ${t}"><span class="ph" style="background:#4a8fe7"></span><span class="ph" style="background:#e7a24a"></span>${sized(24)}<span class="ph" style="background:#57b26a"></span><span class="ph" style="background:#8b6fd6"></span></div>`).join('')}</div>
@@ -426,6 +463,7 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') cycle(-1); else if (e.key === 'ArrowRight') cycle(1);
   else if (e.key.toLowerCase() === 't') toggleTheme();
   else if (e.key.toLowerCase() === 'i') { S.sheet = !S.sheet; render(); }
+  else if (S.v === 'C' && ICON_CANDIDATES['C' + e.key]) { S.icon = 'C' + e.key; render(); }
   else if (e.key === 'Escape' && S.sheet) { S.sheet = false; render(); }
 });
 render();
