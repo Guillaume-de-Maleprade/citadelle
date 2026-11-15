@@ -16,6 +16,10 @@ _Avoid_: Action name, key
 The text an action shows wherever it appears; free to change without affecting its identity.
 _Avoid_: Title, name
 
+**Description**:
+The one line of text that explains what an action does, shown in its tooltip above the command it runs.
+_Avoid_: Help text, tooltip (the tooltip also shows the command and shortcut)
+
 **Place**:
 A spot in the window where an action can appear: the toolbar, the command palette, or the context menu of a commit, the working directory, a file or a branch.
 _Avoid_: Scope, context, location, target
