@@ -1,10 +1,10 @@
-# simple-git
+# Citadelle
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues and specs live in GitHub Issues on `Guillaume-de-Maleprade/simple-git` (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
+Issues and specs live in GitHub Issues on `Guillaume-de-Maleprade/citadelle` (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

@@ -1,4 +1,4 @@
-# simple-git
+# Citadelle
 
 A minimal desktop Git client where every button and context-menu entry is a user-defined action.
 
