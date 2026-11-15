@@ -1,0 +1,709 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Lives only on branch prototype/action-editor.
+  Question (ticket "Prototype the action editor form"): how does the form for adding or editing
+  an action look and behave — its fields, the live preview of the resolved command for the
+  current selection, the Test button, the config-change history with per-action undo, and the
+  unreviewed mark? Reached by right-clicking a toolbar button or a context-menu entry.
+  Three structurally different variants, switchable with ?variant=A|B|C, the bottom bar, or ← →.
+    A  Dialog   — modal form over the window; preview frozen to the selection at open time.
+    B  Drawer   — non-modal drawer over the right side; the history stays clickable and the
+                  preview follows the live selection, per place.
+    C  Manager  — full "Actions" screen: every action listed by layer, editor in the middle,
+                  a sample-selection sandbox + history on the right.
+  Host window is a cut-down copy of the settled three-pane layout. Fake data, no persistence,
+  Test never runs anything (canned output).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Action editor prototype</title>
+<style>
+:root {
+  --bg: #f6f4ef; --panel: #fffdf8; --panel2: #efece4; --line: #ddd8cc; --text: #26241f; --muted: #7a7466;
+  --accent: #2f7d6d; --accent-soft: #d9ece6; --warn: #b8741a; --warn-soft: #f7ead2;
+  --add: #e3f1dc; --add-text: #2d6a1f; --del: #f6dfdb; --del-text: #9a3324;
+  --radius: 8px; --mono: "Cascadia Code", Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  --bg: #17191c; --panel: #1f2226; --panel2: #262a2f; --line: #33383e; --text: #e4e1d8; --muted: #8d8a80;
+  --accent: #5cc3ab; --accent-soft: #1d3a34; --warn: #e3a64a; --warn-soft: #3a2f1d;
+  --add: #1f3320; --add-text: #9fd78a; --del: #3a2120; --del-text: #f09a8c;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+button { font: inherit; color: inherit; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.small { padding: 1px 7px; font-size: 11px; }
+button:disabled, .greyed { opacity: .42; cursor: not-allowed; }
+button.ghost { background: transparent; border-color: transparent; }
+input, textarea, select { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; width: 100%; }
+input[type=checkbox] { width: auto; }
+textarea { resize: vertical; }
+label.f { display: block; font-size: 11px; color: var(--muted); margin: 10px 0 3px; }
+label.f .req { color: var(--del-text); }
+.hint { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.err { font-size: 11px; color: var(--del-text); margin-top: 3px; }
+.okc { color: var(--add-text); }
+.mono { font-family: var(--mono); font-size: 12px; }
+.muted { color: var(--muted); }
+.row { display: flex; align-items: center; gap: 8px; }
+.wrap { flex-wrap: wrap; }
+.grow { flex: 1; min-width: 0; }
+.ellip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app { height: 100vh; display: flex; flex-direction: column; }
+.tag { font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 4px; background: var(--panel2); color: var(--muted); white-space: nowrap; }
+.tag.repo { background: var(--warn-soft); color: var(--warn); }
+.tag.user { background: var(--accent-soft); color: var(--accent); }
+.tag.unrev { background: var(--warn); color: #fff; }
+.tag.off { background: var(--del); color: var(--del-text); }
+.tag.ovr { background: var(--add); color: var(--add-text); }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+.ref { font-size: 11px; padding: 0 6px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.section-h { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 10px 0 4px; display: flex; align-items: center; gap: 6px; }
+.box { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.chip { display: inline-block; font-family: var(--mono); font-size: 11px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); cursor: pointer; margin: 2px 3px 2px 0; }
+.chip:hover { border-color: var(--accent); }
+.chip.na { opacity: .45; text-decoration: line-through; }
+pre.cmd { margin: 0; padding: 8px 10px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-all; background: var(--panel2); border-radius: 6px; }
+pre.cmd .v { background: var(--accent-soft); color: var(--accent); border-radius: 3px; }
+pre.cmd .miss { background: var(--del); color: var(--del-text); border-radius: 3px; }
+pre.out { margin: 6px 0 0; padding: 8px 10px; font-family: var(--mono); font-size: 11px; white-space: pre-wrap; background: #111; color: #ddd; border-radius: 6px; max-height: 140px; overflow: auto; }
+.cmd-edit { font-family: var(--mono); font-size: 12px; min-height: 58px; }
+.places { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 12px; }
+.places label { display: flex; gap: 6px; align-items: center; }
+.inputs-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.inputs-table td, .inputs-table th { padding: 3px 4px; text-align: left; border-bottom: 1px solid var(--line); }
+.inputs-table th { font-size: 11px; color: var(--muted); font-weight: 500; }
+.inputs-table input, .inputs-table select { padding: 2px 5px; }
+.hist-ch { border-left: 2px solid var(--line); padding: 4px 0 8px 10px; margin-left: 4px; position: relative; }
+.hist-ch::before { content: ""; position: absolute; left: -5px; top: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.hist-ch.agent::before { background: var(--warn); }
+.hist-ch .d { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.hist-ch .d ins { text-decoration: none; color: var(--add-text); }
+.hist-ch .d del { color: var(--del-text); }
+.unrev-bar { background: var(--warn-soft); border: 1px solid var(--warn); color: var(--text); border-radius: 6px; padding: 6px 10px; display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+
+/* host window */
+.top { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.main { flex: 1; display: grid; grid-template-columns: 360px 1fr; min-height: 0; position: relative; }
+.left { border-right: 1px solid var(--line); overflow: auto; background: var(--panel); }
+.right { overflow: auto; padding: 0 12px 12px; }
+.hist-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); cursor: default; }
+.hist-item:hover { background: var(--panel2); }
+.hist-item.selected { background: var(--accent-soft); }
+.hist-item .cd { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--accent); flex: none; }
+.hist-item.wd .cd { border-style: dashed; border-color: var(--warn); }
+.file { display: flex; align-items: center; gap: 6px; padding: 3px 8px; cursor: default; border-radius: 4px; }
+.file:hover { background: var(--panel2); }
+.file.selected { background: var(--accent-soft); }
+.st-M { color: var(--warn); } .st-A { color: var(--add-text); } .st-D { color: var(--del-text); }
+.tb-act { position: relative; }
+.tb-act .dot { position: absolute; top: -2px; right: -2px; }
+
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: flex-start; justify-content: center; padding-top: 5vh; z-index: 50; }
+.dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: min(720px, 94vw); max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+.dialog h2 { font-size: 15px; margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+.dialog .body { padding: 4px 16px 12px; overflow: auto; }
+.dialog .foot { padding: 10px 16px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+.ctx { position: fixed; z-index: 60; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-width: 230px; padding: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.ctx .it { padding: 5px 10px; border-radius: 5px; display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.ctx .it:hover:not(.greyed) { background: var(--accent-soft); }
+.ctx .sep { height: 1px; background: var(--line); margin: 4px 0; }
+.ctx .cap { font-size: 10px; color: var(--muted); padding: 2px 10px; }
+.toast { position: fixed; right: 16px; bottom: 70px; background: var(--text); color: var(--bg); padding: 8px 12px; border-radius: 8px; max-width: 460px; font-size: 12px; z-index: 70; }
+
+/* B drawer */
+.drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(560px, 62%); background: var(--panel); border-left: 1px solid var(--line); box-shadow: -10px 0 30px rgba(0,0,0,.15); display: flex; flex-direction: column; z-index: 30; }
+.drawer .dh { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+.drawer .tabs { display: flex; gap: 2px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+.drawer .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 6px 10px; }
+.drawer .tabs button.on { border-bottom-color: var(--accent); color: var(--accent); }
+.drawer .db { flex: 1; overflow: auto; padding: 4px 14px 14px; }
+.drawer .df { padding: 10px 14px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+.place-prev { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; }
+.place-prev .ph { display: flex; gap: 6px; align-items: center; font-size: 12px; margin-bottom: 4px; }
+
+/* C manager */
+.mgr { flex: 1; display: grid; grid-template-columns: 260px 1fr 340px; min-height: 0; }
+.mgr > div { overflow: auto; min-height: 0; }
+.mgr .list { border-right: 1px solid var(--line); background: var(--panel); }
+.mgr .list .grp { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 10px 10px 4px; }
+.mgr .list .li { padding: 6px 10px; display: flex; gap: 6px; align-items: center; cursor: pointer; border-left: 3px solid transparent; }
+.mgr .list .li:hover { background: var(--panel2); }
+.mgr .list .li.on { background: var(--accent-soft); border-left-color: var(--accent); }
+.mgr .list .li.off .lbl { text-decoration: line-through; color: var(--muted); }
+.mgr .ed { padding: 4px 18px 18px; }
+.mgr .side { border-left: 1px solid var(--line); background: var(--panel); padding: 4px 14px 14px; }
+
+#switcher { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 100; background: #111; color: #fff; border-radius: 999px; padding: 4px; display: flex; gap: 4px; align-items: center; box-shadow: 0 6px 24px rgba(0,0,0,.4); font: 12px system-ui; }
+#switcher button { background: #333; color: #fff; border: 0; border-radius: 999px; padding: 4px 10px; }
+#switcher span { padding: 0 8px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="switcher">
+  <button id="prev">←</button><span id="vlabel"></span><button id="next">→</button>
+</div>
+<script>
+// ---------------------------------------------------------------- fake data
+const REPO = 'C:/code/simple-git';
+const HEAD = 'feature/action-editor';
+const COMMITS = [
+  { sha: 'a41c9e2', msg: 'Add trust review dialog', author: 'Guillaume', when: '2h', refs: ['feature/action-editor'],
+    files: [{ p: 'src/trust/review.ts', s: 'M' }, { p: 'src/trust/history.ts', s: 'A' }] },
+  { sha: '7be03f1', msg: 'Read actions from TOML layers', author: 'Guillaume', when: '5h', refs: [],
+    files: [{ p: 'src/config/load.rs', s: 'M' }, { p: 'src/config/merge.rs', s: 'A' }, { p: 'Cargo.toml', s: 'M' }] },
+  { sha: '19d2c40', msg: 'Initial window shell', author: 'Guillaume', when: '1d', refs: ['master', 'origin/master'],
+    files: [{ p: 'src/main.rs', s: 'A' }, { p: 'README.md', s: 'M' }] },
+];
+const WD_FILES = [{ p: 'src/editor/form.ts', s: 'M' }, { p: 'src/editor/preview.ts', s: 'A' }, { p: 'old/notes.txt', s: 'D' }];
+const BRANCHES = ['feature/action-editor', 'master', 'spike/gitoxide'];
+const PLACES = ['toolbar', 'palette', 'commit', 'working', 'file', 'branch'];
+const PLACE_VARS = {
+  toolbar: [], palette: [], working: [],
+  commit: ['sha', 'shas'], file: ['file', 'files', 'sha'], branch: ['branch'],
+};
+const ALL_VARS = ['repo', 'head', 'sha', 'shas', 'file', 'files', 'branch'];
+const ICONS = ['', 'arrow-up', 'arrow-down', 'git-branch', 'copy', 'trash', 'tag', 'terminal', 'check', 'undo', 'external'];
+const INPUT_TYPES = ['text', 'choice', 'checkbox', 'branch'];
+
+let actions = [
+  { id: 'push', label: 'Push', command: 'git push ${force}', places: ['toolbar', 'palette'], layer: 'built-in', icon: 'arrow-up', shortcut: 'ctrl+shift+p',
+    inputs: [{ name: 'force', type: 'checkbox', title: 'Force with lease', default: '--force-with-lease' }], confirm: false, multi: false, enabled: true },
+  { id: 'pull', label: 'Pull', command: 'git pull --rebase', places: ['toolbar', 'palette'], layer: 'built-in', icon: 'arrow-down', shortcut: '', inputs: [], confirm: false, multi: false, enabled: true },
+  { id: 'cherry-pick', label: 'Cherry-pick', command: 'git cherry-pick ${shas}', places: ['commit', 'palette'], layer: 'built-in', icon: '', shortcut: '', inputs: [], confirm: false, multi: true, enabled: true },
+  { id: 'reset-hard', label: 'Reset branch here (hard)', command: 'git reset --hard ${sha}', places: ['commit'], layer: 'built-in', icon: 'undo', shortcut: '', inputs: [], confirm: 'Discard every uncommitted change?', multi: false, enabled: true },
+  { id: 'copy-sha', label: 'Copy SHA', command: 'printf %s ${sha} | clip', places: ['commit'], layer: 'user', icon: 'copy', shortcut: '', inputs: [], confirm: false, multi: false, enabled: true },
+  { id: 'open-in-code', label: 'Open in VS Code', command: 'code ${files}', places: ['file', 'working'], layer: 'user', icon: 'external', shortcut: '', inputs: [], confirm: false, multi: true, enabled: true, unreviewed: true },
+  { id: 'rebase-onto', label: 'Rebase current onto…', command: 'git rebase ${branch}', places: ['branch'], layer: 'user', icon: 'git-branch', shortcut: '', inputs: [], confirm: true, multi: false, enabled: false },
+  { id: 'cargo-check', label: 'cargo check', command: 'cargo check ${flags}', places: ['toolbar', 'palette'], layer: 'repo', icon: 'terminal', shortcut: '', inputs: [{ name: 'flags', type: 'choice', title: 'Flags', default: '', options: ['', '--release', '--all-targets'] }], confirm: false, multi: false, enabled: true },
+];
+const BUILTIN_ORIG = Object.fromEntries(actions.filter(a => a.layer === 'built-in').map(a => [a.id, JSON.parse(JSON.stringify(a))]));
+let history = [
+  { id: 'open-in-code', when: '10 min ago', by: 'agent (MCP)', diff: [['command', 'code ${file}', 'code ${files}'], ['multi', 'false', 'true'], ['places', 'file', 'file, working']] },
+  { id: 'open-in-code', when: 'yesterday', by: 'you (form)', diff: [['(created)', '', 'Open in VS Code']] },
+  { id: 'copy-sha', when: '3 days ago', by: 'you (CLI)', diff: [['command', 'echo ${sha} | clip', 'printf %s ${sha} | clip']] },
+  { id: 'copy-sha', when: '3 days ago', by: 'you (form)', diff: [['(created)', '', 'Copy SHA']] },
+  { id: 'push', when: 'last week', by: 'you (form)', diff: [['shortcut', '', 'ctrl+shift+p']] },
+];
+
+// ---------------------------------------------------------------- state
+const VARIANTS = [['A', 'Dialog'], ['B', 'Drawer'], ['C', 'Manager']];
+const params = new URLSearchParams(location.search);
+let variant = params.get('variant') || 'A';
+let sel = { kind: 'commit', shas: ['a41c9e2'], files: [] };  // kind: commit | wd
+let editor = null;  // { draft, origId, isNew, tab, testOut, sample }
+let screen = 'window'; // C uses 'manager'
+let ctx = null;
+let toastMsg = '';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+const q = v => "'" + String(v).replace(/'/g, "'\\''") + "'";
+function toast(m) { toastMsg = m; render(); clearTimeout(toast.t); toast.t = setTimeout(() => { toastMsg = ''; render(); }, 3500); }
+
+// ---------------------------------------------------------------- resolution
+function selectionVars(s) {
+  const v = { repo: REPO, head: HEAD };
+  if (s.kind === 'commit' && s.shas.length) { v.sha = s.shas.length === 1 ? s.shas[0] : undefined; v.shas = s.shas; }
+  if (s.files.length) { v.file = s.files.length === 1 ? s.files[0] : undefined; v.files = s.files; }
+  if (s.branch) v.branch = s.branch;
+  return v;
+}
+function usedVars(cmd) { return [...cmd.matchAll(/\$\{([a-zA-Z_][\w-]*)\}/g)].map(m => m[1]); }
+// returns {html, text, missing:[], plural}
+function resolve(a, s, inputVals) {
+  const sv = selectionVars(s), missing = [];
+  const inputNames = (a.inputs || []).map(i => i.name);
+  let text = '', html = '', last = 0;
+  for (const m of a.command.matchAll(/\$\{([a-zA-Z_][\w-]*)\}/g)) {
+    const pre = a.command.slice(last, m.index); text += pre; html += esc(pre); last = m.index + m[0].length;
+    const n = m[1];
+    let val;
+    if (inputNames.includes(n)) {
+      const inp = a.inputs.find(i => i.name === n);
+      const raw = inputVals && n in inputVals ? inputVals[n] : inp.default;
+      val = raw === '' ? '' : q(raw);
+    } else if (n === 'shas' || n === 'files') {
+      const arr = sv[n]; if (arr && arr.length) val = arr.map(q).join(' ');
+    } else if (sv[n] !== undefined) val = q(sv[n]);
+    if (val === undefined) { missing.push(n); html += `<span class="miss">\${${esc(n)}}</span>`; text += m[0]; }
+    else { html += `<span class="v" title="\${${esc(n)}}">${esc(val)}</span>`; text += val; }
+  }
+  const tail = a.command.slice(last); text += tail; html += esc(tail);
+  const count = s.kind === 'commit' ? s.shas.length : 1;
+  const multiSel = count > 1 || s.files.length > 1;
+  return { html, text, missing, tooMany: multiSel && !a.multi };
+}
+function varsAvailableIn(place) { return ['repo', 'head', ...PLACE_VARS[place]]; }
+function validate(d, origId) {
+  const e = {};
+  if (!d.label.trim()) e.label = 'A label is required.';
+  if (!d.id.trim()) e.id = 'An id is required.';
+  else if (!/^[a-z0-9][a-z0-9-]*$/.test(d.id)) e.id = 'Lowercase letters, digits and dashes.';
+  else if (d.id !== origId && actions.some(a => a.id === d.id)) e.id = `"${d.id}" already exists — saving would override it.`;
+  if (!d.command.trim()) e.command = 'A command is required.';
+  const inputNames = d.inputs.map(i => i.name);
+  const unknown = usedVars(d.command).filter(n => !ALL_VARS.includes(n) && !inputNames.includes(n));
+  if (unknown.length) e.command = `Unknown variable: ${unknown.map(n => '${' + n + '}').join(', ')}`;
+  d.inputs.forEach((i, k) => { if (ALL_VARS.includes(i.name)) e['in' + k] = `"${i.name}" is a built-in variable.`; });
+  const plural = usedVars(d.command).filter(n => n === 'shas' || n === 'files');
+  if (plural.length && !d.multi) e.multi = `Uses \${${plural[0]}} — tick "several items" or it only ever gets one.`;
+  return e;
+}
+// per place, which variables the command needs but the place can never fill
+function placeGaps(d) {
+  const inputNames = d.inputs.map(i => i.name);
+  const need = usedVars(d.command).filter(n => !inputNames.includes(n));
+  const out = {};
+  for (const p of d.places) {
+    if (p === 'toolbar' || p === 'palette') { out[p] = []; continue; } // filled from the selection when it has any
+    const avail = varsAvailableIn(p);
+    out[p] = need.filter(n => !avail.includes(n));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- actions on editor
+function openEditor(id, opts = {}) {
+  const a = id ? actions.find(x => x.id === id) : null;
+  const draft = a ? clone(a) : { id: '', label: '', command: '', places: opts.place ? [opts.place] : ['palette'], layer: 'user', icon: '', shortcut: '', inputs: [], confirm: false, multi: false, enabled: true };
+  if (!a) draft._autoId = true;
+  draft.saveTo = a ? (a.layer === 'repo' ? 'repo' : 'user') : 'user';
+  editor = { draft, origId: a ? a.id : null, isNew: !a, tab: 'edit', testOut: null, frozenSel: clone(sel),
+    sample: { kind: 'commit', shas: ['a41c9e2'], files: [], branch: 'master' }, sampleKind: 'commit' };
+  if (variant === 'C') screen = 'manager';
+  ctx = null; render();
+}
+function closeEditor() { editor = null; if (variant !== 'C') screen = 'window'; render(); }
+function saveEditor() {
+  const d = editor.draft, e = validate(d, editor.origId);
+  const blocking = ['label', 'id', 'command'].filter(k => e[k] && !(k === 'id' && e.id.includes('override')));
+  if (blocking.length || Object.keys(e).some(k => k.startsWith('in'))) { toast('Fix the marked fields first.'); return; }
+  const before = editor.origId ? actions.find(a => a.id === editor.origId) : null;
+  const out = clone(d); delete out._autoId; delete out.saveTo; delete out.unreviewed;
+  out.layer = before && before.layer === 'built-in' ? 'built-in' : d.saveTo;
+  const diff = [];
+  if (!before) diff.push(['(created)', '', out.label]);
+  else for (const k of ['label', 'command', 'places', 'multi', 'confirm', 'icon', 'shortcut', 'enabled', 'inputs'])
+    if (JSON.stringify(before[k]) !== JSON.stringify(out[k])) diff.push([k, fmt(before[k]), fmt(out[k])]);
+  if (before) actions = actions.map(a => a.id === editor.origId ? out : a); else actions.push(out);
+  history.unshift({ id: out.id, when: 'just now', by: 'you (form)', diff: diff.length ? diff : [['(saved, no change)', '', '']] });
+  const where = out.layer === 'built-in' ? 'override in the user file (only the changed fields)' : (out.layer === 'repo' ? 'repo file' : 'user file');
+  toast(`Saved "${out.label}" to the ${where}.` + (before && before.unreviewed ? ' Unreviewed mark cleared.' : ''));
+  if (variant === 'C') { editor.origId = out.id; editor.isNew = false; editor.draft = clone(out); editor.draft.saveTo = out.layer === 'repo' ? 'repo' : 'user'; render(); }
+  else closeEditor();
+}
+function fmt(v) { return Array.isArray(v) ? (v.length && typeof v[0] === 'object' ? v.map(i => i.name).join(', ') : v.join(', ')) : String(v ?? ''); }
+function undoChange(i) {
+  const h = history[i];
+  const latest = history.findIndex(x => x.id === h.id);
+  if (latest !== i) { toast(`Refused: "${h.id}" changed again since — undo the newer change first.`); return; }
+  history.splice(i, 1);
+  const a = actions.find(x => x.id === h.id);
+  if (h.diff[0][0] === '(created)') { actions = actions.filter(x => x.id !== h.id); toast(`Undid: "${h.id}" removed.`); if (editor) closeEditor(); return; }
+  for (const [k, from] of h.diff) {
+    if (k === 'command' || k === 'label' || k === 'icon' || k === 'shortcut') a[k] = from;
+    if (k === 'multi' || k === 'enabled') a[k] = from === 'true';
+    if (k === 'places') a.places = from ? from.split(', ') : [];
+  }
+  delete a.unreviewed;
+  if (editor && editor.origId === h.id) { editor.draft = clone(a); editor.draft.saveTo = a.layer === 'repo' ? 'repo' : 'user'; }
+  toast(`Undid the change to "${h.id}" from ${h.when}.`);
+}
+function runTest(s) {
+  const d = editor.draft, r = resolve(d, s);
+  if (r.missing.length) { editor.testOut = { err: `Can't test: \${${r.missing[0]}} is not filled by this selection.` }; render(); return; }
+  if (r.tooMany) { editor.testOut = { err: 'Several items selected and "several items" is off — this would be greyed out.' }; render(); return; }
+  editor.testOut = { cmd: r.text, running: true }; render();
+  setTimeout(() => {
+    if (!editor || !editor.testOut) return;
+    const fake = d.command.startsWith('git push') ? 'Everything up-to-date' : d.command.startsWith('code') ? '' : d.command.startsWith('cargo') ? '    Checking simple-git v0.1.0\n    Finished dev [unoptimized] target(s) in 2.31s' : '(canned output)';
+    editor.testOut = { cmd: r.text, code: 0, out: fake }; render();
+  }, 700);
+}
+
+// ---------------------------------------------------------------- shared form fragments
+function fieldsBasics(d, e) {
+  const icons = ICONS.map(i => `<option ${d.icon === i ? 'selected' : ''} value="${i}">${i || '(none)'}</option>`).join('');
+  return `
+  <div class="row" style="align-items:flex-start">
+    <div class="grow"><label class="f">Label <span class="req">*</span></label>
+      <input data-f="label" value="${esc(d.label)}" placeholder="What the button or menu entry says">
+      ${e.label ? `<div class="err">${e.label}</div>` : ''}</div>
+    <div style="width:200px"><label class="f">Id <span class="req">*</span></label>
+      <input data-f="id" class="mono" value="${esc(d.id)}" ${editor.isNew ? '' : 'disabled title="An id never changes once saved"'}>
+      ${e.id ? `<div class="${e.id.includes('override') ? 'hint' : 'err'}">${e.id}</div>` : `<div class="hint">${editor.isNew ? 'From the label; editable until first save.' : 'Fixed.'}</div>`}</div>
+  </div>`;
+}
+function fieldCommand(d, e) {
+  const inputNames = d.inputs.map(i => i.name);
+  const avail = new Set(['repo', 'head']);
+  d.places.forEach(p => (p === 'toolbar' || p === 'palette' ? ALL_VARS : varsAvailableIn(p)).forEach(v => avail.add(v)));
+  const chips = [...ALL_VARS, ...inputNames].map(v =>
+    `<span class="chip ${avail.has(v) || inputNames.includes(v) ? '' : 'na'}" data-insert="${esc(v)}" title="${avail.has(v) || inputNames.includes(v) ? 'Insert' : 'None of the ticked places can fill this'}">\${${esc(v)}}</span>`).join('');
+  return `
+  <label class="f">Command <span class="req">*</span> <span class="muted">— run with sh -c in the repo folder; every value is quoted for you</span></label>
+  <textarea data-f="command" class="cmd-edit" spellcheck="false" placeholder="git log -1 \${sha}">${esc(d.command)}</textarea>
+  ${e.command ? `<div class="err">${e.command}</div>` : ''}
+  <div style="margin-top:3px">${chips}</div>`;
+}
+function fieldPlaces(d, e) {
+  const gaps = placeGaps(d);
+  return `
+  <label class="f">Places <span class="muted">— none ticked: CLI and MCP only</span></label>
+  <div class="places">${PLACES.map(p => `<label><input type="checkbox" data-place="${p}" ${d.places.includes(p) ? 'checked' : ''}> ${p}
+     ${gaps[p] && gaps[p].length ? `<span class="err" style="margin:0" title="This place never has \${${gaps[p][0]}}">always greyed</span>` : ''}</label>`).join('')}</div>
+  <div class="row" style="margin-top:8px"><label class="row"><input type="checkbox" data-f="multi" ${d.multi ? 'checked' : ''}> Works on several selected items</label></div>
+  ${e.multi ? `<div class="err">${e.multi}</div>` : ''}`;
+}
+function fieldInputs(d, e) {
+  const rows = d.inputs.map((i, k) => `<tr>
+    <td><input class="mono" data-in="${k}" data-k="name" value="${esc(i.name)}"></td>
+    <td><select data-in="${k}" data-k="type">${INPUT_TYPES.map(t => `<option ${i.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
+    <td><input data-in="${k}" data-k="title" value="${esc(i.title)}"></td>
+    <td><input class="mono" data-in="${k}" data-k="default" value="${esc(i.default)}" placeholder="${i.type === 'checkbox' ? 'value when ticked' : ''}"></td>
+    <td><button class="ghost small" data-rmin="${k}">✕</button></td></tr>
+    ${i.type === 'choice' ? `<tr><td></td><td colspan="4"><input class="mono" data-in="${k}" data-k="options" value="${esc((i.options || []).join(' | '))}" placeholder="options separated by |"></td></tr>` : ''}
+    ${e['in' + k] ? `<tr><td colspan="5" class="err">${e['in' + k]}</td></tr>` : ''}`).join('');
+  return `
+  <label class="f">Inputs <span class="muted">— asked in one dialog before the run; use as \${name}</span></label>
+  ${d.inputs.length ? `<table class="inputs-table"><tr><th>name</th><th>type</th><th>title</th><th>default</th><th></th></tr>${rows}</table>` : ''}
+  <button class="small" data-act="addin" style="margin-top:4px">+ Add input</button>`;
+}
+function fieldOptions(d) {
+  const confirmMode = d.confirm === false ? 'no' : d.confirm === true ? 'yes' : 'msg';
+  return `
+  <div class="row wrap" style="gap:16px;align-items:flex-start">
+    <div style="width:180px"><label class="f">Confirm before running</label>
+      <select data-f="confirmMode"><option value="no" ${confirmMode === 'no' ? 'selected' : ''}>No</option><option value="yes" ${confirmMode === 'yes' ? 'selected' : ''}>Yes</option><option value="msg" ${confirmMode === 'msg' ? 'selected' : ''}>Yes, with a message</option></select>
+      ${confirmMode === 'msg' ? `<input data-f="confirmMsg" style="margin-top:4px" value="${esc(d.confirm)}">` : ''}
+      ${d.inputs.length && confirmMode !== 'no' ? '<div class="hint">The input dialog\'s Run button is the confirmation.</div>' : ''}</div>
+    <div style="width:140px"><label class="f">Icon</label><select data-f="icon">${ICONS.map(i => `<option ${d.icon === i ? 'selected' : ''} value="${i}">${i || '(none)'}</option>`).join('')}</select></div>
+    <div style="width:160px"><label class="f">Shortcut</label><input data-f="shortcut" class="mono" value="${esc(d.shortcut)}" placeholder="press keys…"></div>
+    <div><label class="f">State</label><label class="row"><input type="checkbox" data-f="enabled" ${d.enabled ? 'checked' : ''}> Enabled</label></div>
+  </div>`;
+}
+function fieldSaveTo(d) {
+  const orig = editor.origId && actions.find(a => a.id === editor.origId);
+  if (orig && orig.layer === 'built-in')
+    return `<span class="muted">Built-in: saved as an <span class="tag ovr">override</span> in the user file</span>`;
+  return `<span class="muted">Save to</span><select data-f="saveTo" style="width:auto"><option value="user" ${d.saveTo === 'user' ? 'selected' : ''}>User file (all repos)</option><option value="repo" ${d.saveTo === 'repo' ? 'selected' : ''}>Repo file (shared, committed)</option></select>`;
+}
+function unrevBar(d) {
+  if (!d.unreviewed) return '';
+  const h = history.find(x => x.id === d.id);
+  return `<div class="unrev-bar"><span class="tag unrev">unreviewed</span><span class="grow">Last changed by an agent over MCP ${h ? h.when : ''}. Saving here clears the mark.</span><button class="small" data-act="showhist">See change</button></div>`;
+}
+function previewBlock(a, s, label) {
+  const r = resolve(a, s);
+  const status = !a.command.trim() ? '' : r.missing.length ? `<span class="err" style="margin:0">Greyed out: needs \${${r.missing[0]}}</span>` : r.tooMany ? '<span class="err" style="margin:0">Greyed out: several items selected</span>' : '<span class="okc">Runnable</span>';
+  return `<div class="row" style="font-size:11px;margin-bottom:3px"><span class="muted grow">${label}</span>${status}</div>
+    <pre class="cmd">${a.command.trim() ? r.html : '<span class="muted">(empty command)</span>'}</pre>`;
+}
+function testBlock() {
+  const t = editor.testOut;
+  if (!t) return '';
+  if (t.err) return `<div class="err" style="margin-top:6px">${esc(t.err)}</div>`;
+  return `<pre class="out">$ ${esc(t.cmd)}\n${t.running ? '… running' : esc(t.out) + `\n[exit ${t.code}]`}</pre>`;
+}
+function historyList(id) {
+  const items = history.map((h, i) => [h, i]).filter(([h]) => h.id === id);
+  if (!items.length) return '<div class="muted">No recorded changes.</div>';
+  return items.map(([h, i], k) => `<div class="hist-ch ${h.by.startsWith('agent') ? 'agent' : ''}">
+    <div class="row"><b class="grow" style="font-size:12px">${esc(h.by)}</b><span class="muted" style="font-size:11px">${esc(h.when)}</span>
+      <button class="small" data-undo="${i}" ${k > 0 ? 'disabled title="Refused: the action changed since"' : ''}>Undo</button></div>
+    ${h.diff.map(([k2, a, b]) => `<div class="d">${esc(k2)}: ${a ? `<del>${esc(a)}</del> → ` : ''}<ins>${esc(b)}</ins></div>`).join('')}</div>`).join('');
+}
+function sideBySideOverride(d) {
+  const orig = BUILTIN_ORIG[editor.origId]; if (!orig) return '';
+  const changed = ['label', 'command', 'places', 'multi', 'confirm', 'icon', 'shortcut', 'enabled'].filter(k => JSON.stringify(orig[k]) !== JSON.stringify(d[k]));
+  return `<div class="hint" style="margin-top:6px">Override writes ${changed.length ? changed.map(k => `<b>${k}</b>`).join(', ') : '<i>nothing yet</i>'} to the user file. ${changed.length ? '<a href="#" data-act="resetbuiltin">Reset to built-in</a>' : ''}</div>`;
+}
+
+// ---------------------------------------------------------------- host window
+function toolbarHtml() {
+  return actions.filter(a => a.enabled && a.places.includes('toolbar')).map(a => {
+    const r = resolve(a, sel);
+    return `<button class="tb-act" data-run="${a.id}" data-place="toolbar" ${r.missing.length ? 'disabled' : ''}>${a.icon ? '◆ ' : ''}${esc(a.label)}${a.layer === 'repo' ? ' <span class="tag repo">repo</span>' : ''}${a.unreviewed ? '<span class="dot"></span>' : ''}</button>`;
+  }).join('');
+}
+function windowHtml() {
+  const isWd = sel.kind === 'wd';
+  const c = COMMITS.find(c => c.sha === sel.shas[0]);
+  const files = isWd ? WD_FILES : (sel.shas.length === 1 && c ? c.files : []);
+  const hist = `<div class="hist-item wd ${isWd ? 'selected' : ''}" data-wd="1"><span class="cd"></span><span class="grow"><b>Working directory</b> <span class="muted">· 3 changes</span></span></div>` +
+    COMMITS.map(c => `<div class="hist-item ${!isWd && sel.shas.includes(c.sha) ? 'selected' : ''}" data-sha="${c.sha}"><span class="cd"></span>
+      <span class="grow ellip">${esc(c.msg)} ${c.refs.map(r => `<span class="ref">${r}</span>`).join(' ')}</span><span class="mono muted">${c.sha}</span></div>`).join('');
+  const right = `<div class="section-h">${isWd ? 'Working directory' : sel.shas.length > 1 ? `${sel.shas.length} commits selected` : esc(c.msg) + ` <span class="mono muted">${c.sha}</span>`}</div>
+    ${!isWd && sel.shas.length === 1 ? `<div class="muted" style="margin-bottom:8px">${c.author} · ${c.when} ago</div>` : ''}
+    ${files.length ? `<div class="section-h">Files <span class="muted" style="text-transform:none;letter-spacing:0">— right-click; ctrl-click for several</span></div>
+    <div class="box" style="padding:4px">${files.map(f => `<div class="file ${sel.files.includes(f.p) ? 'selected' : ''}" data-file="${esc(f.p)}"><span class="st-${f.s} mono">${f.s}</span><span class="mono">${esc(f.p)}</span></div>`).join('')}</div>` : ''}
+    <div class="section-h">Branches</div>
+    <div class="row wrap">${BRANCHES.map(b => `<span class="ref" data-branch="${b}" style="cursor:default;padding:2px 8px">${b}</span>`).join('')}</div>
+    <div class="muted" style="margin-top:24px;font-size:12px">Try: right-click a toolbar button, or right-click an entry <i>inside</i> a commit/file/branch menu. Ctrl-click commits to multi-select.</div>`;
+  return `<div class="top">
+      <button class="ghost"><b>simple-git</b> ▾</button><button class="ghost">⑂ ${HEAD} ▾</button>
+      <div class="row" style="margin-left:8px" id="toolbar">${toolbarHtml()}</div>
+      <span class="grow"></span>
+      ${variant === 'C' ? '<button data-act="manager">⚙ Actions</button>' : ''}
+      <button data-act="newaction" title="New action">+ Action</button>
+      <button class="ghost" data-act="theme">◐</button>
+    </div>
+    <div class="main"><div class="left">${hist}</div><div class="right">${right}</div>${variant === 'B' && editor ? drawerHtml() : ''}</div>`;
+}
+function ctxHtml() {
+  if (!ctx) return '';
+  if (ctx.entryMenu) {
+    const a = actions.find(x => x.id === ctx.entryMenu);
+    return `<div class="ctx" style="left:${ctx.x}px;top:${ctx.y}px"><div class="cap">${esc(a.label)}</div>
+      <div class="it" data-edit="${a.id}">✎ Edit action…</div>
+      <div class="it" data-disable="${a.id}">⊘ Disable</div>
+      <div class="it" data-dup="${a.id}">⧉ Duplicate…</div>
+      <div class="sep"></div><div class="it" data-newin="${ctx.place}">+ New ${ctx.place} action…</div></div>`;
+  }
+  const items = actions.filter(a => a.enabled && a.places.includes(ctx.place)).map(a => {
+    const r = resolve(a, sel);
+    const why = r.missing.length ? `Needs \${${r.missing[0]}}` : r.tooMany ? 'Several items selected' : '';
+    return `<div class="it ${why ? 'greyed' : ''}" data-run="${a.id}" data-place="${ctx.place}" title="${why}">${esc(a.label)}${a.layer === 'repo' ? '<span class="tag repo">repo</span>' : ''}${a.unreviewed ? ' <span class="dot"></span>' : ''}<span class="grow"></span>${a.shortcut ? `<span class="muted mono" style="font-size:10px">${a.shortcut}</span>` : ''}</div>`;
+  }).join('');
+  return `<div class="ctx" style="left:${ctx.x}px;top:${ctx.y}px"><div class="cap">${ctx.place} menu · right-click an entry to edit it</div>${items || '<div class="cap">no actions here</div>'}
+    <div class="sep"></div><div class="it" data-newin="${ctx.place}">+ New ${ctx.place} action…</div></div>`;
+}
+
+// ---------------------------------------------------------------- Variant A: dialog
+function dialogHtml() {
+  const d = editor.draft, e = validate(d, editor.origId);
+  const s = editor.frozenSel;
+  const selDesc = s.kind === 'wd' ? 'working directory' : s.shas.length > 1 ? `${s.shas.length} commits` : `commit ${s.shas[0]}`;
+  return `<div class="overlay"><div class="dialog">
+    <h2>${editor.isNew ? 'New action' : 'Edit action'} ${!editor.isNew ? `<span class="tag ${d.layer === 'repo' ? 'repo' : d.layer === 'user' ? 'user' : ''}">${d.layer}</span>` : ''}
+      <span class="grow"></span>${!editor.isNew ? `<button class="small ${editor.tab === 'hist' ? 'primary' : ''}" data-act="togglehist">History (${history.filter(h => h.id === d.id).length})</button>` : ''}</h2>
+    <div class="body">
+      ${editor.tab === 'hist' ? `<div class="section-h">Config changes to ${esc(d.id)}</div>${historyList(d.id)}` : `
+      ${unrevBar(d)}
+      ${fieldsBasics(d, e)}
+      ${fieldCommand(d, e)}
+      <div class="box" style="padding:8px;margin-top:10px">
+        ${previewBlock(d, s, `Preview for the selection when you opened this (${selDesc}${s.files.length ? ', ' + s.files.length + ' file(s)' : ''})`)}
+        <div class="row" style="margin-top:6px"><button class="small" data-act="test">▶ Test</button><span class="hint">Runs it for real on that selection; output below.</span></div>
+        ${testBlock()}
+      </div>
+      ${fieldPlaces(d, e)}
+      ${fieldInputs(d, e)}
+      <div class="section-h" style="margin-top:8px">More</div>
+      ${fieldOptions(d)}
+      ${editor.origId && BUILTIN_ORIG[editor.origId] ? sideBySideOverride(d) : ''}`}
+    </div>
+    <div class="foot">${fieldSaveTo(d)}<span class="grow"></span><button data-act="cancel">Cancel</button><button class="primary" data-act="save">Save</button></div>
+  </div></div>`;
+}
+
+// ---------------------------------------------------------------- Variant B: drawer
+function drawerHtml() {
+  const d = editor.draft, e = validate(d, editor.origId);
+  const placesToShow = d.places.length ? d.places : ['(CLI / MCP)'];
+  const ctxSelFor = p => {
+    if (p === 'commit') return { ...sel, kind: 'commit', files: [] };
+    if (p === 'file') return sel;
+    if (p === 'branch') return { kind: 'none', shas: [], files: [], branch: sel.branch || 'master' };
+    if (p === 'working') return { kind: 'wd', shas: [], files: [] };
+    return sel;
+  };
+  return `<div class="drawer">
+    <div class="dh"><b>${editor.isNew ? 'New action' : esc(d.label || d.id)}</b>${!editor.isNew ? `<span class="tag ${d.layer === 'repo' ? 'repo' : d.layer === 'user' ? 'user' : ''}">${d.layer}</span>` : ''}
+      ${d.unreviewed ? '<span class="tag unrev">unreviewed</span>' : ''}<span class="grow"></span><button class="ghost" data-act="cancel">✕</button></div>
+    <div class="tabs"><button class="${editor.tab === 'edit' ? 'on' : ''}" data-tab="edit">Edit</button><button class="${editor.tab === 'preview' ? 'on' : ''}" data-tab="preview">Preview &amp; test</button>${!editor.isNew ? `<button class="${editor.tab === 'hist' ? 'on' : ''}" data-tab="hist">History (${history.filter(h => h.id === d.id).length})</button>` : ''}</div>
+    <div class="db">
+      ${editor.tab === 'edit' ? `
+        ${unrevBar(d)}
+        ${fieldsBasics(d, e)}
+        ${fieldCommand(d, e)}
+        <div style="margin-top:8px">${previewBlock(d, sel, 'Live: follows what you select in the window →')}</div>
+        ${fieldPlaces(d, e)}
+        ${fieldInputs(d, e)}
+        <div class="section-h" style="margin-top:8px">More</div>${fieldOptions(d)}
+        ${editor.origId && BUILTIN_ORIG[editor.origId] ? sideBySideOverride(d) : ''}` : ''}
+      ${editor.tab === 'preview' ? `
+        <div class="hint" style="margin:8px 0">The drawer doesn't block the window: click commits, ctrl-click several, pick files. Each place resolves against what it would get.</div>
+        ${placesToShow.map(p => `<div class="place-prev"><div class="ph"><span class="tag">${p}</span></div>${previewBlock(d, ctxSelFor(p), '')}</div>`).join('')}
+        <div class="row" style="margin-top:6px"><button data-act="test">▶ Test with current selection</button></div>
+        ${testBlock()}` : ''}
+      ${editor.tab === 'hist' ? `<div class="section-h">Config changes</div>${historyList(d.id)}` : ''}
+    </div>
+    <div class="df">${fieldSaveTo(d)}<span class="grow"></span><button data-act="cancel">Close</button><button class="primary" data-act="save">Save</button></div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- Variant C: manager
+function managerHtml() {
+  const groups = [['built-in', 'Built-in'], ['user', 'User file'], ['repo', 'Repo file']];
+  const list = groups.map(([k, t]) => `<div class="grp">${t}</div>` + actions.filter(a => a.layer === k).map(a =>
+    `<div class="li ${editor && editor.origId === a.id ? 'on' : ''} ${a.enabled ? '' : 'off'}" data-pick="${a.id}">
+      <span class="lbl grow ellip">${esc(a.label)}</span>${a.unreviewed ? '<span class="tag unrev">unreviewed</span>' : ''}${!a.enabled ? '<span class="tag off">off</span>' : ''}
+      ${k === 'built-in' && BUILTIN_ORIG[a.id] && JSON.stringify(BUILTIN_ORIG[a.id]) !== JSON.stringify(a) ? '<span class="tag ovr">override</span>' : ''}
+      <span class="muted mono" style="font-size:10px">${a.places.map(p => p[0]).join('')}</span></div>`).join('')).join('');
+  let ed = '<div class="muted" style="padding:40px">Pick an action on the left, or + New.</div>', side = '';
+  if (editor) {
+    const d = editor.draft, e = validate(d, editor.origId), s = editor.sample;
+    ed = `<div class="row" style="padding:12px 0 0"><h2 style="margin:0;font-size:16px" class="grow">${editor.isNew ? 'New action' : esc(d.label)}</h2>${fieldSaveTo(d)}<button class="primary" data-act="save">Save</button></div>
+      ${unrevBar(d)}${fieldsBasics(d, e)}${fieldCommand(d, e)}${fieldPlaces(d, e)}${fieldInputs(d, e)}
+      <div class="section-h" style="margin-top:8px">More</div>${fieldOptions(d)}
+      ${editor.origId && BUILTIN_ORIG[editor.origId] ? sideBySideOverride(d) : ''}`;
+    const commitOpts = COMMITS.map(c => `<option value="${c.sha}" ${s.shas.includes(c.sha) && s.shas.length === 1 ? 'selected' : ''}>${c.sha} ${esc(c.msg)}</option>`).join('');
+    side = `<div class="section-h">Try it on</div>
+      <select data-sample="kind"><option value="commit" ${editor.sampleKind === 'commit' ? 'selected' : ''}>One commit</option><option value="commits" ${editor.sampleKind === 'commits' ? 'selected' : ''}>Two commits</option><option value="file" ${editor.sampleKind === 'file' ? 'selected' : ''}>A file in a commit</option><option value="wdfiles" ${editor.sampleKind === 'wdfiles' ? 'selected' : ''}>Two working-directory files</option><option value="branch" ${editor.sampleKind === 'branch' ? 'selected' : ''}>A branch</option><option value="nothing" ${editor.sampleKind === 'nothing' ? 'selected' : ''}>Nothing selected</option></select>
+      ${editor.sampleKind === 'commit' || editor.sampleKind === 'file' ? `<select data-sample="sha" style="margin-top:4px">${commitOpts}</select>` : ''}
+      ${editor.sampleKind === 'branch' ? `<select data-sample="branch" style="margin-top:4px">${BRANCHES.map(b => `<option ${s.branch === b ? 'selected' : ''}>${b}</option>`).join('')}</select>` : ''}
+      <div style="margin-top:8px">${previewBlock(d, s, 'Resolved command')}</div>
+      <div class="row" style="margin-top:6px"><button data-act="test">▶ Test</button></div>${testBlock()}
+      ${!editor.isNew ? `<div class="section-h" style="margin-top:14px">History</div>${historyList(d.id)}` : ''}`;
+  }
+  return `<div class="top"><button class="ghost" data-act="back">← Back to repo</button><b>Actions</b><span class="grow"></span>
+      <input placeholder="Filter actions…" style="width:220px"><button data-act="newaction">+ New</button><button class="ghost" data-act="theme">◐</button></div>
+    <div class="mgr"><div class="list">${list}</div><div class="ed">${ed}</div><div class="side">${side}</div></div>`;
+}
+function applySample() {
+  const k = editor.sampleKind, s = editor.sample;
+  const sha = s.shas[0] || 'a41c9e2';
+  if (k === 'commit') Object.assign(s, { kind: 'commit', shas: [sha], files: [] });
+  if (k === 'commits') Object.assign(s, { kind: 'commit', shas: ['a41c9e2', '7be03f1'], files: [] });
+  if (k === 'file') Object.assign(s, { kind: 'commit', shas: [sha], files: [COMMITS.find(c => c.sha === sha).files[0].p] });
+  if (k === 'wdfiles') Object.assign(s, { kind: 'wd', shas: [], files: WD_FILES.slice(0, 2).map(f => f.p) });
+  if (k === 'branch') Object.assign(s, { kind: 'none', shas: [], files: [], branch: s.branch || 'master' });
+  if (k === 'nothing') Object.assign(s, { kind: 'none', shas: [], files: [], branch: undefined });
+}
+
+// ---------------------------------------------------------------- render
+function render() {
+  const keepFocus = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.f;
+  const caret = keepFocus && document.activeElement.selectionStart;
+  const inFocus = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.in !== undefined ? [document.activeElement.dataset.in, document.activeElement.dataset.k, document.activeElement.selectionStart] : null;
+  let html = '<div class="app">' + (variant === 'C' && screen === 'manager' ? managerHtml() : windowHtml()) + '</div>';
+  if (variant === 'A' && editor) html += dialogHtml();
+  html += ctxHtml();
+  if (toastMsg) html += `<div class="toast">${esc(toastMsg)}</div>`;
+  $('#root').innerHTML = html;
+  if (keepFocus) { const el = document.querySelector(`[data-f="${keepFocus}"]`); if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch {} } }
+  if (inFocus) { const el = document.querySelector(`[data-in="${inFocus[0]}"][data-k="${inFocus[1]}"]`); if (el) { el.focus(); try { el.setSelectionRange(inFocus[2], inFocus[2]); } catch {} } }
+  const name = VARIANTS.find(v => v[0] === variant);
+  $('#vlabel').textContent = `${variant} (${name ? name[1] : '?'})`;
+}
+
+// ---------------------------------------------------------------- events
+document.addEventListener('input', ev => {
+  const t = ev.target;
+  if (!editor) return;
+  const d = editor.draft;
+  if (t.dataset.f) {
+    const f = t.dataset.f;
+    if (f === 'label') { d.label = t.value; if (editor.isNew && d._autoId) d.id = t.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+    else if (f === 'id') { d.id = t.value; d._autoId = false; }
+    else if (f === 'multi' || f === 'enabled') d[f] = t.checked;
+    else if (f === 'confirmMode') d.confirm = t.value === 'no' ? false : t.value === 'yes' ? true : 'Are you sure?';
+    else if (f === 'confirmMsg') d.confirm = t.value;
+    else d[f] = t.value;
+    editor.testOut = null;
+  } else if (t.dataset.place) {
+    d.places = PLACES.filter(p => p === t.dataset.place ? t.checked : d.places.includes(p));
+  } else if (t.dataset.in !== undefined) {
+    const i = d.inputs[+t.dataset.in], k = t.dataset.k;
+    if (k === 'options') i.options = t.value.split('|').map(x => x.trim()); else i[k] = t.value;
+  } else if (t.dataset.sample) {
+    if (t.dataset.sample === 'kind') editor.sampleKind = t.value;
+    if (t.dataset.sample === 'sha') editor.sample.shas = [t.value];
+    if (t.dataset.sample === 'branch') editor.sample.branch = t.value;
+    applySample(); editor.testOut = null;
+  } else return;
+  render();
+});
+document.addEventListener('change', ev => { if (ev.target.tagName === 'SELECT' || ev.target.type === 'checkbox') ev.target.dispatchEvent(new Event('input', { bubbles: true })); });
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-act],[data-sha],[data-wd],[data-file],[data-run],[data-edit],[data-newin],[data-disable],[data-dup],[data-undo],[data-insert],[data-tab],[data-pick],[data-rmin]');
+  if (ctx && !ev.target.closest('.ctx')) { ctx = null; if (!t) { render(); return; } }
+  if (!t) return;
+  const D = t.dataset;
+  if (D.sha) {
+    if (ev.ctrlKey && sel.kind === 'commit') sel.shas = sel.shas.includes(D.sha) ? sel.shas.filter(s => s !== D.sha) : [...sel.shas, D.sha];
+    else sel = { kind: 'commit', shas: [D.sha], files: [] };
+    if (editor) editor.testOut = null;
+  } else if (D.wd) { sel = { kind: 'wd', shas: [], files: [] }; if (editor) editor.testOut = null; }
+  else if (D.file) {
+    if (ev.ctrlKey) sel.files = sel.files.includes(D.file) ? sel.files.filter(f => f !== D.file) : [...sel.files, D.file];
+    else sel.files = [D.file];
+    if (editor) editor.testOut = null;
+  }
+  else if (D.run) {
+    const a = actions.find(x => x.id === D.run); ctx = null;
+    const r = resolve(a, sel);
+    if (r.missing.length || r.tooMany) { render(); return; }
+    toast(`Ran "${a.label}": ${r.text}`); return;
+  }
+  else if (D.edit) { openEditor(D.edit); return; }
+  else if (D.newin) { openEditor(null, { place: D.newin }); return; }
+  else if (D.disable) { const a = actions.find(x => x.id === D.disable); a.enabled = false; history.unshift({ id: a.id, when: 'just now', by: 'you (menu)', diff: [['enabled', 'true', 'false']] }); ctx = null; toast(`"${a.label}" disabled. Undo from its History.`); return; }
+  else if (D.dup) { const a = actions.find(x => x.id === D.dup); openEditor(null, {}); Object.assign(editor.draft, clone(a), { id: a.id + '-copy', label: a.label + ' (copy)', layer: 'user', saveTo: 'user', unreviewed: false }); render(); return; }
+  else if (D.undo) { undoChange(+D.undo); render(); return; }
+  else if (D.insert) {
+    const ta = document.querySelector('[data-f="command"]'); const tok = '${' + D.insert + '}';
+    const p = ta.selectionStart ?? editor.draft.command.length;
+    editor.draft.command = editor.draft.command.slice(0, p) + tok + editor.draft.command.slice(ta.selectionEnd ?? p);
+  }
+  else if (D.tab) editor.tab = D.tab;
+  else if (D.pick) { openEditor(D.pick); return; }
+  else if (D.rmin) editor.draft.inputs.splice(+D.rmin, 1);
+  else if (D.act) {
+    const a = D.act;
+    if (a === 'cancel') { closeEditor(); return; }
+    if (a === 'save') { saveEditor(); return; }
+    if (a === 'test') runTest(variant === 'A' ? editor.frozenSel : variant === 'C' ? editor.sample : sel);
+    if (a === 'togglehist') editor.tab = editor.tab === 'hist' ? 'edit' : 'hist';
+    if (a === 'showhist') editor.tab = 'hist';
+    if (a === 'addin') editor.draft.inputs.push({ name: 'value', type: 'text', title: 'Value', default: '' });
+    if (a === 'newaction') { openEditor(null, {}); return; }
+    if (a === 'manager') { screen = 'manager'; }
+    if (a === 'back') { screen = 'window'; editor = null; }
+    if (a === 'resetbuiltin') { ev.preventDefault(); const o = clone(BUILTIN_ORIG[editor.origId]); o.saveTo = 'user'; editor.draft = o; }
+    if (a === 'theme') document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  }
+  render();
+});
+document.addEventListener('contextmenu', ev => {
+  const entry = ev.target.closest('.ctx [data-run], .top [data-run]');
+  if (entry) { ev.preventDefault(); ctx = { x: ev.clientX, y: ev.clientY, entryMenu: entry.dataset.run, place: entry.dataset.place }; render(); return; }
+  const c = ev.target.closest('[data-sha]'), w = ev.target.closest('[data-wd]'), f = ev.target.closest('[data-file]'), b = ev.target.closest('[data-branch]');
+  if (!(c || w || f || b)) return;
+  ev.preventDefault();
+  if (c && !sel.shas.includes(c.dataset.sha)) sel = { kind: 'commit', shas: [c.dataset.sha], files: [] };
+  if (w) sel = { kind: 'wd', shas: [], files: [] };
+  if (f && !sel.files.includes(f.dataset.file)) sel.files = [f.dataset.file];
+  if (b) sel.branch = b.dataset.branch;
+  ctx = { x: ev.clientX, y: ev.clientY, place: c ? 'commit' : w ? 'working' : f ? 'file' : 'branch' };
+  render();
+});
+
+function setVariant(v) {
+  variant = v; editor = null; ctx = null; screen = 'window';
+  const u = new URL(location); u.searchParams.set('variant', v); history_replace(u);
+  render();
+}
+function history_replace(u) { window.history.replaceState(null, '', u); }
+function cycle(dir) { const i = VARIANTS.findIndex(x => x[0] === variant); setVariant(VARIANTS[(i + dir + VARIANTS.length) % VARIANTS.length][0]); }
+$('#prev').onclick = () => cycle(-1);
+$('#next').onclick = () => cycle(1);
+document.addEventListener('keydown', ev => {
+  if (ev.target.closest('input,textarea,select,[contenteditable]')) return;
+  if (ev.key === 'ArrowLeft') cycle(-1);
+  if (ev.key === 'ArrowRight') cycle(1);
+  if (ev.key === 'Escape') { if (ctx) { ctx = null; render(); } else if (editor && variant !== 'C') closeEditor(); }
+});
+render();
+</script>
+</body>
+</html>
