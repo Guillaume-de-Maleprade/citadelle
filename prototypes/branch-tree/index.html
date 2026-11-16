@@ -1,0 +1,583 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Lives only on branch prototype/branch-tree. Never merge.
+  Question (ticket "Prototype the branch tree pane"): what does the branch tree pane look like
+  and how does it behave in version 1?
+  Plan: three placements of the same tree on the settled three-pane layout, in the Crest theme,
+  switchable with ?variant=A|B|C, the bottom bar, or Alt+← / Alt+→.
+    A  Column  — a fourth pane, always visible, left of the history.
+    B  Rail    — a 44 px icon rail; the full tree slides over the history on hover (or click), with a pin.
+    C  Stacked — the tree sits above the history in the left column, showing recent branches first.
+  Shared: sections Local / Remotes / Tags / Stashes, folders by "/", partly collapsed start,
+  hover-to-peek on collapsed folders (bottom bar setting + delay), click = select, double-click
+  or Enter = switch, right-click = branch-place menu with resolved commands, Ctrl+1…4 pane focus,
+  ↑ ↓ ← → Enter Home End in the tree, type to filter, Esc clears.
+  Fake data, no persistence, nothing runs. The state strip at the bottom shows what changed.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branch tree prototype</title>
+<style>
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --head: "Sitka Subheading", "Sitka Text", Georgia, serif;
+  --mono: "Cascadia Code", Consolas, monospace; --radius: 6px; --radius-lg: 9px; --gap: 5px;
+  --row: 26px; --shadow: 0 1px 2px rgba(30,20,80,.06), 0 6px 20px rgba(30,20,80,.07); --stroke: 1.6;
+  --bg: #ecebf4; --panel: #ffffff; --panel2: #f2f0f8; --line: #e0dcec; --text: #1d1a33; --muted: #6e6a86;
+  --accent: #463c9e; --on-accent: #fff; --accent-soft: #e7e3fa; --accent2: #b8861c;
+  --warn: #b8861c; --warn-soft: #f8edd2; --add-text: #2a7a40; --del-text: #b23a4c; --peek: #f6f3ff;
+}
+:root[data-theme="dark"] {
+  --bg: #100e22; --panel: #1a1834; --panel2: #221f40; --line: #2f2b52; --text: #e8e5f5; --muted: #9893b8;
+  --accent: #b6a4ff; --on-accent: #17142e; --accent-soft: #2e2860; --accent2: #e6b84a;
+  --warn: #e6b84a; --warn-soft: #3a3018; --add-text: #8fe0a4; --del-text: #ff9db0; --peek: #1f1c3e;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 13px/1.4 var(--font); overflow: hidden; }
+button { font: inherit; color: inherit; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+button:hover { border-color: var(--accent); }
+button.tool, button.icon { background: transparent; border-color: transparent; }
+button.tool:hover, button.icon:hover { background: var(--panel2); border-color: var(--line); }
+button.icon { padding: 3px; }
+input { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; width: 100%; }
+input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.mono { font-family: var(--mono); font-size: 12px; }
+.muted { color: var(--muted); }
+.ellip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: var(--stroke); stroke-linecap: round; stroke-linejoin: round; }
+svg.i .duo { fill: var(--accent); stroke: none; opacity: .22; }
+.app { height: 100vh; display: flex; flex-direction: column; padding-bottom: 74px; }
+.titlebar { height: 30px; display: flex; align-items: center; gap: 8px; padding-left: 10px; font-size: 12px; color: var(--muted); }
+.top { display: flex; align-items: center; gap: 6px; margin: 0 var(--gap); padding: 7px 12px; background: var(--panel); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+.switch { font-weight: 600; background: transparent; border-color: transparent; }
+.switch:hover { background: var(--panel2); }
+.vsep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+.kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); }
+.palette-btn { min-width: 200px; justify-content: flex-start; color: var(--muted); background: var(--bg); border-radius: 999px; }
+.main { flex: 1; display: grid; min-height: 0; gap: var(--gap); padding: var(--gap); position: relative; }
+.pane { background: var(--panel); min-height: 0; overflow: auto; border-radius: var(--radius-lg); box-shadow: var(--shadow); position: relative; }
+.pane.focused { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pane-h { font: 600 13px var(--head); padding: 8px 12px 4px; display: flex; align-items: center; gap: 6px; position: sticky; top: 0; background: var(--panel); z-index: 2; }
+.pane-h .num { margin-left: auto; }
+.left { display: grid; min-height: 0; gap: var(--gap); }
+
+/* tree */
+.filter { padding: 2px 10px 6px; position: sticky; top: 30px; background: var(--panel); z-index: 2; }
+.trow { display: flex; align-items: center; gap: 5px; height: var(--row); padding-right: 8px; margin: 0 5px; border-radius: var(--radius); cursor: default; white-space: nowrap; user-select: none; }
+.trow:hover { background: var(--panel2); }
+.trow.cursor { box-shadow: inset 0 0 0 1px var(--accent); }
+.trow.selected { background: var(--accent-soft); }
+.trow.current .name { font-weight: 700; color: var(--accent); }
+.trow.peeked { background: var(--peek); }
+.trow.section { font: 600 12px var(--head); color: var(--muted); margin-top: 4px; }
+.trow .tw { width: 14px; display: grid; place-items: center; flex: none; color: var(--muted); transition: transform .12s; }
+.trow .tw.open { transform: rotate(90deg); }
+.trow .tw svg.i { width: 12px; height: 12px; }
+.trow .name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.trow .count { margin-left: auto; font-size: 11px; color: var(--muted); }
+.trow .track { margin-left: auto; font: 11px var(--mono); color: var(--muted); display: flex; gap: 4px; }
+.trow .track .a { color: var(--add-text); } .trow .track .b { color: var(--del-text); }
+.trow .head-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent2); flex: none; }
+.trow svg.i { width: 14px; height: 14px; color: var(--muted); }
+.trow .hl { background: var(--warn-soft); color: var(--text); border-radius: 2px; }
+.more { margin: 2px 5px 6px 30px; font-size: 12px; color: var(--accent); cursor: pointer; }
+.more:hover { text-decoration: underline; }
+
+/* rail */
+.rail { background: var(--panel); border-radius: var(--radius-lg); box-shadow: var(--shadow); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; }
+.rail .rbtn { width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--radius); position: relative; color: var(--muted); }
+.rail .rbtn:hover, .rail .rbtn.on { background: var(--accent-soft); color: var(--accent); }
+.rail .rbtn svg.i { width: 18px; height: 18px; }
+.rail .badge { position: absolute; right: 0; bottom: 1px; font-size: 9.5px; background: var(--panel2); border-radius: 6px; padding: 0 3px; color: var(--muted); }
+.rail .cur { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11.5px; font-weight: 600; color: var(--accent); margin-top: 8px; }
+.flyout { position: absolute; top: var(--gap); bottom: var(--gap); left: calc(44px + var(--gap) * 2); width: 270px; z-index: 20; box-shadow: 0 14px 44px rgba(0,0,0,.35); animation: slide .14s ease-out; }
+@keyframes slide { from { transform: translateX(-12px); opacity: 0; } }
+
+/* history */
+.hist-item { display: flex; align-items: center; gap: 9px; min-height: 30px; padding: 3px 10px; margin: 1px 6px; border-radius: var(--radius); }
+.hist-item:hover { background: var(--panel2); }
+.hist-item.selected { background: var(--accent-soft); }
+.hist-item.tip { box-shadow: inset 3px 0 0 var(--accent2); }
+.hist-item .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent2); flex: none; }
+.hist-item.wd .dot { background: transparent; border: 2px dashed var(--warn); }
+.ref { font-size: 11px; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; display: inline-flex; gap: 3px; align-items: center; }
+.ref.remote { background: var(--panel2); color: var(--muted); }
+.ref.tag { background: var(--warn-soft); color: var(--warn); }
+.ref.flash { outline: 2px solid var(--accent2); }
+.details { padding: 14px 16px; }
+.details h3 { margin: 0 0 4px; font: 600 19px/1.3 var(--head); }
+.cbox { padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.cbox textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 7px 9px; height: 54px; resize: none; }
+.right { display: grid; grid-template-rows: 1fr auto; gap: var(--gap); min-height: 0; }
+
+/* menu, toast */
+.menu { position: fixed; z-index: 90; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 14px 40px rgba(0,0,0,.35); padding: 5px; min-width: 300px; }
+.menu .mh { font-size: 11px; color: var(--muted); padding: 3px 9px 5px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.menu .mi { padding: 4px 9px; border-radius: var(--radius); }
+.menu .mi:hover { background: var(--accent-soft); }
+.menu .mi.greyed { opacity: .42; }
+.menu .mi.greyed:hover { background: transparent; }
+.menu .mi .cmd { font: 11px var(--mono); color: var(--muted); }
+.menu .mi.first .lbl { font-weight: 700; }
+.menu .sep { height: 1px; background: var(--line); margin: 4px 0; }
+.menu .note { font-size: 11px; color: var(--warn); padding: 4px 9px; max-width: 320px; }
+.toast { position: fixed; right: 16px; bottom: 86px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--add-text); box-shadow: 0 8px 30px rgba(0,0,0,.25); padding: 8px 12px; border-radius: var(--radius); font-size: 12px; z-index: 70; }
+
+/* prototype chrome, not part of the design */
+#chrome { position: fixed; left: 0; right: 0; bottom: 0; z-index: 100; background: #111; color: #ddd; font: 12px system-ui; padding: 6px 12px; display: flex; flex-direction: column; gap: 5px; }
+#chrome .bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+#chrome button { background: #333; color: #fff; border: 0; border-radius: 999px; padding: 3px 10px; font: 12px system-ui; }
+#chrome button.on { background: #6a5cd6; }
+#chrome .lab { min-width: 170px; text-align: center; font-weight: 600; color: #fff; }
+#chrome .state { font: 11px Consolas, monospace; color: #9f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#chrome .note { color: #bbb; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="chrome">
+  <div class="bar">
+    <button data-c="prev">←</button><span class="lab" id="vlabel"></span><button data-c="next">→</button>
+    <span style="width:14px"></span>
+    <span>Expand on hover:</span><button data-c="hover" id="hoverBtn"></button>
+    <span>delay</span><button data-c="d250">250 ms</button><button data-c="d400">400 ms</button><button data-c="d700">700 ms</button>
+    <span style="width:14px"></span>
+    <button data-c="theme">Theme</button><button data-c="reset">Reset state</button>
+    <span class="note" id="vnote"></span>
+  </div>
+  <div class="state" id="state"></div>
+</div>
+<script>
+const ICONS = {
+  branch:  { d: '<circle cx="7" cy="5.5" r="2.2"/><circle cx="7" cy="18.5" r="2.2"/><circle cx="17" cy="7.5" r="2.2"/><path d="M7 7.7v8.6"/><path d="M17 9.7c0 4-4 3.5-8.4 7.4"/>', duo: '<circle cx="17" cy="7.5" r="3"/>' },
+  cloud:   { d: '<path d="M7 18h10a4 4 0 0 0 .6-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>', duo: '<path d="M7 18h10a4 4 0 0 0 .6-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>' },
+  tag:     { d: '<path d="M3.5 12.5V3.5h9l8 8-9 9z"/><circle cx="8" cy="8" r="1.4"/>', duo: '<path d="M3.5 12.5V3.5h9l8 8-9 9z"/>' },
+  stash:   { d: '<path d="M4 6h16v4H4z"/><path d="M5.5 10v9h13v-9"/><path d="M10 14h4"/>', duo: '<path d="M5.5 10h13v9h-13z"/>' },
+  folder:  { d: '<path d="M3 6.5h6l2 2h10V19H3z"/>', duo: '' },
+  chev:    { d: '<path d="m9 6 6 6-6 6"/>', duo: '' },
+  fetch:   { d: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4.5h-4.5"/>', duo: '<circle cx="12" cy="12" r="8"/>' },
+  pull:    { d: '<path d="M12 3v11"/><path d="M7.5 9.5 12 14l4.5-4.5"/><path d="M4 16v4h16v-4"/>', duo: '<path d="M4 16h16v4H4z"/>' },
+  push:    { d: '<path d="M12 20V9"/><path d="M7.5 13.5 12 9l4.5 4.5"/><path d="M4 4h16"/>', duo: '<path d="M4 4h16v3H4z"/>' },
+  search:  { d: '<circle cx="11" cy="11" r="6.2"/><path d="m20 20-4.6-4.6"/>', duo: '<circle cx="11" cy="11" r="6.2"/>' },
+  repo:    { d: '<path d="M3 6.5h6l2 2h10V19H3z"/>', duo: '<path d="M3 8.5h18V19H3z"/>' },
+  pin:     { d: '<path d="M9 3h6l-1 6 4 3v2H6v-2l4-3z"/><path d="M12 14v7"/>', duo: '' },
+  close:   { d: '<path d="M6 6l12 12M18 6 6 18"/>', duo: '' },
+};
+const ic = (n) => `<svg class="i" viewBox="0 0 24 24"><g class="duo">${ICONS[n].duo}</g>${ICONS[n].d}</svg>`;
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
+/* ---------- fake repo ---------- */
+const COMMITS = [
+  ['c0', 'Add tree keys and focus mapping', 'a1b2c3d', '12 min'],
+  ['c1', 'Group branches by slash prefix', '7e8f9a0', '1 h'],
+  ['c2', 'Draft branch tree pane', '3f2a1c9', '3 h'],
+  ['c3', 'Fuzzy match palette labels', '9c0d1e2', '1 d'],
+  ['c4', 'Debounce watcher events at 300 ms', 'b4c5d6e', '1 d'],
+  ['c5', 'Parent GCM window to the app', 'e7f8a9b', '2 d'],
+  ['c6', 'Split view for Unstaged and Staged zones', '0a1b2c3', '3 d'],
+  ['c7', 'Line staging through git apply --cached', '4d5e6f7', '4 d'],
+  ['c8', 'Release 0.3.0-rc1', '8a9b0c1', '6 d'],
+  ['c9', 'Bump serde to 1.0.215', 'd2e3f4a', '1 w'],
+  ['c10', 'Spike: ACP session', '5b6c7d8', '1 w'],
+  ['c11', 'Release 0.2.0', 'f9a0b1c', '2 w'],
+  ['c12', 'Release 0.1.0', '1c2d3e4', '1 mo'],
+];
+// [name, tip commit, ahead, behind, upstream?, last used order]
+const LOCAL0 = [
+  ['main', 'c4', 0, 3, true, 3],
+  ['feature/branch-tree', 'c0', 2, 0, true, 0],
+  ['feature/palette', 'c3', 0, 0, true, 2],
+  ['feature/zones/line-staging', 'c7', 1, 0, false, 5],
+  ['feature/zones/split-view', 'c6', 0, 0, false, 4],
+  ['fix/watcher-debounce', 'c4', 0, 0, false, 6],
+  ['fix/gcm-parent', 'c5', 0, 0, true, 1],
+  ['release/1.0', 'c8', 0, 0, true, 7],
+  ['spike/acp', 'c10', 0, 0, false, 9],
+  ['wip', 'c2', 0, 0, false, 8],
+];
+const REMOTES = {
+  origin: [['main', 'c1'], ['feature/branch-tree', 'c2'], ['feature/palette', 'c3'], ['fix/gcm-parent', 'c5'], ['release/1.0', 'c8'], ['dependabot/cargo/serde-1.0.215', 'c9'], ['dependabot/npm/angular-19.1', 'c9']],
+  fork: [['main', 'c4'], ['experiment/gitoxide-reads', 'c10']],
+};
+const TAGS = [['v0.3.0-rc1', 'c8'], ['v0.2.0', 'c11'], ['v0.1.0', 'c12']];
+const STASHES = [['stash@{0}', 'WIP on feature/branch-tree: tree keys', 'c0'], ['stash@{1}', 'On main: try gitoxide', 'c4']];
+
+const VARIANTS = { A: 'Column', B: 'Rail', C: 'Stacked' };
+const NOTES = {
+  A: 'Fourth pane, always open. Ctrl+1 tree · 2 history · 3 details/changes · 4 commit box.',
+  B: 'Hover the rail (or click when hover is off). Pin docks it as a column. Ctrl+1 opens it with focus.',
+  C: 'Tree above history, recent branches first. Ctrl+1 tree · 2 history · 3 details/changes · 4 commit box.',
+};
+
+function freshState() {
+  return {
+    v: new URLSearchParams(location.search).get('variant') || 'A',
+    theme: (() => { try { return localStorage.getItem('cit-theme') || 'dark'; } catch { return 'dark'; } })(),
+    head: 'feature/branch-tree', local: LOCAL0.map(r => [...r]),
+    expanded: new Set(['local', 'local/feature']), peek: new Set(),
+    cursor: 'L:feature/branch-tree', sel: { kind: 'wd' }, focus: 'tree',
+    filter: '', hover: true, delay: 400, railOpen: false, railPinned: false, showAll: false,
+    menu: null, toast: null, lastAction: '—',
+  };
+}
+let S = freshState();
+
+/* ---------- tree model ---------- */
+// node: { id, label, kind: section|folder|local|remote|tag|stash|remoteRoot, children?, data? }
+function folderize(prefix, kind, items, toLeaf) {
+  const root = [];
+  for (const it of items) {
+    const name = it[0], parts = name.split('/');
+    let level = root, path = prefix;
+    for (let i = 0; i < parts.length - 1; i++) {
+      path += '/' + parts[i];
+      let f = level.find(n => n.kind === 'folder' && n.label === parts[i]);
+      if (!f) { f = { id: path, label: parts[i], kind: 'folder', children: [] }; level.push(f); }
+      level = f.children;
+    }
+    level.push(toLeaf(it, parts[parts.length - 1]));
+  }
+  const sort = l => { l.sort((a, b) => (a.kind === 'folder') - (b.kind === 'folder') || a.label.localeCompare(b.label)); l.forEach(n => n.children && sort(n.children)); };
+  sort(root);
+  return root;
+}
+function countLeaves(n) { return n.children ? n.children.reduce((s, c) => s + countLeaves(c), 0) : 1; }
+function buildTree() {
+  const locals = folderize('local', 'local', S.local, (it, leaf) => ({ id: 'L:' + it[0], label: leaf, full: it[0], kind: 'local', tip: it[1], ahead: it[2], behind: it[3], up: it[4] }));
+  const remotes = Object.entries(REMOTES).map(([r, list]) => ({ id: 'remotes/' + r, label: r, kind: 'folder', remote: true,
+    children: folderize('remotes/' + r, 'remote', list, (it, leaf) => ({ id: 'R:' + r + '/' + it[0], label: leaf, full: r + '/' + it[0], short: it[0], kind: 'remote', tip: it[1] })) }));
+  return [
+    { id: 'local', label: 'Local', kind: 'section', icon: 'branch', children: locals },
+    { id: 'remotes', label: 'Remotes', kind: 'section', icon: 'cloud', children: remotes },
+    { id: 'tags', label: 'Tags', kind: 'section', icon: 'tag', children: TAGS.map(t => ({ id: 'T:' + t[0], label: t[0], full: t[0], kind: 'tag', tip: t[1] })) },
+    { id: 'stashes', label: 'Stashes', kind: 'section', icon: 'stash', children: STASHES.map(s => ({ id: 'S:' + s[0], label: s[0], msg: s[1], full: s[0], kind: 'stash', tip: s[2] })) },
+  ];
+}
+// Variant C: Local shows the 5 most recently used branches flat, the rest behind "All local branches".
+function recentLocal() { return [...S.local].sort((a, b) => a[5] - b[5]).slice(0, 5).map(it => ({ id: 'L:' + it[0], label: it[0], full: it[0], kind: 'local', tip: it[1], ahead: it[2], behind: it[3], up: it[4] })); }
+
+function isOpen(n) { return S.filter ? true : S.expanded.has(n.id) || S.peek.has(n.id); }
+function matches(n) { if (!S.filter) return true; if (n.children) return n.children.some(matches); return fuzzy(n.full || n.label, S.filter) !== null; }
+function fuzzy(text, q) { const t = text.toLowerCase(), qq = q.toLowerCase(); let j = 0; const hits = []; for (let i = 0; i < t.length && j < qq.length; i++) if (t[i] === qq[j]) { hits.push(i); j++; } return j === qq.length ? hits : null; }
+function visibleRows(tree) {
+  const out = [];
+  const walk = (nodes, depth, parent) => nodes.forEach(n => {
+    if (!matches(n)) return;
+    out.push({ n, depth, parent });
+    if (n.children && isOpen(n)) {
+      if (S.v === 'C' && n.id === 'local' && !S.filter) {
+        recentLocal().forEach(r => out.push({ n: r, depth: depth + 1, parent: n, flat: true }));
+        out.push({ more: true, depth: depth + 1, parent: n });
+        if (S.showAll) walk(n.children, depth + 1, n);
+      } else walk(n.children, depth + 1, n);
+    }
+  });
+  walk(tree, 0, null);
+  return out;
+}
+
+/* ---------- render ---------- */
+let ROWS = [];
+function treeRowHtml(r) {
+  if (r.more) return `<div class="more" data-more>${S.showAll ? 'Hide' : 'All'} local branches (${S.local.length})</div>`;
+  const n = r.n, pad = 6 + r.depth * 14;
+  const open = n.children && isOpen(n);
+  const cls = ['trow', n.kind === 'section' ? 'section' : '', S.cursor === n.id ? 'cursor' : '',
+    S.sel.id === n.id ? 'selected' : '', n.kind === 'local' && n.full === S.head ? 'current' : '',
+    n.children && S.peek.has(n.id) && !S.expanded.has(n.id) ? 'peeked' : ''].join(' ');
+  const tw = n.children ? `<span class="tw ${open ? 'open' : ''}">${ic('chev')}</span>` : `<span class="tw"></span>`;
+  let icon = '', right = '';
+  if (n.kind === 'section') icon = ic(n.icon);
+  else if (n.kind === 'folder') icon = n.remote ? ic('cloud') : ic('folder');
+  else if (n.kind === 'local') icon = n.full === S.head ? '<span class="head-dot" title="Current branch"></span>' : ic('branch');
+  else if (n.kind === 'tag') icon = ic('tag');
+  else if (n.kind === 'stash') icon = ic('stash');
+  if (n.children && !open) right = `<span class="count">${countLeaves(n)}</span>`;
+  if (n.kind === 'local') right = `<span class="track">${n.up ? '' : '<span title="No upstream">·</span>'}${n.ahead ? `<span class="a">↑${n.ahead}</span>` : ''}${n.behind ? `<span class="b">↓${n.behind}</span>` : ''}</span>`;
+  let label = esc(r.flat ? n.full : n.label);
+  if (S.filter && !n.children) {
+    const full = n.full, hits = fuzzy(full, S.filter) || [];
+    const start = full.length - n.label.length;
+    label = [...n.label].map((ch, i) => hits.includes(start + i) ? `<span class="hl">${esc(ch)}</span>` : esc(ch)).join('');
+    if (n.kind === 'local' || n.kind === 'remote') label = `<span class="muted">${esc(full.slice(0, start))}</span>` + label;
+  }
+  const title = n.kind === 'stash' ? ` title="${esc(n.msg)}"` : n.full ? ` title="${esc(n.full)}"` : '';
+  return `<div class="${cls}" data-id="${esc(n.id)}" style="padding-left:${pad}px"${title}>${tw}${icon}<span class="name">${label}${n.kind === 'stash' ? ` <span class="muted">${esc(n.msg.split(':')[0])}</span>` : ''}</span>${right}</div>`;
+}
+function treePaneHtml(opts = {}) {
+  const tree = buildTree(); ROWS = visibleRows(tree);
+  return `<div class="pane tree ${S.focus === 'tree' ? 'focused' : ''}" data-pane="tree" tabindex="-1">
+    <div class="pane-h">Branches <span class="kbd num">Ctrl+1</span>${opts.pin ? `<button class="icon" data-pin title="${S.railPinned ? 'Unpin (back to rail)' : 'Pin as a column'}">${ic(S.railPinned ? 'close' : 'pin')}</button>` : ''}</div>
+    <div class="filter"><input id="filter" placeholder="Filter branches, tags, stashes" value="${esc(S.filter)}"></div>
+    ${ROWS.map(treeRowHtml).join('')}
+    <div style="height:10px"></div>
+  </div>`;
+}
+function railHtml() {
+  const counts = { local: S.local.length, remotes: Object.values(REMOTES).flat().length, tags: TAGS.length, stashes: STASHES.length };
+  return `<div class="rail" data-rail>
+    ${[['local', 'branch'], ['remotes', 'cloud'], ['tags', 'tag'], ['stashes', 'stash']].map(([k, i]) => `<div class="rbtn ${S.railOpen && S.expanded.has(k) ? 'on' : ''}" data-rsec="${k}" title="${k}">${ic(i)}<span class="badge">${counts[k]}</span></div>`).join('')}
+    <div class="cur">${esc(S.head)}</div>
+  </div>`;
+}
+function refsFor(cid) {
+  const out = [];
+  S.local.forEach(l => { if (l[1] === cid) out.push([l[0], l[0] === S.head ? 'head' : 'local', 'L:' + l[0]]); });
+  Object.entries(REMOTES).forEach(([r, list]) => list.forEach(b => { if (b[1] === cid) out.push([r + '/' + b[0], 'remote', 'R:' + r + '/' + b[0]]); }));
+  TAGS.forEach(t => { if (t[1] === cid) out.push([t[0], 'tag', 'T:' + t[0]]); });
+  return out;
+}
+function histHtml() {
+  const tipCommit = S.sel.tip;
+  return `<div class="pane hist ${S.focus === 'history' ? 'focused' : ''}" data-pane="history">
+    <div class="pane-h">History <span class="kbd num">Ctrl+2</span></div>
+    <div class="hist-item wd ${S.sel.kind === 'wd' ? 'selected' : ''}" data-commit="wd"><span class="dot"></span><span class="grow ellip" style="flex:1">Working directory <span class="muted">· 3 changed files</span></span></div>
+    ${COMMITS.map(([id, msg, sha, age]) => `<div class="hist-item ${S.sel.kind === 'commit' && S.sel.commit === id ? 'selected' : ''} ${tipCommit === id ? 'tip' : ''}" data-commit="${id}">
+      <span class="dot"></span><span class="ellip" style="flex:1;min-width:0">${esc(msg)}</span>
+      ${refsFor(id).slice(0, 3).map(([n, k, rid]) => `<span class="ref ${k === 'remote' ? 'remote' : k === 'tag' ? 'tag' : ''} ${S.sel.id === rid ? 'flash' : ''}">${k === 'head' ? '● ' : ''}${esc(n)}</span>`).join('')}
+      ${refsFor(id).length > 3 ? `<span class="muted">+${refsFor(id).length - 3}</span>` : ''}
+      <span class="mono muted">${sha}</span><span class="muted" style="width:44px;text-align:right">${age}</span></div>`).join('')}
+  </div>`;
+}
+function selLine() {
+  const s = S.sel;
+  if (s.kind === 'wd') return 'Nothing selected';
+  if (s.kind === 'commit') return `commit · ${COMMITS.find(c => c[0] === s.commit)[2]}`;
+  if (s.kind === 'local' || s.kind === 'remote') return `branch · ${s.full}`;
+  if (s.kind === 'tag') return `tag · ${s.full} (commit ${COMMITS.find(c => c[0] === s.tip)[2]})`;
+  if (s.kind === 'stash') return `stash · ${s.full}`;
+  return '';
+}
+function rightHtml() {
+  const s = S.sel; let body;
+  if (s.kind === 'wd') body = `<h3>Working directory</h3><div class="muted">Unstaged and Staged zones go here (settled in their own tickets).</div>`;
+  else if (s.kind === 'commit' || s.tip) {
+    const c = COMMITS.find(c => c[0] === (s.commit || s.tip));
+    body = `<h3>${esc(s.kind === 'stash' ? s.msg : c[1])}</h3><div class="muted mono">${c[2]} · ${c[3]} ago</div>
+      <p class="muted">${s.kind === 'commit' ? 'Commit details and diffs.' : s.kind === 'stash' ? 'Shows the stash\'s changes as a commit diff, read-only.' : `Selecting a ${s.kind === 'tag' ? 'tag' : 'branch'} shows its tip commit here and marks it in the history. Double-click or Enter ${s.kind === 'tag' ? 'checks it out detached' : 'switches to it'}.`}</p>`;
+  }
+  return `<div class="right"><div class="pane ${S.focus === 'right' ? 'focused' : ''}" data-pane="right"><div class="pane-h">${s.kind === 'wd' ? 'Changes' : 'Commit details'} <span class="kbd num">Ctrl+3</span></div><div class="details">${body}</div></div>
+    ${s.kind === 'wd' ? `<div class="pane ${S.focus === 'commit' ? 'focused' : ''}" data-pane="commit"><div class="pane-h">Commit <span class="kbd num">Ctrl+4</span></div><div class="cbox"><textarea id="msg" placeholder="Commit message"></textarea></div></div>` : ''}</div>`;
+}
+function topHtml() {
+  return `<div class="titlebar">Citadelle</div>
+  <div class="top">
+    <button class="switch">${ic('repo')} citadelle ▾</button>
+    <button class="switch" data-switcher title="Branch switcher stays (Ctrl+B)">${ic('branch')} ${esc(S.head)} ▾ <span class="kbd">Ctrl+B</span></button>
+    <div class="vsep"></div>
+    <button class="tool">${ic('fetch')} Fetch</button><button class="tool">${ic('pull')} Pull</button><button class="tool">${ic('push')} Push</button>
+    <span style="flex:1"></span>
+    <button class="palette-btn">${ic('search')} Search commands… <span class="kbd" style="margin-left:auto">Ctrl+P</span></button>
+  </div>`;
+}
+function render() {
+  document.documentElement.dataset.theme = S.theme;
+  const af = document.activeElement && document.activeElement.id;
+  const caret = af === 'filter' ? document.activeElement.selectionStart : null;
+  const scrolls = [...document.querySelectorAll('[data-pane]')].map(p => [p.dataset.pane, p.scrollTop]);
+  let main;
+  if (S.v === 'A' || (S.v === 'B' && S.railPinned)) {
+    main = `<div class="main" style="grid-template-columns:250px 340px 1fr">${treePaneHtml({ pin: S.v === 'B' })}${histHtml()}${rightHtml()}</div>`;
+  } else if (S.v === 'B') {
+    main = `<div class="main" style="grid-template-columns:44px 360px 1fr">${railHtml()}${histHtml()}${rightHtml()}
+      ${S.railOpen ? `<div class="flyout" data-flyout>${treePaneHtml({ pin: true })}</div>` : ''}</div>`;
+  } else {
+    main = `<div class="main" style="grid-template-columns:380px 1fr"><div class="left" style="grid-template-rows:minmax(0,42%) 1fr">${treePaneHtml()}${histHtml()}</div>${rightHtml()}</div>`;
+  }
+  document.getElementById('root').innerHTML = `<div class="app">${topHtml()}${main}</div>${menuHtml()}${S.toast ? `<div class="toast">${S.toast}</div>` : ''}`;
+  scrolls.forEach(([k, t]) => { const p = document.querySelector(`[data-pane="${k}"]`); if (p) p.scrollTop = t; });
+  if (af === 'filter') { const f = document.getElementById('filter'); if (f) { f.focus(); f.setSelectionRange(caret, caret); } }
+  else if (af === 'msg') document.getElementById('msg')?.focus();
+  const cur = document.querySelector('.trow.cursor'); if (cur && S.focus === 'tree') cur.scrollIntoView({ block: 'nearest' });
+  document.getElementById('vlabel').textContent = `${S.v} (${VARIANTS[S.v]})`;
+  document.getElementById('vnote').textContent = NOTES[S.v];
+  document.getElementById('hoverBtn').textContent = S.hover ? 'on' : 'off';
+  document.getElementById('hoverBtn').className = S.hover ? 'on' : '';
+  document.querySelectorAll('[data-c^="d"]').forEach(b => b.classList.toggle('on', b.dataset.c === 'd' + S.delay));
+  document.getElementById('state').textContent =
+    `focus: ${S.focus} · cursor: ${S.cursor} · selection: ${selLine()} · head: ${S.head} · expanded: [${[...S.expanded].join(', ')}] · peek: [${[...S.peek].join(', ')}]` +
+    (S.v === 'B' ? ` · rail: ${S.railPinned ? 'pinned' : S.railOpen ? 'open' : 'closed'}` : '') + ` · last: ${S.lastAction}`;
+}
+
+/* ---------- context menu ---------- */
+function menuHtml() {
+  if (!S.menu) return '';
+  const { n, x, y } = S.menu;
+  const items = [];
+  const it = (label, cmd, opts = {}) => items.push(`<div class="mi ${opts.greyed ? 'greyed' : ''} ${opts.first ? 'first' : ''}" ${opts.greyed ? `title="${esc(opts.greyed)}"` : `data-run="${esc(label)}|${esc(n.id)}"`}><div class="lbl">${esc(label)}${opts.confirm ? ' …' : ''}</div><div class="cmd">${esc(cmd)}</div></div>`);
+  const sep = () => items.push('<div class="sep"></div>');
+  let head = '';
+  if (n.kind === 'local') {
+    const cur = n.full === S.head;
+    head = `branch · ${n.full} → \${branch} = ${n.full}`;
+    it('Switch to branch', `git switch ${n.full}`, { first: true, greyed: cur && 'Already the current branch' });
+    it('Merge into current', `git merge ${n.full}`, { greyed: cur && 'Cannot merge a branch into itself' });
+    it('Rebase current onto', `git rebase ${n.full}`, { greyed: cur && 'Cannot rebase a branch onto itself' });
+    sep();
+    it('Rename', `git branch -m ${n.full} \${name}`, { confirm: true });
+    it('Delete', `git branch -d ${n.full}`, { greyed: cur && 'Cannot delete the current branch' });
+    it('Delete (unmerged)', `git branch -D ${n.full}`, { confirm: true, greyed: cur && 'Cannot delete the current branch' });
+    sep(); it('Copy branch name', `printf %s ${n.full} | clip`);
+  } else if (n.kind === 'remote') {
+    head = `remote branch · ${n.full} → \${branch} = ${n.full}`;
+    const exists = S.local.some(l => l[0] === n.short);
+    it(exists ? `Switch to ${n.short}` : `Check out as ${n.short}`, exists ? `git switch ${n.short}` : `git switch -c ${n.short} --track ${n.full}`, { first: true });
+    it('Merge into current', `git merge ${n.full}`);
+    it('Rebase current onto', `git rebase ${n.full}`);
+    sep();
+    it('Delete on remote', `git push ${n.full.split('/')[0]} --delete ${n.short}`, { confirm: true });
+    it('Copy branch name', `printf %s ${n.full} | clip`);
+    items.push(`<div class="note">Open question: the first entry is UI-built (like the switcher), not the switch-branch action — that action would run "git switch ${esc(n.full)}" and fail. Rename / Delete hidden.</div>`);
+  } else if (n.kind === 'tag') {
+    head = `tag · ${n.full} — no tag place in v1: shows the commit place for its commit`;
+    it('Check out (detached)', `git switch --detach ${n.full}`, { first: true });
+    it('New branch here', `git switch -c \${name} ${COMMITS.find(c => c[0] === n.tip)[2]}`, { confirm: true });
+    it('Cherry-pick', `git cherry-pick ${COMMITS.find(c => c[0] === n.tip)[2]}`);
+    it('Copy SHA', `printf %s ${COMMITS.find(c => c[0] === n.tip)[2]} | clip`);
+    sep(); it('Delete tag', `git tag -d ${n.full}`, { confirm: true });
+    items.push(`<div class="note">Open question: "Delete tag" would be a new built-in (or a new tag place).</div>`);
+  } else if (n.kind === 'stash') {
+    head = `stash · ${n.full} — no stash place in v1`;
+    it('Apply', `git stash apply ${n.full}`, { first: true });
+    it('Pop', `git stash pop ${n.full}`);
+    it('Drop', `git stash drop ${n.full}`, { confirm: true });
+    items.push(`<div class="note">Open question: these three are UI-built (like zone staging) or new built-ins with a \${stash} variable.</div>`);
+  } else if (n.kind === 'folder' || n.kind === 'section') {
+    head = n.label;
+    it(isOpen(n) ? 'Collapse' : 'Expand', '← / →');
+    it('Collapse all', '');
+  }
+  const left = Math.min(x, innerWidth - 340), top = Math.min(y, innerHeight - 380);
+  return `<div class="menu" style="left:${left}px;top:${top}px"><div class="mh">${esc(head)}</div>${items.join('')}</div>`;
+}
+
+/* ---------- behaviour ---------- */
+const nodeById = id => { let f = null; const walk = l => l.forEach(n => { if (n.id === id) f = n; n.children && walk(n.children); }); walk(buildTree()); if (!f && id.startsWith('L:')) f = recentLocal().find(n => n.id === id); return f; };
+function toast(html) { S.toast = html; clearTimeout(toast.t); toast.t = setTimeout(() => { S.toast = null; render(); }, 2600); }
+function selectNode(n) {
+  S.cursor = n.id;
+  if (n.children) return;
+  S.sel = { kind: n.kind, id: n.id, full: n.full, tip: n.tip, msg: n.msg };
+  S.lastAction = `select ${n.kind} ${n.full}`;
+  setTimeout(() => document.querySelector('.hist-item.tip')?.scrollIntoView({ block: 'nearest' }));
+}
+function activate(n) {
+  if (n.children) { toggle(n); return; }
+  if (n.kind === 'local') {
+    if (n.full === S.head) { S.lastAction = 'switch ignored (already current)'; return; }
+    S.head = n.full; S.lastAction = `ran: git switch ${n.full}`; toast(`Switched to <b>${esc(n.full)}</b>`);
+  } else if (n.kind === 'remote') {
+    const exists = S.local.find(l => l[0] === n.short);
+    if (!exists) S.local.push([n.short, n.tip, 0, 0, true, -1]);
+    S.local.forEach(l => { if (l[0] === n.short) l[5] = -1; });
+    S.head = n.short; S.lastAction = exists ? `ran: git switch ${n.short}` : `ran: git switch -c ${n.short} --track ${n.full}`;
+    toast(exists ? `Switched to <b>${esc(n.short)}</b>` : `Created <b>${esc(n.short)}</b> tracking ${esc(n.full)}`);
+    S.cursor = 'L:' + n.short;
+  } else if (n.kind === 'tag') { S.head = `(detached at ${n.full})`; S.lastAction = `ran: git switch --detach ${n.full}`; toast(`Detached HEAD at <b>${esc(n.full)}</b>`); }
+  else if (n.kind === 'stash') { S.lastAction = 'Enter on a stash: nothing (use the menu)'; }
+  S.local.forEach(l => { if (l[0] === S.head) l[5] = -1; });
+  S.local.sort((a, b) => a[5] - b[5]).forEach((l, i) => l[5] = i);
+}
+function toggle(n, force) {
+  const open = force ?? !S.expanded.has(n.id);
+  S.peek.delete(n.id);
+  if (open) S.expanded.add(n.id); else S.expanded.delete(n.id);
+  S.lastAction = `${open ? 'expand' : 'collapse'} ${n.id}`;
+}
+function moveCursor(d) {
+  const ids = ROWS.filter(r => !r.more).map(r => r.n.id);
+  let i = ids.indexOf(S.cursor); i = i < 0 ? 0 : Math.max(0, Math.min(ids.length - 1, i + d));
+  const n = ROWS.filter(r => !r.more)[i].n; selectNode(n);
+}
+
+// hover-to-peek: a collapsed folder or section opens after the delay, closes again when the pointer leaves the tree
+let peekTimer = null, railTimer = null, railCloseTimer = null;
+document.addEventListener('mouseover', e => {
+  const row = e.target.closest('.trow');
+  clearTimeout(peekTimer);
+  if (S.hover && row) {
+    const n = nodeById(row.dataset.id);
+    if (n && n.children && !isOpen(n)) peekTimer = setTimeout(() => {
+      const keep = new Set(); let r = ROWS.find(x => !x.more && x.n.id === n.id);
+      while (r && r.parent) { if (S.peek.has(r.parent.id)) keep.add(r.parent.id); r = ROWS.find(x => !x.more && x.n.id === r.parent.id); }
+      keep.add(n.id); S.peek = keep; S.lastAction = `peek ${n.id}`; render();
+    }, S.delay);
+  }
+  const inTree = e.target.closest('.tree'), inRail = e.target.closest('[data-rail]'), inFly = e.target.closest('[data-flyout]');
+  if (!inTree && S.peek.size) { S.peek.clear(); S.lastAction = 'peek cleared (left the tree)'; render(); }
+  if (S.v === 'B' && !S.railPinned) {
+    if (inRail || inFly) clearTimeout(railCloseTimer);
+    if (inRail && S.hover && !S.railOpen && !railTimer) railTimer = setTimeout(() => { railTimer = null; S.railOpen = true; S.lastAction = 'rail opened on hover'; render(); }, S.delay);
+    if (!inRail && railTimer) { clearTimeout(railTimer); railTimer = null; }
+    if (!inRail && !inFly && S.railOpen && !S.menu && S.focus !== 'tree') { clearTimeout(railCloseTimer); railCloseTimer = setTimeout(() => { S.railOpen = false; S.lastAction = 'rail closed (pointer left)'; render(); }, 300); }
+    if (!inRail && !inFly && S.railOpen && S.focus === 'tree' && document.activeElement?.id !== 'filter') { clearTimeout(railCloseTimer); railCloseTimer = setTimeout(() => { S.railOpen = false; S.focus = 'history'; render(); }, 300); }
+  }
+});
+document.addEventListener('click', e => {
+  if (e.target.closest('#chrome')) return;
+  if (S.menu) { const run = e.target.closest('[data-run]'); if (run) { const [label, id] = run.dataset.run.split('|'); const n = nodeById(id);
+      if (/^Switch|^Check out as|^Check out \(detached/.test(label)) activate(n); else { S.lastAction = `would run: ${label} on ${n.full || n.id}`; toast(`(prototype) ${esc(label)} — not run`); } }
+    S.menu = null; render(); return; }
+  const pane = e.target.closest('[data-pane]'); if (pane) S.focus = pane.dataset.pane;
+  if (e.target.closest('[data-pin]')) { S.railPinned = !S.railPinned; S.railOpen = false; S.lastAction = S.railPinned ? 'pinned as column' : 'unpinned'; render(); return; }
+  if (e.target.closest('[data-more]')) { S.showAll = !S.showAll; render(); return; }
+  const rsec = e.target.closest('[data-rsec]');
+  if (rsec) { S.railOpen = true; S.expanded.add(rsec.dataset.rsec); S.focus = 'tree'; S.cursor = rsec.dataset.rsec; render(); return; }
+  if (e.target.closest('[data-switcher]')) { toast('Branch switcher (Ctrl+B) — same list as the palette picker; unchanged by the tree.'); render(); return; }
+  const row = e.target.closest('.trow');
+  if (row) { const n = nodeById(row.dataset.id); if (n.children && (e.target.closest('.tw') || n.kind === 'section' || n.kind === 'folder')) { toggle(n, !isOpen(n) || S.peek.has(n.id) && !S.expanded.has(n.id)); if (S.peek.has(n.id)) S.peek.delete(n.id); S.cursor = n.id; } else selectNode(n); render(); return; }
+  const hc = e.target.closest('[data-commit]');
+  if (hc) { S.sel = hc.dataset.commit === 'wd' ? { kind: 'wd' } : { kind: 'commit', commit: hc.dataset.commit }; S.lastAction = 'select in history'; render(); return; }
+  render();
+});
+document.addEventListener('dblclick', e => { const row = e.target.closest('.trow'); if (!row) return; const n = nodeById(row.dataset.id); if (!n.children) { activate(n); render(); } });
+document.addEventListener('contextmenu', e => {
+  if (e.target.closest('#chrome')) return;
+  const row = e.target.closest('.trow'); if (!row) { S.menu = null; render(); return; }
+  e.preventDefault(); const n = nodeById(row.dataset.id); selectNode(n); S.focus = 'tree'; S.menu = { n, x: e.clientX, y: e.clientY }; render();
+});
+document.addEventListener('input', e => { if (e.target.id === 'filter') { S.filter = e.target.value; const first = visibleRows(buildTree()).find(r => !r.more && !r.n.children); if (first) S.cursor = first.n.id; S.focus = 'tree'; render(); } });
+document.addEventListener('keydown', e => {
+  if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); cycle(e.key === 'ArrowLeft' ? -1 : 1); return; }
+  if (e.ctrlKey && /^Digit[1-4]$/.test(e.code)) {
+    e.preventDefault(); const map = { Digit1: 'tree', Digit2: 'history', Digit3: 'right', Digit4: 'commit' }; S.focus = map[e.code];
+    if (S.focus === 'tree' && S.v === 'B' && !S.railPinned) S.railOpen = true;
+    if (S.focus === 'commit') { if (S.sel.kind !== 'wd') S.sel = { kind: 'wd' }; setTimeout(() => document.getElementById('msg')?.focus()); }
+    else document.activeElement?.blur();
+    S.lastAction = `Ctrl+${e.code.slice(-1)} → ${S.focus}`; render(); return;
+  }
+  if (e.key === 'Escape') {
+    if (S.menu) S.menu = null; else if (S.filter) { S.filter = ''; document.activeElement?.blur(); }
+    else if (S.v === 'B' && S.railOpen) { S.railOpen = false; S.focus = 'history'; }
+    S.lastAction = 'Esc'; render(); return;
+  }
+  const inFilter = document.activeElement?.id === 'filter';
+  if (document.activeElement?.tagName === 'TEXTAREA') return;
+  if (S.focus !== 'tree') return;
+  const row = ROWS.find(r => !r.more && r.n.id === S.cursor), n = row?.n;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moveCursor(e.key === 'ArrowDown' ? 1 : -1); render(); return; }
+  if (inFilter && e.key !== 'Enter') return;
+  if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); moveCursor(e.key === 'Home' ? -1e9 : 1e9); render(); return; }
+  if (!n) return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); if (n.children) { if (!isOpen(n) || !S.expanded.has(n.id)) toggle(n, true); else moveCursor(1); } render(); return; }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); if (n.children && S.expanded.has(n.id)) toggle(n, false); else if (row.parent) { S.cursor = row.parent.id; S.lastAction = 'cursor to parent'; } render(); return; }
+  if (e.key === 'Enter') { e.preventDefault(); activate(n); render(); return; }
+  if (e.key === ' ') { e.preventDefault(); n.children ? toggle(n) : selectNode(n); render(); return; }
+  if (e.key.length === 1 && !e.ctrlKey && !e.altKey && /\S/.test(e.key)) { const f = document.getElementById('filter'); f.focus(); }
+});
+function cycle(d) { const k = Object.keys(VARIANTS); S.v = k[(k.indexOf(S.v) + d + k.length) % k.length]; S.railOpen = false; const u = new URL(location); u.searchParams.set('variant', S.v); history.replaceState(null, '', u); render(); }
+document.getElementById('chrome').addEventListener('click', e => {
+  const c = e.target.closest('[data-c]')?.dataset.c; if (!c) return;
+  if (c === 'prev') cycle(-1); else if (c === 'next') cycle(1);
+  else if (c === 'hover') { S.hover = !S.hover; S.peek.clear(); render(); }
+  else if (c[0] === 'd' && c !== 'd') { S.delay = +c.slice(1); render(); }
+  else if (c === 'theme') { S.theme = S.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('cit-theme', S.theme); } catch {} render(); }
+  else if (c === 'reset') { const v = S.v, t = S.theme; S = freshState(); S.v = v; S.theme = t; render(); }
+});
+render();
+</script>
+</body>
+</html>
