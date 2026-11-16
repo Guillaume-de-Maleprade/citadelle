@@ -134,8 +134,20 @@ Reloading the window's views from the repo after it changed, whether the change 
 _Avoid_: Reload, sync, poll
 
 **Pane**:
-A self-contained part of the main window with its own divider: the history list, the commit details, the working-directory changes, or the commit box. The top bar and the repo file banner are not panes.
+A self-contained part of the main window with its own divider: the branch tree, the history list, the commit details, the working-directory changes, or the commit box. The top bar and the repo file banner are not panes.
 _Avoid_: Panel, view, section
+
+**Branch tree**:
+The pane listing the repo's pinned branches, local branches, remotes with their branches, tags and stashes, grouped into folders by `/`. It lives in the rail or, once pinned, as a column left of the history.
+_Avoid_: Branch list, sidebar, refs pane
+
+**Rail**:
+The narrow strip at the window's left edge that shows the branch tree's section icons and the current branch; hovering it opens the branch tree over the history, clicking it pins the tree as a column.
+_Avoid_: Sidebar, dock, drawer
+
+**Pinned branch**:
+A branch the user has put in the branch tree's top section for quick access; kept per repo in app state, never in a config file.
+_Avoid_: Favourite, starred branch, bookmark
 
 **Zone**:
 One of the two halves of the working-directory changes pane: _Unstaged_ or _Staged_. A file, hunk or line sits in exactly one zone and moves between them when staged or unstaged.
