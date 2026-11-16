@@ -90,6 +90,14 @@ _Avoid_: Merge, patch
 One recorded edit to an action in a config file, holding the action's state before and after, so that edit can be undone on its own.
 _Avoid_: Change (alone: that means edits in the working directory), revision, history entry
 
+**Parse error**:
+A config file that is not well-formed, so nothing in it can be read; the whole file is rejected.
+_Avoid_: Syntax error, invalid config
+
+**Config error**:
+A well-formed config file holding an action or setting that breaks a rule, such as an unknown place or a missing field; the whole file is rejected.
+_Avoid_: Validation error, invalid config
+
 **Trusted repo file**:
 A repo file whose exact content the user has approved for this repo; only a trusted repo file's actions and overrides take effect.
 _Avoid_: Safe repo, allowed config
