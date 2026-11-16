@@ -50,6 +50,18 @@ An action that accepts several selected items at once, its plural variables expa
 The dialog for creating or changing one action: its fields, a preview of the resolved command for the selection, a Test button that runs it, and its history of config changes.
 _Avoid_: Action form, settings
 
+**Command palette**:
+The searchable list, opened from the keyboard, of every action placed there and every command the window itself offers, run against the selection made before it opened.
+_Avoid_: Command bar, quick open, launcher
+
+**Reserved key**:
+A key combination the window keeps for its own commands; no action can take it, and it is not rebindable.
+_Avoid_: System shortcut, default shortcut
+
+**Shortcut clash**:
+Two actions, or an action and a reserved key, claiming the same key combination; one keeps it and the other's shortcut is ignored with a warning.
+_Avoid_: Conflict (that means a merge conflict)
+
 **Actions list**:
 The list of every action, disabled ones and those with no place included, grouped by config file; picking one opens the action editor.
 _Avoid_: Action manager
