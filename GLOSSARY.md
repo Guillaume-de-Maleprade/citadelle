@@ -160,3 +160,15 @@ _Avoid_: Chunk, block
 **Discard**:
 Throwing away an unstaged change (a file, hunk or lines) in the working directory; Git cannot bring it back.
 _Avoid_: Revert (that adds a commit), reset
+
+**Operation in progress**:
+A merge, rebase, cherry-pick or revert that Git has stopped halfway, usually on a conflict, waiting to be continued, skipped or aborted.
+_Avoid_: Pending operation, interrupted state, conflict state
+
+**Operation banner**:
+The strip under the top bar that names the operation in progress, its step and its conflicted files, and offers Continue, Skip and Abort.
+_Avoid_: Status bar, conflict banner
+
+**Conflicted file**:
+A file Git could not combine during an operation in progress, holding both sides between conflict markers until the user edits it and marks it resolved.
+_Avoid_: Unmerged file, conflict (alone)
