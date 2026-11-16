@@ -1,0 +1,546 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Lives only on branch prototype/operation-banner. Never merge.
+  Question (ticket "Prototype the operation banner and the Conflicted group"): how do the operation
+  banner, the branch switcher's "Rebasing feature" label and the Conflicted group look in the Crest
+  theme, dark and light?
+  Plan: three structurally different variants on the settled window (rail + history + changes +
+  commit box), switchable with ?variant=A|B|C, the bottom bar, or Alt+← / Alt+→.
+    A  Strip     — one-line banner with all three buttons on its right; Conflicted group = file cards with diffs.
+    B  Progress  — taller banner card with a step track and a two-item checklist; Conflicted group = a checklist.
+    C  Commit-box — slim banner holds status, Abort and Skip; Continue lives in the commit box (it commits
+                    with the box text); conflicted files are chips in the banner and compact rows in Unstaged.
+  Scenarios (bottom bar): rebase step 3 of 7 with 2 conflicts · same with none left · merge with the
+  commit box pre-filled from MERGE_MSG. Toggle the untrusted repo file banner to see the stack.
+  Behaviour simulated: Open file (pretend the editor fixed the markers), Mark resolved (refused while
+  markers remain), Abort and Skip two-click confirm (3 s), Continue (greyed while conflicts remain).
+  Fake data, no persistence, nothing runs. The state strip at the bottom shows what changed.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operation banner prototype</title>
+<style>
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --head: "Sitka Subheading", "Sitka Text", Georgia, serif;
+  --mono: "Cascadia Code", Consolas, monospace; --radius: 6px; --radius-lg: 9px; --gap: 5px;
+  --shadow: 0 1px 2px rgba(30,20,80,.06), 0 6px 20px rgba(30,20,80,.07); --stroke: 1.6;
+  --bg: #ecebf4; --panel: #ffffff; --panel2: #f2f0f8; --line: #e0dcec; --text: #1d1a33; --muted: #6e6a86;
+  --accent: #463c9e; --on-accent: #fff; --accent-soft: #e7e3fa; --accent2: #b8861c;
+  --warn: #b8861c; --warn-soft: #f8edd2; --add-text: #2a7a40; --add-bg: #e3f4e6; --del-text: #b23a4c; --del-bg: #fbe5e9;
+  --danger: #c2364c; --on-danger: #fff;
+}
+:root[data-theme="dark"] {
+  --bg: #100e22; --panel: #1a1834; --panel2: #221f40; --line: #2f2b52; --text: #e8e5f5; --muted: #9893b8;
+  --accent: #b6a4ff; --on-accent: #17142e; --accent-soft: #2e2860; --accent2: #e6b84a;
+  --warn: #e6b84a; --warn-soft: #3a3018; --add-text: #8fe0a4; --add-bg: #173326; --del-text: #ff9db0; --del-bg: #3a1a26;
+  --danger: #ff6b84; --on-danger: #1a0a10;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 13px/1.4 var(--font); overflow: hidden; }
+button { font: inherit; color: inherit; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+button:hover { border-color: var(--accent); }
+button.tool, button.icon { background: transparent; border-color: transparent; }
+button.tool:hover, button.icon:hover { background: var(--panel2); border-color: var(--line); }
+button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); border-radius: 999px; padding: 4px 14px; font-weight: 600; }
+button.primary.gold { background: var(--accent2); border-color: var(--accent2); color: #1d1a33; }
+button[disabled] { opacity: .42; cursor: not-allowed; }
+button[disabled]:hover { border-color: var(--line); }
+button.primary[disabled]:hover { border-color: var(--accent); }
+button.arm { background: var(--danger); color: var(--on-danger); border-color: var(--danger); font-weight: 600; }
+button.small { padding: 1px 8px; font-size: 11.5px; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.muted { color: var(--muted); }
+.ellip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grow { flex: 1; }
+code, .code { font-family: var(--mono); font-size: 12px; background: var(--panel2); border-radius: 4px; padding: 0 4px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: var(--stroke); stroke-linecap: round; stroke-linejoin: round; }
+svg.i .duo { fill: currentColor; stroke: none; opacity: .22; }
+.app { height: 100vh; display: flex; flex-direction: column; padding-bottom: 66px; }
+.titlebar { height: 30px; display: flex; align-items: center; gap: 8px; padding-left: 10px; font-size: 12px; color: var(--muted); flex: none; }
+.titlebar img { width: 16px; height: 16px; }
+.top { display: flex; align-items: center; gap: 6px; margin: 0 var(--gap); padding: 7px 12px; background: var(--panel); border-radius: var(--radius-lg); box-shadow: var(--shadow); flex: none; }
+.switch { font-weight: 600; background: transparent; border-color: transparent; }
+.switch:hover { background: var(--panel2); }
+.switch.op { color: var(--warn); }
+.vsep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+.kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); }
+.palette-btn { min-width: 200px; justify-content: flex-start; color: var(--muted); background: var(--bg); border-radius: 999px; }
+.notices { display: flex; flex-direction: column; gap: var(--gap); margin: var(--gap) var(--gap) 0; flex: none; }
+.main { flex: 1; display: grid; grid-template-columns: 44px 330px 1fr; min-height: 0; gap: var(--gap); padding: var(--gap); }
+.pane { background: var(--panel); min-height: 0; overflow: auto; border-radius: var(--radius-lg); box-shadow: var(--shadow); position: relative; }
+.pane-h { font: 600 13px var(--head); padding: 8px 12px 4px; display: flex; align-items: center; gap: 6px; position: sticky; top: 0; background: var(--panel); z-index: 2; }
+.pane-h .num { margin-left: auto; }
+
+/* untrusted banner (settled look from the main-window prototype, restyled as a card) */
+.n-trust { display: flex; align-items: center; gap: 10px; background: var(--panel); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 7px 12px; border-left: 3px solid var(--warn); }
+.n-trust .ico { color: var(--warn); }
+
+/* ---- variant A: strip ---- */
+.opA { display: flex; align-items: center; gap: 10px; background: var(--warn-soft); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 6px 8px 6px 12px; }
+.opA .ico { color: var(--warn); }
+.opA .what b { font-weight: 600; }
+.opA .sep { color: var(--muted); }
+.opA .cnt { color: var(--warn); font-weight: 600; }
+.opA .cnt.ok { color: var(--add-text); }
+
+/* ---- variant B: progress card ---- */
+.opB { display: grid; grid-template-columns: 1fr auto; gap: 6px 18px; background: var(--panel); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 10px 14px; border-top: 3px solid var(--warn); }
+.opB h4 { margin: 0; font: 600 16px var(--head); display: flex; align-items: center; gap: 8px; }
+.opB h4 .ico { color: var(--warn); }
+.track { display: flex; gap: 3px; margin-top: 6px; }
+.track .st { height: 6px; flex: 1; border-radius: 3px; background: var(--line); position: relative; }
+.track .st.done { background: var(--accent); }
+.track .st.cur { background: var(--warn); }
+.stopped { font-size: 12px; color: var(--muted); margin-top: 5px; }
+.check { list-style: none; margin: 0; padding: 0; font-size: 12.5px; display: flex; flex-direction: column; gap: 3px; align-self: center; }
+.check li { display: flex; gap: 6px; align-items: center; }
+.check .b { width: 14px; height: 14px; border-radius: 50%; border: 1.6px solid var(--muted); display: grid; place-items: center; flex: none; }
+.check .b.on { background: var(--add-text); border-color: var(--add-text); color: var(--panel); }
+.check .b.on svg { width: 10px; height: 10px; stroke-width: 2.4; }
+.opB .btns { grid-column: 1 / -1; display: flex; gap: 6px; justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 7px; }
+
+/* ---- variant C: slim + chips ---- */
+.opC { display: flex; align-items: center; gap: 8px; background: var(--panel); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 5px 8px 5px 0; overflow: hidden; }
+.opC .edge { width: 4px; align-self: stretch; background: var(--warn); margin-right: 6px; }
+.opC .ico { color: var(--warn); }
+.chip { font: 11.5px var(--mono); padding: 1px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); border: 1px solid transparent; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+.chip:hover { border-color: var(--warn); }
+.chip.ok { background: var(--add-bg); color: var(--add-text); cursor: default; }
+
+/* history */
+.rail { background: var(--panel); border-radius: var(--radius-lg); box-shadow: var(--shadow); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; }
+.rail .rbtn { width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--radius); color: var(--muted); }
+.rail .cur { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11.5px; font-weight: 600; color: var(--warn); margin-top: 8px; }
+.hist-item { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 3px 10px; margin: 1px 6px; border-radius: var(--radius); }
+.hist-item.selected { background: var(--accent-soft); }
+.hist-item .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent2); flex: none; }
+.hist-item.wd .dot { background: transparent; border: 2px dashed var(--warn); }
+.hist-item.pending { opacity: .5; }
+.hist-item.pending .dot { background: transparent; border: 1.6px solid var(--muted); }
+.ref { font-size: 11px; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.ref.remote { background: var(--panel2); color: var(--muted); }
+.ref.op { background: var(--warn-soft); color: var(--warn); }
+.hgroup { font: 600 11px var(--font); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: 8px 16px 2px; }
+
+/* right side */
+.right { display: grid; grid-template-rows: 1fr auto; gap: var(--gap); min-height: 0; }
+.zone { margin: 4px 8px 10px; }
+.zone-h { display: flex; align-items: center; gap: 8px; font: 600 12.5px var(--head); padding: 4px 4px 6px; }
+.zone-h .n { font: 11px var(--font); color: var(--muted); background: var(--panel2); border-radius: 999px; padding: 0 7px; }
+.zone-h .acts { margin-left: auto; display: flex; gap: 4px; }
+.zone + .zone { border-top: 1px solid var(--line); padding-top: 6px; }
+.file { border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 6px; overflow: hidden; }
+.file-h { display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: var(--panel2); }
+.file-h .path { font: 12px var(--mono); }
+.file-h .acts { margin-left: auto; display: flex; gap: 4px; }
+.file.conf { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+.file.conf .file-h { background: var(--warn-soft); }
+.file.conf .file-h .ico { color: var(--warn); }
+.file.flash { outline: 2px solid var(--accent2); }
+.badge-m { font-size: 11px; color: var(--warn); }
+.badge-ok { font-size: 11px; color: var(--add-text); }
+.diff { font: 12px/1.55 var(--mono); }
+.diff .l { display: flex; white-space: pre; padding-right: 8px; }
+.diff .ln { width: 38px; text-align: right; padding-right: 8px; color: var(--muted); flex: none; user-select: none; }
+.diff .add { background: var(--add-bg); color: var(--add-text); }
+.diff .del { background: var(--del-bg); color: var(--del-text); }
+.diff .mk { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+.diff .ours { background: color-mix(in srgb, var(--accent-soft) 70%, transparent); }
+.diff .theirs { background: color-mix(in srgb, var(--warn-soft) 55%, transparent); }
+.diff .hh { color: var(--muted); background: var(--panel2); padding: 1px 8px; }
+.conf-group { background: color-mix(in srgb, var(--warn-soft) 45%, transparent); border-radius: var(--radius); padding: 2px 6px 4px; margin-bottom: 8px; }
+.conf-group .zone-h { color: var(--warn); }
+/* B checklist rows */
+.crow { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: var(--radius); }
+.crow:hover { background: var(--panel2); }
+.crow .b { width: 16px; height: 16px; border-radius: 50%; border: 1.6px solid var(--warn); flex: none; cursor: pointer; display: grid; place-items: center; }
+.crow .b:hover { background: var(--warn-soft); }
+.crow .path { font: 12px var(--mono); }
+.crow .acts { margin-left: auto; display: flex; gap: 4px; }
+/* C compact rows */
+.cc { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: var(--radius); cursor: pointer; }
+.cc:hover, .cc.open { background: var(--panel2); }
+.cc .path { font: 12px var(--mono); }
+.cc .acts { margin-left: auto; display: flex; gap: 4px; }
+
+.cbox { padding: 6px 10px 10px; display: flex; flex-direction: column; gap: 6px; }
+.cbox textarea { font: 12.5px/1.45 var(--font); color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 7px 9px; height: 62px; resize: none; }
+.cbox textarea.prefilled { border-color: var(--warn); }
+.cbox .row { display: flex; align-items: center; gap: 8px; }
+.cbox .hint { font-size: 11.5px; color: var(--muted); }
+.cbox .hint b { color: var(--warn); font-weight: 600; }
+
+/* switcher dropdown */
+.drop { position: fixed; z-index: 90; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 14px 40px rgba(0,0,0,.35); padding: 5px; width: 300px; }
+.drop .note { font-size: 12px; color: var(--warn); padding: 5px 9px 7px; border-bottom: 1px solid var(--line); margin-bottom: 4px; display: flex; gap: 6px; align-items: center; }
+.drop .mi { padding: 4px 9px; border-radius: var(--radius); opacity: .42; cursor: not-allowed; }
+.toast { position: fixed; right: 16px; bottom: 80px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--add-text); box-shadow: 0 8px 30px rgba(0,0,0,.25); padding: 8px 12px; border-radius: var(--radius); font-size: 12px; z-index: 70; max-width: 420px; display: flex; gap: 10px; align-items: flex-start; }
+.toast.fail { border-left-color: var(--danger); }
+.toast .x { cursor: pointer; color: var(--muted); }
+
+/* prototype chrome, not part of the design */
+#chrome { position: fixed; left: 0; right: 0; bottom: 0; z-index: 100; background: #111; color: #ddd; font: 12px system-ui; padding: 6px 12px; display: flex; flex-direction: column; gap: 5px; }
+#chrome .bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+#chrome button { background: #333; color: #fff; border: 0; border-radius: 999px; padding: 3px 10px; font: 12px system-ui; }
+#chrome button.on { background: #6a5cd6; }
+#chrome .lab { min-width: 150px; text-align: center; font-weight: 600; color: #fff; }
+#chrome .state { font: 11px Consolas, monospace; color: #9f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#chrome .note { color: #bbb; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="chrome">
+  <div class="bar">
+    <button data-c="prev">←</button><span class="lab" id="vlabel"></span><button data-c="next">→</button>
+    <span style="width:12px"></span><span>Scenario:</span>
+    <button data-c="s:r2">Rebase 3/7 · 2 conflicts</button><button data-c="s:r0">Rebase 3/7 · none left</button><button data-c="s:m">Merge · MERGE_MSG</button>
+    <span style="width:12px"></span>
+    <button data-c="trust" id="trustBtn">Untrusted banner</button><button data-c="theme" id="themeBtn">Theme</button><button data-c="reset">Reset</button>
+    <span class="note" id="vnote"></span>
+  </div>
+  <div class="state" id="state"></div>
+</div>
+<script>
+const ICONS = {
+  branch: { d: '<circle cx="7" cy="5.5" r="2.2"/><circle cx="7" cy="18.5" r="2.2"/><circle cx="17" cy="7.5" r="2.2"/><path d="M7 7.7v8.6"/><path d="M17 9.7c0 4-4 3.5-8.4 7.4"/>', duo: '<circle cx="17" cy="7.5" r="3"/>' },
+  merge:  { d: '<circle cx="7" cy="5.5" r="2.2"/><circle cx="7" cy="18.5" r="2.2"/><circle cx="17" cy="12" r="2.2"/><path d="M7 7.7v8.6"/><path d="M7 7.7c0 3 3.5 4.3 7.8 4.3"/>', duo: '<circle cx="17" cy="12" r="3"/>' },
+  rebase: { d: '<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M6 8.2v7.6"/><path d="M8.2 6h4a4 4 0 0 1 4 4"/><path d="m14 9 2.2 1.2L17.6 8"/>', duo: '<circle cx="18" cy="12" r="3"/>' },
+  warning:{ d: '<path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".4"/>', duo: '<path d="M12 3.5 21.5 20h-19z"/>' },
+  shield: { d: '<path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6z"/>', duo: '<path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6z"/>' },
+  check:  { d: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', duo: '' },
+  file:   { d: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>', duo: '<path d="M6 3h8l4 4v14H6z"/>' },
+  ext:    { d: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v6H4V6h6"/>', duo: '' },
+  fetch:  { d: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4.5h-4.5"/>', duo: '<circle cx="12" cy="12" r="8"/>' },
+  pull:   { d: '<path d="M12 3v11"/><path d="M7.5 9.5 12 14l4.5-4.5"/><path d="M4 16v4h16v-4"/>', duo: '<path d="M4 16h16v4H4z"/>' },
+  push:   { d: '<path d="M12 20V9"/><path d="M7.5 13.5 12 9l4.5 4.5"/><path d="M4 4h16"/>', duo: '<path d="M4 4h16v3H4z"/>' },
+  search: { d: '<circle cx="11" cy="11" r="6.2"/><path d="m20 20-4.6-4.6"/>', duo: '<circle cx="11" cy="11" r="6.2"/>' },
+  repo:   { d: '<path d="M3 6.5h6l2 2h10V19H3z"/>', duo: '<path d="M3 8.5h18V19H3z"/>' },
+  cloud:  { d: '<path d="M7 18h10a4 4 0 0 0 .6-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>', duo: '<path d="M7 18h10a4 4 0 0 0 .6-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>' },
+  tag:    { d: '<path d="M3.5 12.5V3.5h9l8 8-9 9z"/><circle cx="8" cy="8" r="1.4"/>', duo: '<path d="M3.5 12.5V3.5h9l8 8-9 9z"/>' },
+  stash:  { d: '<path d="M4 6h16v4H4z"/><path d="M5.5 10v9h13v-9"/><path d="M10 14h4"/>', duo: '<path d="M5.5 10h13v9h-13z"/>' },
+  close:  { d: '<path d="M6 6l12 12M18 6 6 18"/>', duo: '' },
+};
+const ic = n => `<svg class="i" viewBox="0 0 24 24"><g class="duo">${ICONS[n].duo}</g>${ICONS[n].d}</svg>`;
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
+/* ---------- fake repo ---------- */
+const REBASE_STEPS = [
+  ['b11a02e', 'Split zones into their own components'],
+  ['c40d9f1', 'Collapse diffs over 500 lines'],
+  ['4d5e6f7', 'Line staging through git apply --cached'],
+  ['7a1c3e0', 'Refuse a rejected patch and reload zones'],
+  ['e2f3a41', 'Gutter selection for lines'],
+  ['91b0c7d', 'Stage and Unstage on hunk headers'],
+  ['3c9e8b2', 'Tests for split files in both zones'],
+];
+const BASE_HISTORY = [
+  ['f00ba12', 'Debounce watcher events at 300 ms', ['main', 'origin/main']],
+  ['e7f8a9b', 'Parent GCM window to the app', []],
+  ['0a1b2c3', 'Fuzzy match palette labels', []],
+  ['8a9b0c1', 'Release 0.3.0-rc1', ['v0.3.0-rc1']],
+];
+const CONFLICT_DIFFS = {
+  'src/git/apply.rs': [
+    ['hh', '@@@ -40,9 -40,9 +40,15 @@@ pub fn stage_lines(repo: &Repo, hunk: &Hunk, picked: &[usize])'],
+    [' ', 40, '    let base = repo.index_blob(&hunk.path)?;'],
+    ['mk', 41, '<<<<<<< HEAD'],
+    ['ours', 42, '    let patch = build_patch(&hunk, &picked, Context::Three)?;'],
+    ['mk', 43, '======='],
+    ['theirs', 44, '    let patch = Patch::from_lines(&hunk, picked.iter())?;'],
+    ['mk', 45, '>>>>>>> 4d5e6f7 (Line staging through git apply --cached)'],
+    [' ', 46, '    repo.git(["apply", "--cached", "-"]).stdin(patch.text()).run()?;'],
+  ],
+  'src/zones/mod.rs': [
+    ['hh', '@@@ -12,6 -12,6 +12,10 @@@ pub struct Zones {'],
+    [' ', 12, '    pub unstaged: Vec<FileDiff>,'],
+    ['mk', 13, '<<<<<<< HEAD'],
+    ['ours', 14, '    pub collapsed_over: usize, // 500'],
+    ['mk', 15, '======='],
+    ['theirs', 16, '    pub picked: HashMap<PathBuf, LineSet>,'],
+    ['mk', 17, '>>>>>>> 4d5e6f7 (Line staging through git apply --cached)'],
+    [' ', 18, '    pub staged: Vec<FileDiff>,'],
+  ],
+  'src/git/process.rs': [
+    ['hh', '@@@ -88,7 -88,7 +88,11 @@@ fn spawn_git(args: &[&str]) -> Command'],
+    [' ', 88, '    cmd.env("GIT_TERMINAL_PROMPT", "0");'],
+    ['mk', 89, '<<<<<<< HEAD'],
+    ['ours', 90, '    cmd.creation_flags(CREATE_NO_WINDOW);'],
+    ['mk', 91, '======='],
+    ['theirs', 92, '    cmd.creation_flags(CREATE_NO_WINDOW).env("GCM_MODAL_PARENTHWND", hwnd);'],
+    ['mk', 93, ">>>>>>> fix/gcm-parent"],
+    [' ', 94, '    cmd.stdin(Stdio::null());'],
+  ],
+};
+const RESOLVED_DIFF = path => [
+  ['hh', '@@ -40,7 +40,7 @@'],
+  ['del', 41, path.includes('process') ? '    cmd.creation_flags(CREATE_NO_WINDOW);' : path.includes('zones') ? '    pub collapsed_over: usize, // 500' : '    let patch = build_patch(&hunk, &picked, Context::Three)?;'],
+  ['add', 41, path.includes('process') ? '    cmd.creation_flags(CREATE_NO_WINDOW).env("GCM_MODAL_PARENTHWND", hwnd);' : path.includes('zones') ? '    pub collapsed_over: usize,\n    pub picked: HashMap<PathBuf, LineSet>,' : '    let patch = Patch::from_lines(&hunk, picked.iter())?;'],
+];
+// MERGE_MSG as Git writes it; the box shows it with '#' lines stripped (git commit -F would keep them).
+const MERGE_MSG_RAW = "Merge branch 'fix/gcm-parent'\n\n# Conflicts:\n#\tsrc/git/process.rs\n";
+const MERGE_MSG_SHOWN = "Merge branch 'fix/gcm-parent'";
+
+const SCEN = {
+  r2: () => ({ op: 'rebase', branch: 'feature/line-staging', onto: 'main', step: 3, total: 7,
+    conflicted: [{ path: 'src/git/apply.rs', markers: true }, { path: 'src/zones/mod.rs', markers: true }],
+    staged: ['src/zones/view.ts'], unstaged: [], msg: 'Line staging through git apply --cached', prefilled: true }),
+  r0: () => ({ op: 'rebase', branch: 'feature/line-staging', onto: 'main', step: 3, total: 7,
+    conflicted: [], staged: ['src/git/apply.rs', 'src/zones/mod.rs', 'src/zones/view.ts'], unstaged: [], msg: 'Line staging through git apply --cached', prefilled: true }),
+  m: () => ({ op: 'merge', branch: 'main', from: 'fix/gcm-parent',
+    conflicted: [{ path: 'src/git/process.rs', markers: true }], staged: ['src/app/window.rs'], unstaged: ['README.md'], msg: MERGE_MSG_SHOWN, prefilled: true }),
+};
+
+const VARIANTS = { A: 'Strip', B: 'Progress', C: 'Commit box' };
+const NOTES = {
+  A: 'One line: status left, Skip · Abort · Continue right. Conflicted group = file cards with marker diffs.',
+  B: 'Card with a step track and a checklist. Conflicted group = a checklist; the circle is Mark resolved.',
+  C: 'Slim banner: status, file chips, Abort, Skip. Continue sits in the commit box, which it commits.',
+};
+
+function freshState(scen = 'r2') {
+  const st = (() => { try { return localStorage.getItem('cit-theme') || 'dark'; } catch { return 'dark'; } })();
+  return { v: new URLSearchParams(location.search).get('variant') || 'A', theme: st, scen, trust: false,
+    ...SCEN[scen](), arm: null, drop: false, toast: null, flash: null, openC: null, lastAction: '—', finished: null };
+}
+let S = freshState();
+
+/* ---------- helpers ---------- */
+const nConf = () => S.conflicted.length;
+const opName = () => ({ rebase: 'Rebase', merge: 'Merge' })[S.op];
+const opVerb = () => ({ rebase: 'Rebasing', merge: 'Merging' })[S.op];
+const plural = (n, w) => `${n} conflicted file${n === 1 ? '' : 's'}`;
+const continueTitle = () => nConf() ? `Resolve ${plural(nConf())} first` : S.op === 'rebase' ? 'Commit the staged changes with the box text, then git rebase --continue' : 'Commit the merge with the box text';
+function armBtn(kind, label, cls = '') {
+  const armed = S.arm === kind;
+  return `<button class="${armed ? 'arm' : ''} ${cls}" data-arm="${kind}" title="${armed ? '' : 'Two clicks: throws away resolution edits'}">${armed ? `Click again to ${kind.toLowerCase()}` : label}</button>`;
+}
+function continueBtn(cls = '') {
+  return `<button class="primary ${nConf() ? '' : 'gold'} ${cls}" data-continue ${nConf() ? 'disabled' : ''} title="${esc(continueTitle())}">${ic('check')} Continue ${S.op === 'rebase' ? 'rebase' : 'merge'}</button>`;
+}
+function opIcon() { return S.op === 'rebase' ? ic('rebase') : ic('merge'); }
+function statusText() {
+  if (S.op === 'rebase') return `<span class="what">Rebasing <code>${esc(S.branch)}</code> onto <code>${esc(S.onto)}</code></span>`;
+  return `<span class="what">Merging <code>${esc(S.from)}</code> into <code>${esc(S.branch)}</code></span>`;
+}
+
+/* ---------- notices ---------- */
+function trustBanner() {
+  if (!S.trust) return '';
+  return `<div class="n-trust"><span class="ico">${ic('shield')}</span><span>This repo defines 4 actions in <span class="mono">citadelle.toml</span>. They stay off until you review them.</span><span class="grow"></span><button>Review</button></div>`;
+}
+function opBannerA() {
+  const n = nConf();
+  return `<div class="opA"><span class="ico">${opIcon()}</span>${statusText()}
+    ${S.op === 'rebase' ? `<span class="sep">·</span><span>step ${S.step} of ${S.total}</span>` : ''}
+    <span class="sep">·</span><span class="cnt ${n ? '' : 'ok'}">${n ? plural(n) : 'no conflicts left'}</span>
+    <span class="grow"></span>
+    ${S.op === 'rebase' ? armBtn('Skip', 'Skip') : ''}${armBtn('Abort', 'Abort')}${continueBtn()}</div>`;
+}
+function opBannerB() {
+  const n = nConf();
+  const track = S.op === 'rebase' ? `<div class="track">${REBASE_STEPS.map((s, i) => `<div class="st ${i + 1 < S.step ? 'done' : i + 1 === S.step ? 'cur' : ''}" title="${i + 1}. ${esc(s[1])}"></div>`).join('')}</div>
+    <div class="stopped">Step ${S.step} of ${S.total}: stopped at <span class="mono">${REBASE_STEPS[S.step - 1][0]}</span> ${esc(REBASE_STEPS[S.step - 1][1])} · ${S.total - S.step} after it</div>`
+    : `<div class="stopped">Git prepared the merge commit; its message is in the commit box.</div>`;
+  return `<div class="opB"><div><h4><span class="ico">${opIcon()}</span>${opName()} in progress</h4>
+      <div style="margin-top:2px">${statusText()}</div>${track}</div>
+    <ul class="check">
+      <li><span class="b ${n ? '' : 'on'}">${n ? '' : ic('check')}</span>${n ? `Resolve ${plural(n)}` : 'Conflicts resolved'}</li>
+      <li><span class="b"></span>${S.op === 'rebase' ? 'Continue to step ' + (S.step + 1) : 'Commit the merge'}</li>
+    </ul>
+    <div class="btns">${S.op === 'rebase' ? armBtn('Skip', 'Skip this commit') : ''}${armBtn('Abort', `Abort ${S.op}`)}${continueBtn()}</div></div>`;
+}
+function opBannerC() {
+  const n = nConf();
+  return `<div class="opC"><span class="edge"></span><span class="ico">${opIcon()}</span>${statusText()}
+    ${S.op === 'rebase' ? `<span class="muted">· ${S.step}/${S.total}</span>` : ''}
+    <span style="width:6px"></span>
+    ${n ? S.conflicted.map(c => `<span class="chip" data-jump="${esc(c.path)}" title="Show in the Conflicted group">${ic('warning')}${esc(c.path.split('/').pop())}</span>`).join('') : `<span class="chip ok">${ic('check')} no conflicts left</span>`}
+    <span class="grow"></span>
+    ${S.op === 'rebase' ? armBtn('Skip', 'Skip', 'small') : ''}${armBtn('Abort', 'Abort', 'small')}</div>`;
+}
+function notices() {
+  if (!S.op) return trustBanner() ? `<div class="notices">${trustBanner()}</div>` : '';
+  const op = { A: opBannerA, B: opBannerB, C: opBannerC }[S.v]();
+  return `<div class="notices">${op}${trustBanner()}</div>`;
+}
+
+/* ---------- top bar ---------- */
+function switcherLabel() {
+  if (!S.op) return `${ic('branch')} ${esc(S.branch)} ▾`;
+  if (S.op === 'rebase') return `${ic('rebase')} Rebasing ${esc(S.branch)} ▾`;
+  return `${ic('merge')} ${esc(S.branch)} · merging ▾`;
+}
+function topHtml() {
+  return `<div class="titlebar"><img src="../../assets/icon.svg" alt="">Citadelle</div>
+  <div class="top">
+    <button class="switch">${ic('repo')} citadelle ▾</button>
+    <button class="switch ${S.op ? 'op' : ''}" data-switcher title="Branch switcher (Ctrl+B)">${switcherLabel()} <span class="kbd">Ctrl+B</span></button>
+    <div class="vsep"></div>
+    <button class="tool">${ic('fetch')} Fetch</button><button class="tool">${ic('pull')} Pull</button><button class="tool">${ic('push')} Push</button>
+    <span class="grow"></span>
+    <button class="palette-btn">${ic('search')} Search commands… <span class="kbd" style="margin-left:auto">Ctrl+P</span></button>
+  </div>`;
+}
+function dropHtml() {
+  if (!S.drop) return '';
+  const btn = document.querySelector('[data-switcher]'); const r = btn ? btn.getBoundingClientRect() : { left: 200, bottom: 80 };
+  const names = ['main', 'feature/line-staging', 'feature/palette', 'fix/gcm-parent', 'release/1.0'];
+  return `<div class="drop" style="left:${r.left}px;top:${r.bottom + 4}px">
+    ${S.op ? `<div class="note">${ic('warning')} Finish or abort the ${S.op} first</div>` : ''}
+    ${names.map(n => `<div class="mi" ${S.op ? '' : 'style="opacity:1;cursor:default"'}>${esc(n)}</div>`).join('')}</div>`;
+}
+
+/* ---------- history ---------- */
+function railHtml() {
+  return `<div class="rail">${['branch', 'cloud', 'tag', 'stash'].map(i => `<div class="rbtn">${ic(i)}</div>`).join('')}<div class="cur">${S.op === 'rebase' ? 'Rebasing ' + esc(S.branch) : esc(S.branch)}</div></div>`;
+}
+function histHtml() {
+  let rows = `<div class="hist-item wd selected"><span class="dot"></span><span class="ellip grow">Working directory <span class="muted">· ${nConf() ? plural(nConf()) : (S.staged.length + S.unstaged.length) + ' changed files'}</span></span></div>`;
+  if (S.op === 'rebase') {
+    rows += `<div class="hgroup">Still to apply</div>` + REBASE_STEPS.slice(S.step).reverse().map(([sha, m]) => `<div class="hist-item pending"><span class="dot"></span><span class="ellip grow">${esc(m)}</span><span class="mono muted">${sha}</span></div>`).join('');
+    rows += `<div class="hgroup">Applied</div>` + REBASE_STEPS.slice(0, S.step - 1).reverse().map(([sha, m], i) => `<div class="hist-item"><span class="dot"></span><span class="ellip grow">${esc(m)}</span>${i === 0 ? '<span class="ref op">HEAD</span>' : ''}<span class="mono muted">${sha.split('').reverse().join('')}</span></div>`).join('');
+  }
+  rows += BASE_HISTORY.map(([sha, m, refs]) => `<div class="hist-item"><span class="dot"></span><span class="ellip grow">${esc(m)}</span>${refs.map(r => `<span class="ref ${r.includes('/') ? 'remote' : ''}">${esc(r)}</span>`).join('')}${S.op === 'merge' && sha === 'f00ba12' ? '<span class="ref op">HEAD</span>' : ''}<span class="mono muted">${sha}</span></div>`).join('');
+  return `<div class="pane"><div class="pane-h">History <span class="kbd num">Ctrl+2</span></div>${rows}</div>`;
+}
+
+/* ---------- zones ---------- */
+function diffHtml(lines) {
+  return `<div class="diff">${lines.map(l => l[0] === 'hh' ? `<div class="l hh">${esc(l[1])}</div>`
+    : `<div class="l ${{ '+': 'add', add: 'add', del: 'del', mk: 'mk', ours: 'ours', theirs: 'theirs' }[l[0]] || ''}"><span class="ln">${l[1]}</span>${esc(l[2])}</div>`).join('')}</div>`;
+}
+function confButtons(c) {
+  return `<button class="small" data-open="${esc(c.path)}">${ic('ext')} Open file</button><button class="small" data-resolve="${esc(c.path)}" title="git add ${esc(c.path)} (refused while conflict markers remain)">${ic('check')} Mark resolved</button>`;
+}
+function conflictedA() {
+  if (!nConf()) return '';
+  return `<div class="conf-group"><div class="zone-h">${ic('warning')} Conflicted <span class="n">${nConf()}</span><span class="acts muted" style="font:11px var(--font)">Hunk and line staging off</span></div>
+    ${S.conflicted.map(c => `<div class="file conf ${S.flash === c.path ? 'flash' : ''}" data-file="${esc(c.path)}"><div class="file-h"><span class="ico">${ic('warning')}</span><span class="path">${esc(c.path)}</span>
+      ${c.markers ? '<span class="badge-m">1 conflict</span>' : '<span class="badge-ok">markers gone</span>'}<span class="acts">${confButtons(c)}</span></div>
+      ${diffHtml(c.markers ? CONFLICT_DIFFS[c.path] : RESOLVED_DIFF(c.path).map(l => l[0] === 'add' ? ['add', l[1], l[2]] : l))}</div>`).join('')}</div>`;
+}
+function conflictedB() {
+  if (!nConf()) return '';
+  return `<div class="conf-group"><div class="zone-h">${ic('warning')} Conflicted <span class="n">${nConf()} to resolve</span></div>
+    ${S.conflicted.map(c => `<div class="crow ${S.flash === c.path ? 'flash' : ''}" data-file="${esc(c.path)}"><span class="b" data-resolve="${esc(c.path)}" title="Mark resolved (git add)"></span>
+      <span class="path">${esc(c.path)}</span>${c.markers ? '<span class="badge-m">· 1 conflict</span>' : '<span class="badge-ok">· markers gone</span>'}
+      <span class="acts"><button class="small" data-open="${esc(c.path)}">${ic('ext')} Open file</button></span></div>`).join('')}
+    <div class="muted" style="font-size:11.5px;padding:2px 6px 4px">Click the circle when a file is fixed. Diffs with markers show when you select a file.</div></div>`;
+}
+function conflictedC() {
+  if (!nConf()) return '';
+  return `<div class="conf-group"><div class="zone-h">${ic('warning')} Conflicted <span class="n">${nConf()}</span></div>
+    ${S.conflicted.map(c => `<div class="cc ${S.openC === c.path ? 'open' : ''} ${S.flash === c.path ? 'flash' : ''}" data-toggle="${esc(c.path)}" data-file="${esc(c.path)}"><span style="color:var(--warn)">${ic('warning')}</span><span class="path">${esc(c.path)}</span>
+      ${c.markers ? '<span class="badge-m">1 conflict</span>' : '<span class="badge-ok">markers gone</span>'}<span class="acts">${confButtons(c)}</span></div>
+      ${S.openC === c.path ? `<div class="file conf" style="margin:2px 0 6px 24px">${diffHtml(c.markers ? CONFLICT_DIFFS[c.path] : RESOLVED_DIFF(c.path))}</div>` : ''}`).join('')}</div>`;
+}
+function plainFile(path, staged) {
+  return `<div class="file"><div class="file-h">${ic('file')}<span class="path">${esc(path)}</span><span class="acts"><button class="small">${staged ? 'Unstage' : 'Stage'}</button>${staged ? '' : '<button class="small">Discard</button>'}</span></div>
+    ${diffHtml(path.endsWith('.md') ? [['hh', '@@ -3,3 +3,4 @@'], ['add', 4, 'Sign-in: GCM opens its own window, parented to Citadelle.']] : path.endsWith('view.ts') ? [['hh', '@@ -21,4 +21,5 @@'], [' ', 21, "  readonly collapsedOver = 500;"], ['add', 22, '  readonly picked = signal(new Map<string, Set<number>>());']] : RESOLVED_DIFF(path))}</div>`;
+}
+function zonesHtml() {
+  const conf = { A: conflictedA, B: conflictedB, C: conflictedC }[S.v]();
+  const unN = nConf() + S.unstaged.length;
+  return `<div class="pane"><div class="pane-h">Changes <span class="kbd num">Ctrl+3</span></div>
+    <div class="zone"><div class="zone-h">Unstaged <span class="n">${unN}</span><span class="acts"><button class="small" ${S.unstaged.length ? '' : 'disabled'}>Stage all</button></span></div>
+      ${conf}${S.unstaged.map(p => plainFile(p, false)).join('')}${!unN ? '<div class="muted" style="padding:2px 6px 6px">Nothing unstaged.</div>' : ''}</div>
+    <div class="zone"><div class="zone-h">Staged <span class="n">${S.staged.length}</span><span class="acts"><button class="small">Unstage all</button></span></div>
+      ${S.staged.map(p => plainFile(p, true)).join('')}</div></div>`;
+}
+function commitHtml() {
+  const C = S.v === 'C' && S.op;
+  const hint = S.op ? (S.op === 'merge' ? `Pre-filled from <b>MERGE_MSG</b> (Git's # lines stripped). Edit freely.` : `Message of the stopped commit <span class="mono">${REBASE_STEPS[S.step - 1][0]}</span>. Edit freely.`) : '';
+  const btn = C ? continueBtn() : `<button class="primary" title="${S.op ? 'Stays live: commits without continuing the ' + S.op : ''}">${ic('check')} Commit</button>`;
+  return `<div class="pane"><div class="pane-h">Commit <span class="kbd num">Ctrl+4</span></div>
+    <div class="cbox"><textarea id="msg" class="${S.op && S.prefilled ? 'prefilled' : ''}">${esc(S.msg)}</textarea>
+      <div class="row"><span class="hint grow">${hint}</span>${C && nConf() ? `<span class="hint">Resolve ${plural(nConf())} first</span>` : ''}${btn}</div></div></div>`;
+}
+
+/* ---------- render ---------- */
+function render() {
+  document.documentElement.dataset.theme = S.theme;
+  const scroll = [...document.querySelectorAll('.pane')].map(p => p.scrollTop);
+  const toast = S.toast ? `<div class="toast ${S.toast.fail ? 'fail' : ''}"><div>${S.toast.html}</div>${S.toast.fail ? '<span class="x" data-x>✕</span>' : ''}</div>` : '';
+  document.getElementById('root').innerHTML = `<div class="app">${topHtml()}${notices()}
+    <div class="main">${railHtml()}${histHtml()}<div class="right">${zonesHtml()}${commitHtml()}</div></div></div>${toast}`;
+  document.getElementById('root').insertAdjacentHTML('beforeend', dropHtml());
+  [...document.querySelectorAll('.pane')].forEach((p, i) => p.scrollTop = scroll[i] || 0);
+  document.getElementById('vlabel').textContent = `${S.v} (${VARIANTS[S.v]})`;
+  document.getElementById('vnote').textContent = NOTES[S.v];
+  document.getElementById('trustBtn').className = S.trust ? 'on' : '';
+  document.getElementById('themeBtn').textContent = S.theme === 'dark' ? 'Dark' : 'Light';
+  document.querySelectorAll('[data-c^="s:"]').forEach(b => b.classList.toggle('on', b.dataset.c === 's:' + S.scen));
+  document.getElementById('state').textContent = S.op
+    ? `op: ${S.op}${S.op === 'rebase' ? ` ${S.step}/${S.total}` : ''} · conflicted: [${S.conflicted.map(c => c.path + (c.markers ? '*' : '')).join(', ')}] (* = markers) · staged: [${S.staged.join(', ')}] · continue: ${nConf() ? 'greyed' : 'live'} · armed: ${S.arm || '—'} · untrusted banner: ${S.trust} · last: ${S.lastAction}`
+    : `op: none (${S.finished}) · branch: ${S.branch} · last: ${S.lastAction}`;
+}
+
+/* ---------- behaviour ---------- */
+function toast(html, fail = false) { S.toast = { html, fail }; clearTimeout(toast.t); if (!fail) toast.t = setTimeout(() => { S.toast = null; render(); }, 3000); }
+let armTimer = null;
+function endOp(how) {
+  const was = S.op; S.finished = `${was} ${how}`;
+  if (was === 'rebase') { S.branch = S.branch; }
+  S.op = null; S.conflicted = []; S.staged = []; S.unstaged = []; S.msg = ''; S.prefilled = false; S.arm = null;
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('#chrome')) return;
+  const t = e.target;
+  if (S.drop && !t.closest('.drop')) { S.drop = false; if (!t.closest('[data-switcher]')) { render(); return; } }
+  if (t.closest('[data-x]')) { S.toast = null; render(); return; }
+  if (t.closest('[data-switcher]')) { S.drop = !S.drop; S.lastAction = 'opened branch switcher'; render(); return; }
+  const arm = t.closest('[data-arm]');
+  if (arm) {
+    const k = arm.dataset.arm;
+    if (S.arm === k) {
+      clearTimeout(armTimer);
+      if (k === 'Abort') { const w = S.op; S.lastAction = `ran: git ${w} --abort`; endOp('aborted'); toast(`${w === 'rebase' ? 'Rebase' : 'Merge'} aborted. Back on <b>${esc(S.branch)}</b>.`); }
+      else { S.lastAction = 'ran: git rebase --skip'; S.step++; S.conflicted = []; S.staged = []; S.msg = REBASE_STEPS[S.step - 1][1]; S.arm = null; toast(`Skipped <span class="mono">${REBASE_STEPS[S.step - 2][0]}</span>. Now at step ${S.step} of ${S.total}.`); }
+    } else {
+      S.arm = k; S.lastAction = `armed ${k} (3 s)`; clearTimeout(armTimer);
+      armTimer = setTimeout(() => { S.arm = null; S.lastAction = `${k} disarmed`; render(); }, 3000);
+    }
+    render(); return;
+  }
+  if (t.closest('[data-continue]') && !nConf()) {
+    if (S.op === 'rebase') { S.lastAction = `ran: git commit -F <box> && GIT_EDITOR=true git rebase --continue`; endOp('finished'); toast('Rebase finished: steps 4 to 7 applied cleanly.'); }
+    else { S.lastAction = 'ran: git commit -F <box> (merge commit)'; endOp('committed'); toast(`Merged <b>fix/gcm-parent</b> into <b>main</b>.`); }
+    render(); return;
+  }
+  const open = t.closest('[data-open]');
+  if (open) { const c = S.conflicted.find(c => c.path === open.dataset.open); c.markers = false; S.lastAction = `opened ${c.path} in the default editor (simulated: you fixed the markers)`; toast(`Opened <span class="mono">${esc(c.path)}</span> in your editor. (Prototype: pretend you fixed it.)`); render(); return; }
+  const res = t.closest('[data-resolve]');
+  if (res) {
+    const c = S.conflicted.find(c => c.path === res.dataset.resolve);
+    if (c.markers) { S.lastAction = `refused: ${c.path} still has markers`; toast(`<b>Not marked resolved.</b> <span class="mono">${esc(c.path)}</span> still has conflict markers (line ${c.path.includes('zones') ? 13 : c.path.includes('process') ? 89 : 41}). Fix them, then try again.`, true); }
+    else { S.conflicted = S.conflicted.filter(x => x !== c); S.staged.unshift(c.path); S.lastAction = `ran: git add ${c.path}`; toast(`<span class="mono">${esc(c.path)}</span> resolved and staged.${nConf() ? '' : ' Continue is ready.'}`); }
+    render(); return;
+  }
+  const jump = t.closest('[data-jump]');
+  if (jump) { S.flash = jump.dataset.jump; S.openC = jump.dataset.jump; render(); document.querySelector(`[data-file="${CSS.escape(S.flash)}"]`)?.scrollIntoView({ block: 'nearest' }); setTimeout(() => { S.flash = null; render(); }, 1200); return; }
+  const tog = t.closest('[data-toggle]');
+  if (tog && !t.closest('button')) { S.openC = S.openC === tog.dataset.toggle ? null : tog.dataset.toggle; render(); return; }
+});
+document.addEventListener('input', e => { if (e.target.id === 'msg') { S.msg = e.target.value; S.prefilled = false; } });
+document.addEventListener('keydown', e => {
+  if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); cycle(e.key === 'ArrowLeft' ? -1 : 1); }
+  if (e.key === 'Escape') { S.drop = false; S.arm = null; render(); }
+});
+function cycle(d) { const k = Object.keys(VARIANTS); S.v = k[(k.indexOf(S.v) + d + k.length) % k.length]; S.arm = null; const u = new URL(location); u.searchParams.set('variant', S.v); history.replaceState(null, '', u); render(); }
+document.getElementById('chrome').addEventListener('click', e => {
+  const c = e.target.closest('[data-c]')?.dataset.c; if (!c) return;
+  if (c === 'prev') cycle(-1); else if (c === 'next') cycle(1);
+  else if (c.startsWith('s:')) { const v = S.v, th = S.theme, tr = S.trust; S = freshState(c.slice(2)); S.v = v; S.theme = th; S.trust = tr; render(); }
+  else if (c === 'trust') { S.trust = !S.trust; render(); }
+  else if (c === 'theme') { S.theme = S.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('cit-theme', S.theme); } catch {} render(); }
+  else if (c === 'reset') { const v = S.v, th = S.theme, sc = S.scen; S = freshState(sc); S.v = v; S.theme = th; render(); }
+});
+render();
+</script>
+</body>
+</html>
