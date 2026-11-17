@@ -34,17 +34,7 @@ fn script(dir: &Path, name: &str, body: &str) -> String {
 
 /// Git for Windows' `sh.exe`, found from the `git` on PATH (spec §9.1).
 fn git_sh() -> PathBuf {
-    let output = process::git(&std::env::temp_dir())
-        .arg("--exec-path")
-        .output()
-        .unwrap();
-    // <git root>/mingw64/libexec/git-core
-    let exec_path = PathBuf::from(String::from_utf8(output.stdout).unwrap().trim());
-    let root = exec_path.ancestors().nth(3).unwrap();
-    [root.join("usr/bin/sh.exe"), root.join("bin/sh.exe")]
-        .into_iter()
-        .find(|path| path.is_file())
-        .expect("Git for Windows sh.exe")
+    process::sh().expect("Git for Windows sh.exe")
 }
 
 #[test]
