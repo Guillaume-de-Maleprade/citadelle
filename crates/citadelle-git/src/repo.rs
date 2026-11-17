@@ -5,9 +5,10 @@ use serde::Serialize;
 use crate::details::{self, CommitDetails};
 use crate::diff;
 use crate::log::{self, Commit};
+use crate::patch::{self, Direction, Pick};
 use crate::process::{git, output, run, run_with_input};
 use crate::status::{self, WorkingDirCounts};
-use crate::zones::{self, WorkingDirChanges, ZoneFile};
+use crate::zones::{self, HunkPick, WorkingDirChanges, ZoneFile};
 use crate::{GitError, HistoryScope};
 
 /// An open repo, as `git rev-parse` locates it (spec §11).
@@ -158,6 +159,118 @@ impl Repo {
         command
     }
 
+    /// Stages whole files: `git add -- <paths>` (spec §16.2). Takes deletions
+    /// and untracked files too.
+    pub fn stage_files(&self, paths: &[String]) -> Result<(), GitError> {
+        run(self.write().args(["add", "--"]).args(paths)).map(drop)
+    }
+
+    /// Unstages whole files: `git restore --staged -- <paths>`; before the
+    /// first commit, which has no HEAD to restore from, `git rm --cached`.
+    pub fn unstage_files(&self, paths: &[String]) -> Result<(), GitError> {
+        let mut command = self.write();
+        if self.has_commits()? {
+            command.args(["restore", "--staged", "--"]);
+        } else {
+            command.args(["rm", "--cached", "-r", "-q", "--"]);
+        }
+        run(command.args(paths)).map(drop)
+    }
+
+    /// Stage all: every change in the working tree, untracked files included.
+    pub fn stage_all(&self) -> Result<(), GitError> {
+        run(self.write().args(["add", "--all"])).map(drop)
+    }
+
+    /// Unstage all: the index back to HEAD, or emptied before the first commit.
+    pub fn unstage_all(&self) -> Result<(), GitError> {
+        let mut command = self.write();
+        if self.has_commits()? {
+            command.args(["reset", "-q", "--"]);
+        } else {
+            command.args(["rm", "--cached", "-r", "-q", "--ignore-unmatch", "--", "."]);
+        }
+        run(&mut command).map(drop)
+    }
+
+    /// Stages hunks or lines of one Unstaged file (spec §16.2): a patch built
+    /// from git's diff of that file, piped to `git apply --cached`. An
+    /// untracked file's diff is read from disk, as the zone drew it.
+    pub fn stage_hunks(
+        &self,
+        path: &str,
+        untracked: bool,
+        picks: &[HunkPick],
+    ) -> Result<(), GitError> {
+        let diff = if untracked {
+            let full = Path::new(&self.root).join(path);
+            let content = std::fs::read(&full)?;
+            zones::untracked_patch(path, zones::untracked_mode(&full), &content)
+                .ok_or_else(|| changed_on_disk(path))?
+        } else {
+            run(self.diff(false).args(["-p", "--", path]))?
+        };
+        self.apply_picks(path, &diff, picks, Direction::Stage)
+    }
+
+    /// Unstages hunks or lines of one Staged file: the same patch, applied
+    /// with `--reverse`. A renamed file passes its old path too, so git
+    /// still sees the rename.
+    pub fn unstage_hunks(
+        &self,
+        path: &str,
+        old_path: Option<&str>,
+        picks: &[HunkPick],
+    ) -> Result<(), GitError> {
+        let mut command = self.diff(true);
+        command.args(["-p", "--"]).args(old_path).arg(path);
+        let diff = run(&mut command)?;
+        self.apply_picks(path, &diff, picks, Direction::Unstage)
+    }
+
+    /// Checks each picked hunk still reads as drawn, then applies the patch.
+    fn apply_picks(
+        &self,
+        path: &str,
+        diff: &[u8],
+        picks: &[HunkPick],
+        direction: Direction,
+    ) -> Result<(), GitError> {
+        let drawn = diff::parse_patch(diff);
+        let raw = patch::parse_raw_patch(diff);
+        let (Some(section), Some(file)) = (drawn.first(), raw.first()) else {
+            return Err(changed_on_disk(path));
+        };
+        let unchanged = picks
+            .iter()
+            .all(|pick| section.hunks.get(pick.index) == Some(&pick.hunk));
+        if !unchanged || section.hunks.len() != file.hunks.len() {
+            return Err(changed_on_disk(path));
+        }
+        let picks: Vec<Pick> = picks
+            .iter()
+            .map(|pick| Pick {
+                hunk: pick.index,
+                lines: pick.lines.clone(),
+            })
+            .collect();
+        let patch = patch::build_patch(path, file, &picks, direction);
+        let mut command = self.write();
+        command.args(["apply", "--cached", "--whitespace=nowarn"]);
+        if direction == Direction::Unstage {
+            command.arg("--reverse");
+        }
+        run_with_input(command.arg("-"), patch).map(drop)
+    }
+
+    /// A `git` command for the app's own writes: pathspecs taken literally, so
+    /// a file named `:x` or `*` is that file.
+    fn write(&self) -> std::process::Command {
+        let mut command = git(self.root.as_ref());
+        command.arg("--literal-pathspecs");
+        command
+    }
+
     /// One commit's header and its changed files against the first parent (spec §15).
     /// Three git calls (header, raw entries, patch), plus one for binary sizes
     /// when the commit has binary files.
@@ -220,4 +333,11 @@ impl Repo {
             output(git(self.root.as_ref()).args(["rev-parse", "--verify", "--quiet", "HEAD"]))?;
         Ok(output.status.success())
     }
+}
+
+/// The error for a hunk that no longer reads as the zone drew it (spec §16.5).
+fn changed_on_disk(path: &str) -> GitError {
+    GitError::Failed(format!(
+        "{path} changed on disk since its diff was drawn; nothing was staged"
+    ))
 }

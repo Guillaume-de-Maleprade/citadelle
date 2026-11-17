@@ -39,6 +39,7 @@ pub(crate) struct Pick {
 }
 
 impl Pick {
+    #[cfg(test)]
     pub fn whole(hunk: usize) -> Pick {
         Pick { hunk, lines: None }
     }
@@ -122,14 +123,16 @@ pub(crate) fn parse_raw_patch(output: &[u8]) -> Vec<RawFilePatch> {
     files
 }
 
-/// `@@ -a,b +c,d @@<tail>` into its ranges and tail; a missing count is 1.
-fn parse_hunk_line(line: &[u8]) -> Option<((u32, u32), (u32, u32), Vec<u8>)> {
+/// A hunk range: its first line and its line count.
+type Range = (u32, u32);
+
+fn parse_hunk_line(line: &[u8]) -> Option<(Range, Range, Vec<u8>)> {
     let rest = line.strip_prefix(b"@@ -")?;
     let close = rest.windows(3).position(|w| w == b" @@")?;
     let ranges = std::str::from_utf8(&rest[..close]).ok()?;
     let tail = rest[close + 3..].to_vec();
     let (old, new) = ranges.split_once(" +")?;
-    let range = |range: &str| -> Option<(u32, u32)> {
+    let range = |range: &str| -> Option<Range> {
         match range.split_once(',') {
             Some((start, count)) => Some((start.parse().ok()?, count.parse().ok()?)),
             None => Some((range.parse().ok()?, 1)),

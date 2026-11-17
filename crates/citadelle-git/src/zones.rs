@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::diff::{self, BinarySizes, FileDiff, FileStatus, RawEntry};
+use crate::diff::{self, BinarySizes, FileDiff, FileStatus, Hunk, RawEntry};
 
 /// One of the two halves of the changes pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,6 +32,19 @@ pub struct ZoneFile {
 pub struct WorkingDirChanges {
     pub unstaged: Vec<ZoneFile>,
     pub staged: Vec<ZoneFile>,
+}
+
+/// A hunk to stage or unstage, as the zone drew it, with the lines picked in
+/// it. A hunk that no longer reads the same means the file changed on disk.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HunkPick {
+    /// The hunk's index in its file.
+    pub index: usize,
+    /// The hunk as drawn.
+    pub hunk: Hunk,
+    /// Indexes into the hunk's lines; `None` takes the whole hunk.
+    pub lines: Option<Vec<usize>>,
 }
 
 /// Flags for every `git diff` the zones read, with every user setting that

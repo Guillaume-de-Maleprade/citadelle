@@ -20,4 +20,4 @@ pub use repo::Repo;
 pub use scope::HistoryScope;
 pub use status::WorkingDirCounts;
 pub use version::{GitVersion, check_git};
-pub use zones::{WorkingDirChanges, Zone, ZoneFile};
+pub use zones::{HunkPick, WorkingDirChanges, Zone, ZoneFile};
