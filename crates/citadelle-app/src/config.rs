@@ -12,8 +12,8 @@ use std::thread;
 use std::time::Duration;
 
 use citadelle_core::{
-    Action, ConfigSet, ConfigStore, Layer, Place, Settings, Theme, Trust, TrustHistory,
-    TrustReview, hash_repo_file, load_trust_history, update_trust_history,
+    Action, ConfigSet, ConfigStore, Layer, Place, RepoFile, Settings, Target, Theme, Trust,
+    TrustHistory, TrustReview, hash_repo_file, load_trust_history, update_trust_history,
 };
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
@@ -210,6 +210,37 @@ impl Config {
     /// Sends the frontend the current view.
     pub fn emit_view<R: Runtime>(&self, app: &AppHandle<R>) {
         let _ = app.emit(CHANGED_EVENT, self.view());
+    }
+
+    /// The config store the action editor writes through (spec §29.1).
+    pub fn store(&self) -> &ConfigStore {
+        &self.store
+    }
+
+    /// The user file, or the open repo's repo file when `repo` is set.
+    pub fn target(&self, repo: bool) -> Result<Target, String> {
+        if !repo {
+            return Ok(Target::User);
+        }
+        let inner = self.inner.lock().unwrap();
+        let path = inner.repo_path.clone().ok_or("No repo is open")?;
+        Ok(Target::Repo(RepoFile {
+            path,
+            trust_key: inner.common_dir.clone(),
+        }))
+    }
+
+    /// The file holding action `id`: its repo file for a repo action, else
+    /// the user file (an override for a built-in, spec §33.4).
+    pub fn target_of(&self, id: &str) -> Result<Target, String> {
+        let layer = self
+            .view()
+            .actions
+            .into_iter()
+            .find(|action| action.id == id)
+            .ok_or_else(|| format!("No action \"{id}\""))?
+            .layer;
+        self.target(layer == Layer::Repo)
     }
 
     /// The ids of the unreviewed actions (spec §32.2).

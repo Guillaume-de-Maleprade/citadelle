@@ -7,11 +7,15 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde::Serialize;
 use toml_edit::{DocumentMut, Item, Table};
 
 use crate::builtins;
 use crate::changes::{self, ConfigChange, USER_FILE, Writer};
 use crate::entry;
+use crate::form::{
+    ActionForm, FieldDiff, FormCheck, check_form, field_diffs, form_block, form_changes,
+};
 use crate::model::{Action, Layer};
 use crate::parse::parse_layer;
 use crate::save::{SaveError, display_name, prepare};
@@ -45,6 +49,16 @@ pub struct RepoFile {
 pub enum FieldChange {
     Set { field: String, value: String },
     Unset { field: String },
+}
+
+/// One config change as the editor's History shows it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntry {
+    #[serde(flatten)]
+    pub change: ConfigChange,
+    pub fields: Vec<FieldDiff>,
+    pub undoable: bool,
 }
 
 /// What a write did.
@@ -226,6 +240,83 @@ impl ConfigStore {
         )
     }
 
+    /// Checks the editor's form as `target` would load it (spec §33.2);
+    /// `existing` is every effective action, for the override warning.
+    pub fn check_form(
+        &self,
+        target: &Target,
+        form: &ActionForm,
+        is_new: bool,
+        existing: &[Action],
+    ) -> FormCheck {
+        check_form(form, &self.lower(target), existing, is_new)
+    }
+
+    /// The action `form` would save as in `target`, without saving it: what
+    /// the editor's Test runs. The error is the form's first problem.
+    pub fn form_action(&self, target: &Target, form: &ActionForm) -> Result<Action, String> {
+        let lower = self.lower(target);
+        let check = check_form(form, &lower, &[], true);
+        if let Some(error) = check.errors.values().next() {
+            return Err(error.clone());
+        }
+        let layer = layer_of(target);
+        let file = parse_layer("<form>", &form_block(form), layer, &lower)
+            .map_err(|error| error.to_string())?;
+        let entry = file.actions.first().ok_or("The form has no action")?;
+        Ok(
+            match lower.into_iter().find(|action| action.id == form.id) {
+                Some(mut below) => {
+                    below.apply(entry, layer);
+                    below
+                }
+                None => Action::new(entry, layer),
+            },
+        )
+    }
+
+    /// The editor's Disable (spec §33.4): `enabled = false` in `target`,
+    /// an override for an action from a lower layer.
+    pub fn disable(&self, target: &Target, id: &str) -> Result<Written, WriteError> {
+        self.update(
+            target,
+            Writer::Form,
+            id,
+            &[FieldChange::Set {
+                field: "enabled".to_owned(),
+                value: "false".to_owned(),
+            }],
+        )
+    }
+
+    /// Reset to built-in (spec §33.2): removes the built-in's override from
+    /// the user file.
+    pub fn reset_to_built_in(&self, id: &str) -> Result<Written, WriteError> {
+        self.remove(&Target::User, Writer::Form, id)
+    }
+
+    /// Saves the action editor's form (spec §33.2) with writer `form`: a new
+    /// action is added as one block; an edit updates the fields that differ
+    /// from the action as the target sees it.
+    pub fn save_form(
+        &self,
+        target: &Target,
+        form: &ActionForm,
+        is_new: bool,
+    ) -> Result<Written, WriteError> {
+        if is_new {
+            return self.add(target, Writer::Form, &form_block(form));
+        }
+        let Some(action) = self.effective(target, &form.id) else {
+            return Err(WriteError::Refused(format!(
+                "No action \"{}\" in {} or the layers below it",
+                form.id,
+                self.file_name(target)
+            )));
+        };
+        self.update(target, Writer::Form, &form.id, &form_changes(&action, form))
+    }
+
     /// The target file's `[[action]]` entries as TOML, comments kept.
     pub fn export(&self, target: &Target) -> Result<String, WriteError> {
         let document = self.read_document(target)?;
@@ -302,6 +393,26 @@ impl ConfigStore {
         changes::list(&self.changes_folder())
             .into_iter()
             .filter(|change| action.is_none_or(|action| change.action == action))
+            .collect()
+    }
+
+    /// The action's config changes for the editor's History (spec §33.3),
+    /// newest first: each with the fields it changed, and whether Undo
+    /// works on it (its file's newest change to the action, not a review).
+    pub fn history(&self, action: &str) -> Vec<HistoryEntry> {
+        let changes = self.changes(Some(action));
+        changes
+            .iter()
+            .map(|change| HistoryEntry {
+                fields: field_diffs(&change.before, &change.after),
+                undoable: change.writer != Writer::Review
+                    && !changes.iter().any(|other| {
+                        other.id > change.id
+                            && other.file == change.file
+                            && other.writer != Writer::Review
+                    }),
+                change: change.clone(),
+            })
             .collect()
     }
 

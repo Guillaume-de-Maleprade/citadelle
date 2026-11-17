@@ -7,6 +7,7 @@ mod builtins;
 mod changes;
 mod entry;
 mod error;
+mod form;
 mod lock;
 mod model;
 mod parse;
@@ -24,12 +25,18 @@ pub use branch_tree_state::{BranchTreeState, load_branch_tree_state, save_branch
 pub use builtins::builtins;
 pub use changes::{ConfigChange, Writer};
 pub use error::{ConfigError, ConfigErrorKind};
+pub use form::{
+    ActionForm, FieldDiff, FormCheck, FormConfirm, FormInput, PlaceGap, form_block, form_changes,
+};
 pub use model::{
     Action, ActionEntry, Confirm, Input, InputKind, Layer, LayerFile, Output, Place, Settings,
     SettingsEntry, Theme,
 };
 pub use parse::parse_layer;
-pub use resolve::{Context, Greyed, InputFill, InputValue, Selection, fill_inputs, quote, resolve};
+pub use resolve::{
+    Context, Greyed, InputFill, InputValue, Part, Preview, Selection, fill_inputs, preview, quote,
+    resolve,
+};
 pub use review::{DiffLine, ReviewAction, TrustReview, line_diff};
 pub use save::{SaveError, save_ai_actions, save_theme};
 pub use schema::{FieldSchema, InputTypeSchema, PlaceSchema, Schema, schema};
@@ -40,7 +47,7 @@ pub use state::{
     load_recent_repos, load_window_geometry, remember_repo, save_layout, save_window_geometry,
     user_folder,
 };
-pub use store::{ConfigStore, FieldChange, RepoFile, Target, WriteError, Written};
+pub use store::{ConfigStore, FieldChange, HistoryEntry, RepoFile, Target, WriteError, Written};
 pub use trust::{
     Trust, TrustHistory, hash_repo_file, load_trust_history, save_trust_history,
     update_trust_history,

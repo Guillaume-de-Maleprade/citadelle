@@ -13,11 +13,10 @@ dialog {
   box-shadow: var(--shadow);
 }
 dialog.actions-dialog {
-  width: min(1080px, calc(100vw - 32px));
+  width: min(640px, calc(100vw - 32px));
 }
 header,
 footer,
-.detail-heading,
 .switch-line {
   display: flex;
   align-items: center;
@@ -85,20 +84,18 @@ button[aria-checked='true'] {
   border-radius: 6px;
   background: var(--panel2);
 }
+.list-tools {
+  display: flex;
+  gap: 8px;
+}
+.new-action {
+  flex: none;
+}
 .actions-body {
-  display: grid;
-  grid-template-columns: minmax(210px, 0.8fr) minmax(0, 1.5fr);
   margin-top: 12px;
   height: min(62vh, 650px);
-}
-nav,
-.detail {
   min-width: 0;
   overflow: auto;
-}
-nav {
-  padding-right: 12px;
-  border-right: 1px solid var(--line);
 }
 nav h3 {
   margin: 12px 0 6px;
@@ -144,13 +141,6 @@ nav h3:first-child {
   height: 14px;
   flex: none;
 }
-.detail {
-  padding-left: 16px;
-}
-.detail-heading {
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
 .muted {
   color: var(--muted);
   font-size: 12px;
@@ -172,32 +162,6 @@ pre {
   overflow-wrap: anywhere;
   font: 12px var(--mono);
 }
-.command {
-  margin-top: 8px;
-  padding: 8px;
-  border-radius: 6px;
-  background: var(--panel2);
-}
-table {
-  width: 100%;
-  margin-top: 14px;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-th,
-td {
-  text-align: left;
-  vertical-align: top;
-  padding: 7px 6px;
-  border-bottom: 1px solid var(--line);
-}
-th {
-  font-weight: 600;
-}
-td:last-child {
-  color: var(--muted);
-  white-space: nowrap;
-}
 .settings-fields {
   display: flex;
   flex-direction: column;
@@ -210,12 +174,4 @@ td:last-child {
 }
 .switch-line {
   margin-bottom: 6px;
-}
-@media (max-width: 650px) {
-  .actions-body {
-    grid-template-columns: minmax(150px, 0.8fr) minmax(0, 1.2fr);
-  }
-  .detail {
-    padding-left: 8px;
-  }
 }
