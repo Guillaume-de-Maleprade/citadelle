@@ -1,0 +1,247 @@
+//! The shipped built-in layer (spec §7) and how the user file changes it
+//! (spec §5.3).
+
+use citadelle_core::{Action, Confirm, ConfigSet, InputKind, Layer, Place, builtins};
+
+const USER: &str = "C:/Users/me/AppData/Roaming/Citadelle/config.toml";
+
+fn builtin(id: &str) -> Action {
+    builtins()
+        .into_iter()
+        .find(|action| action.id == id)
+        .unwrap_or_else(|| panic!("no built-in {id}"))
+}
+
+#[test]
+fn the_25_built_ins_ship_in_order() {
+    let ids: Vec<String> = builtins().into_iter().map(|a| a.id).collect();
+    assert_eq!(
+        ids,
+        [
+            "builtin.fetch",
+            "builtin.pull",
+            "builtin.push",
+            "builtin.force-push",
+            "builtin.stash",
+            "builtin.stash-pop",
+            "builtin.discard-all",
+            "builtin.amend",
+            "builtin.open-terminal",
+            "builtin.new-branch",
+            "builtin.switch-branch",
+            "builtin.merge-branch",
+            "builtin.rebase-onto-branch",
+            "builtin.rename-branch",
+            "builtin.delete-branch",
+            "builtin.force-delete-branch",
+            "builtin.branch-here",
+            "builtin.checkout-commit",
+            "builtin.cherry-pick",
+            "builtin.revert",
+            "builtin.reset-to",
+            "builtin.tag-here",
+            "builtin.copy-sha",
+            "builtin.copy-path",
+            "builtin.open-file",
+        ]
+    );
+}
+
+#[test]
+fn every_built_in_is_built_in_enabled_described_in_the_palette_without_a_shortcut() {
+    for action in builtins() {
+        assert_eq!(action.layer, Layer::BuiltIn, "{}", action.id);
+        assert!(action.enabled, "{}", action.id);
+        assert!(action.places.contains(&Place::Palette), "{}", action.id);
+        assert!(action.shortcut.is_none(), "{}", action.id);
+        assert!(
+            action.description.as_deref().is_some_and(|d| !d.is_empty()),
+            "{}",
+            action.id
+        );
+        assert!(!action.ai, "{}", action.id);
+    }
+}
+
+#[test]
+fn labels_commands_and_places_match_the_spec_table() {
+    use Place::*;
+    let table: [(&str, &str, &str, &[Place]); 25] = [
+        ("fetch", "Fetch", "git fetch --all --prune", &[Toolbar, Palette]),
+        ("pull", "Pull", "git pull --ff-only", &[Toolbar, Palette]),
+        ("push", "Push", "git push -u origin ${head}", &[Toolbar, Palette]),
+        ("force-push", "Force push", "git push --force-with-lease", &[Palette]),
+        ("stash", "Stash", "git stash push -u", &[Toolbar, Working, Palette]),
+        ("stash-pop", "Pop stash", "git stash pop", &[Toolbar, Palette]),
+        (
+            "discard-all",
+            "Discard all changes",
+            "git reset --hard && git clean -fd",
+            &[Working, Palette],
+        ),
+        (
+            "amend",
+            "Amend last commit (keep message)",
+            "git commit --amend --no-edit",
+            &[Working, Palette],
+        ),
+        ("open-terminal", "Open terminal here", "wt -d .", &[Toolbar, Palette]),
+        ("new-branch", "New branch", "git switch -c ${name}", &[Palette]),
+        ("switch-branch", "Switch to branch", "git switch ${branch}", &[Branch, Palette]),
+        ("merge-branch", "Merge into current", "git merge ${branch}", &[Branch, Palette]),
+        (
+            "rebase-onto-branch",
+            "Rebase current onto",
+            "git rebase ${branch}",
+            &[Branch, Palette],
+        ),
+        (
+            "rename-branch",
+            "Rename",
+            "git branch -m ${branch} ${name}",
+            &[Branch, Palette],
+        ),
+        ("delete-branch", "Delete", "git branch -d ${branch}", &[Branch, Palette]),
+        (
+            "force-delete-branch",
+            "Delete (unmerged)",
+            "git branch -D ${branch}",
+            &[Branch, Palette],
+        ),
+        (
+            "branch-here",
+            "New branch here",
+            "git switch -c ${name} ${sha}",
+            &[Commit, Palette],
+        ),
+        (
+            "checkout-commit",
+            "Check out (detached)",
+            "git switch --detach ${sha}",
+            &[Commit, Palette],
+        ),
+        ("cherry-pick", "Cherry-pick", "git cherry-pick ${shas}", &[Commit, Palette]),
+        ("revert", "Revert", "git revert --no-edit ${sha}", &[Commit, Palette]),
+        (
+            "reset-to",
+            "Reset current branch here",
+            "git reset --${mode} ${sha}",
+            &[Commit, Palette],
+        ),
+        ("tag-here", "Tag", "git tag ${name} ${sha}", &[Commit, Palette]),
+        ("copy-sha", "Copy SHA", "printf %s ${sha} | clip", &[Commit, Palette]),
+        ("copy-path", "Copy path", "printf %s ${file} | clip", &[File, Palette]),
+        ("open-file", "Open file", "cmd //c start \"\" ${file}", &[File, Palette]),
+    ];
+    for (id, label, command, places) in table {
+        let action = builtin(&format!("builtin.{id}"));
+        assert_eq!(action.label, label, "{id}");
+        assert_eq!(action.command, command, "{id}");
+        assert_eq!(action.places, places, "{id}");
+    }
+}
+
+#[test]
+fn only_work_losing_or_remote_rewriting_built_ins_confirm() {
+    let confirming: Vec<String> = builtins()
+        .into_iter()
+        .filter(|a| a.confirm.is_some())
+        .map(|a| a.id)
+        .collect();
+    assert_eq!(
+        confirming,
+        [
+            "builtin.force-push",
+            "builtin.discard-all",
+            "builtin.force-delete-branch",
+            "builtin.reset-to",
+        ]
+    );
+    assert_eq!(builtin("builtin.force-push").confirm, Some(Confirm::Yes));
+}
+
+#[test]
+fn only_cherry_pick_takes_several_commits() {
+    let multi: Vec<String> = builtins()
+        .into_iter()
+        .filter(|a| a.multi)
+        .map(|a| a.id)
+        .collect();
+    assert_eq!(multi, ["builtin.cherry-pick"]);
+}
+
+#[test]
+fn name_inputs_are_text_and_reset_mode_is_a_choice_defaulting_to_mixed() {
+    for id in ["new-branch", "rename-branch", "branch-here", "tag-here"] {
+        let action = builtin(&format!("builtin.{id}"));
+        assert_eq!(action.inputs.len(), 1, "{id}");
+        assert_eq!(action.inputs[0].name, "name", "{id}");
+        assert_eq!(action.inputs[0].kind, InputKind::Text { default: None }, "{id}");
+    }
+    let reset = builtin("builtin.reset-to");
+    assert_eq!(reset.inputs.len(), 1);
+    assert_eq!(reset.inputs[0].name, "mode");
+    assert_eq!(
+        reset.inputs[0].kind,
+        InputKind::Choice {
+            options: vec!["soft".into(), "mixed".into(), "hard".into()],
+            default: Some("mixed".into()),
+        }
+    );
+    let with_inputs: Vec<String> = builtins()
+        .into_iter()
+        .filter(|a| !a.inputs.is_empty())
+        .map(|a| a.id)
+        .collect();
+    assert_eq!(with_inputs.len(), 5);
+}
+
+#[test]
+fn the_user_file_overrides_a_built_in_field_by_field() {
+    let mut set = ConfigSet::new();
+    set.load_user(
+        USER,
+        Some("[[action]]\nid = \"builtin.push\"\ncommand = \"git push\"\nplaces = [\"palette\"]\n"),
+    )
+    .unwrap();
+
+    let push = set
+        .actions()
+        .into_iter()
+        .find(|a| a.id == "builtin.push")
+        .unwrap();
+    assert_eq!(push.command, "git push");
+    assert_eq!(push.places, [Place::Palette]);
+    assert_eq!(push.label, "Push");
+    assert_eq!(push.overridden_by, [Layer::User]);
+    assert!(
+        !set.actions_in(Place::Toolbar)
+            .iter()
+            .any(|a| a.id == "builtin.push")
+    );
+    assert_eq!(set.actions()[2].id, "builtin.push", "keeps its position");
+}
+
+#[test]
+fn the_user_file_can_switch_off_every_built_in() {
+    let text: String = builtins()
+        .iter()
+        .map(|a| format!("[[action]]\nid = \"{}\"\nenabled = false\n\n", a.id))
+        .collect();
+    let mut set = ConfigSet::new();
+    set.load_user(USER, Some(&text)).unwrap();
+
+    assert_eq!(set.actions().len(), 25, "disabled actions stay listed");
+    assert!(set.actions().iter().all(|a| !a.enabled));
+    for place in [
+        Place::Toolbar,
+        Place::Palette,
+        Place::Commit,
+        Place::Working,
+        Place::File,
+        Place::Branch,
+        Place::CommitBox,
+    ] {
+        assert!(set.actions_in(place).is_empty(), "{place:?}");
+    }
+}
