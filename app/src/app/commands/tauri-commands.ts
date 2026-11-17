@@ -1,8 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-dialog';
 
-import type { Commands, Commit, GitCheck, Repo } from './commands';
+import type { Commands, Commit, ConfigView, GitCheck, Repo, Theme } from './commands';
 
 /** `Commands` over Tauri's `invoke`; command names match `crates/citadelle-app/src/lib.rs`. */
 export class TauriCommands implements Commands {
@@ -20,6 +21,18 @@ export class TauriCommands implements Commands {
 
   historyPage(skip: number): Promise<Commit[]> {
     return invoke<Commit[]>('history_page', { skip });
+  }
+
+  loadConfig(): Promise<ConfigView> {
+    return invoke<ConfigView>('load_config');
+  }
+
+  onConfigChanged(listener: (view: ConfigView) => void): Promise<() => void> {
+    return listen<ConfigView>('config-changed', (event) => listener(event.payload));
+  }
+
+  setTheme(theme: Theme): Promise<void> {
+    return invoke<void>('set_theme', { theme });
   }
 
   async pickFolder(): Promise<string | null> {

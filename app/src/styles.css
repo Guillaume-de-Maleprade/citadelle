@@ -19,6 +19,24 @@
   color-scheme: dark;
 }
 
+/* Crest light tokens (spec §13.1), chosen by [settings] theme. */
+:root[data-theme='light'] {
+  --bg: #ecebf4;
+  --panel: #ffffff;
+  --panel2: #f2f0f8;
+  --line: #e0dcec;
+  --text: #1d1a33;
+  --muted: #6e6a86;
+  --accent: #463c9e;
+  --on-accent: #ffffff;
+  --accent-soft: #e7e3fa;
+  --warn: #b8861c;
+  --warn-soft: #f8edd2;
+  --del-text: #b23a4c;
+  --shadow: 0 1px 2px rgba(30, 20, 80, 0.06), 0 6px 20px rgba(30, 20, 80, 0.07);
+  color-scheme: light;
+}
+
 html,
 body {
   margin: 0;

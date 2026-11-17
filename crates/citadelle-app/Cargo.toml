@@ -13,7 +13,9 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+citadelle-core.workspace = true
 citadelle-git.workspace = true
+notify-debouncer-mini = "0.6"
 serde.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
