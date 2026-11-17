@@ -34,6 +34,7 @@ import { KeyboardStore } from './keyboard/keyboard-store';
 import { PaneFocus } from './keyboard/pane-focus';
 import { CommandPalette } from './palette/command-palette';
 import { PaletteStore } from './palette/palette-store';
+import { SettingsDialog } from './settings/settings-dialog';
 
 /** The history | right side divider's name in app state, and its default share. */
 const HISTORY_DIVIDER = 'history';
@@ -57,6 +58,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     ContextMenuView,
     ActionDialog,
     CommandPalette,
+    SettingsDialog,
     TrustBanner,
     TrustReview,
     OperationBanner,
@@ -170,6 +172,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     <app-command-palette />
     <app-action-dialog />
     <app-trust-review />
+    <app-settings-dialog />
     <div class="toasts">
       @for (toast of runs.toasts(); track toast.id) {
         @switch (toast.kind) {

@@ -2,6 +2,30 @@ use super::*;
 use citadelle_core::{ConfigSet, Place, Trust};
 
 #[test]
+fn read_only_detail_previews_even_an_off_untrusted_action_without_a_place() {
+    let mut set = ConfigSet::new();
+    set.load_repo("repo.toml", Some("[[action]]\nid = 'a'\nlabel = 'A'\ncommand = 'echo ${file}'\nenabled = false\nai = true\n"), Trust::Untrusted).unwrap();
+    let action = set.actions().into_iter().find(|a| a.id == "a").unwrap();
+    let repo = Repo {
+        root: "C:/repo".into(),
+        git_dir: "C:/repo/.git".into(),
+        common_dir: "C:/repo/.git".into(),
+        markers: Default::default(),
+    };
+    let detail = inspect(
+        action,
+        Some(&repo),
+        &Selection::Files {
+            files: vec!["a b.txt".into()],
+            sha: None,
+        },
+    );
+    assert_eq!(detail.resolved.as_deref(), Some("echo 'a b.txt'"));
+    assert!(detail.action.untrusted);
+    assert!(!detail.action.enabled);
+}
+
+#[test]
 fn untrusted_and_ignored_repo_actions_are_visible_but_never_resolved_for_a_run() {
     let mut set = ConfigSet::new();
     let content = "[[action]]\nid = \"deploy\"\nlabel = \"Deploy\"\ncommand = \"echo deploy\"\nplaces = [\"toolbar\", \"file\", \"commit-box\"]\n";

@@ -137,6 +137,14 @@ export class TauriCommands implements Commands {
     return invoke<void>('set_ai_actions', { enabled });
   }
 
+  actionDetail(id: string, selection: Selection): Promise<PlacedAction> {
+    return invoke('action_detail', { id, selection });
+  }
+
+  openConfigFile(id: string | null): Promise<void> {
+    return invoke('open_config_file', { id });
+  }
+
   repoFileReview(): Promise<TrustReviewView | null> {
     return invoke<TrustReviewView | null>('repo_file_review');
   }

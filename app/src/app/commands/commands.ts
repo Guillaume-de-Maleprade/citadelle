@@ -228,6 +228,9 @@ export type InputValues = Record<string, string | boolean>;
 export interface Action {
   id: string;
   layer: 'builtIn' | 'user' | 'repo';
+  overriddenBy: Action['layer'][];
+  fieldSources: Record<string, Action['layer']>;
+  entryLine: number | null;
   label: string;
   description: string | null;
   command: string;
@@ -425,6 +428,10 @@ export abstract class Commands {
   /** Saves `[settings] theme`; the change comes back through `onConfigChanged`. */
   abstract setTheme(theme: Theme): Promise<void>;
   abstract setAiActions(enabled: boolean): Promise<void>;
+  /** Read-only resolution of any effective action, even off or untrusted. Never a run path. */
+  abstract actionDetail(id: string, selection: Selection): Promise<PlacedAction>;
+  /** Null opens the user file; an id opens its latest applied file entry. */
+  abstract openConfigFile(id: string | null): Promise<void>;
   /** The trust review of the open repo's repo file; `null` when there is nothing to review. */
   abstract repoFileReview(): Promise<TrustReviewView | null>;
   /** Trusts the repo file version `hash`; rejects when the file changed since the review. */

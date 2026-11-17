@@ -79,6 +79,9 @@ pub(crate) fn save(
         Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
         Err(error) => return Err(io_error(error)),
     };
+    // Refuse a currently broken file, even if replacing this particular key
+    // would repair it. The watcher may not yet have reported its disk version.
+    parse_layer(&name, &text, layer, &builtins()).map_err(SaveError::Invalid)?;
     let mut document: DocumentMut = text.parse().map_err(|error: toml_edit::TomlError| {
         let offset = error.span().map_or(0, |span| span.start);
         SaveError::Invalid(ConfigError::parse(&name, &text, offset, error.message()))

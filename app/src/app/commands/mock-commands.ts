@@ -33,6 +33,9 @@ export function placedAction(changes: Partial<PlacedAction> = {}): PlacedAction 
   return {
     id: 'fetch',
     layer: 'builtIn',
+    overriddenBy: [],
+    fieldSources: {},
+    entryLine: null,
     label: 'Fetch',
     description: null,
     command: 'git fetch --all --prune',
@@ -170,8 +173,19 @@ export class MockCommands implements Commands {
   }
 
   async setAiActions(enabled: boolean): Promise<void> {
+    this.calls.push(`setAiActions ${enabled}`);
     if (this.saveError) throw this.saveError;
-    this.emitConfig({ ...this.config, settings: { ...this.config.settings, aiActions: enabled } });
+  }
+
+  async actionDetail(id: string, selection: Selection): Promise<PlacedAction> {
+    this.calls.push(`actionDetail ${id} ${describe(selection)}`);
+    const action = this.config.actions.find((action) => action.id === id);
+    if (!action) throw `No action "${id}"`;
+    return { ...action, resolved: this.resolver(id, {}), greyed: null };
+  }
+
+  async openConfigFile(id: string | null): Promise<void> {
+    this.calls.push(`openConfigFile ${id}`);
   }
 
   async placeActions(place: LaunchPlace, selection: Selection): Promise<PlacedAction[]> {

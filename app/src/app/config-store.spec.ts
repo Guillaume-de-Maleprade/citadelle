@@ -67,4 +67,24 @@ describe('ConfigStore', () => {
     expect(store.saveError()).toBe('Settings not saved: the user file has an error.');
     expect(store.theme()).toBe('dark');
   });
+
+  it('saves explicit settings choices and applies both only on the config reload', async () => {
+    await store.start();
+    await store.setTheme('light');
+    await store.setAiActions(true);
+    expect(store.theme()).toBe('dark');
+    expect(store.aiActions()).toBe(false);
+    mock.emitConfig(configView({ settings: { theme: 'light', aiActions: true } }));
+    expect(store.theme()).toBe('light');
+    expect(store.aiActions()).toBe(true);
+    expect(mock.calls).toEqual(['loadConfig', 'setTheme light', 'setAiActions true']);
+  });
+
+  it('keeps the AI setting when a write is refused and shows its error', async () => {
+    await store.start();
+    mock.saveError = BROKEN.message;
+    await store.setAiActions(true);
+    expect(store.aiActions()).toBe(false);
+    expect(store.saveError()).toBe(BROKEN.message);
+  });
 });
