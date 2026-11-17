@@ -2,7 +2,9 @@ import { Service, computed, inject, signal } from '@angular/core';
 
 import {
   Commands,
+  InputValues,
   OutputLine,
+  Place,
   PlacedAction,
   RunEnded,
   RunOutcome,
@@ -63,6 +65,13 @@ export interface ActiveRun {
   runId: number;
   label: string;
   startedAt: number;
+}
+
+/** Where a run starts from: its place, the selection it fills from, its input values. */
+export interface Launch {
+  place: Place;
+  selection: Selection;
+  values: InputValues;
 }
 
 /** A selection of commits (oldest first) as the backend takes it. */
@@ -143,7 +152,10 @@ export class RunStore {
   async refreshToolbar(): Promise<void> {
     const generation = ++this.toolbarGeneration;
     try {
-      const actions = await this.commands.toolbarActions(selectionOf(this.repos.selectedShas()));
+      const actions = await this.commands.placeActions(
+        'toolbar',
+        selectionOf(this.repos.selectedShas()),
+      );
       if (generation === this.toolbarGeneration) this.toolbar.set(actions);
     } catch {
       if (generation === this.toolbarGeneration) this.toolbar.set([]);
@@ -154,16 +166,27 @@ export class RunStore {
     return greyedReason(action, this.active());
   }
 
-  /** Starts a run of `action`, unless it is greyed out (spec §9.1). */
-  async run(action: PlacedAction): Promise<void> {
+  /**
+   * Starts a run of `action`, unless it is greyed out (spec §9.1): from the
+   * toolbar on the current selection unless `launch` says otherwise.
+   * `command` is the one a dialog showed, for the Run log until the backend
+   * answers. Asking for inputs or a confirmation first is `ActionStarter`'s.
+   */
+  async run(action: PlacedAction, launch?: Launch, command?: string): Promise<void> {
     if (this.reason(action) !== null) return;
+    const { place, selection, values } = launch ?? {
+      place: 'toolbar',
+      selection: selectionOf(this.repos.selectedShas()),
+      values: {},
+    };
+    const shown = command ?? action.resolved ?? '';
     const runId = this.nextRunId++;
     const startedAt = Date.now();
     this.active.set({ runId, label: action.label, startedAt });
     this.addEntry({
       runId,
       label: action.label,
-      command: action.resolved ?? '',
+      command: shown,
       repo: this.repos.repo()?.root ?? '',
       startedAt,
       lines: [],
@@ -171,11 +194,7 @@ export class RunStore {
       end: null,
     });
     try {
-      const started = await this.commands.startRun(
-        runId,
-        action.id,
-        selectionOf(this.repos.selectedShas()),
-      );
+      const started = await this.commands.startRun(runId, place, action.id, selection, values);
       this.updateEntry(runId, (entry) => ({
         ...entry,
         command: started.command,
@@ -197,7 +216,7 @@ export class RunStore {
         detail: String(message),
         stderrTail: [],
         hint: null,
-        command: action.resolved ?? '',
+        command: shown,
       });
     }
   }

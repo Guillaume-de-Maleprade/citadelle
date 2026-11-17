@@ -153,6 +153,23 @@ export interface Settings {
   aiActions: boolean;
 }
 
+/** Where an action shows (spec §6.2; Rust: `citadelle_core::Place`). */
+export type Place = 'toolbar' | 'palette' | 'commit' | 'working' | 'file' | 'branch' | 'commit-box';
+
+/** One value asked for before a run (spec §6.4; Rust: `citadelle_core::Input`). */
+export type Input = { name: string; title: string | null } & (
+  | { type: 'text'; default: string | null }
+  | { type: 'choice'; options: string[]; default: string | null }
+  | { type: 'checkbox'; value: string; default: boolean }
+  | { type: 'branch'; default: string | null }
+);
+
+/** `confirm = true` or a message (Rust: `citadelle_core::Confirm`). */
+export type Confirm = { kind: 'yes' } | { kind: 'message'; message: string };
+
+/** What the input dialog gives, by input name: a checkbox is ticked or not (Rust: `InputValues`). */
+export type InputValues = Record<string, string | boolean>;
+
 /** An effective action (Rust: `citadelle_core::Action`); later slices use more of it. */
 export interface Action {
   id: string;
@@ -160,8 +177,10 @@ export interface Action {
   label: string;
   description: string | null;
   command: string;
-  places: string[];
+  places: Place[];
   multi: boolean;
+  inputs: Input[];
+  confirm: Confirm | null;
   icon: string | null;
   shortcut: string | null;
   enabled: boolean;
@@ -170,7 +189,14 @@ export interface Action {
 }
 
 /** What fills an action's variables (Rust: `citadelle_core::Selection`). */
-export type Selection = { kind: 'nothing' } | { kind: 'commits'; shas: string[] };
+export type Selection =
+  | { kind: 'nothing' }
+  /** Oldest first, the order `${shas}` expands in. */
+  | { kind: 'commits'; shas: string[] }
+  /** In list order; `sha` is the commit they show in, `null` in the working directory. */
+  | { kind: 'files'; files: string[]; sha: string | null }
+  /** The branch right-clicked, not the current one. */
+  | { kind: 'branch'; branch: string };
 
 /** An action as a place shows it for the current selection (Rust: `PlacedAction`). */
 export interface PlacedAction extends Action {
@@ -275,13 +301,33 @@ export abstract class Commands {
   abstract onConfigChanged(listener: (view: ConfigView) => void): Promise<() => void>;
   /** Saves `[settings] theme`; the change comes back through `onConfigChanged`. */
   abstract setTheme(theme: Theme): Promise<void>;
-  /** The toolbar actions, resolved for `selection` or greyed out. */
-  abstract toolbarActions(selection: Selection): Promise<PlacedAction[]>;
+  /** The `place` actions in place order, resolved for `selection` or greyed out. */
+  abstract placeActions(place: Place, selection: Selection): Promise<PlacedAction[]>;
   /**
-   * Starts the toolbar action `id` as run `runId`; its output and end arrive
-   * through `onRunOutput` and `onRunEnded`. Rejects when it can't start.
+   * The command the action `id` of `place` runs for `selection` with these
+   * input values (the input dialog's live command); rejects with the
+   * greyed-out reason.
    */
-  abstract startRun(runId: number, id: string, selection: Selection): Promise<RunStarted>;
+  abstract resolveCommand(
+    place: Place,
+    id: string,
+    selection: Selection,
+    values: InputValues,
+  ): Promise<string>;
+  /**
+   * Starts the action `id` of `place` as run `runId`, its inputs filled from
+   * `values`; its output and end arrive through `onRunOutput` and
+   * `onRunEnded`. Rejects when it can't start.
+   */
+  abstract startRun(
+    runId: number,
+    place: Place,
+    id: string,
+    selection: Selection,
+    values: InputValues,
+  ): Promise<RunStarted>;
+  /** The open repo's local branch names, A to Z (a `branch` input's picker). */
+  abstract localBranches(): Promise<string[]>;
   /** Kills the run going; it ends as cancelled. */
   abstract cancelRun(): Promise<void>;
   /** Removes the open repo's leftover `index.lock`. */

@@ -53,7 +53,7 @@ describe('RunStore', () => {
 
     await store.refreshToolbar();
 
-    expect(mock.calls).toEqual(['toolbarActions abc']);
+    expect(mock.calls).toEqual(['placeActions toolbar abc']);
     expect(store.toolbar().map((a) => a.id)).toEqual(['fetch', 'push']);
   });
 
@@ -91,7 +91,7 @@ describe('RunStore', () => {
     expect(store.toasts()).toEqual([{ id: 1, kind: 'success', text: 'Fetch done' }]);
     expect(store.logOpen()).toBe(false);
     expect(mock.calls).toContain('workingDirCounts');
-    expect(mock.calls).toContain('toolbarActions nothing');
+    expect(mock.calls).toContain('placeActions toolbar nothing');
 
     vi.advanceTimersByTime(SUCCESS_TOAST_MS);
     expect(store.toasts()).toEqual([]);
