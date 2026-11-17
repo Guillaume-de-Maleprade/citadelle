@@ -131,7 +131,7 @@ fn git_dir_change(rel: &str, own: bool) -> Option<Change> {
         "HEAD" | "packed-refs" | "refs" => Some(Change::Refs),
         "index" if own && rel == "index" => Some(Change::Index),
         "MERGE_HEAD" | "CHERRY_PICK_HEAD" | "REVERT_HEAD" | "rebase-merge" | "rebase-apply"
-        | "sequencer"
+        | "sequencer" | "MERGE_MSG"
             if own =>
         {
             Some(Change::Operation)
@@ -156,6 +156,7 @@ mod tests {
             root: root.to_owned(),
             git_dir: git_dir.to_owned(),
             common_dir: common_dir.to_owned(),
+            markers: Default::default(),
         })
     }
 
@@ -244,6 +245,7 @@ mod tests {
             "/code/app/.git/rebase-merge/msgnum",
             "/code/app/.git/rebase-apply/next",
             "/code/app/.git/sequencer/todo",
+            "/code/app/.git/MERGE_MSG",
         ] {
             assert_eq!(classify(&set, path), Some(Change::Operation), "{path}");
         }

@@ -1,5 +1,7 @@
 import { Service, computed, inject, signal } from '@angular/core';
 
+import { OperationStore } from '../operation/operation-store';
+import { lockLine, switcherLabel } from '../operation/operation-text';
 import { Commands } from '../commands/commands';
 import { NO_CHANGES } from '../refresh/repo-changes';
 import { ViewSync } from '../refresh/view-sync';
@@ -29,7 +31,19 @@ export class BranchSwitcherStore {
   /** The row Enter checks out. */
   readonly active = signal(0);
   readonly checkingOut = signal(false);
-  readonly checkoutBlocked = computed(() => this.checkingOut() || this.runs.active() !== null);
+  private readonly operations = inject(OperationStore);
+  readonly operation = this.operations.operation;
+  readonly checkoutBlocked = computed(
+    () => this.checkingOut() || this.runs.active() !== null || this.operation() !== null,
+  );
+  readonly operationLabel = computed(() => {
+    const op = this.operation();
+    return op ? switcherLabel(op, this.current()) : null;
+  });
+  readonly lockReason = computed(() => {
+    const op = this.operation();
+    return op ? lockLine(op.kind) : null;
+  });
 
   /** The current branch's name; `null` on a detached HEAD. */
   readonly current = computed(() => {
@@ -39,6 +53,8 @@ export class BranchSwitcherStore {
   readonly detached = computed(() => this.repos.head()?.kind === 'detached');
   /** What the switcher button reads; `null` until HEAD is read. */
   readonly label = computed(() => {
+    const operation = this.operationLabel();
+    if (operation) return operation.map((segment) => segment.text).join('');
     const head = this.repos.head();
     if (!head) return null;
     return head.kind === 'branch' ? head.name : `Detached at ${head.sha}`;

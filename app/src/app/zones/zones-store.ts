@@ -154,7 +154,7 @@ export class ZonesStore {
    * Stage file / Unstage file: acts on every selected file of the zone when
    * this one is among them, else on this one.
    */
-  moveFile(zone: Zone, file: ZoneFile): Promise<void> {
+  moveFile(zone: Zone, file: ZoneFile): Promise<boolean> {
     const targets = this.fileTargets(zone, file);
     if (zone === 'unstaged') {
       const paths = targets.map((f) => f.path);
@@ -171,7 +171,7 @@ export class ZonesStore {
    * Stage hunk / Stage lines (and the Unstage pair): the picked lines of this
    * file when the hunk holds some, else the whole hunk.
    */
-  moveHunk(zone: Zone, file: ZoneFile, index: number): Promise<void> {
+  moveHunk(zone: Zone, file: ZoneFile, index: number): Promise<boolean> {
     const { picks, what } = this.hunkPicks(zone, file, index);
     if (zone === 'unstaged') {
       return this.write(`Stage ${what}`, 'git apply --cached', () =>
@@ -188,24 +188,44 @@ export class ZonesStore {
    * on every selected file there when this one is among them. Untracked
    * files go to the Recycle Bin.
    */
-  discardFile(file: ZoneFile): Promise<void> {
+  discardFile(file: ZoneFile): Promise<boolean> {
     const paths = this.fileTargets('unstaged', file).map((f) => f.path);
     return this.write('Discard file', 'git restore', () => this.commands.discardFiles(paths));
   }
 
   /** Discard hunk / Discard lines of an Unstaged file: the reverse patch on the working tree. */
-  discardHunk(file: ZoneFile, index: number): Promise<void> {
+  discardHunk(file: ZoneFile, index: number): Promise<boolean> {
     const { picks, what } = this.hunkPicks('unstaged', file, index);
     return this.write(`Discard ${what}`, 'git apply --reverse', () =>
       this.commands.discardHunks(file.path, file.untracked, picks),
     );
   }
 
-  stageAll(): Promise<void> {
+  /**
+   * Mark resolved on a conflicted file (spec §24.4): `git add`, refused while
+   * conflict markers remain. Resolving the last one says Continue is ready.
+   */
+  async markResolved(path: string): Promise<void> {
+    const ok = await this.write('Mark resolved', `git add -- ${path}`, () =>
+      this.commands.markResolved(path),
+    );
+    if (ok && this.changes()?.conflicted.length === 0) this.runs.notify('Continue is ready');
+  }
+
+  /** Open file on a conflicted file: its default app, like `builtin.open-file`. */
+  async openFile(path: string): Promise<void> {
+    try {
+      await this.commands.openFile(path);
+    } catch (message) {
+      this.repos.toast.set(String(message));
+    }
+  }
+
+  stageAll(): Promise<boolean> {
     return this.write('Stage all', 'git add --all', () => this.commands.stageAll());
   }
 
-  unstageAll(): Promise<void> {
+  unstageAll(): Promise<boolean> {
     return this.write('Unstage all', 'git reset', () => this.commands.unstageAll());
   }
 
@@ -214,21 +234,24 @@ export class ZonesStore {
    * refused patch means the file changed since its diff was drawn, and shows
    * as a sticky toast with git's output in the Run log (spec §16.5).
    */
-  private write(label: string, command: string, run: () => Promise<void>): Promise<void> {
+  private write(label: string, command: string, run: () => Promise<void>): Promise<boolean> {
     // The watcher events the write causes are dropped; its own reload below
     // is the one refresh (spec §23.5).
     const end = this.sync.suspend();
     const next = this.queue.then(async () => {
+      let ok = true;
       try {
         await run();
       } catch (message) {
+        ok = false;
         this.runs.reportWriteFailure(label, command, String(message));
       }
       this.lines.set(null);
       await Promise.all([this.load(), this.repos.refreshCounts()]);
       end(null);
+      return ok;
     });
-    this.queue = next;
+    this.queue = next.then(() => undefined);
     return next;
   }
 

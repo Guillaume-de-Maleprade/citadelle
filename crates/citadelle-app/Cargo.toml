@@ -18,6 +18,7 @@ citadelle-git.workspace = true
 notify = "8"
 notify-debouncer-mini = "0.6"
 serde.workspace = true
+tempfile.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 

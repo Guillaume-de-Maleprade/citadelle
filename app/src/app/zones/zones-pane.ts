@@ -77,6 +77,23 @@ interface ZoneView {
             </button>
           </header>
           <div class="files">
+            @if (view.zone === 'unstaged' && zones.changes()?.conflicted?.length) {
+              <section class="conflicted" aria-label="Conflicted files">
+                <header class="conflicted-head">
+                  <strong>Conflicted</strong>
+                  <span>{{ zones.changes()!.conflicted.length }}</span>
+                  <small>Hunk and line staging off</small>
+                </header>
+                @for (file of zones.changes()!.conflicted; track file.path) {
+                  <app-file-diff
+                    [file]="file"
+                    [conflicts]="file.conflicts"
+                    (openFile)="zones.openFile(file.path)"
+                    (markResolved)="zones.markResolved(file.path)"
+                  />
+                }
+              </section>
+            }
             @for (file of view.files; track file.path) {
               <app-file-diff
                 [file]="file"
@@ -196,6 +213,24 @@ interface ZoneView {
       flex-direction: column;
       gap: 8px;
       padding: 8px;
+    }
+    .conflicted {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .conflicted-head {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      color: var(--warn);
+      padding: 6px;
+      background: var(--warn-soft);
+      border-radius: 6px;
+    }
+    .conflicted-head small {
+      color: var(--muted);
     }
     .empty {
       margin: 24px auto;

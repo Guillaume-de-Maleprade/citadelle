@@ -10,6 +10,8 @@ import {
   HunkPick,
   InputValues,
   Layout,
+  Operation,
+  OperationStep,
   Place,
   PlacedAction,
   RecentRepo,
@@ -87,7 +89,7 @@ export class MockCommands implements Commands {
   /** Commit details by SHA; any other SHA is not a commit. */
   details = new Map<string, CommitDetails>();
   /** What `workingDirChanges` answers. */
-  changes: WorkingDirChanges = { unstaged: [], staged: [] };
+  changes: WorkingDirChanges = { unstaged: [], staged: [], conflicted: [] };
   /** When set, the next staging write fails with this message (once). */
   writeError: string | null = null;
   /** What `loadLayout` answers; `saveLayout` replaces it. */
@@ -121,6 +123,12 @@ export class MockCommands implements Commands {
   removeLockError: string | null = null;
   /** The text `copyText` got last. */
   copied: string | null = null;
+  /** What `operation` answers. */
+  operationInProgress: Operation | null = null;
+  /** Every `startOperationRun` message, in order. */
+  operationMessages: string[] = [];
+  /** When set, the next `markResolved` fails with this message (once). */
+  markResolvedError: string | null = null;
   /** When set, `workingDirChanges` fails with this message. */
   changesError: string | null = null;
   private configListeners: ((view: ConfigView) => void)[] = [];
@@ -219,6 +227,33 @@ export class MockCommands implements Commands {
 
   async cancelRun(): Promise<void> {
     this.calls.push('cancelRun');
+  }
+
+  async operation(): Promise<Operation | null> {
+    this.calls.push('operation');
+    return this.operationInProgress;
+  }
+
+  async startOperationRun(
+    runId: number,
+    step: OperationStep,
+    message: string,
+  ): Promise<RunStarted> {
+    this.calls.push(`startOperationRun ${runId} ${step}`);
+    this.operationMessages.push(message);
+    if (this.startError) throw this.startError;
+    return { command: `git ${step}`, repo: 'C:/code/app' };
+  }
+
+  async markResolved(path: string): Promise<void> {
+    this.calls.push(`markResolved ${path}`);
+    const error = this.markResolvedError;
+    this.markResolvedError = null;
+    if (error) throw error;
+  }
+
+  async openFile(path: string): Promise<void> {
+    this.calls.push(`openFile ${path}`);
   }
 
   async removeIndexLock(): Promise<void> {
