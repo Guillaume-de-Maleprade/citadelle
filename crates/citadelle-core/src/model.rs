@@ -164,6 +164,10 @@ pub struct Action {
     pub layer: Layer,
     /// The layers whose overrides change it, bottom-up.
     pub overridden_by: Vec<Layer>,
+    /// Source of every effective config field, including defaults from its defining layer.
+    pub field_sources: std::collections::BTreeMap<String, Layer>,
+    /// Latest applied file entry; built-in-only actions have no file line.
+    pub entry_line: Option<usize>,
     pub label: String,
     pub description: Option<String>,
     pub command: String,
@@ -191,6 +195,26 @@ impl Action {
             id: entry.id.clone(),
             layer,
             overridden_by: Vec::new(),
+            field_sources: [
+                "id",
+                "label",
+                "description",
+                "command",
+                "places",
+                "multi",
+                "inputs",
+                "confirm",
+                "icon",
+                "shortcut",
+                "enabled",
+                "output",
+                "timeout",
+                "ai",
+            ]
+            .into_iter()
+            .map(|field| (field.to_owned(), layer))
+            .collect(),
+            entry_line: None,
             label: String::new(),
             description: None,
             command: String::new(),
@@ -207,12 +231,37 @@ impl Action {
             ai: false,
             untrusted: false,
         };
-        action.apply(entry);
+        action.apply(entry, layer);
         action
     }
 
     /// Applies the fields an entry sets; list fields are replaced whole.
-    pub(crate) fn apply(&mut self, entry: &ActionEntry) {
+    pub(crate) fn apply(&mut self, entry: &ActionEntry, layer: Layer) {
+        if layer != Layer::BuiltIn {
+            self.entry_line = Some(entry.line);
+        }
+        for (field, present) in [
+            ("label", entry.label.is_some()),
+            ("description", entry.description.is_some()),
+            ("command", entry.command.is_some()),
+            ("places", entry.places.is_some()),
+            ("multi", entry.multi.is_some()),
+            ("inputs", entry.inputs.is_some()),
+            ("confirm", entry.confirm.is_some()),
+            ("icon", entry.icon.is_some()),
+            (
+                "shortcut",
+                entry.shortcut.is_some() || entry.shortcut_warning.is_some(),
+            ),
+            ("enabled", entry.enabled.is_some()),
+            ("output", entry.output.is_some()),
+            ("timeout", entry.timeout.is_some()),
+            ("ai", entry.ai.is_some()),
+        ] {
+            if present {
+                self.field_sources.insert(field.to_owned(), layer);
+            }
+        }
         if let Some(v) = &entry.label {
             self.label = v.clone();
         }

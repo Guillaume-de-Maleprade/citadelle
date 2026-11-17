@@ -2,6 +2,7 @@
 //! (spec §2). Each command's TypeScript twin lives in `app/src/app/commands`.
 
 mod config;
+mod files;
 mod runs;
 mod watcher;
 
@@ -168,6 +169,35 @@ async fn set_theme(theme: String, config: State<'_, Config>) -> Result<(), Strin
 async fn set_ai_actions(enabled: bool, config: State<'_, Config>) -> Result<(), String> {
     let config = config.inner().clone();
     blocking(move || config.save_ai_actions(enabled)).await
+}
+
+/// Read-only details include actions unavailable from every run entry point.
+#[tauri::command]
+async fn action_detail(
+    id: String,
+    selection: Selection,
+    open: State<'_, OpenRepo>,
+    config: State<'_, Config>,
+) -> Result<PlacedAction, String> {
+    let action = config
+        .view()
+        .actions
+        .into_iter()
+        .find(|action| action.id == id)
+        .ok_or_else(|| format!("No action \"{id}\""))?;
+    let repo = open.get().ok();
+    blocking(move || Ok(runs::inspect(action, repo.as_ref(), &selection))).await
+}
+
+#[tauri::command]
+async fn open_config_file(
+    id: Option<String>,
+    config: State<'_, Config>,
+    files: State<'_, Arc<files::OpenFiles>>,
+) -> Result<(), String> {
+    let (path, line) = config.file_target(id.as_deref())?;
+    let files = files.inner().clone();
+    blocking(move || files.open(&path, line)).await
 }
 
 /// One page of the open repo's history in `scope`, from commit `skip` on.
@@ -527,6 +557,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(OpenRepo::default())
+        .manage(Arc::new(files::OpenFiles::default()))
         .manage(Config::new(state_path()))
         .manage(Writes::default())
         .manage(Runs::default())
@@ -556,6 +587,8 @@ pub fn run() {
             load_config,
             set_theme,
             set_ai_actions,
+            action_detail,
+            open_config_file,
             place_actions,
             commit_box_actions,
             resolve_command,

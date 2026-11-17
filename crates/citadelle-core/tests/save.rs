@@ -5,6 +5,20 @@ use std::fs;
 use citadelle_core::{SaveError, Theme, save_theme};
 
 #[test]
+fn refuses_broken_settings_even_when_the_write_would_fix_the_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let broken = "[settings]\ntheme = 'pink'\n";
+    fs::write(&path, broken).unwrap();
+    assert!(save_theme(&path, Theme::Light).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+    let broken = "[settings]\nai_actions = 'yes'\n";
+    fs::write(&path, broken).unwrap();
+    assert!(citadelle_core::save_ai_actions(&path, true).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+}
+
+#[test]
 fn saves_ai_actions_without_changing_actions_comments_or_theme() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.toml");

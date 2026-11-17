@@ -38,8 +38,12 @@ export class ConfigStore {
   /** Saves the other theme (spec §13.5); the reload applies it. */
   async toggleTheme(): Promise<void> {
     const next: Theme = this.theme() === 'dark' ? 'light' : 'dark';
+    await this.setTheme(next);
+  }
+
+  async setTheme(theme: Theme): Promise<void> {
     try {
-      await this.commands.setTheme(next);
+      await this.commands.setTheme(theme);
       this.saveError.set(null);
     } catch (message) {
       this.saveError.set(String(message));
@@ -51,8 +55,12 @@ export class ConfigStore {
   }
 
   async toggleAiActions(): Promise<void> {
+    await this.setAiActions(!this.aiActions());
+  }
+
+  async setAiActions(enabled: boolean): Promise<void> {
     try {
-      await this.commands.setAiActions(!this.aiActions());
+      await this.commands.setAiActions(enabled);
       this.saveError.set(null);
     } catch (message) {
       this.saveError.set(String(message));

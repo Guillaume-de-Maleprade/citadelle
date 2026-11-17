@@ -11,8 +11,8 @@ use std::thread;
 use std::time::Duration;
 
 use citadelle_core::{
-    Action, ConfigSet, Place, Settings, Theme, Trust, TrustHistory, TrustReview, hash_repo_file,
-    load_trust_history, save_trust_history,
+    Action, ConfigSet, Layer, Place, Settings, Theme, Trust, TrustHistory, TrustReview,
+    hash_repo_file, load_trust_history, save_trust_history,
 };
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
@@ -94,6 +94,28 @@ pub struct Config {
 }
 
 impl Config {
+    /// A config file button only targets entries which actually contribute.
+    pub fn file_target(&self, id: Option<&str>) -> Result<(PathBuf, usize), String> {
+        let inner = self.inner.lock().unwrap();
+        let Some(id) = id else {
+            return Ok((inner.user_path.clone(), 1));
+        };
+        let action = inner
+            .set
+            .actions()
+            .into_iter()
+            .find(|action| action.id == id)
+            .ok_or_else(|| format!("No action \"{id}\""))?;
+        let line = action.entry_line.ok_or("This action is built-in only")?;
+        let layer = action.overridden_by.last().copied().unwrap_or(action.layer);
+        let path = match layer {
+            Layer::User => inner.user_path.clone(),
+            Layer::Repo => inner.repo_path.clone().ok_or("No repo is open")?,
+            Layer::BuiltIn => return Err("This action is built-in only".to_owned()),
+        };
+        Ok((path, line))
+    }
+
     pub fn new(state_path: PathBuf) -> Self {
         let user_path = user_folder().join(USER_FILE);
         Self {

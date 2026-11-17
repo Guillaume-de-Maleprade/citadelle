@@ -275,7 +275,7 @@ fn apply(actions: &mut Vec<Action>, file: &LayerFile, layer: Layer, trusted: boo
     for entry in &file.actions {
         match actions.iter_mut().find(|action| action.id == entry.id) {
             Some(action) if trusted => {
-                action.apply(entry);
+                action.apply(entry, layer);
                 action.overridden_by.push(layer);
             }
             Some(_) => {}

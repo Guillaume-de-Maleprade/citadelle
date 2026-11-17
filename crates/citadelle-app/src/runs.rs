@@ -65,6 +65,32 @@ pub fn resolve_action(
     .map_err(|greyed| greyed.to_string())
 }
 
+/// Read-only detail is available for every effective action, regardless of
+/// visibility or trust. It resolves text only and cannot start a process.
+pub fn inspect(action: Action, repo: Option<&Repo>, selection: &Selection) -> PlacedAction {
+    let result = repo
+        .ok_or_else(|| "No repo is open".to_owned())
+        .and_then(|repo| {
+            let head = repo.head().ok().flatten();
+            resolve_action(
+                &action,
+                repo,
+                head.as_deref(),
+                selection,
+                &InputValues::new(),
+            )
+        });
+    let (resolved, greyed) = match result {
+        Ok(command) => (Some(command), None),
+        Err(reason) => (None, Some(reason)),
+    };
+    PlacedAction {
+        action,
+        resolved,
+        greyed,
+    }
+}
+
 /// A place's actions with their resolved command (inputs at their
 /// defaults) or greyed-out reason.
 pub fn placed(
