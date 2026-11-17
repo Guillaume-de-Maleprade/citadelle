@@ -101,6 +101,14 @@ export class TauriCommands implements Commands {
     return invoke<PlacedAction[]>('toolbar_actions', { selection });
   }
 
+  commitBoxActions(): Promise<PlacedAction[]> {
+    return invoke<PlacedAction[]>('commit_box_actions');
+  }
+
+  commit(message: string): Promise<void> {
+    return invoke<void>('commit', { message });
+  }
+
   startRun(runId: number, id: string, selection: Selection): Promise<RunStarted> {
     return invoke<RunStarted>('start_run', { runId, id, selection });
   }

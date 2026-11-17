@@ -1,5 +1,7 @@
 import { Component, OnInit, computed, effect, inject, untracked } from '@angular/core';
 
+import { CommitBox } from './commit-box/commit-box';
+import { CommitBoxStore } from './commit-box/commit-box-store';
 import { CommitDetailsPane } from './commit-details/commit-details';
 import { ConfigStore } from './config-store';
 import { Divider } from './divider/divider';
@@ -19,10 +21,23 @@ import { ZonesStore } from './zones/zones-store';
 /** The history | right side divider's name in app state, and its default share. */
 const HISTORY_DIVIDER = 'history';
 const HISTORY_DEFAULT = 0.42;
+/** The zones | commit box divider's name in app state, and its default share. */
+const COMMIT_BOX_DIVIDER = 'commit-box';
+const COMMIT_BOX_DEFAULT = 0.78;
 
 @Component({
   selector: 'app-root',
-  imports: [TitleBar, HistoryList, CommitDetailsPane, ZonesPane, Divider, Icon, Toolbar, RunLog],
+  imports: [
+    TitleBar,
+    HistoryList,
+    CommitDetailsPane,
+    ZonesPane,
+    CommitBox,
+    Divider,
+    Icon,
+    Toolbar,
+    RunLog,
+  ],
   host: { '(document:keydown.escape)': 'onEscape()' },
   template: `
     <app-title-bar
@@ -56,7 +71,16 @@ const HISTORY_DEFAULT = 0.42;
           (reset)="layout.resetShare(HISTORY_DIVIDER)"
         />
         @if (workingDirSelected()) {
-          <app-zones-pane class="card" />
+          <div class="right">
+            <app-zones-pane class="card" [style.flex]="'0 0 ' + commitBoxShare() * 100 + '%'" />
+            <app-divider
+              axis="y"
+              (move)="layout.previewShare(COMMIT_BOX_DIVIDER, $event)"
+              (release)="layout.setShare(COMMIT_BOX_DIVIDER, $event)"
+              (reset)="layout.resetShare(COMMIT_BOX_DIVIDER)"
+            />
+            <app-commit-box class="card" />
+          </div>
         } @else {
           <app-commit-details
             class="card"
@@ -185,8 +209,20 @@ const HISTORY_DEFAULT = 0.42;
     .history {
       flex: 0 0 42%;
     }
+    .right {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--gap);
+    }
     app-zones-pane.card {
       display: flex;
+      min-height: 0;
+    }
+    app-commit-box.card {
+      flex: 1 1 0;
+      min-height: 96px;
     }
     .empty,
     .message {
@@ -271,6 +307,11 @@ export class App implements OnInit {
   protected readonly layout = inject(LayoutStore);
   protected readonly zones = inject(ZonesStore);
   protected readonly HISTORY_DIVIDER = HISTORY_DIVIDER;
+  protected readonly COMMIT_BOX_DIVIDER = COMMIT_BOX_DIVIDER;
+  protected readonly commitBox = inject(CommitBoxStore);
+  protected readonly commitBoxShare = computed(() =>
+    this.layout.share(COMMIT_BOX_DIVIDER, COMMIT_BOX_DEFAULT),
+  );
 
   protected readonly historyShare = computed(() =>
     this.layout.share(HISTORY_DIVIDER, HISTORY_DEFAULT),
@@ -289,6 +330,12 @@ export class App implements OnInit {
       this.store.repo();
       this.config.actions();
       untracked(() => void this.runs.refreshToolbar());
+    });
+    // The commit box actions follow the config and the open repo.
+    effect(() => {
+      this.store.repo();
+      this.config.actions();
+      untracked(() => void this.commitBox.refreshActions());
     });
   }
 
