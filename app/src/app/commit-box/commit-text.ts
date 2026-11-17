@@ -38,7 +38,8 @@ export function subjectOverflow(text: string): number | null {
 
 /**
  * The commit box text (spec §17.1): kept per repo for the session and never
- * touched by refreshes; only typing, a commit and a message run change it.
+ * touched by refreshes; only typing, a commit, a message run and an
+ * operation's pre-fill (spec §24.3) change it.
  */
 @Service()
 export class CommitText {
@@ -46,6 +47,8 @@ export class CommitText {
 
   private readonly texts = signal<ReadonlyMap<string, string>>(new Map());
   private readonly replaced = new Map<string, Replaced>();
+  /** The operation message each repo's box was last filled from (spec §24.3). */
+  private readonly prefills = signal<ReadonlyMap<string, string>>(new Map());
 
   /** The message run going, if any (one run at a time, spec §9.2). */
   readonly fill = signal<Fill | null>(null);
@@ -61,6 +64,30 @@ export class CommitText {
     const fill = this.fill();
     return fill !== null && fill.repo === this.repos.repo()?.root ? fill : null;
   });
+
+  /** The open repo's box holds the untouched pre-fill: gold border and hint. */
+  readonly prefilled = computed(() => {
+    const repo = this.repos.repo();
+    const prefill = repo ? this.prefills().get(repo.root) : undefined;
+    return prefill !== undefined && prefill === this.text();
+  });
+
+  /**
+   * The operation's message as the latest read found it (`null`: no
+   * operation, or no message). It replaces the box text only when it
+   * differs from the one the box was last filled from: when the operation
+   * starts or its message file changes, never on other refreshes (spec §24.3).
+   */
+  prefill(repo: string, message: string | null): void {
+    const last = this.prefills().get(repo);
+    if (message === null) {
+      if (last !== undefined) this.writePrefill(repo, null);
+      return;
+    }
+    if (message === last || this.fill()?.repo === repo) return;
+    this.writePrefill(repo, message);
+    this.write(repo, message);
+  }
 
   /** Typing in the open repo's box. */
   set(text: string): void {
@@ -109,6 +136,13 @@ export class CommitText {
     this.write(fill.repo, text);
     this.replaced.set(fill.repo, { previous, text });
     return 'replaced';
+  }
+
+  private writePrefill(repo: string, message: string | null): void {
+    const prefills = new Map(this.prefills());
+    if (message === null) prefills.delete(repo);
+    else prefills.set(repo, message);
+    this.prefills.set(prefills);
   }
 
   private write(repo: string, text: string): void {

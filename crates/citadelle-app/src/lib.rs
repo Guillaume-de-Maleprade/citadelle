@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 
 use citadelle_core::{Action, Layout, Place, RecentRepo, Selection, Theme};
 use citadelle_git::{
-    Commit, CommitDetails, HeadState, HistoryScope, HunkPick, Repo, WorkingDirChanges,
-    WorkingDirCounts,
+    Commit, CommitDetails, HeadState, HistoryScope, HunkPick, Operation, OperationStep, Repo,
+    WorkingDirChanges, WorkingDirCounts,
 };
 use config::{Config, ConfigView};
 use runs::{InputValues, PlacedAction, RunStarted, Runs};
@@ -269,6 +269,68 @@ async fn local_branches(open: State<'_, OpenRepo>) -> Result<Vec<String>, String
     blocking(move || repo.local_branches().map_err(|error| error.to_string())).await
 }
 
+/// The open repo's operation in progress, if any (spec §24.1).
+#[tauri::command]
+async fn operation(open: State<'_, OpenRepo>) -> Result<Option<Operation>, String> {
+    let repo = open.get()?;
+    blocking(move || repo.operation().map_err(|error| error.to_string())).await
+}
+
+/// Starts Continue, Abort or Skip of the operation in progress as run
+/// `run_id` (spec §24.3); Continue commits with `message` when a commit is pending.
+#[tauri::command]
+async fn start_operation_run(
+    run_id: u32,
+    step: OperationStep,
+    message: String,
+    app: AppHandle,
+    open: State<'_, OpenRepo>,
+    runs: State<'_, Runs>,
+) -> Result<RunStarted, String> {
+    let repo = open.get()?;
+    let runs = runs.inner().clone();
+    blocking(move || runs.start_operation(&app, run_id, step, &message, repo)).await
+}
+
+/// Mark resolved on a conflicted file (spec §24.4).
+#[tauri::command]
+async fn mark_resolved(
+    path: String,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| repo.mark_resolved(&path))
+        .await
+}
+
+/// Opens a working-tree file in its default app, as `builtin.open-file`
+/// does (spec §24.4).
+#[tauri::command]
+async fn open_file(path: String, open: State<'_, OpenRepo>) -> Result<(), String> {
+    let repo = open.get()?;
+    blocking(move || {
+        let root = std::path::Path::new(&repo.root);
+        let full = root.join(&path);
+        #[cfg(windows)]
+        let mut command = {
+            // Explorer opens the file's registered app without interpreting
+            // shell metacharacters in its path.
+            let mut command = citadelle_git::process::command("explorer.exe", root);
+            command.arg(&full);
+            command
+        };
+        #[cfg(not(windows))]
+        let mut command = {
+            let mut command = citadelle_git::process::command("xdg-open", root);
+            command.arg(&full);
+            command
+        };
+        command.spawn().map(drop).map_err(|error| error.to_string())
+    })
+    .await
+}
+
 /// Kills the run going (spec §9.2, the second Cancel click).
 #[tauri::command]
 fn cancel_run(runs: State<'_, Runs>) {
@@ -458,7 +520,11 @@ pub fn run() {
             start_run,
             local_branches,
             cancel_run,
-            remove_index_lock
+            remove_index_lock,
+            operation,
+            start_operation_run,
+            mark_resolved,
+            open_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running Citadelle");

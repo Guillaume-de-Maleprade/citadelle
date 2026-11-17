@@ -40,6 +40,7 @@ describe('ZonesStore', () => {
     mock.changes = {
       unstaged: [zoneFile('a.txt'), zoneFile('b.txt'), zoneFile('c.txt', { untracked: true })],
       staged: [zoneFile('new.txt', { status: 'R', oldPath: 'old.txt' })],
+      conflicted: [],
     };
     TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
     zones = TestBed.inject(ZonesStore);
@@ -135,7 +136,7 @@ describe('ZonesStore', () => {
 
   it('reloads from disk and shows a sticky toast with git output in the Run log', async () => {
     mock.writeError = 'error: patch failed: a.txt:1\nerror: a.txt: patch does not apply';
-    mock.changes = { unstaged: [zoneFile('a.txt', { added: 7 })], staged: [] };
+    mock.changes = { unstaged: [zoneFile('a.txt', { added: 7 })], staged: [], conflicted: [] };
 
     await zones.moveHunk('unstaged', zones.changes()!.unstaged[0], 0);
 

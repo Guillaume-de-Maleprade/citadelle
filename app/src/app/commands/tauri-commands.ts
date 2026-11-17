@@ -14,6 +14,8 @@ import type {
   HunkPick,
   InputValues,
   Layout,
+  Operation,
+  OperationStep,
   Place,
   PlacedAction,
   RecentRepo,
@@ -167,6 +169,22 @@ export class TauriCommands implements Commands {
 
   cancelRun(): Promise<void> {
     return invoke<void>('cancel_run');
+  }
+
+  operation(): Promise<Operation | null> {
+    return invoke<Operation | null>('operation');
+  }
+
+  startOperationRun(runId: number, step: OperationStep, message: string): Promise<RunStarted> {
+    return invoke<RunStarted>('start_operation_run', { runId, step, message });
+  }
+
+  markResolved(path: string): Promise<void> {
+    return invoke<void>('mark_resolved', { path });
+  }
+
+  openFile(path: string): Promise<void> {
+    return invoke<void>('open_file', { path });
   }
 
   removeIndexLock(): Promise<void> {
