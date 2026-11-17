@@ -4,7 +4,7 @@
 
 use crate::builtins;
 use crate::error::ConfigError;
-use crate::model::{Action, Layer, LayerFile, Settings};
+use crate::model::{Action, Layer, LayerFile, Place, Settings};
 use crate::parse::parse_layer;
 
 /// One file's slot: its last good version (memory only) and its current error.
@@ -105,6 +105,17 @@ impl ConfigSet {
     /// The effective actions in place order (spec §5.3).
     pub fn actions(&self) -> Vec<Action> {
         self.layers_up_to(Layer::Repo)
+    }
+
+    /// The actions that show in `place`, in place order (spec §20): disabled
+    /// actions never show, nor AI actions while AI actions are off (§6.6).
+    pub fn actions_in(&self, place: Place) -> Vec<Action> {
+        let ai_actions = self.settings().ai_actions;
+        self.actions()
+            .into_iter()
+            .filter(|action| action.enabled && action.places.contains(&place))
+            .filter(|action| ai_actions || !action.ai)
+            .collect()
     }
 
     /// Warnings of the files in effect (malformed shortcuts), bottom-up.

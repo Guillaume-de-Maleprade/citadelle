@@ -345,3 +345,47 @@ fn a_malformed_shortcut_is_a_warning_and_the_file_still_loads() {
         )]
     );
 }
+
+#[test]
+fn a_place_shows_its_enabled_actions_in_place_order_and_ai_actions_only_when_on() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    let user = r#"
+[[action]]
+id = "builtin.push"
+enabled = false
+
+[[action]]
+id = "open-in-code"
+label = "Open in VS Code"
+command = "code ${repo}"
+places = ["toolbar", "palette"]
+
+[[action]]
+id = "auto-commit"
+label = "Auto-commit"
+command = "claude -p hi"
+places = ["toolbar"]
+ai = true
+
+[[action]]
+id = "nowhere"
+label = "Nowhere"
+command = "true"
+"#;
+    set.load_user(USER, Some(user)).unwrap();
+    let in_toolbar = |set: &ConfigSet| -> Vec<String> {
+        set.actions_in(Place::Toolbar)
+            .into_iter()
+            .map(|a| a.id)
+            .collect()
+    };
+
+    assert_eq!(in_toolbar(&set), ["open-in-code"]);
+
+    set.load_user(
+        USER,
+        Some(&format!("[settings]\nai_actions = true\n{user}")),
+    )
+    .unwrap();
+    assert_eq!(in_toolbar(&set), ["open-in-code", "auto-commit"]);
+}
