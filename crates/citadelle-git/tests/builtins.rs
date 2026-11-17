@@ -3,7 +3,7 @@
 //! filled from a selection and inputs, through `sh -c` in the repo folder.
 //!
 //! `wt`, `clip` and `cmd` are Windows programs with effects outside the repo
-//! (a window, the clipboard, a default app). The run puts stand-in scripts
+//! (a window, the clipboard, a default app), and `claude` is an agent. The run puts stand-in scripts
 //! first on `PATH` that record what they were given in `.git/`.
 
 mod support;
@@ -13,7 +13,7 @@ use std::path::Path;
 use std::process::Command;
 
 use citadelle_core::{
-    Action, Context, Greyed, InputValue, Selection, builtins, fill_inputs, resolve,
+    Action, Context, Greyed, InputValue, Output, Selection, builtins, fill_inputs, resolve,
 };
 use citadelle_git::run::{self, RunEnd, RunOutcome, RunSpec};
 use support::TestRepo;
@@ -63,7 +63,7 @@ fn run_builtin(
         command: format!("PATH=\"$PWD/.git/fakebin:$PATH\"; {command}"),
         dir: repo.path().to_owned(),
         timeout: Some(std::time::Duration::from_secs(60)),
-        keep_stdout: false,
+        keep_stdout: builtin(id).output == Output::Message,
     };
     run::start(spec, |_| {}).unwrap().wait()
 }
@@ -90,6 +90,9 @@ fn install_stand_ins(repo: &Path) {
         &bin.join("clip"),
         "#!/bin/sh\ncat > \"$PWD/.git/clipboard\"\n",
     );
+    let claude = record_args.replace("{name}", "claude")
+        + "cat > \"$PWD/.git/claude.stdin\"\nprintf 'Add staged.txt\\n\\nWith one line.\\n'\n";
+    write_stand_in(&bin.join("claude"), &claude);
 }
 
 fn write_stand_in(path: &Path, script: &str) {
@@ -666,5 +669,40 @@ fn open_file_opens_the_file_in_its_default_app() {
     assert_eq!(
         recorded(&repo, "cmd.args"),
         "//c\nstart\n\ndir/my file.txt\n"
+    );
+}
+
+// Commit box actions
+
+#[test]
+fn draft_pipes_the_staged_diff_to_claude_and_keeps_its_answer_as_the_message() {
+    let repo = TestRepo::new();
+    repo.commit_all("first");
+    repo.write("staged.txt", "a staged line\n");
+    repo.git(&["add", "staged.txt"]);
+    repo.write("unstaged.txt", "not staged\n");
+
+    let end = run_builtin(&repo, "draft-message", &Selection::Nothing, &[]);
+
+    assert_eq!(
+        end.outcome,
+        RunOutcome::Exited { code: 0 },
+        "{:?}",
+        end.stderr
+    );
+    assert_eq!(
+        end.stdout.as_deref(),
+        Some("Add staged.txt\n\nWith one line.")
+    );
+    let piped = recorded(&repo, "claude.stdin");
+    assert!(piped.contains("+a staged line"), "{piped}");
+    assert!(!piped.contains("not staged"), "{piped}");
+    assert_eq!(
+        recorded(&repo, "claude.args"),
+        concat!(
+            "-p\nWrite a git commit message for this staged diff. First line: a summary ",
+            "under 72 characters. Then, only if needed, a blank line and a short body. ",
+            "Output only the message.\n"
+        )
     );
 }

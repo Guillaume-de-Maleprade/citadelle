@@ -188,3 +188,16 @@ label = "Open file"
 description = "Opens the file in its default app"
 command = 'cmd //c start "" ${file}'
 places = ["file", "palette"]
+
+# Draft (spec §34): off until `ai_actions = true`. The command runs
+# `git diff --cached` itself; a real diff would overflow the command line.
+[[action]]
+id = "draft-message"
+label = "Draft"
+description = "Write a commit message from the staged changes"
+icon = "sparkles"
+command = 'git diff --cached | claude -p "Write a git commit message for this staged diff. First line: a summary under 72 characters. Then, only if needed, a blank line and a short body. Output only the message."'
+places = ["commit-box", "palette"]
+output = "message"
+timeout = 15
+ai = true
