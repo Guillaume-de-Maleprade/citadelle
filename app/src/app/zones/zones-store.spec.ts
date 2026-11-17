@@ -132,4 +132,47 @@ describe('ZonesStore', () => {
       'error: a.txt: patch does not apply',
     ]);
   });
+  it('discards the selected Unstaged files, then reloads the zones and the row counts', async () => {
+    zones.clickFile('unstaged', 'a.txt', { ctrl: false, shift: false });
+    zones.clickFile('unstaged', 'c.txt', { ctrl: true, shift: false });
+
+    await zones.discardFile(zones.changes()!.unstaged[2]);
+    await zones.discardFile(zones.changes()!.unstaged[1]);
+
+    expect(mock.calls).toEqual([
+      'discardFiles a.txt,c.txt',
+      'workingDirChanges',
+      'workingDirCounts',
+      'discardFiles b.txt',
+      'workingDirChanges',
+      'workingDirCounts',
+    ]);
+  });
+
+  it('discards a whole hunk, or the picked lines when the hunk holds some', async () => {
+    const file = zones.changes()!.unstaged[2];
+
+    await zones.discardHunk(file, 1);
+    zones.pressLine('unstaged', file, { hunk: 0, line: 0 }, false);
+    await zones.discardHunk(file, 0);
+
+    expect(mock.calls.filter((c) => c.startsWith('discard'))).toEqual([
+      'discardHunks c.txt untracked',
+      'discardHunks c.txt untracked',
+    ]);
+    expect(mock.picks.map((picks) => picks.map((p) => [p.index, p.lines]))).toEqual([
+      [[1, null]],
+      [[0, [0]]],
+    ]);
+    expect(zones.lines()).toBeNull();
+  });
+
+  it('a refused discard names itself in the failure toast', async () => {
+    mock.writeError = 'error: patch does not apply';
+
+    await zones.discardHunk(zones.changes()!.unstaged[0], 0);
+
+    const [toast] = TestBed.inject(RunStore).toasts();
+    expect(toast.kind === 'failure' && toast.title).toBe('Discard hunk failed');
+  });
 });

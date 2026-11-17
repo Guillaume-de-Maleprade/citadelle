@@ -76,7 +76,7 @@ export class MockCommands implements Commands {
   writeError: string | null = null;
   /** What `loadLayout` answers; `saveLayout` replaces it. */
   layout: Layout = { dividers: {}, zoneOrientation: 'sideBySide' };
-  /** The picks of every `stageHunks` / `unstageHunks` call, in order. */
+  /** The picks of every `stageHunks` / `unstageHunks` / `discardHunks` call, in order. */
   picks: HunkPick[][] = [];
   /** What `loadConfig` answers. */
   config: ConfigView = configView();
@@ -244,6 +244,15 @@ export class MockCommands implements Commands {
   async unstageHunks(path: string, oldPath: string | null, picks: HunkPick[]): Promise<void> {
     this.picks.push(picks);
     this.write(`unstageHunks ${oldPath ? `${oldPath}->` : ''}${path}`);
+  }
+
+  async discardFiles(paths: string[]): Promise<void> {
+    this.write(`discardFiles ${paths.join(',')}`);
+  }
+
+  async discardHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void> {
+    this.picks.push(picks);
+    this.write(`discardHunks ${path}${untracked ? ' untracked' : ''}`);
   }
 
   async loadLayout(): Promise<Layout> {

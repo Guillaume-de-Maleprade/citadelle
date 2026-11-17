@@ -89,6 +89,8 @@ interface ZoneView {
                 "
                 (fileAction)="zones.moveFile(view.zone, file)"
                 (hunkAction)="zones.moveHunk(view.zone, file, $event)"
+                (fileDiscard)="zones.discardFile(file)"
+                (hunkDiscard)="zones.discardHunk(file, $event)"
                 (linePress)="
                   dragging = true; zones.pressLine(view.zone, file, $event.at, $event.shift)
                 "

@@ -10,6 +10,7 @@ mod repo;
 pub mod run;
 mod scope;
 mod status;
+mod trash;
 mod version;
 mod zones;
 
@@ -20,5 +21,6 @@ pub use log::{Commit, RefChip};
 pub use repo::Repo;
 pub use scope::HistoryScope;
 pub use status::WorkingDirCounts;
+pub use trash::{Trash, recycle};
 pub use version::{GitVersion, check_git};
 pub use zones::{HunkPick, WorkingDirChanges, Zone, ZoneFile};

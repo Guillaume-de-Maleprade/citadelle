@@ -24,7 +24,7 @@ const NO_FILES: FileSelection = { zone: 'unstaged', paths: new Set(), anchor: nu
 
 /**
  * The working-directory changes pane's state (spec §16): both zones, the
- * picked files and lines, and every stage and unstage. Writes queue up in
+ * picked files and lines, and every stage, unstage and discard. Writes queue up in
  * order (spec §3); after each one, the zones and the row counts reload.
  */
 @Service()
@@ -117,11 +117,7 @@ export class ZonesStore {
    * this one is among them, else on this one.
    */
   moveFile(zone: Zone, file: ZoneFile): Promise<void> {
-    const picked = this.files();
-    const targets =
-      picked.zone === zone && picked.paths.has(file.path)
-        ? this.zoneFiles(zone).filter((f) => picked.paths.has(f.path))
-        : [file];
+    const targets = this.fileTargets(zone, file);
     if (zone === 'unstaged') {
       const paths = targets.map((f) => f.path);
       return this.write('Stage file', 'git add', () => this.commands.stageFiles(paths));
@@ -138,12 +134,7 @@ export class ZonesStore {
    * file when the hunk holds some, else the whole hunk.
    */
   moveHunk(zone: Zone, file: ZoneFile, index: number): Promise<void> {
-    const selection = this.lines();
-    const lines = selection !== null && this.hunkHasLines(zone, file.path, index);
-    const picks: HunkPick[] = lines
-      ? linePicks(file, selection)
-      : [{ index, hunk: file.hunks[index], lines: null }];
-    const what = lines ? 'lines' : 'hunk';
+    const { picks, what } = this.hunkPicks(zone, file, index);
     if (zone === 'unstaged') {
       return this.write(`Stage ${what}`, 'git apply --cached', () =>
         this.commands.stageHunks(file.path, file.untracked, picks),
@@ -151,6 +142,24 @@ export class ZonesStore {
     }
     return this.write(`Unstage ${what}`, 'git apply --cached --reverse', () =>
       this.commands.unstageHunks(file.path, file.oldPath, picks),
+    );
+  }
+
+  /**
+   * Discard file, after its two-click confirm (spec §16.4): Unstaged only,
+   * on every selected file there when this one is among them. Untracked
+   * files go to the Recycle Bin.
+   */
+  discardFile(file: ZoneFile): Promise<void> {
+    const paths = this.fileTargets('unstaged', file).map((f) => f.path);
+    return this.write('Discard file', 'git restore', () => this.commands.discardFiles(paths));
+  }
+
+  /** Discard hunk / Discard lines of an Unstaged file: the reverse patch on the working tree. */
+  discardHunk(file: ZoneFile, index: number): Promise<void> {
+    const { picks, what } = this.hunkPicks('unstaged', file, index);
+    return this.write(`Discard ${what}`, 'git apply --reverse', () =>
+      this.commands.discardHunks(file.path, file.untracked, picks),
     );
   }
 
@@ -179,6 +188,27 @@ export class ZonesStore {
     });
     this.queue = next;
     return next;
+  }
+
+  /** The selected files of the zone when `file` is among them, else `file`. */
+  private fileTargets(zone: Zone, file: ZoneFile): ZoneFile[] {
+    const picked = this.files();
+    return picked.zone === zone && picked.paths.has(file.path)
+      ? this.zoneFiles(zone).filter((f) => picked.paths.has(f.path))
+      : [file];
+  }
+
+  /** The picked lines of this file when the hunk holds some, else the whole hunk. */
+  private hunkPicks(
+    zone: Zone,
+    file: ZoneFile,
+    index: number,
+  ): { picks: HunkPick[]; what: 'lines' | 'hunk' } {
+    const selection = this.lines();
+    if (selection !== null && this.hunkHasLines(zone, file.path, index)) {
+      return { picks: linePicks(file, selection), what: 'lines' };
+    }
+    return { picks: [{ index, hunk: file.hunks[index], lines: null }], what: 'hunk' };
   }
 
   private zoneFiles(zone: Zone): ZoneFile[] {

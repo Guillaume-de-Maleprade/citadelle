@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 
 import { DiffLine, FileDiff, Zone } from '../commands/commands';
+import { ConfirmButton } from '../confirm/confirm-button';
 import { Icon } from '../icon/icon';
 import { LinePoint, lineKey } from '../zones/line-selection';
 import { binaryLabel } from './binary-label';
@@ -21,11 +22,12 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
  *
  * In a zone (spec §16) it also carries the Stage/Unstage buttons on its file
  * and hunk headers, header clicks for file selection, and the gutter for
- * picking lines.
+ * picking lines. In Unstaged, Discard file and Discard hunk / lines sit
+ * beside them behind a two-click confirm (spec §16.4).
  */
 @Component({
   selector: 'app-file-diff',
-  imports: [Icon],
+  imports: [ConfirmButton, Icon],
   host: { '[class.picked]': 'selected()' },
   template: `
     <header class="head" [class.clickable]="!!zone()" (click)="zone() && headerClick.emit($event)">
@@ -60,6 +62,9 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
           <span class="minus">−{{ file().removed }}</span>
         </span>
       }
+      @if (zone() === 'unstaged') {
+        <app-confirm-button label="Discard file" (confirmed)="fileDiscard.emit()" />
+      }
       @if (zone(); as zone) {
         <button class="act" type="button" (click)="$event.stopPropagation(); fileAction.emit()">
           <app-icon [name]="zone === 'unstaged' ? 'stage' : 'unstage'" />
@@ -80,9 +85,17 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
             <div class="hunk-head" role="row">
               <span class="hunk-text">{{ hunk.header }}</span>
               @if (zone(); as zone) {
-                <button class="act" type="button" (click)="hunkAction.emit(h)">
-                  {{ hunkLabel(zone, h) }}
-                </button>
+                <span class="hunk-acts">
+                  @if (zone === 'unstaged') {
+                    <app-confirm-button
+                      [label]="'Discard ' + hunkWhat(h)"
+                      (confirmed)="hunkDiscard.emit(h)"
+                    />
+                  }
+                  <button class="act" type="button" (click)="hunkAction.emit(h)">
+                    {{ hunkLabel(zone, h) }}
+                  </button>
+                </span>
               }
             </div>
             @for (row of hunk.rows; track $index; let l = $index) {
@@ -145,6 +158,14 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     }
     .act:hover {
       border-color: var(--accent);
+    }
+    app-confirm-button {
+      flex: none;
+    }
+    .hunk-acts {
+      display: inline-flex;
+      gap: 6px;
+      white-space: normal;
     }
     .head {
       display: flex;
@@ -326,6 +347,10 @@ export class FileDiffCard {
   readonly pickedLines = input<ReadonlySet<string> | null>(null);
   readonly fileAction = output<void>();
   readonly hunkAction = output<number>();
+  /** Discard file, confirmed (Unstaged only). */
+  readonly fileDiscard = output<void>();
+  /** Discard hunk / lines, confirmed (Unstaged only). */
+  readonly hunkDiscard = output<number>();
   readonly headerClick = output<MouseEvent>();
   readonly linePress = output<{ at: LinePoint; shift: boolean }>();
   readonly lineDrag = output<LinePoint>();
@@ -359,9 +384,13 @@ export class FileDiffCard {
 
   /** "Stage hunk", or "Stage lines" when the gutter picked lines in it. */
   protected hunkLabel(zone: Zone, hunk: number): string {
-    const verb = zone === 'unstaged' ? 'Stage' : 'Unstage';
+    return `${zone === 'unstaged' ? 'Stage' : 'Unstage'} ${this.hunkWhat(hunk)}`;
+  }
+
+  /** "lines" when the gutter picked lines in this hunk, else "hunk". */
+  protected hunkWhat(hunk: number): 'lines' | 'hunk' {
     const lines = [...(this.pickedLines() ?? [])].some((key) => key.startsWith(`${hunk}:`));
-    return `${verb} ${lines ? 'lines' : 'hunk'}`;
+    return lines ? 'lines' : 'hunk';
   }
 
   protected press(event: PointerEvent, hunk: number, line: number): void {

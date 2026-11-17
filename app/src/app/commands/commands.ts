@@ -272,6 +272,13 @@ export abstract class Commands {
   abstract unstageHunks(path: string, oldPath: string | null, picks: HunkPick[]): Promise<void>;
   /** Commits the Staged zone with `message` through `git commit -F` (spec §17.1). */
   abstract commit(message: string): Promise<void>;
+  /**
+   * Discards whole Unstaged files (spec §16.4): untracked ones to the Recycle
+   * Bin, tracked ones through `git restore`.
+   */
+  abstract discardFiles(paths: string[]): Promise<void>;
+  /** Discards hunks or lines of one Unstaged file: the reverse patch on the working tree. */
+  abstract discardHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void>;
   /** The window layout from app state. */
   abstract loadLayout(): Promise<Layout>;
   abstract saveLayout(layout: Layout): Promise<void>;

@@ -77,6 +77,14 @@ export class TauriCommands implements Commands {
     return invoke<void>('unstage_hunks', { path, oldPath, picks });
   }
 
+  discardFiles(paths: string[]): Promise<void> {
+    return invoke<void>('discard_files', { paths });
+  }
+
+  discardHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void> {
+    return invoke<void>('discard_hunks', { path, untracked, picks });
+  }
+
   loadLayout(): Promise<Layout> {
     return invoke<Layout>('load_layout');
   }

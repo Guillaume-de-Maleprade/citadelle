@@ -5,9 +5,10 @@ use serde::Serialize;
 use crate::details::{self, CommitDetails};
 use crate::diff;
 use crate::log::{self, Commit};
-use crate::patch::{self, Direction, Pick};
+use crate::patch::{self, Direction, Pick, RawFilePatch};
 use crate::process::{git, output, run, run_with_input};
 use crate::status::{self, WorkingDirCounts};
+use crate::trash::Trash;
 use crate::zones::{self, HunkPick, WorkingDirChanges, ZoneFile};
 use crate::{GitError, HistoryScope};
 
@@ -169,6 +170,32 @@ impl Repo {
         run(command.args(paths)).map(drop)
     }
 
+    /// Discards whole Unstaged files (spec §16.4). Git, not the caller, says
+    /// which are untracked: those go to `trash` (the Recycle Bin), never
+    /// `git clean`; `git restore -- <paths>` puts the others back to their
+    /// index copy.
+    pub fn discard_files(&self, paths: &[String], trash: &Trash<'_>) -> Result<(), GitError> {
+        if paths.is_empty() {
+            return Ok(());
+        }
+        let listed = run(self
+            .write()
+            .args(["ls-files", "--others", "--exclude-standard", "-z", "--"])
+            .args(paths))?;
+        let untracked = zones::parse_paths(&listed);
+        for path in &untracked {
+            trash(&Path::new(&self.root).join(path)).map_err(trash_failed)?;
+        }
+        let tracked: Vec<&String> = paths
+            .iter()
+            .filter(|path| !untracked.contains(path))
+            .collect();
+        if tracked.is_empty() {
+            return Ok(());
+        }
+        run(self.write().args(["restore", "--"]).args(tracked)).map(drop)
+    }
+
     /// Stage all: every change in the working tree, untracked files included.
     pub fn stage_all(&self) -> Result<(), GitError> {
         run(self.write().args(["add", "--all"])).map(drop)
@@ -194,15 +221,9 @@ impl Repo {
         untracked: bool,
         picks: &[HunkPick],
     ) -> Result<(), GitError> {
-        let diff = if untracked {
-            let full = Path::new(&self.root).join(path);
-            let content = std::fs::read(&full)?;
-            zones::untracked_patch(path, zones::untracked_mode(&full), &content)
-                .ok_or_else(|| changed_on_disk(path))?
-        } else {
-            run(self.diff(false).args(["-p", "--", path]))?
-        };
-        self.apply_picks(path, &diff, picks, Direction::Stage)
+        let diff = self.unstaged_diff(path, untracked, Apply::Stage)?;
+        let (file, picks) = checked_picks(path, &diff, picks, Apply::Stage)?;
+        self.apply(path, &file, &picks, Apply::Stage)
     }
 
     /// Unstages hunks or lines of one Staged file: the same patch, applied
@@ -217,7 +238,8 @@ impl Repo {
         let mut command = self.diff(true);
         command.args(["-p", "--"]).args(old_path).arg(path);
         let diff = run(&mut command)?;
-        self.apply_picks(path, &diff, picks, Direction::Unstage)
+        let (file, picks) = checked_picks(path, &diff, picks, Apply::Unstage)?;
+        self.apply(path, &file, &picks, Apply::Unstage)
     }
 
     /// Commits the Staged zone with `message` as written (spec §17.1): the
@@ -254,35 +276,66 @@ impl Repo {
         }))
     }
 
-    /// Checks each picked hunk still reads as drawn, then applies the patch.
-    fn apply_picks(
+    /// Discards hunks or lines of one Unstaged file (spec §16.4): the reverse
+    /// patch, applied to the working tree. Picking all of an untracked file
+    /// discards the whole file, so it goes to `trash`.
+    pub fn discard_hunks(
         &self,
         path: &str,
-        diff: &[u8],
+        untracked: bool,
         picks: &[HunkPick],
-        direction: Direction,
+        trash: &Trash<'_>,
     ) -> Result<(), GitError> {
-        let drawn = diff::parse_patch(diff);
-        let raw = patch::parse_raw_patch(diff);
-        let (Some(section), Some(file)) = (drawn.first(), raw.first()) else {
-            return Err(changed_on_disk(path));
-        };
-        let unchanged = picks
-            .iter()
-            .all(|pick| section.hunks.get(pick.index) == Some(&pick.hunk));
-        if !unchanged || section.hunks.len() != file.hunks.len() {
-            return Err(changed_on_disk(path));
-        }
-        let picks: Vec<Pick> = picks
-            .iter()
-            .map(|pick| Pick {
-                hunk: pick.index,
-                lines: pick.lines.clone(),
+        let diff = self.unstaged_diff(path, untracked, Apply::Discard)?;
+        let (file, checked) = checked_picks(path, &diff, picks, Apply::Discard)?;
+        let everything = file.hunks.iter().enumerate().all(|(index, hunk)| {
+            checked.iter().any(|pick| {
+                pick.hunk == index
+                    && pick
+                        .lines
+                        .as_ref()
+                        .is_none_or(|lines| (0..hunk.lines.len()).all(|line| lines.contains(&line)))
             })
-            .collect();
-        let patch = patch::build_patch(path, file, &picks, direction);
+        });
+        if untracked && everything {
+            return trash(&Path::new(&self.root).join(path)).map_err(trash_failed);
+        }
+        self.apply(path, &file, &checked, Apply::Discard)
+    }
+
+    /// One Unstaged file's diff: git's, or for an untracked file, read from
+    /// disk as the zone drew it.
+    fn unstaged_diff(&self, path: &str, untracked: bool, how: Apply) -> Result<Vec<u8>, GitError> {
+        if !untracked {
+            return run(self.diff(false).args(["-p", "--", path]));
+        }
+        let full = Path::new(&self.root).join(path);
+        let content = std::fs::read(&full)?;
+        zones::untracked_patch(path, zones::untracked_mode(&full), &content)
+            .ok_or_else(|| changed_on_disk(path, how))
+    }
+
+    /// Pipes the patch for these picks to `git apply`: into the index to
+    /// stage or unstage, reversed onto the working tree to discard.
+    fn apply(
+        &self,
+        path: &str,
+        file: &RawFilePatch,
+        picks: &[Pick],
+        how: Apply,
+    ) -> Result<(), GitError> {
+        // A discard reverses the Unstaged patch, as unstaging reverses the
+        // Staged one: lines not picked are kept the same way.
+        let direction = match how {
+            Apply::Stage => Direction::Stage,
+            Apply::Unstage | Apply::Discard => Direction::Unstage,
+        };
+        let patch = patch::build_patch(path, file, picks, direction);
         let mut command = self.write();
-        command.args(["apply", "--cached", "--whitespace=nowarn"]);
+        command.args(["apply", "--whitespace=nowarn"]);
+        if how != Apply::Discard {
+            command.arg("--cached");
+        }
         if direction == Direction::Unstage {
             command.arg("--reverse");
         }
@@ -405,9 +458,57 @@ impl Repo {
     }
 }
 
+/// What a hunk or line write does with the picked changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Apply {
+    Stage,
+    Unstage,
+    Discard,
+}
+
+/// Checks each picked hunk still reads as the zone drew it, and turns the
+/// picks into the patch builder's.
+fn checked_picks(
+    path: &str,
+    diff: &[u8],
+    picks: &[HunkPick],
+    how: Apply,
+) -> Result<(RawFilePatch, Vec<Pick>), GitError> {
+    let drawn = diff::parse_patch(diff);
+    let mut raw = patch::parse_raw_patch(diff);
+    let (Some(section), false) = (drawn.first(), raw.is_empty()) else {
+        return Err(changed_on_disk(path, how));
+    };
+    let file = raw.swap_remove(0);
+    let unchanged = picks
+        .iter()
+        .all(|pick| section.hunks.get(pick.index) == Some(&pick.hunk));
+    if !unchanged || section.hunks.len() != file.hunks.len() {
+        return Err(changed_on_disk(path, how));
+    }
+    let picks = picks
+        .iter()
+        .map(|pick| Pick {
+            hunk: pick.index,
+            lines: pick.lines.clone(),
+        })
+        .collect();
+    Ok((file, picks))
+}
+
 /// The error for a hunk that no longer reads as the zone drew it (spec §16.5).
-fn changed_on_disk(path: &str) -> GitError {
+fn changed_on_disk(path: &str, how: Apply) -> GitError {
+    let done = match how {
+        Apply::Stage => "staged",
+        Apply::Unstage => "unstaged",
+        Apply::Discard => "discarded",
+    };
     GitError::Failed(format!(
-        "{path} changed on disk since its diff was drawn; nothing was staged"
+        "{path} changed on disk since its diff was drawn; nothing was {done}"
     ))
+}
+
+/// A Recycle Bin refusal, in its own words rather than as a git spawn error.
+fn trash_failed(error: std::io::Error) -> GitError {
+    GitError::Failed(error.to_string())
 }
