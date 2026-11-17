@@ -6,7 +6,7 @@ mod runs;
 
 use std::sync::{Arc, Mutex};
 
-use citadelle_core::{Layout, Selection, Theme};
+use citadelle_core::{Layout, Place, Selection, Theme};
 use citadelle_git::{
     Commit, CommitDetails, HistoryScope, HunkPick, Repo, WorkingDirChanges, WorkingDirCounts,
 };
@@ -146,11 +146,23 @@ async fn toolbar_actions(
     config: State<'_, Config>,
 ) -> Result<Vec<PlacedAction>, String> {
     let repo = open.get().ok();
-    let actions = config.actions_in(runs::PLACE);
+    let actions = config.actions_in(Place::Toolbar);
     blocking(move || Ok(runs::placed(actions, repo.as_ref(), &selection))).await
 }
 
-/// Starts the toolbar action `id` on the open repo as run `run_id`; its output
+/// The `commit-box` actions, each resolved or greyed out with its reason; the
+/// window adds "Nothing staged" (spec §17.2).
+#[tauri::command]
+async fn commit_box_actions(
+    open: State<'_, OpenRepo>,
+    config: State<'_, Config>,
+) -> Result<Vec<PlacedAction>, String> {
+    let repo = open.get().ok();
+    let actions = config.actions_in(Place::CommitBox);
+    blocking(move || Ok(runs::placed(actions, repo.as_ref(), &Selection::Nothing))).await
+}
+
+/// Starts the toolbar or commit box action `id` on the open repo as run `run_id`; its output
 /// and end arrive as `run-output` and `run-ended` events (spec §9).
 #[tauri::command]
 async fn start_run(
@@ -163,11 +175,11 @@ async fn start_run(
     runs: State<'_, Runs>,
 ) -> Result<RunStarted, String> {
     let repo = open.get()?;
-    let action = config
-        .actions_in(runs::PLACE)
+    let action = runs::PLACES
         .into_iter()
+        .flat_map(|place| config.actions_in(place))
         .find(|action| action.id == id)
-        .ok_or_else(|| format!("No action \"{id}\" in the toolbar"))?;
+        .ok_or_else(|| format!("No action \"{id}\" in the toolbar or the commit box"))?;
     let runs = runs.inner().clone();
     blocking(move || runs.start(&app, run_id, &action, repo, &selection)).await
 }
@@ -267,6 +279,16 @@ async fn unstage_hunks(
         .await
 }
 
+/// Commits the Staged zone with the commit box text (spec §17.1).
+#[tauri::command]
+async fn commit(
+    message: String,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes.run(&open, move |repo| repo.commit(&message)).await
+}
+
 /// The window layout from app state (spec §12).
 #[tauri::command]
 async fn load_layout() -> Result<Layout, String> {
@@ -302,11 +324,13 @@ pub fn run() {
             unstage_all,
             stage_hunks,
             unstage_hunks,
+            commit,
             load_layout,
             save_layout,
             load_config,
             set_theme,
             toolbar_actions,
+            commit_box_actions,
             start_run,
             cancel_run,
             remove_index_lock

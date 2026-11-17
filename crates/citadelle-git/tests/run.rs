@@ -22,6 +22,7 @@ fn run_to_end(
         command: command.to_owned(),
         dir: repo.path().to_owned(),
         timeout,
+        keep_stdout: false,
     };
     let end = run::start(spec, move |line| sink.lock().unwrap().push(line))
         .unwrap()
@@ -128,6 +129,7 @@ fn cancelling_kills_the_run() {
         command: "sleep 30".to_owned(),
         dir: repo.path().to_owned(),
         timeout: None,
+        keep_stdout: false,
     };
     let started = Instant::now();
     let handle = run::start(spec, |_| {}).unwrap();
@@ -143,4 +145,29 @@ fn cancelling_kills_the_run() {
         "took {:?}",
         started.elapsed()
     );
+}
+
+#[test]
+fn a_message_run_keeps_its_stdout_as_text_apart_from_stderr() {
+    let repo = TestRepo::new();
+    let spec = RunSpec {
+        command: "printf '  Subject \r\n\nBody\n'; echo 'progress' >&2".to_owned(),
+        dir: repo.path().to_owned(),
+        timeout: None,
+        keep_stdout: true,
+    };
+
+    let end = run::start(spec, |_| {}).unwrap().wait();
+
+    assert_eq!(end.outcome, RunOutcome::Exited { code: 0 });
+    assert_eq!(end.stdout.as_deref(), Some("  Subject \n\nBody"));
+}
+
+#[test]
+fn a_log_run_keeps_no_stdout() {
+    let repo = TestRepo::new();
+
+    let (end, _) = run_to_end(&repo, "echo hello", None);
+
+    assert_eq!(end.stdout, None);
 }
