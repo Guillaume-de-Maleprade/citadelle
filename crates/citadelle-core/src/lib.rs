@@ -6,6 +6,7 @@ mod error;
 mod model;
 mod parse;
 mod resolve;
+mod review;
 mod save;
 mod set;
 mod shortcut;
@@ -19,6 +20,7 @@ pub use model::{
 };
 pub use parse::parse_layer;
 pub use resolve::{Context, Greyed, InputFill, InputValue, Selection, fill_inputs, quote, resolve};
+pub use review::{DiffLine, ReviewAction, TrustReview, line_diff};
 pub use save::{SaveError, save_theme};
 pub use set::ConfigSet;
 pub use state::{Layout, ZoneOrientation, load_layout, save_layout};

@@ -6,6 +6,7 @@ use crate::builtins;
 use crate::error::ConfigError;
 use crate::model::{Action, Layer, LayerFile, Place, Settings};
 use crate::parse::parse_layer;
+use crate::review::{ReviewAction, TrustReview, line_diff};
 use crate::trust::Trust;
 
 /// One file's slot: its last good version (memory only) and its current error.
@@ -98,6 +99,38 @@ impl ConfigSet {
         if self.repo_trust.is_some() {
             self.repo_trust = Some(trust);
         }
+    }
+
+    /// The trust review of the repo file version in effect, whose text is
+    /// `content`, diffed against `base` (the latest trusted content) when
+    /// there is one. A repo file that fails to load is not offered (spec §8).
+    pub fn repo_review(&self, content: &str, base: Option<&str>) -> Option<TrustReview> {
+        if self.repo.error.is_some() {
+            return None;
+        }
+        let file = self.repo_file()?;
+        let lower = self.layers_up_to(Layer::User);
+        let actions = file
+            .actions
+            .iter()
+            .map(|entry| {
+                let target = lower.iter().find(|action| action.id == entry.id);
+                ReviewAction {
+                    id: entry.id.clone(),
+                    label: entry
+                        .label
+                        .clone()
+                        .or_else(|| target.map(|action| action.label.clone()))
+                        .unwrap_or_default(),
+                    command: entry.command.clone(),
+                    is_override: target.is_some(),
+                }
+            })
+            .collect();
+        Some(TrustReview {
+            actions,
+            diff: base.map(|base| line_diff(base, content)),
+        })
     }
 
     /// The repo file version in effect, as it loaded.
