@@ -16,6 +16,9 @@ import { TrustStore } from './trust-store';
         <app-icon name="shield" />
         <span>{{ text }} —</span>
         <button type="button" class="link" (click)="trust.openReview()">Review</button>
+        @if (!trust.review() && trust.error(); as error) {
+          <span role="alert">{{ error }}</span>
+        }
       </div>
     }
   `,

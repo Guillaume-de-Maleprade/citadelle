@@ -17,7 +17,7 @@ use citadelle_core::{
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Runtime};
 
 const USER_FILE: &str = "config.toml";
 const REPO_FILE: &str = ".citadelle.toml";
@@ -112,7 +112,7 @@ impl Config {
     }
 
     /// Loads the user file and starts watching its folder.
-    pub fn start(&self, app: &AppHandle) -> ConfigView {
+    pub fn start<R: Runtime>(&self, app: &AppHandle<R>) -> ConfigView {
         let user_path = self.inner.lock().unwrap().user_path.clone();
         self.reload_user();
         if let Some(folder) = user_path.parent() {
@@ -126,7 +126,7 @@ impl Config {
 
     /// Switches the repo file to the one at `root`, watching that folder, and
     /// sends the frontend the new view. `common_dir` keys the trust history.
-    pub fn open_repo(&self, app: &AppHandle, root: &Path, common_dir: &str) {
+    pub fn open_repo<R: Runtime>(&self, app: &AppHandle<R>, root: &Path, common_dir: &str) {
         let watcher = self.watch(app, root, REPO_FILE, Self::reload_repo);
         {
             let mut inner = self.inner.lock().unwrap();
@@ -156,6 +156,7 @@ impl Config {
             .repo_trust()
             .zip(inner.repo_version.as_ref())
             .zip(inner.set.repo_file())
+            .filter(|_| inner.set.repo_error().is_none())
             .map(|((trust, version), file)| RepoFileView {
                 trust,
                 hash: version.hash.clone(),
@@ -187,20 +188,38 @@ impl Config {
     /// Trusts or ignores the repo file version whose hash is `hash` (the
     /// window only, spec §8), records it in app state and sends the frontend
     /// the new view. Refused when the file changed since the review showed it.
-    pub fn decide_trust(&self, app: &AppHandle, hash: &str, trust: Trust) -> Result<(), String> {
+    pub fn decide_trust<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        hash: &str,
+        trust: Trust,
+    ) -> Result<(), String> {
         {
             let mut guard = self.inner.lock().unwrap();
             let inner = &mut *guard;
             let Some(version) = inner.repo_version.as_ref().filter(|v| v.hash == hash) else {
                 return Err("The repo file changed since this review; review it again".to_owned());
             };
+            // A watcher is debounced: check the bytes on disk before accepting
+            // the decision, rather than approving a cached, possibly stale file.
+            let bytes = inner
+                .repo_path
+                .as_ref()
+                .and_then(|path| fs::read(path).ok());
+            if inner.set.repo_error().is_some()
+                || bytes.as_deref().map(hash_repo_file).as_deref() != Some(hash)
+            {
+                return Err("The repo file changed since this review; review it again".to_owned());
+            }
+            let mut history = inner.trust.clone();
             match trust {
-                Trust::Trusted => inner.trust.trust(&version.hash, &version.content),
-                Trust::Ignored => inner.trust.ignore(&version.hash),
+                Trust::Trusted => history.trust(&version.hash, &version.content),
+                Trust::Ignored => history.ignore(&version.hash),
                 Trust::Untrusted => return Err("Choose Trust or Ignore".to_owned()),
             }
-            save_trust_history(&inner.state_path, &inner.common_dir, &inner.trust)
+            save_trust_history(&inner.state_path, &inner.common_dir, &history)
                 .map_err(|error| format!("Trust not saved: {error}"))?;
+            inner.trust = history;
             inner.set.set_repo_trust(trust);
         }
         let _ = app.emit(CHANGED_EVENT, self.view());
@@ -265,9 +284,9 @@ impl Config {
 
     /// Watches `folder` (not its subfolders) for changes to `file_name`; each
     /// debounced burst reloads through `reload` and emits the new view.
-    fn watch(
+    fn watch<R: Runtime>(
         &self,
-        app: &AppHandle,
+        app: &AppHandle<R>,
         folder: &Path,
         file_name: &'static str,
         reload: fn(&Self),
@@ -295,6 +314,9 @@ impl Config {
         Some(debouncer)
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 /// The file's raw bytes, `Some(None)` when it doesn't exist, or `None` when
 /// it can't be read right now (held by another program): the reload is skipped.

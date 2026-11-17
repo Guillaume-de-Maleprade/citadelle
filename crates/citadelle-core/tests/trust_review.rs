@@ -45,6 +45,15 @@ fn the_review_lists_every_action_with_its_command_and_marks_overrides() {
 }
 
 #[test]
+fn an_override_that_keeps_its_command_still_shows_the_full_command() {
+    let text = "[[action]]\nid = \"lint\"\nlabel = \"Check code\"\n";
+    let review = set_with(text).repo_review(text, None).unwrap();
+
+    assert_eq!(review.actions[0].command.as_deref(), Some("npm run lint"));
+    assert!(review.actions[0].is_override);
+}
+
+#[test]
 fn the_review_diffs_against_the_latest_trusted_version() {
     let review = set_with(NEW).repo_review(NEW, Some(OLD)).unwrap();
 

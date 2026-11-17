@@ -9,62 +9,55 @@ import { TrustStore } from './trust-store';
  */
 @Component({
   selector: 'app-trust-review',
-  host: { '(document:keydown.escape)': 'trust.review() && trust.cancel()' },
   template: `
     @if (trust.review(); as review) {
-      <div class="backdrop" (pointerdown)="$event.target === $event.currentTarget && trust.cancel()">
-        <section class="dialog" role="dialog" aria-modal="true" aria-label="Review repo file">
-          <h2>Review repo file</h2>
-          <p class="note">
-            Trusting lets these actions run and their overrides take effect, until the file
-            changes.
-          </p>
-          <ul class="actions">
-            @for (action of review.actions; track action.id) {
-              <li>
-                <div class="head">
-                  <strong>{{ action.label || action.id }}</strong>
-                  <span class="id">{{ action.id }}</span>
-                  @if (action.isOverride) {
-                    <span class="tag">override</span>
-                  }
-                </div>
-                @if (action.command !== null) {
-                  <code class="command">{{ action.command }}</code>
-                } @else {
-                  <span class="keeps">Keeps its command</span>
+      <dialog class="dialog" aria-label="Review repo file" (cancel)="trust.cancel()">
+        <h2>Review repo file</h2>
+        <p class="note">
+          Trusting lets these actions run and their overrides take effect, until the file changes.
+        </p>
+        <ul class="actions">
+          @for (action of review.actions; track action.id) {
+            <li>
+              <div class="head">
+                <strong>{{ action.label || action.id }}</strong>
+                <span class="id">{{ action.id }}</span>
+                @if (action.isOverride) {
+                  <span class="tag">override</span>
                 }
-              </li>
-            } @empty {
-              <li class="keeps">No actions</li>
-            }
-          </ul>
-          @if (review.diff; as diff) {
-            <div class="diff-block">
-              <span class="title">Changes since the version you last trusted</span>
-              <pre class="diff">@for (line of diff; track $index) {<span [class]="line.kind"><span class="sign">{{ sign(line.kind) }}</span>{{ line.text }}
+              </div>
+              @if (action.command !== null) {
+                <code class="command">{{ action.command }}</code>
+              } @else {
+                <span class="keeps">The action this overrides is no longer available</span>
+              }
+            </li>
+          } @empty {
+            <li class="keeps">No actions</li>
+          }
+        </ul>
+        @if (review.diff; as diff) {
+          <div class="diff-block">
+            <span class="title">Changes since the version you last trusted</span>
+            <pre
+              class="diff"
+            >@for (line of diff; track $index) {<span [class]="line.kind"><span class="sign">{{ sign(line.kind) }}</span>{{ line.text }}
 </span>}</pre>
-            </div>
-          }
-          @if (trust.error(); as error) {
-            <p class="error" role="alert">{{ error }}</p>
-          }
-          <div class="buttons">
-            <button type="button" class="secondary" (click)="trust.cancel()">Cancel</button>
-            <button type="button" class="secondary" (click)="trust.ignore()">Ignore</button>
-            <button type="button" class="primary" (click)="trust.trust()">Trust</button>
           </div>
-        </section>
-      </div>
+        }
+        @if (trust.error(); as error) {
+          <p class="error" role="alert">{{ error }}</p>
+        }
+        <div class="buttons">
+          <button type="button" class="secondary" (click)="trust.cancel()">Cancel</button>
+          <button type="button" class="secondary" (click)="trust.ignore()">Ignore</button>
+          <button type="button" class="primary" (click)="trust.trust()">Trust</button>
+        </div>
+      </dialog>
     }
   `,
   styles: `
-    .backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 30;
-      display: grid;
-      place-items: center;
+    .dialog::backdrop {
       background: rgb(0 0 0 / 0.35);
     }
     .dialog {
@@ -75,8 +68,10 @@ import { TrustStore } from './trust-store';
       flex-direction: column;
       gap: 12px;
       padding: 18px 20px;
+      border: 0;
       border-radius: var(--radius-lg);
       background: var(--panel);
+      color: var(--text);
       box-shadow: var(--shadow);
     }
     h2 {
@@ -197,7 +192,10 @@ export class TrustReview {
     let shown = false;
     afterRenderEffect(() => {
       const open = this.trust.review() !== null;
-      if (open && !shown) this.host.querySelector<HTMLElement>('.secondary')?.focus();
+      if (open && !shown) {
+        this.host.querySelector<HTMLDialogElement>('dialog')?.showModal();
+        this.host.querySelector<HTMLElement>('.secondary')?.focus();
+      }
       shown = open;
     });
   }

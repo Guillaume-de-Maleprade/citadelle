@@ -9,7 +9,8 @@ use serde::Serialize;
 pub struct ReviewAction {
     pub id: String,
     pub label: String,
-    /// The full command it sets; `None` for an override that keeps it.
+    /// The full command, inherited from the lower layer when not overridden.
+    /// `None` when an override's target has since been removed.
     pub command: Option<String>,
     /// It changes an action of a lower layer.
     pub is_override: bool,

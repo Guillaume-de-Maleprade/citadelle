@@ -28,7 +28,11 @@ export class TrustStore {
 
   async openReview(): Promise<void> {
     this.error.set(null);
-    this.review.set(await this.commands.repoFileReview());
+    try {
+      this.review.set(await this.commands.repoFileReview());
+    } catch (message) {
+      this.error.set(String(message));
+    }
   }
 
   trust(): Promise<void> {

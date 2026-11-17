@@ -287,7 +287,7 @@ export interface RepoFileView {
 export interface ReviewAction {
   id: string;
   label: string;
-  /** The full command it sets; `null` for an override that keeps it. */
+  /** The full command, inherited when not overridden; null if its target was removed. */
   command: string | null;
   isOverride: boolean;
 }

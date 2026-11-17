@@ -20,6 +20,9 @@ const BATCH: Duration = Duration::from_millis(50);
 /// The failure toast shows the last 3 lines of stderr (spec §9.3).
 const STDERR_TAIL: usize = 3;
 
+#[cfg(test)]
+mod tests;
+
 /// An action as a place shows it for the current selection.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

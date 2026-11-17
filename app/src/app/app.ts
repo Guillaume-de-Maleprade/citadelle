@@ -23,6 +23,7 @@ import { ThemeStore } from './theme';
 import { TitleBar } from './title-bar/title-bar';
 import { TrustBanner } from './trust/trust-banner';
 import { TrustReview } from './trust/trust-review';
+import { TrustStore } from './trust/trust-store';
 import { ZonesPane } from './zones/zones-pane';
 import { ZonesStore } from './zones/zones-store';
 
@@ -360,6 +361,7 @@ export class App implements OnInit {
   protected readonly sync = inject(ViewSync);
   private readonly menus = inject(MenuStore);
   private readonly starter = inject(ActionStarter);
+  private readonly trust = inject(TrustStore);
 
   constructor() {
     // The toolbar follows the selection, the config and the open repo.
@@ -407,6 +409,7 @@ export class App implements OnInit {
    * cancels a run (spec §9.2, §22.1).
    */
   protected onEscape(): void {
+    if (this.trust.review()) return this.trust.cancel();
     if (this.menus.menu()) return this.menus.close();
     if (this.starter.dialog()) return this.starter.cancel();
     this.runs.closeLog();

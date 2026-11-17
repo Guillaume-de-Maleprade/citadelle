@@ -122,7 +122,10 @@ impl ConfigSet {
                         .clone()
                         .or_else(|| target.map(|action| action.label.clone()))
                         .unwrap_or_default(),
-                    command: entry.command.clone(),
+                    command: entry
+                        .command
+                        .clone()
+                        .or_else(|| target.map(|action| action.command.clone())),
                     is_override: target.is_some(),
                 }
             })
