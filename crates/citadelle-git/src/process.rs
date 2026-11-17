@@ -9,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdout, Command, ExitStatus, Output, Stdio};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::GitError;
 
@@ -193,9 +194,22 @@ fn join(reader: Option<Reader>) -> io::Result<Vec<u8>> {
 }
 
 /// Runs `command` in a Job Object and collects its output.
+/// Used for the app's own git calls, which are counted while they run.
 pub(crate) fn output(command: &mut Command) -> io::Result<Output> {
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    Process::spawn(command)?.wait_with_output()
+    OWN_CALLS.fetch_add(1, Ordering::SeqCst);
+    let output = Process::spawn(command).and_then(Process::wait_with_output);
+    OWN_CALLS.fetch_sub(1, Ordering::SeqCst);
+    output
+}
+
+/// How many of the app's own git calls are running right now.
+static OWN_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether one of the app's own git calls is running: a leftover
+/// `index.lock` is only offered for removal when none is (spec §9.2).
+pub fn own_git_running() -> bool {
+    OWN_CALLS.load(Ordering::SeqCst) > 0
 }
 
 /// Runs the command and returns its stdout, or git's stderr as the error.
