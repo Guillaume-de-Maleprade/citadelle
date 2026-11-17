@@ -6,7 +6,9 @@ import {
   CommitDetails,
   HEAD_SCOPE,
   HISTORY_PAGE_SIZE,
+  HeadState,
   HistoryScope,
+  RecentRepo,
   Repo,
   WorkingDirCounts,
 } from './commands/commands';
@@ -23,7 +25,10 @@ import { ViewSync } from './refresh/view-sync';
 /** How many commits' details stay in memory for quick reselection. */
 const DETAILS_CACHE_SIZE = 50;
 
-/** The window's state: the git check, the open repo and its history (spec §11, §14). */
+/**
+ * The window's state: the git check, the recent repos, the open repo, where
+ * its HEAD points and its history (spec §11, §14, §18).
+ */
 @Service()
 export class RepoStore {
   private readonly commands = inject(Commands);
@@ -34,6 +39,10 @@ export class RepoStore {
   /** Set when git is missing or too old; the window then opens no repo (spec §3). */
   readonly gitProblem = signal<string | null>(null);
   readonly repo = signal<Repo | null>(null);
+  /** The recent repos, most recent first, missing ones marked (spec §11). */
+  readonly recent = signal<RecentRepo[]>([]);
+  /** The open repo's current branch or detached commit; `null` until read. */
+  readonly head = signal<HeadState | null>(null);
   /** The one value the history list is built from (spec §14); `HEAD` for now. */
   readonly scope = signal<HistoryScope>(HEAD_SCOPE);
   /** The loaded commits of the scope, in git's order (newest first). */
@@ -69,25 +78,61 @@ export class RepoStore {
 
   constructor() {
     // The history and the working-directory row follow the repo (spec §23.3).
+    // A ref change also moves the branch switcher.
     this.sync.addView((changes) => {
-      if (touchesHistory(changes)) return this.readHistory();
+      if (touchesHistory(changes)) return Promise.all([this.readHistory(), this.readHead()]).then();
       if (touchesZones(changes)) return this.readCounts();
       return undefined;
     });
   }
 
-  /** Runs the startup git check. */
+  /**
+   * Startup (spec §11): the git check, then the most recent repo reopens if
+   * it still exists; otherwise the empty state shows the recent repos.
+   */
   async start(): Promise<void> {
     const check = await this.commands.checkGit();
     this.gitProblem.set(check.ok ? null : check.message);
     this.gitChecked.set(true);
+    if (!check.ok) return;
+    await this.loadRecent();
+    const last = this.recent()[0];
+    if (last && !last.missing && !this.repo()) await this.openPath(last.path);
   }
 
-  /** Asks for a folder and opens the repo holding it, with its first history page. */
+  /** Asks for a folder and opens the repo holding it. */
   async openFolder(): Promise<void> {
     if (!this.gitChecked() || this.gitProblem()) return;
     const path = await this.commands.pickFolder();
     if (path === null) return;
+    await this.openPath(path);
+  }
+
+  /** Reads the recent repos list again, missing marks included. */
+  async loadRecent(): Promise<void> {
+    try {
+      this.recent.set(await this.commands.recentRepos());
+    } catch (message) {
+      this.toast.set(String(message));
+    }
+  }
+
+  /** Takes a repo off the recent repos list (a missing repo's Remove entry). */
+  async forgetRepo(path: string): Promise<void> {
+    try {
+      await this.commands.forgetRepo(path);
+    } catch (message) {
+      this.toast.set(String(message));
+    }
+    await this.loadRecent();
+  }
+
+  /**
+   * Opens the repo holding `path`, with its first history page; it goes
+   * first on the recent repos list. Not a repo: a toast, the current repo kept.
+   */
+  async openPath(path: string): Promise<void> {
+    if (!this.gitChecked() || this.gitProblem()) return;
     let repo: Repo;
     try {
       repo = await this.commands.openRepo(path);
@@ -105,10 +150,29 @@ export class RepoStore {
     this.commits.set([]);
     this.historyComplete.set(false);
     this.counts.set(null);
+    this.head.set(null);
     this.detailsCache.clear();
     this.select(click(WORKING_DIR));
     this.toast.set(null);
-    await Promise.all([this.loadMore(), this.refreshCounts()]);
+    await Promise.all([this.loadMore(), this.refreshCounts(), this.refreshHead()]);
+    await this.loadRecent();
+  }
+
+  /** Reads where HEAD points again; a failure shows as a toast. */
+  async refreshHead(): Promise<void> {
+    const generation = this.generation;
+    try {
+      await this.readHead();
+    } catch (message) {
+      if (generation === this.generation) this.toast.set(String(message));
+    }
+  }
+
+  private async readHead(): Promise<void> {
+    if (!this.repo()) return;
+    const generation = this.generation;
+    const head = await this.commands.headState();
+    if (generation === this.generation) this.head.set(head);
   }
 
   /** Loads the scope's next page, unless one is loading or the history is complete. */

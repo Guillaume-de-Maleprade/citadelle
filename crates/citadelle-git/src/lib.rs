@@ -19,7 +19,7 @@ pub use details::{CommitDetails, Signature};
 pub use diff::{BinarySizes, DiffLine, FileDiff, FileStatus, Hunk, LineKind};
 pub use error::GitError;
 pub use log::{Commit, RefChip};
-pub use repo::Repo;
+pub use repo::{HeadState, Repo};
 pub use scope::HistoryScope;
 pub use status::WorkingDirCounts;
 pub use trash::{Trash, recycle};

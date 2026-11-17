@@ -1,6 +1,7 @@
 //! App state (spec §5.1): `state.json`, a file the app owns, never a config
-//! file. This module reads and writes its window layout (spec §12); every
-//! other key in the file is kept as is, for the parts that add their own.
+//! file. This module reads and writes its window layout (spec §12) and the
+//! recent repos (spec §11); every other key in the file is kept as is, for
+//! the parts that add their own.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -13,8 +14,12 @@ use serde_json::{Map, Value};
 
 /// The key the layout lives under in `state.json`.
 const LAYOUT_KEY: &str = "layout";
-// Tauri commands can save layout and trust on different threads. Keep the
-// entire read-modify-rename sequence together so neither drops the other's key.
+/// The key the recent repos live under: their roots, most recent first.
+const RECENT_KEY: &str = "recentRepos";
+/// How many recent repos are kept (spec §11).
+const RECENT_LIMIT: usize = 20;
+/// App commands save different parts of state from worker threads. Keep
+/// each read-modify-write together, including the shared temporary file.
 static STATE_WRITES: Mutex<()> = Mutex::new(());
 
 /// The window layout, shared by all repos and restored at launch (spec §12).
@@ -71,6 +76,75 @@ pub(crate) fn update_key(
     let mut state = read(path);
     let value = update(state.remove(key))?;
     state.insert(key.to_owned(), value);
+    write(path, state)
+}
+
+/// A repo on the recent repos list (spec §11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentRepo {
+    /// The working tree root, as `git rev-parse --show-toplevel` prints it.
+    pub path: String,
+    /// The folder no longer exists: shown greyed with "Missing" and Remove.
+    pub missing: bool,
+}
+
+/// The recent repos, most recent first, each checked for still existing.
+pub fn load_recent_repos(path: &Path) -> Vec<RecentRepo> {
+    recent_roots(&read(path))
+        .into_iter()
+        .map(|root| RecentRepo {
+            missing: !Path::new(&root).is_dir(),
+            path: root,
+        })
+        .collect()
+}
+
+/// Puts `root` first on the recent repos list, once, keeping the 20 most recent.
+pub fn remember_repo(path: &Path, root: &str) -> io::Result<()> {
+    update_recent(path, |roots| {
+        roots.retain(|known| known != root);
+        roots.insert(0, root.to_owned());
+        roots.truncate(RECENT_LIMIT);
+    })
+}
+
+/// Takes `root` off the recent repos list (a missing repo's Remove entry).
+pub fn forget_repo(path: &Path, root: &str) -> io::Result<()> {
+    update_recent(path, |roots| roots.retain(|known| known != root))
+}
+
+fn update_recent(path: &Path, change: impl FnOnce(&mut Vec<String>)) -> io::Result<()> {
+    let _turn = STATE_WRITES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut state = read(path);
+    let mut roots = recent_roots(&state);
+    change(&mut roots);
+    state.insert(
+        RECENT_KEY.to_owned(),
+        Value::Array(roots.into_iter().map(Value::String).collect()),
+    );
+    write(path, state)
+}
+
+/// The recent roots as saved; a malformed entry is skipped.
+fn recent_roots(state: &Map<String, Value>) -> Vec<String> {
+    state
+        .get(RECENT_KEY)
+        .and_then(Value::as_array)
+        .map(|roots| {
+            roots
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Writes the whole file: a temp file next to it, then renamed over it.
+fn write(path: &Path, state: Map<String, Value>) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
