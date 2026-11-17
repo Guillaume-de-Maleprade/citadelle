@@ -2,15 +2,24 @@ import { Component, OnInit, computed, inject } from '@angular/core';
 
 import { CommitDetailsPane } from './commit-details/commit-details';
 import { ConfigStore } from './config-store';
+import { Divider } from './divider/divider';
 import { HistoryList } from './history-list/history-list';
+import { WORKING_DIR } from './history-list/history-selection';
 import { Icon } from './icon/icon';
+import { LayoutStore } from './layout-store';
 import { RepoStore } from './repo-store';
 import { ThemeStore } from './theme';
 import { TitleBar } from './title-bar/title-bar';
+import { ZonesPane } from './zones/zones-pane';
+import { ZonesStore } from './zones/zones-store';
+
+/** The history | right side divider's name in app state, and its default share. */
+const HISTORY_DIVIDER = 'history';
+const HISTORY_DEFAULT = 0.42;
 
 @Component({
   selector: 'app-root',
-  imports: [TitleBar, HistoryList, CommitDetailsPane, Icon],
+  imports: [TitleBar, HistoryList, CommitDetailsPane, ZonesPane, Divider, Icon],
   template: `
     <app-title-bar
       [repoName]="store.repoName()"
@@ -24,6 +33,7 @@ import { TitleBar } from './title-bar/title-bar';
       } @else if (store.repo()) {
         <app-history-list
           class="card history"
+          [style.flex-basis.%]="historyShare() * 100"
           [commits]="store.commits()"
           [counts]="store.counts()"
           [selection]="store.selection()"
@@ -32,13 +42,22 @@ import { TitleBar } from './title-bar/title-bar';
           (loadMore)="store.loadMore()"
           (openDetails)="focusDetails()"
         />
-        <app-commit-details
-          class="card"
-          [details]="store.details()"
-          [loading]="store.detailsSha() !== null"
-          [placeholder]="detailsPlaceholder()"
-          (selectParent)="store.selectSha($event)"
+        <app-divider
+          (move)="layout.previewShare(HISTORY_DIVIDER, $event)"
+          (release)="layout.setShare(HISTORY_DIVIDER, $event)"
+          (reset)="layout.resetShare(HISTORY_DIVIDER)"
         />
+        @if (workingDirSelected()) {
+          <app-zones-pane class="card" />
+        } @else {
+          <app-commit-details
+            class="card"
+            [details]="store.details()"
+            [loading]="store.detailsSha() !== null"
+            [placeholder]="detailsPlaceholder()"
+            (selectParent)="store.selectSha($event)"
+          />
+        }
       } @else if (store.gitChecked()) {
         <section class="card empty">
           <button class="primary" type="button" (click)="store.openFolder()">Open a repo</button>
@@ -58,6 +77,17 @@ import { TitleBar } from './title-bar/title-bar';
         <div class="toast" role="alert">
           <pre class="toast-body">{{ message }}</pre>
           <button type="button" aria-label="Dismiss" (click)="config.dismissSaveError()">
+            <app-icon name="close" />
+          </button>
+        </div>
+      }
+      @if (zones.failure(); as failure) {
+        <div class="toast" role="alert">
+          <div class="toast-body">
+            <strong>Not staged</strong>
+            <pre>{{ failure }}</pre>
+          </div>
+          <button type="button" aria-label="Dismiss" (click)="zones.dismissFailure()">
             <app-icon name="close" />
           </button>
         </div>
@@ -91,6 +121,9 @@ import { TitleBar } from './title-bar/title-bar';
     }
     .history {
       flex: 0 0 42%;
+    }
+    app-zones-pane.card {
+      display: flex;
     }
     .empty,
     .message {
@@ -151,6 +184,17 @@ export class App implements OnInit {
   // ConfigStore then sets the one from [settings].
   protected readonly theme = inject(ThemeStore);
   protected readonly config = inject(ConfigStore);
+  protected readonly layout = inject(LayoutStore);
+  protected readonly zones = inject(ZonesStore);
+  protected readonly HISTORY_DIVIDER = HISTORY_DIVIDER;
+
+  protected readonly historyShare = computed(() =>
+    this.layout.share(HISTORY_DIVIDER, HISTORY_DEFAULT),
+  );
+  /** The working-directory row selected: the right side shows the changes pane (§12). */
+  protected readonly workingDirSelected = computed(() =>
+    this.store.selection().rows.has(WORKING_DIR),
+  );
 
   /** What the right side says when no single commit is selected. */
   protected readonly detailsPlaceholder = computed(() => {
@@ -166,5 +210,6 @@ export class App implements OnInit {
   ngOnInit(): void {
     void this.store.start();
     void this.config.start();
+    void this.layout.start();
   }
 }

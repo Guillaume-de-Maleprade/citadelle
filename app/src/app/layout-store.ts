@@ -37,7 +37,15 @@ export class LayoutStore {
     return this.layout().dividers[name] ?? fallback;
   }
 
-  /** Drag: moves a divider and saves. */
+  /** While dragging: moves a divider without saving. */
+  previewShare(name: string, share: number): void {
+    this.layout.update((layout) => ({
+      ...layout,
+      dividers: { ...layout.dividers, [name]: clampShare(share) },
+    }));
+  }
+
+  /** End of a drag: moves a divider and saves. */
   setShare(name: string, share: number): void {
     this.update({ dividers: { ...this.layout().dividers, [name]: clampShare(share) } });
   }

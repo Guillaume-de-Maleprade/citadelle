@@ -2,7 +2,14 @@ import { Service, effect, inject, signal, untracked } from '@angular/core';
 
 import { Commands, HunkPick, WorkingDirChanges, Zone, ZoneFile } from '../commands/commands';
 import { RepoStore } from '../repo-store';
-import { LineSelection, LinePoint, extendLines, hasLinesIn, linePicks, pickLine } from './line-selection';
+import {
+  LineSelection,
+  LinePoint,
+  extendLines,
+  hasLinesIn,
+  linePicks,
+  pickLine,
+} from './line-selection';
 
 /** The files picked by clicking their headers, in one zone (spec §16.3). */
 export interface FileSelection {
