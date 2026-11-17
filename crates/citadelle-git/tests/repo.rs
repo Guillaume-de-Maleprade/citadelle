@@ -100,3 +100,25 @@ fn a_leftover_index_lock_is_seen_and_removed() {
     assert!(!opened.index_lock_left().unwrap());
     assert!(!repo.path().join(".git/index.lock").exists());
 }
+
+#[test]
+fn local_branches_are_listed_by_name_without_remote_branches() {
+    let repo = TestRepo::new();
+    repo.commit("first");
+    repo.git(&["branch", "feature/x"]);
+    repo.git(&["branch", "a-fix"]);
+    repo.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let opened = Repo::open(repo.path()).unwrap();
+
+    let branches = opened.local_branches().unwrap();
+
+    assert_eq!(branches, ["a-fix", "feature/x", "main"]);
+}
+
+#[test]
+fn an_empty_repo_has_no_local_branches() {
+    let repo = TestRepo::new();
+    let opened = Repo::open(repo.path()).unwrap();
+
+    assert!(opened.local_branches().unwrap().is_empty());
+}
