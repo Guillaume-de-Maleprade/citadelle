@@ -265,11 +265,15 @@ impl Parser<'_> {
                         .ok_or_else(|| field_error(key, "expected a key combination"))?;
                     match shortcut::problem(text) {
                         None => entry.shortcut = Some(text.to_owned()),
-                        Some(problem) => warnings.push(format!(
-                            "{}:{}: action \"{id}\": shortcut: \"{text}\" is ignored: {problem}",
-                            self.file,
-                            self.line(table.key(key).and_then(|k| k.span())),
-                        )),
+                        Some(problem) => {
+                            let warning = format!(
+                                "{}:{}: action \"{id}\": shortcut: \"{text}\" is ignored: {problem}",
+                                self.file,
+                                self.line(table.key(key).and_then(|k| k.span())),
+                            );
+                            entry.shortcut_warning = Some(warning.clone());
+                            warnings.push(warning);
+                        }
                     }
                 }
                 "output" => {

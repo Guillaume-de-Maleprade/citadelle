@@ -21,6 +21,7 @@ import {
 } from './history-list/history-selection';
 import { touchesHistory, touchesZones } from './refresh/repo-changes';
 import { ViewSync } from './refresh/view-sync';
+import { CurrentSelection } from './current-selection';
 
 /** How many commits' details stay in memory for quick reselection. */
 const DETAILS_CACHE_SIZE = 50;
@@ -31,6 +32,7 @@ const DETAILS_CACHE_SIZE = 50;
  */
 @Service()
 export class RepoStore {
+  private readonly currentSelection = inject(CurrentSelection);
   private readonly commands = inject(Commands);
   private readonly sync = inject(ViewSync);
 
@@ -219,6 +221,7 @@ export class RepoStore {
     this.historyComplete.set(history.complete);
     this.counts.set(counts);
     this.selection.set(keepBySha(this.selection(), before, history.commits));
+    if (this.currentSelection.source() === 'history') this.publishSelection();
     await this.loadDetails();
   }
 
@@ -236,7 +239,16 @@ export class RepoStore {
   /** Selects these rows and reads the commit details when one commit is selected. */
   select(selection: HistorySelection): Promise<void> {
     this.selection.set(selection);
+    this.publishSelection();
     return this.loadDetails();
+  }
+
+  private publishSelection(): void {
+    const shas = this.selectedShas();
+    this.currentSelection.set(
+      shas.length ? { kind: 'commits', shas: [...shas] } : { kind: 'nothing' },
+      'history',
+    );
   }
 
   /**

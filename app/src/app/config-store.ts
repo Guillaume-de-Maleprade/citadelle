@@ -19,6 +19,8 @@ export class ConfigStore {
 
   readonly theme = this.themes.theme;
   readonly actions = computed(() => this.view()?.actions ?? []);
+  readonly aiActions = computed(() => this.view()?.settings.aiActions ?? false);
+  readonly warnings = computed(() => this.view()?.warnings ?? []);
   /** The open repo's repo file in effect and its trust (spec §8). */
   readonly repoFile = computed(() => this.view()?.repoFile ?? null);
   /**
@@ -46,6 +48,15 @@ export class ConfigStore {
 
   dismissSaveError(): void {
     this.saveError.set(null);
+  }
+
+  async toggleAiActions(): Promise<void> {
+    try {
+      await this.commands.setAiActions(!this.aiActions());
+      this.saveError.set(null);
+    } catch (message) {
+      this.saveError.set(String(message));
+    }
   }
 
   private apply(view: ConfigView): void {

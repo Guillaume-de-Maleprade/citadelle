@@ -5,6 +5,8 @@ import { touchesZones } from '../refresh/repo-changes';
 import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { RunStore } from '../runs/run-store';
+import { CurrentSelection } from '../current-selection';
+import { DiffCollapse } from '../diff/collapse';
 import {
   LineSelection,
   LinePoint,
@@ -24,6 +26,11 @@ export interface FileSelection {
 
 const NO_FILES: FileSelection = { zone: 'unstaged', paths: new Set(), anchor: null };
 
+export interface HunkFocus {
+  path: string;
+  hunk: number;
+}
+
 /**
  * The working-directory changes pane's state (spec §16): both zones, the
  * picked files and lines, and every stage, unstage and discard. Writes queue up in
@@ -31,6 +38,8 @@ const NO_FILES: FileSelection = { zone: 'unstaged', paths: new Set(), anchor: nu
  */
 @Service()
 export class ZonesStore {
+  private readonly currentSelection = inject(CurrentSelection);
+  private readonly collapse = inject(DiffCollapse);
   private readonly commands = inject(Commands);
   private readonly repos = inject(RepoStore);
   private readonly runs = inject(RunStore);
@@ -40,6 +49,9 @@ export class ZonesStore {
   readonly changes = signal<WorkingDirChanges | null>(null);
   readonly files = signal<FileSelection>(NO_FILES);
   readonly lines = signal<LineSelection | null>(null);
+  readonly activeZone = signal<Zone>('unstaged');
+  readonly focused = signal<Record<Zone, HunkFocus | null>>({ unstaged: null, staged: null });
+  private caret: LinePoint | null = null;
 
   /** The writes so far, chained so each starts after the one before. */
   private queue: Promise<void> = Promise.resolve();
@@ -60,6 +72,9 @@ export class ZonesStore {
         this.changes.set(null);
         this.files.set(NO_FILES);
         this.lines.set(null);
+        this.focused.set({ unstaged: null, staged: null });
+        this.activeZone.set('unstaged');
+        this.caret = null;
         if (repo) void this.load();
       });
     });
@@ -87,6 +102,7 @@ export class ZonesStore {
 
   /** Click, Ctrl-click or Shift-click on a file header. */
   clickFile(zone: Zone, path: string, gesture: { ctrl: boolean; shift: boolean }): void {
+    this.focusHunk(zone, { path, hunk: 0 }, false);
     const current = this.files();
     const same = current.zone === zone;
     if (gesture.shift && same && current.anchor !== null) {
@@ -94,6 +110,7 @@ export class ZonesStore {
       const [a, b] = [order.indexOf(current.anchor), order.indexOf(path)].sort((x, y) => x - y);
       if (a >= 0) {
         this.files.set({ zone, paths: new Set(order.slice(a, b + 1)), anchor: current.anchor });
+        this.publishFiles();
         return;
       }
     }
@@ -102,9 +119,11 @@ export class ZonesStore {
       if (paths.has(path)) paths.delete(path);
       else paths.add(path);
       this.files.set({ zone, paths, anchor: path });
+      this.publishFiles();
       return;
     }
     this.files.set({ zone, paths: new Set([path]), anchor: path });
+    this.publishFiles();
   }
 
   /**
@@ -120,11 +139,16 @@ export class ZonesStore {
         .filter((p) => picked.paths.has(p));
     }
     this.files.set({ zone, paths: new Set([path]), anchor: path });
+    this.focusHunk(zone, { path, hunk: 0 }, false);
+    this.publishFiles();
     return [path];
   }
 
   /** Mouse down in the gutter: one line, or Shift extends from the anchor. */
   pressLine(zone: Zone, file: ZoneFile, at: LinePoint, shift: boolean): void {
+    this.focusHunk(zone, { path: file.path, hunk: at.hunk });
+    this.caret = at;
+    this.currentSelection.set({ kind: 'files', files: [file.path], sha: null }, zone);
     // Refreshes wait until the drag ends (spec §23.5).
     this.releaseDrag ??= this.sync.hold();
     this.lines.set(shift ? extendLines(this.lines(), zone, file, at) : pickLine(zone, file, at));
@@ -132,6 +156,7 @@ export class ZonesStore {
 
   /** The pointer drags over a line with the button down. */
   dragLine(zone: Zone, file: ZoneFile, at: LinePoint): void {
+    this.caret = at;
     if (this.lines()) this.lines.set(extendLines(this.lines(), zone, file, at));
   }
 
@@ -143,6 +168,128 @@ export class ZonesStore {
 
   clearLines(): void {
     this.lines.set(null);
+    this.caret = null;
+  }
+
+  /** Pane keys (§16.6). The view calls this only when the pane, rather than
+   * a text field or a modal, owns focus. No discard binding exists. */
+  key(key: string, shift = false): boolean {
+    const zone = this.activeZone();
+    if (key === 'Escape') {
+      this.clearLines();
+      return true;
+    }
+    if (key === 'Tab') {
+      const next = zone === 'unstaged' ? 'staged' : 'unstaged';
+      this.activeZone.set(next);
+      if (!this.focused()[next]) this.focusHunk(next, this.hunkOrder(next)[0] ?? null);
+      return true;
+    }
+    if (shift && (key === 'ArrowDown' || key === 'ArrowUp')) {
+      this.extendByLine(key === 'ArrowDown' ? 1 : -1);
+      return true;
+    }
+    if (['ArrowDown', 'ArrowUp', 'j', 'J', 'k', 'K'].includes(key)) {
+      const order = this.hunkOrder(zone);
+      const focused = this.focused()[zone];
+      const index = order.findIndex(
+        (row) => row.path === focused?.path && row.hunk === focused.hunk,
+      );
+      const delta = ['ArrowDown', 'j', 'J'].includes(key) ? 1 : -1;
+      const at =
+        index < 0
+          ? delta > 0
+            ? 0
+            : order.length - 1
+          : Math.max(0, Math.min(order.length - 1, index + delta));
+      this.focusHunk(zone, order[at] ?? null);
+      this.clearLines();
+      return true;
+    }
+    const focused = this.focused()[zone] ?? this.hunkOrder(zone)[0];
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      if (focused) {
+        this.focusHunk(zone, focused, false);
+        this.collapse.setCollapsed(focused.path, key === 'ArrowLeft');
+      }
+      return true;
+    }
+    if (key === ' ') {
+      void this.moveFocused();
+      return true;
+    }
+    return false;
+  }
+
+  /** Space uses all picked lines in their file, otherwise the focused hunk;
+   * binary and mode-only files move whole. */
+  async moveFocused(): Promise<void> {
+    if (this.runs.active()) return;
+    const zone = this.activeZone();
+    const lines = this.lines();
+    const focus =
+      lines?.zone === zone
+        ? { path: lines.path, hunk: lines.anchor.hunk }
+        : (this.focused()[zone] ?? this.hunkOrder(zone)[0]);
+    const file = this.zoneFiles(zone).find((file) => file.path === focus?.path);
+    if (!focus || !file) return;
+    if (file.binary || !file.hunks.length) await this.moveFile(zone, file);
+    else await this.moveHunk(zone, file, focus.hunk);
+  }
+
+  focusHunk(zone: Zone, focus: HunkFocus | null, expand = true): void {
+    this.activeZone.set(zone);
+    this.focused.update((current) => ({ ...current, [zone]: focus }));
+    if (focus && expand) this.collapse.setCollapsed(focus.path, false);
+  }
+
+  private hunkOrder(zone: Zone): HunkFocus[] {
+    return this.zoneFiles(zone).flatMap((file) =>
+      file.hunks.length
+        ? file.hunks.map((_, hunk) => ({ path: file.path, hunk }))
+        : [{ path: file.path, hunk: 0 }],
+    );
+  }
+
+  private extendByLine(delta: number): void {
+    const zone = this.activeZone();
+    const focus = this.focused()[zone] ?? this.hunkOrder(zone)[0];
+    const file = this.zoneFiles(zone).find((file) => file.path === focus?.path);
+    if (!focus || !file || file.binary) return;
+    const points = file.hunks.flatMap((hunk, h) =>
+      hunk.lines.flatMap((line, l) => (line.kind === 'context' ? [] : [{ hunk: h, line: l }])),
+    );
+    if (!points.length) return;
+    const selection = this.lines();
+    const same = selection?.zone === zone && selection.path === file.path;
+    const index =
+      same && this.caret
+        ? points.findIndex((at) => at.hunk === this.caret!.hunk && at.line === this.caret!.line)
+        : -1;
+    const at =
+      points[
+        index < 0
+          ? Math.max(
+              0,
+              points.findIndex((at) => at.hunk === focus.hunk),
+            )
+          : Math.max(0, Math.min(points.length - 1, index + delta))
+      ];
+    this.lines.set(same ? extendLines(selection, zone, file, at) : pickLine(zone, file, at));
+    this.caret = at;
+    this.focusHunk(zone, { path: file.path, hunk: at.hunk });
+    this.currentSelection.set({ kind: 'files', files: [file.path], sha: null }, zone);
+  }
+
+  private publishFiles(): void {
+    const picked = this.files();
+    const files = this.zoneFiles(picked.zone)
+      .map((file) => file.path)
+      .filter((path) => picked.paths.has(path));
+    this.currentSelection.set(
+      files.length ? { kind: 'files', files, sha: null } : { kind: 'nothing' },
+      picked.zone,
+    );
   }
 
   /** Whether the hunk button reads "lines" rather than "hunk". */
@@ -239,6 +386,15 @@ export class ZonesStore {
     // is the one refresh (spec §23.5).
     const end = this.sync.suspend();
     const next = this.queue.then(async () => {
+      const zone = this.activeZone();
+      const focused = this.focused()[zone];
+      const order = this.hunkOrder(zone);
+      const index = order.findIndex(
+        (row) => row.path === focused?.path && row.hunk === focused.hunk,
+      );
+      const oldHunk = this.zoneFiles(zone).find((file) => file.path === focused?.path)?.hunks[
+        focused?.hunk ?? -1
+      ];
       let ok = true;
       try {
         await run();
@@ -247,7 +403,17 @@ export class ZonesStore {
         this.runs.reportWriteFailure(label, command, String(message));
       }
       this.lines.set(null);
+      this.caret = null;
       await Promise.all([this.load(), this.repos.refreshCounts()]);
+      if (focused && ok) {
+        const remaining = this.hunkOrder(zone);
+        const sameHunk =
+          JSON.stringify(
+            this.zoneFiles(zone).find((file) => file.path === focused.path)?.hunks[focused.hunk],
+          ) === JSON.stringify(oldHunk);
+        const at = Math.max(0, Math.min(remaining.length - 1, index + (sameHunk ? 1 : 0)));
+        this.focusHunk(zone, remaining[at] ?? null);
+      }
       end(null);
       return ok;
     });
@@ -285,6 +451,27 @@ export class ZonesStore {
    * left or whose diff changed (spec §23.4).
    */
   private dropMissing(before: WorkingDirChanges | null, changes: WorkingDirChanges): void {
+    const source = this.currentSelection.source();
+    const current = this.currentSelection.snapshot();
+    if ((source === 'unstaged' || source === 'staged') && current.kind === 'files') {
+      const paths = new Set(changes[source].map((file) => file.path));
+      const kept = current.files.filter((path) => paths.has(path));
+      this.currentSelection.set(
+        kept.length ? { ...current, files: kept } : { kind: 'nothing' },
+        source,
+      );
+    }
+    const focused = this.focused();
+    const next = { ...focused };
+    for (const zone of ['unstaged', 'staged'] as const) {
+      const focus = focused[zone];
+      if (!focus) continue;
+      const file = changes[zone].find((file) => file.path === focus.path);
+      next[zone] = file
+        ? { ...focus, hunk: Math.min(focus.hunk, Math.max(0, file.hunks.length - 1)) }
+        : (this.hunkOrder(zone)[0] ?? null);
+    }
+    this.focused.set(next);
     const files = this.files();
     const present = new Set(changes[files.zone].map((file) => file.path));
     const kept = [...files.paths].filter((path) => present.has(path));

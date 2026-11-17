@@ -42,6 +42,18 @@ pub fn save_theme(path: &Path, theme: Theme) -> Result<(), SaveError> {
     })
 }
 
+/// Sets `[settings] ai_actions` through the same atomic save procedure.
+pub fn save_ai_actions(path: &Path, enabled: bool) -> Result<(), SaveError> {
+    save(path, Layer::User, |document| {
+        let settings = document
+            .entry("settings")
+            .or_insert_with(|| Item::Table(Table::new()));
+        if let Some(table) = settings.as_table_mut() {
+            table["ai_actions"] = value(enabled);
+        }
+    })
+}
+
 /// Runs the save procedure on the config file of `layer` at `path`, with
 /// `edit` changing the freshly read document.
 pub(crate) fn save(

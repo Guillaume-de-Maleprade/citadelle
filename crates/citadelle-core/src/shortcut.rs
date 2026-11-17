@@ -14,9 +14,69 @@ const NAMED_KEYS: &[&str] = &[
     "backspace",
 ];
 
+/// Keyboard event data shared by native adapters. Digits use the physical
+/// number row, all other keys use the typed character (spec §22.3).
+#[derive(Clone, Copy)]
+pub struct KeyStroke<'a> {
+    pub key: &'a str,
+    pub code: &'a str,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    pub meta: bool,
+}
+
+pub fn shortcut_matches(shortcut: &str, event: &KeyStroke<'_>) -> bool {
+    if problem(shortcut).is_some() || event.meta {
+        return false;
+    }
+    let parts = parts(shortcut);
+    let key = parts.last().unwrap();
+    let modifiers = &parts[..parts.len() - 1];
+    if event.ctrl != modifiers.contains(&"ctrl")
+        || event.alt != modifiers.contains(&"alt")
+        || event.shift != modifiers.contains(&"shift")
+    {
+        return false;
+    }
+    if key.len() == 1 && key.as_bytes()[0].is_ascii_digit() {
+        return event.code == format!("Digit{key}");
+    }
+    let typed = match event.key {
+        " " => "space",
+        "ArrowUp" => "up",
+        "ArrowDown" => "down",
+        "ArrowLeft" => "left",
+        "ArrowRight" => "right",
+        other => other,
+    };
+    typed.to_lowercase() == *key
+}
+
+pub(crate) fn canonical(text: &str) -> String {
+    let parts = parts(text);
+    let mut modifiers = parts[..parts.len() - 1].to_vec();
+    modifiers.sort_unstable();
+    modifiers.push(parts.last().unwrap());
+    modifiers.join("+")
+}
+
+pub(crate) const RESERVED: &[(&str, &str)] = &[
+    ("ctrl+p", "Command palette"),
+    ("f5", "Refresh"),
+    ("ctrl+b", "Switch branch"),
+    ("ctrl+o", "Switch repo"),
+    ("ctrl+enter", "Commit"),
+    ("ctrl+1", "Focus branch tree"),
+    ("ctrl+2", "Focus history"),
+    ("ctrl+3", "Focus details"),
+    ("ctrl+4", "Focus commit box"),
+    ("ctrl+,", "Open actions list"),
+];
+
 /// Why `text` is not a valid shortcut, or `None` when it is.
 pub(crate) fn problem(text: &str) -> Option<String> {
-    let parts: Vec<&str> = text.split('+').collect();
+    let parts = parts(text);
     let (key, modifiers) = parts.split_last()?;
     let mut seen: Vec<&str> = Vec::new();
     for modifier in modifiers {
@@ -42,6 +102,16 @@ pub(crate) fn problem(text: &str) -> Option<String> {
         return Some("needs Ctrl or Alt, or must be F1 to F12".to_owned());
     }
     None
+}
+
+fn parts(text: &str) -> Vec<&str> {
+    if let Some(modifiers) = text.strip_suffix("++") {
+        let mut parts: Vec<_> = modifiers.split('+').collect();
+        parts.push("+");
+        parts
+    } else {
+        text.split('+').collect()
+    }
 }
 
 fn is_function_key(key: &str) -> bool {

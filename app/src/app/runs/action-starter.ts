@@ -4,7 +4,7 @@ import {
   Commands,
   Input,
   InputValues,
-  Place,
+  LaunchPlace,
   PlacedAction,
   Selection,
 } from '../commands/commands';
@@ -29,7 +29,7 @@ export interface StartDialog {
 }
 
 interface Pending {
-  place: Place;
+  place: LaunchPlace;
   action: PlacedAction;
   selection: Selection;
 }
@@ -69,7 +69,7 @@ export class ActionStarter {
   private resolving = 0;
 
   /** Clicking `action` in `place`, with the selection of the pane it was clicked in. */
-  async request(place: Place, action: PlacedAction, selection: Selection): Promise<void> {
+  async request(place: LaunchPlace, action: PlacedAction, selection: Selection): Promise<void> {
     if (this.runs.reason(action) !== null) return;
     if (action.inputs.length === 0 && !action.confirm) {
       return this.runs.run(action, { place, selection, values: {} });

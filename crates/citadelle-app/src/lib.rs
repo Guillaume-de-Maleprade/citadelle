@@ -164,6 +164,12 @@ async fn set_theme(theme: String, config: State<'_, Config>) -> Result<(), Strin
     blocking(move || config.save_theme(theme)).await
 }
 
+#[tauri::command]
+async fn set_ai_actions(enabled: bool, config: State<'_, Config>) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.save_ai_actions(enabled)).await
+}
+
 /// One page of the open repo's history in `scope`, from commit `skip` on.
 #[tauri::command]
 async fn history_page(
@@ -190,13 +196,13 @@ async fn working_dir_counts(open: State<'_, OpenRepo>) -> Result<WorkingDirCount
 /// greyed out with its reason (spec §6.5, §20).
 #[tauri::command]
 async fn place_actions(
-    place: Place,
+    place: Option<Place>,
     selection: Selection,
     open: State<'_, OpenRepo>,
     config: State<'_, Config>,
 ) -> Result<Vec<PlacedAction>, String> {
     let repo = open.get().ok();
-    let actions = config.actions_in(place);
+    let actions = config.actions_for(place);
     blocking(move || Ok(runs::placed(actions, repo.as_ref(), &selection))).await
 }
 
@@ -212,11 +218,10 @@ async fn commit_box_actions(
     blocking(move || Ok(runs::placed(actions, repo.as_ref(), &Selection::Nothing))).await
 }
 
-/// The action `id` of `place`, or the error to show. An action of an
-/// untrusted or ignored repo file never runs (spec §8).
-fn find_action(config: &Config, place: Place, id: &str) -> Result<Action, String> {
+/// The action `id` of `place`, or the error to show. Untrusted repo actions never run.
+fn find_action(config: &Config, place: Option<Place>, id: &str) -> Result<Action, String> {
     let action = config
-        .actions_in(place)
+        .actions_for(place)
         .into_iter()
         .find(|action| action.id == id)
         .ok_or_else(|| format!("No action \"{id}\" in this place"))?;
@@ -260,7 +265,7 @@ async fn ignore_repo_file(
 /// these input values: the input dialog's live command (spec §6.4).
 #[tauri::command]
 async fn resolve_command(
-    place: Place,
+    place: Option<Place>,
     id: String,
     selection: Selection,
     values: InputValues,
@@ -283,7 +288,7 @@ async fn resolve_command(
 #[allow(clippy::too_many_arguments)]
 async fn start_run(
     run_id: u32,
-    place: Place,
+    place: Option<Place>,
     id: String,
     selection: Selection,
     values: InputValues,
@@ -550,6 +555,7 @@ pub fn run() {
             save_layout,
             load_config,
             set_theme,
+            set_ai_actions,
             place_actions,
             commit_box_actions,
             resolve_command,

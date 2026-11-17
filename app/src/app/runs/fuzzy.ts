@@ -2,7 +2,7 @@
  * The span of the tightest match of `query` as a subsequence of `text`
  * (ignoring case), or `null` when a letter is missing.
  */
-function span(query: string, text: string): number | null {
+export function span(query: string, text: string): number | null {
   let best: number | null = null;
   for (let start = text.indexOf(query[0]); start >= 0; start = text.indexOf(query[0], start + 1)) {
     let at = start;

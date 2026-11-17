@@ -30,13 +30,18 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
 @Component({
   selector: 'app-file-diff',
   imports: [ConfirmButton, Icon],
-  host: { '[class.picked]': 'selected()' },
+  host: {
+    '[class.picked]': 'selected()',
+    '[attr.data-focused-hunk]':
+      'focusedHunk() === 0 && (collapsed() || file().binary || !file().hunks.length) ? true : null',
+  },
   template: `
     <header
       class="head"
+      (pointerdown)="hunkFocus.emit(0)"
       [class.conflicted]="conflicts() !== null"
       [class.clickable]="!!zone()"
-      (click)="zone() && headerClick.emit($event)"
+      (click)="headerClick.emit($event)"
       (contextmenu)="$event.preventDefault(); $event.stopPropagation(); headerMenu.emit($event)"
     >
       <button
@@ -106,7 +111,13 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       } @else {
         <div class="diff" role="table">
           @for (hunk of hunks(); track $index; let h = $index) {
-            <div class="hunk-head" role="row">
+            <div
+              class="hunk-head"
+              role="row"
+              [class.focused]="focusedHunk() === h"
+              [attr.data-focused-hunk]="focusedHunk() === h ? true : null"
+              (pointerdown)="hunkFocus.emit(h)"
+            >
               <span class="hunk-text">{{ hunk.header }}</span>
               @if (zone(); as zone) {
                 <span class="hunk-acts">
@@ -126,6 +137,8 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
               <div
                 class="line {{ row.line.kind }}"
                 [class.sel]="isPicked(h, l)"
+                role="row"
+                (pointerdown)="hunkFocus.emit(h)"
                 [class.marker]="row.tint === 'marker'"
                 [class.ours]="row.tint === 'ours'"
                 [class.theirs]="row.tint === 'theirs'"
@@ -223,6 +236,9 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       display: inline-flex;
       gap: 6px;
       white-space: normal;
+    }
+    .hunk-head.focused {
+      box-shadow: inset 3px 0 var(--accent);
     }
     .head {
       display: flex;
@@ -406,6 +422,8 @@ export class FileDiffCard {
   readonly selected = input(false);
   /** The gutter's picked lines in this file, as `lineKey` values. */
   readonly pickedLines = input<ReadonlySet<string> | null>(null);
+  readonly focusedHunk = input<number | null>(null);
+  readonly hunkFocus = output<number>();
   readonly fileAction = output<void>();
   readonly hunkAction = output<number>();
   /** Discard file, confirmed (Unstaged only). */

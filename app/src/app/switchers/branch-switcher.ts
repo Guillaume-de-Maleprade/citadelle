@@ -65,7 +65,7 @@ import { BranchSwitcherStore } from './branch-switcher-store';
           (keydown.arrowdown)="$event.preventDefault(); store.move(1)"
           (keydown.arrowup)="$event.preventDefault(); store.move(-1)"
           (keydown.enter)="store.enter()"
-          (keydown.escape)="$event.stopPropagation(); store.close()"
+          (keydown.escape)="$event.preventDefault(); store.close()"
         />
         @if (store.lockReason(); as reason) {
           <p class="operation-lock">{{ reason }}</p>

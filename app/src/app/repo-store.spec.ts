@@ -4,6 +4,7 @@ import { Commit, CommitDetails } from './commands/commands';
 import { MockCommands, provideMockCommands } from './commands/mock-commands';
 import { WORKING_DIR, click, toggle } from './history-list/history-selection';
 import { RepoStore } from './repo-store';
+import { CurrentSelection } from './current-selection';
 
 const REPO = {
   root: 'C:/code/citadelle',
@@ -29,6 +30,22 @@ describe('RepoStore', () => {
     mock = new MockCommands();
     TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
     store = TestBed.inject(RepoStore);
+  });
+
+  it('drops current history selection after its commit leaves, preserving a later branch selection', async () => {
+    mock.repos.set('C:/code/citadelle', REPO);
+    mock.recent = [{ path: 'C:/code/citadelle', missing: false }];
+    mock.history = [commit(1)];
+    await store.start();
+    await store.select(click(0));
+    const current = TestBed.inject(CurrentSelection);
+    expect(current.snapshot()).toEqual({ kind: 'commits', shas: [commit(1).sha] });
+    mock.history = [];
+    await store.refresh();
+    expect(current.snapshot()).toEqual({ kind: 'nothing' });
+    current.set({ kind: 'branch', branch: 'feature/x' });
+    await store.refresh();
+    expect(current.snapshot()).toEqual({ kind: 'branch', branch: 'feature/x' });
   });
 
   it('opens the picked folder and shows the first page of its history', async () => {

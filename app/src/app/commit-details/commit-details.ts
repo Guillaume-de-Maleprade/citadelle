@@ -1,4 +1,5 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { CurrentSelection } from '../current-selection';
 
 import { CommitDetails, FileDiff, RefChip } from '../commands/commands';
 import { FileDiffCard } from '../diff/file-diff';
@@ -78,7 +79,11 @@ import { absoluteDate } from '../relative-time';
       </header>
       <section class="files" aria-label="Changed files">
         @for (file of commit.files; track file.path) {
-          <app-file-diff [file]="file" (headerMenu)="fileMenu.emit({ event: $event, file })" />
+          <app-file-diff
+            [file]="file"
+            (headerClick)="selectFile(file)"
+            (headerMenu)="fileMenu.emit({ event: $event, file })"
+          />
         } @empty {
           <div class="note">No changed files</div>
         }
@@ -185,6 +190,13 @@ import { absoluteDate } from '../relative-time';
   `,
 })
 export class CommitDetailsPane {
+  private readonly selection = inject(CurrentSelection);
+  protected selectFile(file: FileDiff): void {
+    this.selection.set(
+      { kind: 'files', files: [file.path], sha: this.details()?.sha ?? null },
+      'details',
+    );
+  }
   readonly details = input.required<CommitDetails | null>();
   readonly loading = input(false);
   /** Shown when no single commit is selected. */
