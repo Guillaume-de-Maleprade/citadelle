@@ -4,6 +4,7 @@
 
 mod actions;
 mod check;
+mod mcp;
 mod open;
 mod schema;
 
@@ -55,6 +56,8 @@ enum Command {
         #[command(subcommand)]
         command: ChangesCommand,
     },
+    /// Runs the stdio MCP server: `claude mcp add citadelle -- citadelle mcp`.
+    Mcp,
 }
 
 #[derive(Subcommand)]
@@ -209,6 +212,7 @@ fn main() -> ExitCode {
             ChangesCommand::List { action, json } => actions::changes_list(action.as_deref(), json),
             ChangesCommand::Undo { change_id, json } => actions::changes_undo(&change_id, json),
         },
+        Some(Command::Mcp) => mcp::run(),
         None => open::run(&cli.path),
     };
     match result {

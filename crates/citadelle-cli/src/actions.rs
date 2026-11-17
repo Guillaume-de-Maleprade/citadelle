@@ -18,7 +18,7 @@ use crate::{Failure, Outcome};
 /// The written file, the resulting action and the recorded change.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct WrittenJson {
+pub(crate) struct WrittenJson {
     file: String,
     action: Option<Action>,
     change: Option<ConfigChange>,
