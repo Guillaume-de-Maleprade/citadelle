@@ -5,6 +5,7 @@ mod config;
 mod files;
 mod runs;
 mod watcher;
+mod window;
 
 use std::sync::{Arc, Mutex};
 
@@ -590,6 +591,7 @@ async fn save_layout(layout: Layout) -> Result<(), String> {
 
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| Ok(window::setup(app)?))
         .plugin(tauri_plugin_dialog::init())
         .manage(OpenRepo::default())
         .manage(Arc::new(files::OpenFiles::default()))

@@ -1,15 +1,20 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { CurrentSelection } from '../current-selection';
 
-import { CommitDetails, FileDiff, RefChip } from '../commands/commands';
+import { Commands, CommitDetails, FileDiff, PlacedAction, RefChip } from '../commands/commands';
+import { ConfigStore } from '../config-store';
 import { FileDiffCard } from '../diff/file-diff';
 import { Icon } from '../icon/icon';
 import { absoluteDate } from '../relative-time';
+import { RepoStore } from '../repo-store';
+import { ActionStarter } from '../runs/action-starter';
+import { RunStore, tooltip } from '../runs/run-store';
+import { IconName, isIconName } from '../icon/icon-set';
 
 /**
  * The commit details pane (spec §15): the selected commit's header, then one
- * card per changed file. An existing commit never changes, so nothing here
- * refreshes.
+ * card per changed file. Commit content never refreshes; its action buttons
+ * follow config, trust and the open repo.
  */
 @Component({
   selector: 'app-commit-details',
@@ -17,6 +22,23 @@ import { absoluteDate } from '../relative-time';
   host: { tabindex: '-1', 'aria-label': 'Commit details' },
   template: `
     @if (details(); as commit) {
+      <nav class="actions" aria-label="Commit actions">
+        @for (action of actions(); track action.id) {
+          <button
+            type="button"
+            [class.greyed]="runs.reason(action) !== null"
+            [attr.aria-disabled]="runs.reason(action) !== null"
+            [title]="tip(action)"
+            (click)="start(action)"
+          >
+            <app-icon [name]="actionIcon(action)" />
+            {{ action.label }}
+            @if (action.untrusted) {
+              <span class="repo-tag">repo</span>
+            }
+          </button>
+        }
+      </nav>
       <header class="header" (contextmenu)="onMenu($event)">
         <h2 class="subject">{{ commit.subject }}</h2>
         @if (body()) {
@@ -103,6 +125,32 @@ import { absoluteDate } from '../relative-time';
     .header {
       padding: 14px 16px 10px;
       border-bottom: 1px solid var(--line);
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .actions button {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--panel2);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .actions .greyed {
+      opacity: 0.45;
+      cursor: default;
+    }
+    .repo-tag {
+      font-size: 10px;
+      color: var(--muted);
     }
     .subject {
       margin: 0 0 6px;
@@ -191,6 +239,52 @@ import { absoluteDate } from '../relative-time';
 })
 export class CommitDetailsPane {
   private readonly selection = inject(CurrentSelection);
+  private readonly commands = inject(Commands);
+  private readonly config = inject(ConfigStore);
+  private readonly repos = inject(RepoStore);
+  private readonly starter = inject(ActionStarter);
+  protected readonly runs = inject(RunStore);
+  private readonly placed = signal<{ sha: string; actions: PlacedAction[] } | null>(null);
+  protected readonly actions = computed(() => {
+    const placed = this.placed();
+    return placed?.sha === this.details()?.sha ? (placed?.actions ?? []) : [];
+  });
+
+  constructor() {
+    effect((onCleanup) => {
+      const sha = this.details()?.sha;
+      this.config.actions();
+      this.repos.repo();
+      this.repos.head();
+      this.placed.set(null);
+      let current = true;
+      onCleanup(() => {
+        current = false;
+      });
+      if (!sha) return;
+      void this.commands
+        .placeActions('commit', { kind: 'commits', shas: [sha] })
+        .then((actions) => {
+          if (current) this.placed.set({ sha, actions });
+        })
+        .catch(() => {
+          if (current) this.placed.set(null);
+        });
+    });
+  }
+
+  protected start(action: PlacedAction): void {
+    const sha = this.details()?.sha;
+    if (sha) void this.starter.request('commit', action, { kind: 'commits', shas: [sha] });
+  }
+
+  protected tip(action: PlacedAction): string {
+    return tooltip(action, this.runs.reason(action));
+  }
+
+  protected actionIcon(action: PlacedAction): IconName {
+    return action.icon && isIconName(action.icon) ? action.icon : 'run';
+  }
   protected selectFile(file: FileDiff): void {
     this.selection.set(
       { kind: 'files', files: [file.path], sha: this.details()?.sha ?? null },

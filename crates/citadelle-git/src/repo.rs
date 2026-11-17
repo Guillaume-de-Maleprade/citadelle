@@ -159,24 +159,45 @@ impl Repo {
     }
 
     /// The Conflicted group (spec §24.4): each file's working copy against
-    /// HEAD, markers and all, with its conflicts counted. One git call per file.
+    /// HEAD, markers and all, with its conflicts counted. One batched git diff.
     fn conflicted_files(&self, paths: &[String]) -> Result<Vec<ConflictedFile>, GitError> {
         if paths.is_empty() || !self.has_commits()? {
             return Ok(Vec::new());
         }
-        paths
+        let patch = run(git(self.root.as_ref())
+            .args(["--no-optional-locks", "--literal-pathspecs", "diff"])
+            .args(zones::DIFF_FLAGS)
+            .args([
+                "--no-renames",
+                "--raw",
+                "-z",
+                "--no-abbrev",
+                "-p",
+                "HEAD",
+                "--",
+            ])
+            .args(paths))?;
+        // With --raw -z -p, a second NUL separates the raw entries from
+        // the patch. Use those paths rather than parsing quoted diff headers;
+        // a working copy restored to HEAD has no entry or patch at all.
+        let (raw, patch) = patch
+            .windows(2)
+            .position(|bytes| bytes == b"\0\0")
+            .map_or((&[][..], &[][..]), |end| {
+                (&patch[..end + 1], &patch[end + 2..])
+            });
+        let mut diffs: std::collections::HashMap<_, _> =
+            diff::pair(diff::parse_raw(raw), diff::parse_patch(patch))
+                .into_iter()
+                .map(|file| (file.path.clone(), file))
+                .collect();
+        Ok(paths
             .iter()
             .map(|path| {
-                let mut command = git(self.root.as_ref());
-                command
-                    .args(["--no-optional-locks", "--literal-pathspecs", "diff"])
-                    .args(zones::DIFF_FLAGS)
-                    .args(["--no-renames", "-p", "HEAD", "--", path]);
-                let patch = run(&mut command)?;
                 let content = std::fs::read(Path::new(&self.root).join(path)).ok();
-                Ok(zones::conflicted_file(path, &patch, content.as_deref()))
+                zones::conflicted_file(path, diffs.remove(path), content.as_deref())
             })
-            .collect()
+            .collect())
     }
 
     /// `git diff` of one zone: working tree vs index, or (`cached`) index vs

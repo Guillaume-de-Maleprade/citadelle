@@ -29,7 +29,7 @@ pub use save::{SaveError, save_ai_actions, save_theme};
 pub use set::ConfigSet;
 pub use shortcut::{KeyStroke, shortcut_matches};
 pub use state::{
-    Layout, RecentRepo, ZoneOrientation, forget_repo, load_layout, load_recent_repos,
-    remember_repo, save_layout,
+    Layout, RecentRepo, WindowGeometry, ZoneOrientation, forget_repo, load_layout,
+    load_recent_repos, load_window_geometry, remember_repo, save_layout, save_window_geometry,
 };
 pub use trust::{Trust, TrustHistory, hash_repo_file, load_trust_history, save_trust_history};

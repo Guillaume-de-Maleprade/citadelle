@@ -57,6 +57,14 @@ describe('RunStore', () => {
     expect(store.toolbar().map((a) => a.id)).toEqual(['fetch', 'push']);
   });
 
+  it('disarms Cancel on teardown', async () => {
+    await store.run(FETCH);
+    store.cancel();
+    expect(store.cancelArmed()).toBe(true);
+    TestBed.resetTestingModule();
+    expect(store.cancelArmed()).toBe(false);
+  });
+
   it('runs one action at a time and greys out the others with the running label', async () => {
     await store.run(FETCH);
 

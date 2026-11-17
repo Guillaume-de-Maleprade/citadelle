@@ -32,6 +32,28 @@ pub struct Layout {
     pub zone_orientation: ZoneOrientation,
 }
 
+/// Native window bounds in physical pixels: outer position and inner size.
+/// Separate from the frontend's pane layout so saving either preserves both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowGeometry {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+pub fn load_window_geometry(path: &Path) -> Option<WindowGeometry> {
+    read_key(path, "windowGeometry").and_then(|value| serde_json::from_value(value).ok())
+}
+
+pub fn save_window_geometry(path: &Path, geometry: &WindowGeometry) -> io::Result<()> {
+    write_key(
+        path,
+        "windowGeometry",
+        serde_json::to_value(geometry).map_err(io::Error::other)?,
+    )
+}
+
 /// How the Unstaged and Staged zones sit in the changes pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
