@@ -196,6 +196,24 @@ describe('OperationStore', () => {
     expect(runs.active()).toBeNull();
   });
 
+  it('switching between Abort and Skip always requires a new second click', async () => {
+    await operation.request('abort');
+    await operation.request('skip');
+    expect(operation.armed()).toBe('skip');
+    await operation.request('abort');
+    expect(operation.armed()).toBe('abort');
+    expect(runs.active()).toBeNull();
+    await operation.request('abort');
+    expect(runs.active()?.label).toBe('Abort rebase');
+    expect(operation.armed()).toBeNull();
+  });
+
+  it('clears confirmation timers on teardown', async () => {
+    await operation.request('skip');
+    TestBed.resetTestingModule();
+    expect(operation.armed()).toBeNull();
+  });
+
   it('disarms Abort when another run starts before the second click', async () => {
     await operation.request('abort');
     await runs.run(placedAction());

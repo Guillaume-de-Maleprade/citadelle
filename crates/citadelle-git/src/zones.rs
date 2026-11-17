@@ -77,30 +77,29 @@ pub(crate) fn conflicted_paths(raw: &[u8]) -> Vec<String> {
 
 /// A conflicted file from its `git diff HEAD -p` and its content on disk
 /// (`None` when it was deleted).
-pub(crate) fn conflicted_file(path: &str, patch: &[u8], content: Option<&[u8]>) -> ConflictedFile {
-    let section = diff::parse_patch(patch)
-        .into_iter()
-        .next()
-        .unwrap_or_default();
-    let lines = section.hunks.iter().flat_map(|hunk| &hunk.lines);
-    let count_of = |kind| lines.clone().filter(|line| line.kind == kind).count();
-    ConflictedFile {
-        diff: FileDiff {
-            status: if content.is_some() {
-                FileStatus::Modified
-            } else {
-                FileStatus::Deleted
-            },
-            path: path.to_owned(),
-            old_path: None,
-            added: count_of(diff::LineKind::Added),
-            removed: count_of(diff::LineKind::Removed),
-            binary: section.binary.then_some(BinarySizes {
-                old_size: None,
-                new_size: content.map(|bytes| bytes.len() as u64),
-            }),
-            hunks: section.hunks,
+pub(crate) fn conflicted_file(
+    path: &str,
+    diff: Option<FileDiff>,
+    content: Option<&[u8]>,
+) -> ConflictedFile {
+    let mut diff = diff.unwrap_or_else(|| FileDiff {
+        status: if content.is_some() {
+            FileStatus::Modified
+        } else {
+            FileStatus::Deleted
         },
+        path: path.to_owned(),
+        old_path: None,
+        added: 0,
+        removed: 0,
+        binary: None,
+        hunks: Vec::new(),
+    });
+    if let Some(binary) = &mut diff.binary {
+        binary.new_size = content.map(|bytes| bytes.len() as u64);
+    }
+    ConflictedFile {
+        diff,
         conflicts: content.map_or(0, |bytes| {
             crate::operation::count_conflicts(&String::from_utf8_lossy(bytes))
         }),

@@ -16,24 +16,52 @@ use crate::GitError;
 /// What `GIT_SSH_COMMAND` is set to when the user has no SSH command of their own.
 pub const BATCH_SSH_COMMAND: &str = "ssh -o BatchMode=yes";
 
+/// Immutable app launch context. Without an app window (the console binary),
+/// GCM has no parent. Each child receives this through its own environment.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LaunchContext {
+    pub parent_hwnd: Option<usize>,
+}
+
+static LAUNCH_CONTEXT: OnceLock<LaunchContext> = OnceLock::new();
+
+/// Called once in Tauri setup, before the frontend can start processes.
+pub fn set_launch_context(context: LaunchContext) -> Result<(), LaunchContext> {
+    LAUNCH_CONTEXT.set(context)
+}
+
 /// `program` with the shared setup, run in `dir`: no window, no stdin, no
 /// prompts. Used for action runs; the app's own git calls use [`git`].
 pub fn command(program: impl AsRef<OsStr>, dir: &Path) -> Command {
-    let mut command = base(program, dir);
-    if let Some(ssh) = ssh_command(
-        std::env::var_os("GIT_SSH_COMMAND").is_some(),
-        user_sets_core_ssh_command(dir),
-    ) {
-        command.env("GIT_SSH_COMMAND", ssh);
+    LAUNCH_CONTEXT
+        .get()
+        .copied()
+        .unwrap_or_default()
+        .command(program, dir)
+}
+
+impl LaunchContext {
+    pub fn command(self, program: impl AsRef<OsStr>, dir: &Path) -> Command {
+        let mut command = self.base(program, dir);
+        if let Some(ssh) = ssh_command(
+            std::env::var_os("GIT_SSH_COMMAND").is_some(),
+            self.user_sets_core_ssh_command(dir),
+        ) {
+            command.env("GIT_SSH_COMMAND", ssh);
+        }
+        command
     }
-    command
+
+    pub fn git(self, dir: &Path) -> Command {
+        let mut command = self.command("git", dir);
+        command.env("GIT_EDITOR", "true");
+        command
+    }
 }
 
 /// A `git` command for the app's own calls: the shared setup plus `GIT_EDITOR=true`.
 pub fn git(dir: &Path) -> Command {
-    let mut command = command("git", dir);
-    command.env("GIT_EDITOR", "true");
-    command
+    LAUNCH_CONTEXT.get().copied().unwrap_or_default().git(dir)
 }
 
 /// The `sh` action runs go through (spec §9.1): on Windows, the `sh.exe`
@@ -68,32 +96,39 @@ fn find_sh() -> Result<PathBuf, String> {
 }
 
 /// The setup without the SSH choice (which itself needs a git call).
-fn base(program: impl AsRef<OsStr>, dir: &Path) -> Command {
-    let mut command = Command::new(program);
-    command
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("MSYS_NO_PATHCONV", "1");
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(job::CREATE_NO_WINDOW);
+impl LaunchContext {
+    fn base(self, program: impl AsRef<OsStr>, dir: &Path) -> Command {
+        let mut command = Command::new(program);
+        command
+            .current_dir(dir)
+            .stdin(Stdio::null())
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("MSYS_NO_PATHCONV", "1");
+        if let Some(hwnd) = self.parent_hwnd {
+            command.env("GCM_MODAL_PARENTHWND", hwnd.to_string());
+        } else {
+            command.env_remove("GCM_MODAL_PARENTHWND");
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(job::CREATE_NO_WINDOW);
+        }
+        command
     }
-    command
+
+    /// Whether git config, as seen from `dir`, sets `core.sshCommand`.
+    fn user_sets_core_ssh_command(self, dir: &Path) -> bool {
+        let mut lookup = self.base("git", dir);
+        lookup.args(["config", "--get", "core.sshCommand"]);
+        output(&mut lookup).is_ok_and(|output| output.status.success())
+    }
 }
 
 /// The `GIT_SSH_COMMAND` to set, if any: SSH must never prompt, but a user's
 /// own SSH command (from the environment or `core.sshCommand`) wins.
 fn ssh_command(env_sets_it: bool, config_sets_it: bool) -> Option<&'static str> {
     (!env_sets_it && !config_sets_it).then_some(BATCH_SSH_COMMAND)
-}
-
-/// Whether git config, as seen from `dir`, sets `core.sshCommand`.
-fn user_sets_core_ssh_command(dir: &Path) -> bool {
-    let mut lookup = base("git", dir);
-    lookup.args(["config", "--get", "core.sshCommand"]);
-    output(&mut lookup).is_ok_and(|output| output.status.success())
 }
 
 /// A started process inside its own Job Object with kill-on-close: killing it,

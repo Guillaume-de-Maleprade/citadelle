@@ -2,6 +2,7 @@ import { DestroyRef, Service, computed, effect, inject, signal, untracked } from
 
 import { Commands, Operation, OperationStep } from '../commands/commands';
 import { CommitText } from '../commit-box/commit-text';
+import { TwoClick } from '../confirm/two-click';
 import { touchesZones } from '../refresh/repo-changes';
 import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
@@ -50,8 +51,11 @@ export class OperationStore {
 
   /** Bumped on every read or repo switch, so older answers cannot replace newer state. */
   private generation = 0;
-  readonly armed = signal<'abort' | 'skip' | null>(null);
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private readonly abortConfirm = new TwoClick();
+  private readonly skipConfirm = new TwoClick();
+  readonly armed = computed(() =>
+    this.abortConfirm.armed() ? 'abort' : this.skipConfirm.armed() ? 'skip' : null,
+  );
 
   /** Banner and palette use the same two-click confirmation (spec section 24.2). */
   async request(step: OperationStep): Promise<void> {
@@ -60,20 +64,17 @@ export class OperationStore {
     if (step === 'continue') {
       this.disarm();
       await this.run(step);
-    } else if (this.armed() === step) {
-      this.disarm();
-      await this.run(step);
     } else {
-      this.disarm();
-      this.armed.set(step);
-      this.timer = setTimeout(() => this.disarm(), 3000);
+      const confirm = step === 'abort' ? this.abortConfirm : this.skipConfirm;
+      const other = step === 'abort' ? this.skipConfirm : this.abortConfirm;
+      other.disarm();
+      if (confirm.click()) await this.run(step);
     }
   }
 
   disarm(): void {
-    if (this.timer !== null) clearTimeout(this.timer);
-    this.timer = null;
-    this.armed.set(null);
+    this.abortConfirm.disarm();
+    this.skipConfirm.disarm();
   }
 
   constructor() {

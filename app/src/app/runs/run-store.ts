@@ -1,4 +1,4 @@
-import { Service, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 
 import {
@@ -19,6 +19,7 @@ import { EVERYTHING, RepoChanges } from '../refresh/repo-changes';
 import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { CurrentSelection } from '../current-selection';
+import { ARMED_MS, TwoClick } from '../confirm/two-click';
 
 /** The Run log keeps the last 50 runs (spec §9.4). */
 export const RUN_LOG_SIZE = 50;
@@ -29,7 +30,7 @@ export const TOASTS_SHOWN = 3;
 /** A success toast stays about 3 s (spec §9.3). */
 export const SUCCESS_TOAST_MS = 3000;
 /** Cancel stays armed ("Click again to stop") for 3 s (spec §9.2). */
-export const CANCEL_ARMED_MS = 3000;
+export const CANCEL_ARMED_MS = ARMED_MS;
 
 /** One run in the Run log, newest first. */
 export interface RunLogEntry {
@@ -139,7 +140,8 @@ export class RunStore {
   /** Accepted action starts, including after an input/confirm dialog. */
   readonly actionStarted = new Subject<{ id: string; place: LaunchPlace }>();
   /** True between Cancel's first and second click. */
-  readonly cancelArmed = signal(false);
+  private readonly cancelConfirm = new TwoClick();
+  readonly cancelArmed = this.cancelConfirm.armed.asReadonly();
   readonly log = signal<RunLogEntry[]>([]);
   readonly toasts = signal<Toast[]>([]);
   readonly logOpen = signal(false);
@@ -152,11 +154,14 @@ export class RunStore {
 
   private nextRunId = 1;
   private nextToastId = 1;
-  private disarm: ReturnType<typeof setTimeout> | null = null;
   /** Ends the refresh suspension of each run going, by run id (spec §23.5). */
   private readonly suspended = new Map<number, (affected: RepoChanges | null) => void>();
   /** Bumped by every toolbar refresh, so a late answer is dropped. */
   private toolbarGeneration = 0;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.disarmCancel());
+  }
 
   /** Starts following run output and ends. */
   async start(): Promise<void> {
@@ -282,19 +287,11 @@ export class RunStore {
   /** Cancel on the run indicator: the first click arms it, the second kills the run (spec §9.2). */
   cancel(): void {
     if (!this.active()) return;
-    if (!this.cancelArmed()) {
-      this.cancelArmed.set(true);
-      this.disarm = setTimeout(() => this.disarmCancel(), CANCEL_ARMED_MS);
-      return;
-    }
-    this.disarmCancel();
-    void this.commands.cancelRun();
+    if (this.cancelConfirm.click()) void this.commands.cancelRun();
   }
 
   disarmCancel(): void {
-    if (this.disarm) clearTimeout(this.disarm);
-    this.disarm = null;
-    this.cancelArmed.set(false);
+    this.cancelConfirm.disarm();
   }
 
   /** Opens the Run log on `runId`, or on the newest run. */
