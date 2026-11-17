@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use citadelle_core::{Action, ConfigSet, Settings, Theme};
+use citadelle_core::{Action, ConfigSet, Place, Settings, Theme};
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
 use serde::Serialize;
@@ -113,6 +113,11 @@ impl Config {
             errors,
             warnings: inner.set.warnings(),
         }
+    }
+
+    /// The actions that show in `place`, in place order.
+    pub fn actions_in(&self, place: Place) -> Vec<Action> {
+        self.inner.lock().unwrap().set.actions_in(place)
     }
 
     /// Saves `theme` to the user file (spec §27). A user file that fails to
