@@ -206,6 +206,7 @@ describe('ViewSync', () => {
       stderrTail: [],
       hint: null,
       indexLockLeft: false,
+      message: null,
     });
     await vi.advanceTimersByTimeAsync(QUIET_MS * 10);
 
