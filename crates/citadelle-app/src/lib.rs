@@ -2,6 +2,7 @@
 //! (spec §2). Each command's TypeScript twin lives in `app/src/app/commands`.
 
 mod config;
+mod editor;
 mod files;
 mod launch;
 mod runs;
@@ -10,7 +11,7 @@ mod window;
 
 use std::sync::{Arc, Mutex};
 
-use citadelle_core::{Action, Layout, Place, RecentRepo, Selection, Theme, Trust};
+use citadelle_core::{Action, ActionForm, Layout, Place, RecentRepo, Selection, Theme, Trust};
 use citadelle_git::{
     Commit, CommitDetails, HeadState, HistoryScope, HunkPick, Operation, OperationStep, Repo,
     WorkingDirChanges, WorkingDirCounts,
@@ -316,8 +317,17 @@ async fn commit_box_actions(
     .await
 }
 
-/// The action `id` of `place`, or the error to show. Untrusted repo actions never run.
-fn find_action(config: &Config, place: Option<Place>, id: &str) -> Result<Action, String> {
+/// The action `id` of `place`, or the error to show. Untrusted repo actions
+/// never run. A `draft` is the action editor's form, run by its Test (spec §33.2).
+fn find_action(
+    config: &Config,
+    place: Option<Place>,
+    id: &str,
+    draft: Option<&ActionForm>,
+) -> Result<Action, String> {
+    if let Some(form) = draft {
+        return editor::draft_action(config, form);
+    }
     let action = config
         .actions_for(place)
         .into_iter()
@@ -367,11 +377,12 @@ async fn resolve_command(
     id: String,
     selection: Selection,
     values: InputValues,
+    draft: Option<ActionForm>,
     open: State<'_, OpenRepo>,
     config: State<'_, Config>,
 ) -> Result<String, String> {
     let repo = open.get()?;
-    let action = find_action(&config, place, &id)?;
+    let action = find_action(&config, place, &id, draft.as_ref())?;
     blocking(move || {
         let head = repo.head().map_err(|error| error.to_string())?;
         runs::resolve_action(&action, &repo, head.as_deref(), &selection, &values)
@@ -390,17 +401,22 @@ async fn start_run(
     id: String,
     selection: Selection,
     values: InputValues,
+    draft: Option<ActionForm>,
     app: AppHandle,
     open: State<'_, OpenRepo>,
     config: State<'_, Config>,
     runs: State<'_, Runs>,
 ) -> Result<RunStarted, String> {
     let repo = open.get()?;
-    let action = find_action(&config, place, &id)?;
+    let action = find_action(&config, place, &id, draft.as_ref())?;
     let runs = runs.inner().clone();
     let config = config.inner().clone();
     blocking(move || {
         let started = runs.start(&app, run_id, &action, repo, &selection, &values)?;
+        if draft.is_some() {
+            // A Test runs the form, not the saved action: saving reviews it.
+            return Ok(started);
+        }
         // The window only runs an unreviewed action from its confirm or input
         // dialog, so this run reviewed it (spec §32.2).
         match config.clear_unreviewed(&id) {
@@ -704,7 +720,13 @@ pub fn run() {
             operation,
             start_operation_run,
             mark_resolved,
-            open_file
+            open_file,
+            editor::action_form_view,
+            editor::save_action_form,
+            editor::disable_action,
+            editor::reset_action,
+            editor::action_history,
+            editor::undo_change
         ])
         .run(tauri::generate_context!())
         .expect("error while running Citadelle");

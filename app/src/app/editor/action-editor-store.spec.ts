@@ -1,0 +1,287 @@
+import { TestBed } from '@angular/core/testing';
+
+import { HistoryEntry, Selection } from '../commands/commands';
+import {
+  MockCommands,
+  configView,
+  formView,
+  placedAction,
+  provideMockCommands,
+} from '../commands/mock-commands';
+import { ConfigStore } from '../config-store';
+import { UiCommandHooks } from '../keyboard/ui-command-hooks';
+import { RepoStore } from '../repo-store';
+import { ActionStarter } from '../runs/action-starter';
+import { RunStore } from '../runs/run-store';
+import { ActionEditorStore } from './action-editor-store';
+
+const REPO = { root: 'C:/code/app', gitDir: 'C:/code/app/.git', commonDir: 'C:/code/app/.git' };
+const COMMIT: Selection = { kind: 'commits', shas: ['abc'] };
+const DEPLOY = placedAction({
+  id: 'deploy',
+  layer: 'user',
+  label: 'Deploy',
+  command: 'make deploy',
+  places: ['toolbar'],
+});
+const FETCH = placedAction({ id: 'builtin.fetch', label: 'Fetch' });
+const SCRIPT = placedAction({ id: 'lint', layer: 'repo', label: 'Lint', command: 'npm run lint' });
+
+function change(id: string, changes: Partial<HistoryEntry> = {}): HistoryEntry {
+  return {
+    id,
+    time: '2026-11-17T10:00:00.000Z',
+    writer: 'form',
+    file: 'user',
+    action: 'deploy',
+    before: '',
+    after: '',
+    fields: [],
+    undoable: false,
+    ...changes,
+  };
+}
+
+/** Lets the pending check, history read and saves settle. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 5; i++) {
+    TestBed.tick();
+    await Promise.resolve();
+  }
+}
+
+describe('ActionEditorStore', () => {
+  let mock: MockCommands;
+  let editor: ActionEditorStore;
+
+  beforeEach(async () => {
+    mock = new MockCommands();
+    mock.repos.set('C:/code/app', REPO);
+    mock.pickedFolder = 'C:/code/app';
+    mock.config = configView({ actions: [FETCH, DEPLOY, SCRIPT] });
+    TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
+    const repos = TestBed.inject(RepoStore);
+    await repos.start();
+    await repos.openFolder();
+    await TestBed.inject(ConfigStore).start();
+    await TestBed.inject(RunStore).start();
+    editor = TestBed.inject(ActionEditorStore);
+    mock.calls = [];
+  });
+
+  it('opens a new action with its place ticked and checks it for the selection it opened on', async () => {
+    editor.openNew('commit', COMMIT);
+    await settle();
+
+    expect(editor.title()).toBe('New action');
+    expect(editor.form()?.places).toEqual(['commit']);
+    expect(mock.calls).toContain('actionFormView  new abc');
+  });
+
+  it('fills the id from the label until the id is edited by hand', () => {
+    editor.openNew(null, COMMIT);
+    editor.update({ label: 'Deploy Now' });
+    expect(editor.form()?.id).toBe('deploy-now');
+
+    editor.setId('ship');
+    editor.update({ label: 'Deploy Later' });
+    expect(editor.form()?.id).toBe('ship');
+  });
+
+  it('saves a new action to the user file by default and closes', async () => {
+    editor.openNew(null, COMMIT);
+    editor.update({ label: 'Ship', command: 'make ship' });
+    await settle();
+
+    await editor.save();
+
+    expect(mock.savedForms).toEqual([
+      {
+        form: expect.objectContaining({ id: 'ship', command: 'make ship' }),
+        isNew: true,
+        toRepo: false,
+      },
+    ]);
+    expect(editor.isOpen()).toBe(false);
+  });
+
+  it('blocks Save while the check reports an error', async () => {
+    mock.formView = () => formView({ errors: { command: 'A command is required' } });
+    editor.openNew(null, COMMIT);
+    editor.update({ label: 'Ship' });
+    await settle();
+
+    expect(editor.canSave()).toBe(false);
+    await editor.save();
+    expect(mock.savedForms).toEqual([]);
+  });
+
+  it('keeps the dialog open with the refusal when a save fails', async () => {
+    mock.editorError = 'action "ship" is already in the user file';
+    editor.openNew(null, COMMIT);
+    editor.update({ label: 'Ship', command: 'make ship' });
+    await settle();
+
+    await editor.save();
+
+    expect(editor.isOpen()).toBe(true);
+    expect(editor.error()).toBe('action "ship" is already in the user file');
+  });
+
+  it('edits an action in the file holding it, its id fixed', async () => {
+    editor.openEdit('lint', COMMIT);
+    await settle();
+
+    expect(editor.title()).toBe('Edit action');
+    expect(editor.form()?.command).toBe('npm run lint');
+    expect(editor.toRepo()).toBe(true);
+    editor.setId('other');
+    expect(editor.form()?.id).toBe('lint');
+
+    await editor.save();
+    expect(mock.savedForms[0]).toMatchObject({ isNew: false, toRepo: true });
+  });
+
+  it('saves an edited built-in as an override in the user file', async () => {
+    editor.openEdit('builtin.fetch', COMMIT);
+    await settle();
+    editor.setSaveTo(true);
+
+    expect(editor.builtIn()).toBe(true);
+    expect(editor.toRepo()).toBe(false);
+  });
+
+  it('shows the unreviewed bar for an action an agent changed last', async () => {
+    mock.emitConfig(configView({ actions: [DEPLOY], unreviewed: ['deploy'] }));
+    editor.openEdit('deploy', COMMIT);
+    await settle();
+
+    expect(editor.unreviewed()).toBe(true);
+  });
+
+  it('counts the history and swaps the body for it', async () => {
+    mock.histories['deploy'] = [change('2', { undoable: true }), change('1')];
+    editor.openEdit('deploy', COMMIT);
+    await settle();
+
+    expect(editor.history().length).toBe(2);
+    editor.toggleHistory();
+    expect(editor.tab()).toBe('history');
+  });
+
+  it('undoes a change and reads the history again', async () => {
+    mock.histories['deploy'] = [change('2', { undoable: true })];
+    editor.openEdit('deploy', COMMIT);
+    await settle();
+    mock.calls = [];
+
+    await editor.undo('2');
+
+    expect(mock.calls).toEqual(['undoChange 2', 'actionHistory deploy']);
+  });
+
+  it('shows the undone action once the config reloads', async () => {
+    mock.histories['deploy'] = [change('2', { undoable: true })];
+    editor.openEdit('deploy', COMMIT);
+    await settle();
+
+    await editor.undo('2');
+    mock.emitConfig(configView({ actions: [{ ...DEPLOY, label: 'Deploy (before)' }] }));
+    await settle();
+
+    expect(editor.form()?.label).toBe('Deploy (before)');
+  });
+
+  it('shows why an undo was refused', async () => {
+    mock.histories['deploy'] = [change('2', { undoable: true })];
+    editor.openEdit('deploy', COMMIT);
+    await settle();
+    mock.editorError = 'action "deploy" changed since 2: undo 3 first';
+
+    await editor.undo('2');
+
+    expect(editor.error()).toBe('action "deploy" changed since 2: undo 3 first');
+  });
+
+  it('closes the editor when undoing the creation removes the action', async () => {
+    mock.histories['deploy'] = [change('1', { undoable: true })];
+    editor.openEdit('deploy', COMMIT);
+    await settle();
+    mock.emitConfig(configView({ actions: [FETCH] }));
+
+    await editor.undo('1');
+    await settle();
+
+    expect(editor.isOpen()).toBe(false);
+  });
+
+  it('duplicates an action as a new one with its id suffixed -copy', () => {
+    editor.duplicate('deploy', COMMIT);
+
+    expect(editor.title()).toBe('New action');
+    expect(editor.form()?.id).toBe('deploy-copy');
+  });
+
+  it('disables an action through the config store', async () => {
+    await editor.disable('deploy');
+
+    expect(mock.calls).toEqual(['disableAction deploy']);
+  });
+
+  it('resets a built-in by removing its override', async () => {
+    editor.openEdit('builtin.fetch', COMMIT);
+    await settle();
+
+    await editor.resetToBuiltIn();
+
+    expect(mock.calls).toContain('resetAction builtin.fetch');
+    expect(editor.isOpen()).toBe(false);
+  });
+
+  it("tests the form on the selection it opened on and follows that run's output", async () => {
+    editor.openEdit('deploy', COMMIT);
+    await settle();
+    editor.update({ command: 'make deploy --dry-run' });
+    await settle();
+
+    await editor.test();
+
+    expect(mock.started).toEqual([{ place: null, id: 'deploy', selection: COMMIT, values: {} }]);
+    expect(mock.calls.some((call) => /^startRun \d+ deploy draft$/.test(call))).toBe(true);
+    expect(editor.testRun()?.label).toBe('Deploy');
+  });
+
+  it('asks for inputs before a Test, as a normal run does', async () => {
+    editor.openEdit('deploy', COMMIT);
+    editor.update({
+      inputs: [
+        {
+          name: 'env',
+          type: 'text',
+          title: '',
+          default: '',
+          options: [],
+          value: '',
+          checked: false,
+        },
+      ],
+    });
+    await settle();
+
+    await editor.test();
+
+    expect(TestBed.inject(ActionStarter).dialog()?.kind).toBe('inputs');
+    expect(mock.started).toEqual([]);
+  });
+
+  it('goes back to the actions list when it was opened from there', async () => {
+    const hooks = TestBed.inject(UiCommandHooks);
+    hooks.dialog.set('actions');
+    editor.openEdit('deploy', COMMIT, { fromList: true });
+    expect(hooks.dialog()).toBeNull();
+
+    editor.cancel();
+
+    expect(hooks.dialog()).toBe('actions');
+  });
+});

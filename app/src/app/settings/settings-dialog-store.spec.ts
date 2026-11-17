@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { PlacedAction } from '../commands/commands';
 import {
   MockCommands,
   configView,
@@ -8,6 +7,7 @@ import {
 } from '../commands/mock-commands';
 import { ConfigStore } from '../config-store';
 import { CurrentSelection } from '../current-selection';
+import { ActionEditorStore } from '../editor/action-editor-store';
 import { UiCommandHooks } from '../keyboard/ui-command-hooks';
 import { ViewSync } from '../refresh/view-sync';
 import { SettingsDialogStore } from './settings-dialog-store';
@@ -34,33 +34,7 @@ describe('SettingsDialogStore', () => {
     expect(refreshes).toBe(1);
   });
 
-  it('keeps the latest picked detail when backend responses arrive out of order', async () => {
-    const mock = new MockCommands();
-    const first = placedAction({ id: 'first' });
-    const second = placedAction({ id: 'second' });
-    mock.config = configView({ actions: [first, second] });
-    const replies: ((action: PlacedAction) => void)[] = [];
-    mock.actionDetail = () => new Promise((resolve) => replies.push(resolve));
-    TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
-    await TestBed.inject(ConfigStore).start();
-    const hooks = TestBed.inject(UiCommandHooks);
-    const store = TestBed.inject(SettingsDialogStore);
-    hooks.dialog.set('actions');
-    store.pick('first');
-    TestBed.tick();
-    store.pick('second');
-    TestBed.tick();
-    replies[1](second);
-    await Promise.resolve();
-    replies[0](first);
-    await Promise.resolve();
-    expect(store.detail()?.id).toBe('second');
-    hooks.closeDialog();
-    TestBed.tick();
-    expect(store.detail()).toBeNull();
-  });
-
-  it('inspects an off no-place action for the selection and follows config reloads without running it', async () => {
+  it('opens the action editor on the picked action, even an off no-place one', async () => {
     const mock = new MockCommands();
     const action = placedAction({ id: 'off', enabled: false, places: [], ai: true });
     mock.config = configView({ actions: [action] });
@@ -69,22 +43,28 @@ describe('SettingsDialogStore', () => {
     const hooks = TestBed.inject(UiCommandHooks);
     const selection = TestBed.inject(CurrentSelection);
     const store = TestBed.inject(SettingsDialogStore);
+    const editor = TestBed.inject(ActionEditorStore);
     hooks.dialog.set('actions');
     selection.set({ kind: 'files', files: ['one.txt'], sha: null });
+
     store.pick('off');
-    TestBed.tick();
-    await Promise.resolve();
-    expect(store.detail()?.id).toBe('off');
-    expect(store.marks()).toEqual(['off', 'AI actions are off']);
-    mock.emitConfig(configView({ actions: [{ ...action, label: 'Renamed', enabled: true }] }));
-    TestBed.tick();
-    await Promise.resolve();
-    expect(store.detail()?.label).toBe('Renamed');
-    expect(store.marks()).toEqual(['AI actions are off']);
+
+    expect(editor.form()?.id).toBe('off');
+    expect(editor.selection()).toEqual({ kind: 'files', files: ['one.txt'], sha: null });
+    expect(hooks.dialog()).toBeNull();
     expect(mock.started).toEqual([]);
-    expect(mock.calls).toContain('actionDetail off files one.txt');
-    hooks.closeDialog();
-    TestBed.tick();
-    expect(store.detail()).toBeNull();
+    editor.cancel();
+    expect(hooks.dialog()).toBe('actions');
+  });
+
+  it('opens a blank editor from New action', () => {
+    TestBed.configureTestingModule({ providers: provideMockCommands() });
+    const store = TestBed.inject(SettingsDialogStore);
+    const editor = TestBed.inject(ActionEditorStore);
+
+    store.newAction();
+
+    expect(editor.title()).toBe('New action');
+    expect(editor.form()?.places).toEqual([]);
   });
 });

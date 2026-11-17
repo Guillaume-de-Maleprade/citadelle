@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Selection } from '../commands/commands';
 import { MockCommands, placedAction, provideMockCommands } from '../commands/mock-commands';
 import { RepoStore } from '../repo-store';
+import { formOf } from '../editor/action-form';
 import { ActionStarter } from './action-starter';
 import { RunStore } from './run-store';
 
@@ -78,6 +79,19 @@ describe('ActionStarter', () => {
       { place: 'commit', id: 'revert', selection: COMMIT, values: {} },
     ]);
     expect(runs.active()?.label).toBe('Revert');
+  });
+
+  it("runs the editor's draft through the same dialogs and reports its run id", async () => {
+    const draft = formOf(RESET);
+    const runIds: number[] = [];
+
+    await starter.request(null, RESET, COMMIT, { draft, onRun: (runId) => runIds.push(runId) });
+    expect(starter.dialog()?.kind).toBe('inputs');
+    expect(mock.calls).toContain('resolveCommand null reset-to draft');
+    await starter.confirm();
+
+    expect(mock.calls.some((call) => /^startRun \d+ reset-to draft$/.test(call))).toBe(true);
+    expect(runIds).toEqual([runs.log()[0].runId]);
   });
 
   it('never starts or asks for a greyed-out action', async () => {

@@ -55,6 +55,7 @@ const EDGE = 8;
               [attr.aria-disabled]="menus.reason(action) !== null"
               [title]="tip(action)"
               (click)="menus.choose(action)"
+              (contextmenu)="$event.preventDefault(); $event.stopPropagation(); menus.openEntry({ x: $event.clientX, y: $event.clientY }, action)"
             >
               <app-icon [name]="icon(action)" />
               <span class="label">{{ action.label }}</span>
@@ -70,6 +71,13 @@ const EDGE = 8;
               <div class="note">No actions here</div>
             }
           }
+        }
+        @if (menu.footer; as footer) {
+          <div class="separator" role="separator"></div>
+          <button class="item new" type="button" role="menuitem" (click)="menus.chooseEntry(footer)">
+            <app-icon name="edit" />
+            <span class="label">{{ footer.label }}</span>
+          </button>
         }
       </div>
     }
@@ -128,6 +136,12 @@ const EDGE = 8;
     }
     .more {
       color: var(--muted);
+    }
+    .item.new {
+      color: var(--muted);
+    }
+    .item.new:hover {
+      color: var(--text);
     }
     .separator {
       height: 1px;

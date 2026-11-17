@@ -4,6 +4,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-dialog';
 
 import type {
+  ActionForm,
+  FormView,
+  HistoryEntry,
   Commands,
   BranchTreeSnapshot,
   BranchTreeState,
@@ -189,8 +192,9 @@ export class TauriCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
+    draft: ActionForm | null = null,
   ): Promise<string> {
-    return invoke<string>('resolve_command', { place, id, selection, values });
+    return invoke<string>('resolve_command', { place, id, selection, values, draft });
   }
 
   startRun(
@@ -199,8 +203,38 @@ export class TauriCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
+    draft: ActionForm | null = null,
   ): Promise<RunStarted> {
-    return invoke<RunStarted>('start_run', { runId, place, id, selection, values });
+    return invoke<RunStarted>('start_run', { runId, place, id, selection, values, draft });
+  }
+
+  actionFormView(
+    form: ActionForm,
+    isNew: boolean,
+    toRepo: boolean,
+    selection: Selection,
+  ): Promise<FormView> {
+    return invoke<FormView>('action_form_view', { form, isNew, toRepo, selection });
+  }
+
+  saveActionForm(form: ActionForm, isNew: boolean, toRepo: boolean): Promise<void> {
+    return invoke<void>('save_action_form', { form, isNew, toRepo });
+  }
+
+  disableAction(id: string): Promise<void> {
+    return invoke<void>('disable_action', { id });
+  }
+
+  resetAction(id: string): Promise<void> {
+    return invoke<void>('reset_action', { id });
+  }
+
+  actionHistory(id: string): Promise<HistoryEntry[]> {
+    return invoke<HistoryEntry[]>('action_history', { id });
+  }
+
+  undoChange(changeId: string): Promise<void> {
+    return invoke<void>('undo_change', { changeId });
   }
 
   localBranches(): Promise<string[]> {

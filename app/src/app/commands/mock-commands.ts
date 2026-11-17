@@ -1,4 +1,7 @@
 import {
+  ActionForm,
+  FormView,
+  HistoryEntry,
   Commands,
   BranchTreeSnapshot,
   BranchTreeState,
@@ -56,6 +59,19 @@ export function placedAction(changes: Partial<PlacedAction> = {}): PlacedAction 
     resolved: 'git fetch --all --prune',
     greyed: null,
     unreviewed: false,
+    ...changes,
+  };
+}
+
+/** A form check with nothing to report and a runnable preview. */
+export function formView(changes: Partial<FormView> = {}): FormView {
+  return {
+    errors: {},
+    warnings: {},
+    alwaysGreyed: [],
+    unfillable: [],
+    overrideFields: null,
+    preview: { parts: [{ kind: 'text', text: 'make' }], status: 'Runnable' },
     ...changes,
   };
 }
@@ -226,9 +242,58 @@ export class MockCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
+    draft: ActionForm | null = null,
   ): Promise<string> {
-    this.calls.push(`resolveCommand ${place} ${id}`);
+    this.calls.push(`resolveCommand ${place} ${id}${draft ? ' draft' : ''}`);
     return this.resolver(id, values);
+  }
+
+  /** What `actionFormView` answers for a form. */
+  formView: (form: ActionForm, isNew: boolean) => FormView = () => formView();
+  /** Every saved form, in order. */
+  savedForms: { form: ActionForm; isNew: boolean; toRepo: boolean }[] = [];
+  /** When set, the next editor write fails with this message (once). */
+  editorError: string | null = null;
+  /** What `actionHistory` answers, by action id. */
+  histories: Record<string, HistoryEntry[]> = {};
+
+  async actionFormView(
+    form: ActionForm,
+    isNew: boolean,
+    toRepo: boolean,
+    selection: Selection,
+  ): Promise<FormView> {
+    this.calls.push(`actionFormView ${form.id} ${isNew ? 'new' : 'edit'} ${describe(selection)}`);
+    return this.formView(form, isNew);
+  }
+
+  async saveActionForm(form: ActionForm, isNew: boolean, toRepo: boolean): Promise<void> {
+    this.editorWrite(`saveActionForm ${form.id}`);
+    this.savedForms.push({ form: structuredClone(form), isNew, toRepo });
+  }
+
+  async disableAction(id: string): Promise<void> {
+    this.editorWrite(`disableAction ${id}`);
+  }
+
+  async resetAction(id: string): Promise<void> {
+    this.editorWrite(`resetAction ${id}`);
+  }
+
+  async actionHistory(id: string): Promise<HistoryEntry[]> {
+    this.calls.push(`actionHistory ${id}`);
+    return this.histories[id] ?? [];
+  }
+
+  async undoChange(changeId: string): Promise<void> {
+    this.editorWrite(`undoChange ${changeId}`);
+  }
+
+  private editorWrite(call: string): void {
+    this.calls.push(call);
+    const error = this.editorError;
+    this.editorError = null;
+    if (error) throw error;
   }
 
   /** The commit box's actions (`placed['commit-box']`). */
@@ -259,8 +324,9 @@ export class MockCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
+    draft: ActionForm | null = null,
   ): Promise<RunStarted> {
-    this.calls.push(`startRun ${runId} ${id}`);
+    this.calls.push(`startRun ${runId} ${id}${draft ? ' draft' : ''}`);
     this.started.push({ place, id, selection, values });
     if (this.startError) throw this.startError;
     const action = Object.values(this.placed)

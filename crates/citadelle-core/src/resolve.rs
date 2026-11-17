@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{Input, InputKind};
 
@@ -143,6 +143,79 @@ pub fn resolve(command: &str, multi: bool, context: &Context) -> Result<String, 
     }
     resolved.push_str(rest);
     Ok(resolved)
+}
+
+/// One piece of a previewed command (spec §33.2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Part {
+    /// Command text as written.
+    Text { text: String },
+    /// A variable and the quoted value it takes.
+    Filled { name: String, text: String },
+    /// A variable the selection can't fill.
+    Missing { name: String },
+}
+
+/// The editor's preview: the command with each variable filled or marked
+/// missing, and its status line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    pub parts: Vec<Part>,
+    /// "Runnable", "Greyed out: needs ${x}" or "Greyed out: several items selected".
+    pub status: String,
+}
+
+/// `command` as `resolve` fills it, piece by piece, for the editor's preview.
+pub fn preview(command: &str, multi: bool, context: &Context) -> Preview {
+    let plural = context.selection.plural();
+    let mut parts = Vec::new();
+    let mut greyed = None;
+    let mut rest = command;
+    while let Some(start) = rest.find("${") {
+        let after = &rest[start + 2..];
+        let Some(end) = after.find('}') else { break };
+        let name = &after[..end];
+        if start > 0 {
+            parts.push(Part::Text {
+                text: rest[..start].to_owned(),
+            });
+        }
+        let too_many = !multi && plural.is_some_and(|names| names.contains(&name));
+        match values(name, context).filter(|_| !too_many) {
+            Some(values) => parts.push(Part::Filled {
+                name: name.to_owned(),
+                text: values
+                    .iter()
+                    .map(|value| quote(value))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            }),
+            None => {
+                greyed.get_or_insert(if too_many {
+                    Greyed::OneItemOnly
+                } else {
+                    Greyed::Needs(name.to_owned())
+                });
+                parts.push(Part::Missing {
+                    name: name.to_owned(),
+                });
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    if !rest.is_empty() {
+        parts.push(Part::Text {
+            text: rest.to_owned(),
+        });
+    }
+    let status = match greyed {
+        None => "Runnable".to_owned(),
+        Some(Greyed::Needs(name)) => format!("Greyed out: needs ${{{name}}}"),
+        Some(Greyed::OneItemOnly) => "Greyed out: several items selected".to_owned(),
+    };
+    Preview { parts, status }
 }
 
 /// The values `${name}` takes, or `None` when it can't be filled.

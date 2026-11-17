@@ -21,7 +21,8 @@ pub(crate) const ICONS: &[&str] = &[
 ];
 
 /// Variables every command may use, whatever its place (spec §6.2, §6.3).
-const BUILT_IN_VARIABLES: &[&str] = &["repo", "head", "sha", "shas", "file", "files", "branch"];
+pub(crate) const BUILT_IN_VARIABLES: &[&str] =
+    &["repo", "head", "sha", "shas", "file", "files", "branch"];
 
 pub(crate) const ACTION_KEYS: &[&str] = &[
     "id",
@@ -471,7 +472,7 @@ fn string(value: &Value) -> Option<String> {
 }
 
 /// `[a-z0-9][a-z0-9-]*` (spec §6.1).
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     let mut chars = id.chars();
     chars
         .next()
@@ -487,7 +488,7 @@ fn valid_input_name(name: &str) -> bool {
 }
 
 /// The `${name}` tokens in a command, in order.
-fn variables(command: &str) -> Vec<&str> {
+pub(crate) fn variables(command: &str) -> Vec<&str> {
     let mut names = Vec::new();
     let mut rest = command;
     while let Some(start) = rest.find("${") {

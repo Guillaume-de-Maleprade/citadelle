@@ -1,6 +1,7 @@
 import { Service, inject, signal } from '@angular/core';
 
 import {
+  ActionForm,
   Commands,
   Input,
   InputValues,
@@ -30,10 +31,18 @@ export interface StartDialog {
   unreviewed: boolean;
 }
 
+/** A run of the action editor's form rather than a saved action (its Test, spec §33.2). */
+export interface DraftRun {
+  draft: ActionForm;
+  /** Called with the run's id once it is in the Run log. */
+  onRun: (runId: number) => void;
+}
+
 interface Pending {
   place: LaunchPlace;
   action: PlacedAction;
   selection: Selection;
+  test: DraftRun | null;
 }
 
 /** Each input's starting value: its default, else empty, a choice's first option, unticked. */
@@ -72,12 +81,17 @@ export class ActionStarter {
   private resolving = 0;
 
   /** Clicking `action` in `place`, with the selection of the pane it was clicked in. */
-  async request(place: LaunchPlace, action: PlacedAction, selection: Selection): Promise<void> {
+  async request(
+    place: LaunchPlace,
+    action: PlacedAction,
+    selection: Selection,
+    test: DraftRun | null = null,
+  ): Promise<void> {
     if (this.runs.reason(action) !== null) return;
     if (action.inputs.length === 0 && !action.confirm && !action.unreviewed) {
-      return this.runs.run(action, { place, selection, values: {} });
+      return this.runs.run(action, { place, selection, values: {}, test });
     }
-    this.pending = { place, action, selection };
+    this.pending = { place, action, selection, test };
     const inputs = action.inputs.length > 0;
     this.dialog.set({
       kind: inputs ? 'inputs' : 'confirm',
@@ -113,7 +127,12 @@ export class ActionStarter {
     this.close();
     await this.runs.run(
       pending.action,
-      { place: pending.place, selection: pending.selection, values: dialog.values },
+      {
+        place: pending.place,
+        selection: pending.selection,
+        values: dialog.values,
+        test: pending.test,
+      },
       dialog.command,
     );
   }
@@ -142,6 +161,7 @@ export class ActionStarter {
         pending.action.id,
         pending.selection,
         values,
+        pending.test?.draft ?? null,
       );
     } catch (message) {
       reason = String(message);
