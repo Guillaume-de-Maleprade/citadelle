@@ -1,12 +1,14 @@
 import { Component, OnInit, inject } from '@angular/core';
 
 import { HistoryList } from './history-list/history-list';
+import { Icon } from './icon/icon';
 import { RepoStore } from './repo-store';
+import { ThemeStore } from './theme';
 import { TitleBar } from './title-bar/title-bar';
 
 @Component({
   selector: 'app-root',
-  imports: [TitleBar, HistoryList],
+  imports: [TitleBar, HistoryList, Icon],
   template: `
     <app-title-bar [repoName]="store.repoName()" (openFolder)="store.openFolder()" />
     <main class="body">
@@ -31,7 +33,9 @@ import { TitleBar } from './title-bar/title-bar';
     @if (store.toast(); as toast) {
       <div class="toast" role="status">
         <span>{{ toast }}</span>
-        <button type="button" aria-label="Dismiss" (click)="store.dismissToast()">✕</button>
+        <button type="button" aria-label="Dismiss" (click)="store.dismissToast()">
+          <app-icon name="close" />
+        </button>
       </div>
     }
   `,
@@ -45,14 +49,12 @@ import { TitleBar } from './title-bar/title-bar';
       flex: 1;
       min-height: 0;
       display: flex;
-      padding: 0 5px 5px;
+      gap: var(--gap);
+      padding: 0 var(--gap) var(--gap);
     }
     .card {
       flex: 1;
       min-width: 0;
-      background: var(--panel);
-      border-radius: 9px;
-      box-shadow: var(--shadow);
     }
     .empty,
     .message {
@@ -64,15 +66,6 @@ import { TitleBar } from './title-bar/title-bar';
       color: var(--warn);
       font-size: 15px;
     }
-    .primary {
-      border: 0;
-      border-radius: 999px;
-      padding: 8px 20px;
-      background: var(--accent);
-      color: var(--on-accent);
-      font: inherit;
-      cursor: pointer;
-    }
     .toast {
       position: fixed;
       right: 16px;
@@ -82,12 +75,14 @@ import { TitleBar } from './title-bar/title-bar';
       gap: 12px;
       max-width: 420px;
       padding: 10px 14px;
-      border-radius: 9px;
+      border-radius: var(--radius-lg);
       border-left: 4px solid var(--del-text);
       background: var(--panel);
       box-shadow: var(--shadow);
     }
     .toast button {
+      display: inline-flex;
+      padding: 2px;
       border: 0;
       background: transparent;
       color: var(--muted);
@@ -97,6 +92,8 @@ import { TitleBar } from './title-bar/title-bar';
 })
 export class App implements OnInit {
   protected readonly store = inject(RepoStore);
+  // Applies the app default theme to the document from the first frame on.
+  protected readonly theme = inject(ThemeStore);
 
   ngOnInit(): void {
     void this.store.start();
