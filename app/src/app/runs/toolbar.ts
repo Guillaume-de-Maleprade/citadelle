@@ -3,7 +3,9 @@ import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { PlacedAction } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { IconName, isIconName } from '../icon/icon-set';
-import { RunStore, tooltip } from './run-store';
+import { RepoStore } from '../repo-store';
+import { ActionStarter } from './action-starter';
+import { RunStore, selectionOf, tooltip } from './run-store';
 
 /**
  * The toolbar actions in the top bar (spec §20): one button per action, icon
@@ -21,7 +23,7 @@ import { RunStore, tooltip } from './run-store';
         [class.greyed]="runs.reason(action) !== null"
         [attr.aria-disabled]="runs.reason(action) !== null"
         [title]="tip(action)"
-        (click)="runs.run(action)"
+        (click)="start(action)"
       >
         <app-icon [name]="icon(action)" />
         <span>{{ action.label }}</span>
@@ -153,6 +155,8 @@ import { RunStore, tooltip } from './run-store';
 })
 export class Toolbar implements OnDestroy {
   protected readonly runs = inject(RunStore);
+  private readonly repos = inject(RepoStore);
+  private readonly starter = inject(ActionStarter);
 
   private readonly now = signal(Date.now());
   private readonly ticker = setInterval(() => this.now.set(Date.now()), 1000);
@@ -168,6 +172,11 @@ export class Toolbar implements OnDestroy {
 
   ngOnDestroy(): void {
     clearInterval(this.ticker);
+  }
+
+  /** Clicking a toolbar action starts a run on the current selection (spec §9.1, §20). */
+  protected start(action: PlacedAction): void {
+    void this.starter.request('toolbar', action, selectionOf(this.repos.selectedShas()));
   }
 
   protected tip(action: PlacedAction): string {

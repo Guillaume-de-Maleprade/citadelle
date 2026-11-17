@@ -5,6 +5,7 @@ import { FileDiffCard } from '../diff/file-diff';
 import { Divider } from '../divider/divider';
 import { Icon } from '../icon/icon';
 import { LayoutStore } from '../layout-store';
+import { MenuStore } from '../menus/menu-store';
 import { ZonesStore } from './zones-store';
 
 /** The Unstaged | Staged divider's name in app state, and its default share. */
@@ -30,6 +31,7 @@ interface ZoneView {
     tabindex: '-1',
     'aria-label': 'Working-directory changes',
     '(document:pointerup)': 'dragging = false',
+    '(contextmenu)': 'onBackgroundMenu($event)',
   },
   template: `
     <header class="pane-head">
@@ -87,6 +89,7 @@ interface ZoneView {
                     shift: $event.shiftKey,
                   })
                 "
+                (headerMenu)="onFileMenu($event, view.zone, file)"
                 (fileAction)="zones.moveFile(view.zone, file)"
                 (hunkAction)="zones.moveHunk(view.zone, file, $event)"
                 (linePress)="
@@ -200,6 +203,7 @@ interface ZoneView {
 export class ZonesPane {
   protected readonly zones = inject(ZonesStore);
   protected readonly layout = inject(LayoutStore);
+  private readonly menus = inject(MenuStore);
   protected readonly ZONES_DIVIDER = ZONES_DIVIDER;
   /** True while a gutter drag is picking lines. */
   protected dragging = false;
@@ -225,6 +229,29 @@ export class ZonesPane {
       },
     ];
   });
+
+  /**
+   * A file's context menu (spec §16.3): the built-in Stage/Unstage first,
+   * then the `file` actions for the zone's selected files.
+   */
+  protected onFileMenu(event: MouseEvent, zone: Zone, file: ZoneFile): void {
+    const files = this.zones.menuFiles(zone, file.path);
+    const label = zone === 'unstaged' ? 'Stage file' : 'Unstage file';
+    const entries = [{ label, run: () => void this.zones.moveFile(zone, file) }];
+    void this.menus.open(
+      { x: event.clientX, y: event.clientY },
+      'file',
+      { kind: 'files', files, sha: null },
+      entries,
+    );
+  }
+
+  /** The changes pane's background menu: the `working` place (spec §6.2). */
+  protected onBackgroundMenu(event: MouseEvent): void {
+    event.preventDefault();
+    if (event.target instanceof Element && event.target.closest('app-file-diff')) return;
+    void this.menus.open({ x: event.clientX, y: event.clientY }, 'working', { kind: 'nothing' });
+  }
 
   protected isSelected(zone: Zone, path: string): boolean {
     const files = this.zones.files();

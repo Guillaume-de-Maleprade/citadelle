@@ -28,7 +28,12 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
   imports: [Icon],
   host: { '[class.picked]': 'selected()' },
   template: `
-    <header class="head" [class.clickable]="!!zone()" (click)="zone() && headerClick.emit($event)">
+    <header
+      class="head"
+      [class.clickable]="!!zone()"
+      (click)="zone() && headerClick.emit($event)"
+      (contextmenu)="$event.preventDefault(); $event.stopPropagation(); headerMenu.emit($event)"
+    >
       <button
         class="fold"
         type="button"
@@ -327,6 +332,8 @@ export class FileDiffCard {
   readonly fileAction = output<void>();
   readonly hunkAction = output<number>();
   readonly headerClick = output<MouseEvent>();
+  /** Right-click on the header: the file's context menu (spec §6.2 `file`). */
+  readonly headerMenu = output<MouseEvent>();
   readonly linePress = output<{ at: LinePoint; shift: boolean }>();
   readonly lineDrag = output<LinePoint>();
 

@@ -1,6 +1,6 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 
-import { CommitDetails } from '../commands/commands';
+import { CommitDetails, FileDiff, RefChip } from '../commands/commands';
 import { FileDiffCard } from '../diff/file-diff';
 import { Icon } from '../icon/icon';
 import { absoluteDate } from '../relative-time';
@@ -16,7 +16,7 @@ import { absoluteDate } from '../relative-time';
   host: { tabindex: '-1', 'aria-label': 'Commit details' },
   template: `
     @if (details(); as commit) {
-      <header class="header">
+      <header class="header" (contextmenu)="onMenu($event)">
         <h2 class="subject">{{ commit.subject }}</h2>
         @if (body()) {
           <pre class="body">{{ body() }}</pre>
@@ -65,9 +65,12 @@ import { absoluteDate } from '../relative-time';
             <dt>Refs</dt>
             <dd>
               @for (ref of commit.refs; track ref.kind + ref.name) {
-                <span class="chip {{ ref.kind }}" [class.head]="ref.kind === 'local' && ref.head">{{
-                  ref.name
-                }}</span>
+                <span
+                  class="chip {{ ref.kind }}"
+                  [class.head]="ref.kind === 'local' && ref.head"
+                  (contextmenu)="onRefMenu($event, ref)"
+                  >{{ ref.name }}</span
+                >
               }
             </dd>
           }
@@ -75,7 +78,7 @@ import { absoluteDate } from '../relative-time';
       </header>
       <section class="files" aria-label="Changed files">
         @for (file of commit.files; track file.path) {
-          <app-file-diff [file]="file" />
+          <app-file-diff [file]="file" (headerMenu)="fileMenu.emit({ event: $event, file })" />
         } @empty {
           <div class="note">No changed files</div>
         }
@@ -189,6 +192,12 @@ export class CommitDetailsPane {
 
   /** A parent SHA was clicked: select that commit (spec §15). */
   readonly selectParent = output<string>();
+  /** Right-click on the header: the `commit` menu for this commit (spec §6.2). */
+  readonly commitMenu = output<MouseEvent>();
+  /** Right-click on a ref chip. */
+  readonly refMenu = output<{ event: MouseEvent; ref: RefChip }>();
+  /** Right-click on a file header: the `file` menu with `${sha}` filled (spec §15). */
+  readonly fileMenu = output<{ event: MouseEvent; file: FileDiff }>();
 
   protected readonly absoluteDate = absoluteDate;
   protected readonly copied = signal(false);
@@ -198,6 +207,17 @@ export class CommitDetailsPane {
     const newline = message.indexOf('\n');
     return newline < 0 ? '' : message.slice(newline + 1).trim();
   });
+
+  protected onMenu(event: MouseEvent): void {
+    event.preventDefault();
+    this.commitMenu.emit(event);
+  }
+
+  protected onRefMenu(event: MouseEvent, ref: RefChip): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.refMenu.emit({ event, ref });
+  }
 
   protected async copy(sha: string): Promise<void> {
     try {
