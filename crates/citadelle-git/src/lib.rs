@@ -1,5 +1,6 @@
 //! Every call to `git` (spec §3).
 
+mod diff;
 mod error;
 mod log;
 pub mod process;
