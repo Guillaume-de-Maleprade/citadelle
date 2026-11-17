@@ -1,0 +1,41 @@
+import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { open } from '@tauri-apps/plugin-dialog';
+
+import type { Commands, Commit, GitCheck, Repo } from './commands';
+
+/** `Commands` over Tauri's `invoke`; command names match `crates/citadelle-app/src/lib.rs`. */
+export class TauriCommands implements Commands {
+  async checkGit(): Promise<GitCheck> {
+    try {
+      return { ok: true, version: await invoke<string>('check_git') };
+    } catch (message) {
+      return { ok: false, message: String(message) };
+    }
+  }
+
+  openRepo(path: string): Promise<Repo> {
+    return invoke<Repo>('open_repo', { path });
+  }
+
+  historyPage(skip: number): Promise<Commit[]> {
+    return invoke<Commit[]>('history_page', { skip });
+  }
+
+  async pickFolder(): Promise<string | null> {
+    const picked = await open({ directory: true, multiple: false, title: 'Open a repo' });
+    return typeof picked === 'string' ? picked : null;
+  }
+
+  minimizeWindow(): Promise<void> {
+    return getCurrentWindow().minimize();
+  }
+
+  toggleMaximizeWindow(): Promise<void> {
+    return getCurrentWindow().toggleMaximize();
+  }
+
+  closeWindow(): Promise<void> {
+    return getCurrentWindow().close();
+  }
+}

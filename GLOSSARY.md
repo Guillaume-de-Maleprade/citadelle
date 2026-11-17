@@ -133,6 +133,10 @@ _Avoid_: Auth error, credential prompt
 Reloading the window's views from the repo after it changed, whether the change came from the app or from outside it; a _full refresh_ reloads every view at once.
 _Avoid_: Reload, sync, poll
 
+**History scope**:
+Which commits the history list shows: the current branch's history by default, or one other branch's while the user is viewing it from the branch tree.
+_Avoid_: Filter, view, log range
+
 **Pane**:
 A self-contained part of the main window with its own divider: the branch tree, the history list, the commit details, the working-directory changes, or the commit box. The top bar and the repo file banner are not panes.
 _Avoid_: Panel, view, section

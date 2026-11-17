@@ -1,0 +1,33 @@
+/* Crest dark tokens (spec §13.1). Slice 3 adds the light theme and the rest of the look. */
+:root {
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --head: 'Sitka Subheading', 'Sitka Text', Georgia, serif;
+  --mono: 'Cascadia Code', Consolas, monospace;
+  --bg: #100e22;
+  --panel: #1a1834;
+  --panel2: #221f40;
+  --line: #2f2b52;
+  --text: #e8e5f5;
+  --muted: #9893b8;
+  --accent: #b6a4ff;
+  --on-accent: #17142e;
+  --accent-soft: #2e2860;
+  --warn: #e6b84a;
+  --warn-soft: #3a3018;
+  --del-text: #ff9db0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 13px var(--font);
+  overflow: hidden;
+}
