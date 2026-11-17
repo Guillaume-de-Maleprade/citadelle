@@ -93,7 +93,8 @@ pub(crate) fn parse_raw(output: &[u8]) -> Vec<RawEntry> {
         .map(|field| String::from_utf8_lossy(field).into_owned());
     let mut entries = Vec::new();
     while let Some(info) = fields.next() {
-        let Some(info) = info.strip_prefix(':') else {
+        // `--format=` may leave a blank line before the first entry.
+        let Some(info) = info.trim_start().strip_prefix(':') else {
             continue;
         };
         let parts: Vec<&str> = info.split(' ').collect();
@@ -161,6 +162,33 @@ pub(crate) fn pair(entries: Vec<RawEntry>, sections: Vec<PatchSection>) -> Vec<F
             }
         })
         .collect()
+}
+
+/// The blob ids of the binary files among `files`, which pair one to one
+/// with `entries`.
+pub(crate) fn binary_blobs<'a>(files: &[FileDiff], entries: &'a [RawEntry]) -> Vec<&'a str> {
+    files
+        .iter()
+        .zip(entries)
+        .filter(|(file, _)| file.binary.is_some())
+        .flat_map(|(_, entry)| [entry.old_blob.as_deref(), entry.new_blob.as_deref()])
+        .flatten()
+        .collect()
+}
+
+/// Fills the binary files' sizes from `sizes` (by blob id).
+pub(crate) fn fill_sizes(
+    files: &mut [FileDiff],
+    entries: &[RawEntry],
+    sizes: &HashMap<String, u64>,
+) {
+    for (file, entry) in files.iter_mut().zip(entries) {
+        if let Some(binary) = &mut file.binary {
+            let size = |blob: &Option<String>| blob.as_ref().and_then(|b| sizes.get(b).copied());
+            binary.old_size = size(&entry.old_blob);
+            binary.new_size = size(&entry.new_blob);
+        }
+    }
 }
 
 /// Parses `git cat-file --batch-check` output (`<id> <type> <size>` lines)
