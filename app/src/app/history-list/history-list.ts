@@ -41,7 +41,7 @@ import { absoluteDate, relativeTime } from '../relative-time';
       display: flex;
       align-items: center;
       gap: 8px;
-      height: 32px;
+      height: var(--row);
       padding: 0 12px;
       border-bottom: 1px solid var(--line);
       white-space: nowrap;

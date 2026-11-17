@@ -1,8 +1,16 @@
-/* Crest dark tokens (spec §13.1). Slice 3 adds the light theme and the rest of the look. */
+/* The Crest look (spec §13). ThemeStore sets <html data-theme>. */
 :root {
   --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --head: 'Sitka Subheading', 'Sitka Text', Georgia, serif;
   --mono: 'Cascadia Code', Consolas, monospace;
+  --radius: 6px; /* controls and hunks */
+  --radius-lg: 9px; /* panes and banners */
+  --gap: 5px; /* between floating cards */
+  --row: 32px; /* history rows */
+}
+
+:root,
+:root[data-theme='dark'] {
   --bg: #100e22;
   --panel: #1a1834;
   --panel2: #221f40;
@@ -12,11 +20,44 @@
   --accent: #b6a4ff;
   --on-accent: #17142e;
   --accent-soft: #2e2860;
+  --accent2: #e6b84a;
   --warn: #e6b84a;
   --warn-soft: #3a3018;
+  --add: #17321f;
+  --add-text: #8fe0a4;
+  --del: #3a1a26;
   --del-text: #ff9db0;
+  --sel: #4a4220;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --bg: #ecebf4;
+  --panel: #ffffff;
+  --panel2: #f2f0f8;
+  --line: #e0dcec;
+  --text: #1d1a33;
+  --muted: #6e6a86;
+  --accent: #463c9e;
+  --on-accent: #ffffff;
+  --accent-soft: #e7e3fa;
+  --accent2: #b8861c;
+  --warn: #b8861c;
+  --warn-soft: #f8edd2;
+  --add: #e2f4e6;
+  --add-text: #2a7a40;
+  --del: #fbe3e6;
+  --del-text: #b23a4c;
+  --sel: #fbefc0;
+  --shadow: 0 1px 2px rgba(30, 20, 80, 0.06), 0 6px 20px rgba(30, 20, 80, 0.07);
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 html,
@@ -28,6 +69,53 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font: 13px var(--font);
+  font: 13px/1.4 var(--font);
   overflow: hidden;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--head);
+}
+
+code,
+kbd,
+.mono {
+  font-family: var(--mono);
+}
+
+/* A pane or banner: a floating card on the window background. */
+.card {
+  background: var(--panel);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border-radius: var(--radius);
+}
+
+/* Pill-shaped primary button. */
+button.primary {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 18px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Armed two-click confirms. */
+button.danger {
+  border: 0;
+  padding: 4px 12px;
+  background: var(--del-text);
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
 }
