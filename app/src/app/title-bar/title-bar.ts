@@ -53,7 +53,7 @@ import { Commands } from '../commands/commands';
     }
     .repo {
       border: 0;
-      border-radius: 6px;
+      border-radius: var(--radius);
       padding: 3px 8px;
       background: transparent;
       color: var(--text);
