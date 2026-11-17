@@ -176,6 +176,9 @@ pub struct Action {
     pub output: Output,
     pub timeout: Option<u64>,
     pub ai: bool,
+    /// It comes from an untrusted or ignored repo file: it shows greyed out
+    /// and never runs (spec §8).
+    pub untrusted: bool,
 }
 
 impl Action {
@@ -198,6 +201,7 @@ impl Action {
             output: Output::Log,
             timeout: None,
             ai: false,
+            untrusted: false,
         };
         action.apply(entry);
         action
