@@ -1,0 +1,81 @@
+import { Service, inject, signal } from '@angular/core';
+
+import { Commands, Place, PlacedAction, Selection } from '../commands/commands';
+import { ActionStarter } from '../runs/action-starter';
+import { RunStore } from '../runs/run-store';
+
+/** A UI-built menu entry (Stage file, …), listed before the place's actions. */
+export interface MenuEntry {
+  label: string;
+  run: () => void;
+}
+
+/** The context menu showing. */
+export interface ContextMenu {
+  /** Where it opened, in window pixels. */
+  at: { x: number; y: number };
+  place: Place;
+  /** Filled from the pane the menu opened in (spec §20). */
+  selection: Selection;
+  entries: MenuEntry[];
+  /** The place's actions in place order; `null` until read. */
+  actions: PlacedAction[] | null;
+}
+
+/**
+ * The `commit`, `working`, `file` and `branch` context menus (spec §20): the
+ * UI-built entries first, then the place's actions in place order, greyed-out
+ * ones kept with their reason. One menu at a time.
+ */
+@Service()
+export class MenuStore {
+  private readonly commands = inject(Commands);
+  private readonly runs = inject(RunStore);
+  private readonly starter = inject(ActionStarter);
+
+  readonly menu = signal<ContextMenu | null>(null);
+
+  /** Bumped by every open and close, so a late answer is dropped. */
+  private generation = 0;
+
+  async open(
+    at: { x: number; y: number },
+    place: Place,
+    selection: Selection,
+    entries: MenuEntry[] = [],
+  ): Promise<void> {
+    const generation = ++this.generation;
+    this.menu.set({ at, place, selection, entries, actions: null });
+    let actions: PlacedAction[] = [];
+    try {
+      actions = await this.commands.placeActions(place, selection);
+    } catch {
+      // The UI-built entries still show.
+    }
+    const menu = this.menu();
+    if (generation === this.generation && menu) this.menu.set({ ...menu, actions });
+  }
+
+  close(): void {
+    this.generation++;
+    this.menu.set(null);
+  }
+
+  /** The greyed-out reason shown for `action` (spec §6.5), `null` when it can run. */
+  reason(action: PlacedAction): string | null {
+    return this.runs.reason(action);
+  }
+
+  chooseEntry(entry: MenuEntry): void {
+    this.close();
+    entry.run();
+  }
+
+  /** Clicking an action starts a run (spec §20, §9.1). */
+  async choose(action: PlacedAction): Promise<void> {
+    const menu = this.menu();
+    if (!menu) return;
+    this.close();
+    await this.starter.request(menu.place, action, menu.selection);
+  }
+}
