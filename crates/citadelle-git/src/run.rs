@@ -128,7 +128,18 @@ pub fn start(
     spec: RunSpec,
     on_line: impl FnMut(OutputLine) + Send + 'static,
 ) -> Result<RunHandle, GitError> {
-    let mut command = process::command(process::sh()?, &spec.dir);
+    let sh = process::sh()?;
+    let mut command = process::command(&sh, &spec.dir);
+    // Git for Windows' PATH usually holds only `<git root>\cmd`, so `sh` would
+    // miss its own tools (`sleep`, `grep`, `sed`...): put its folder first.
+    #[cfg(windows)]
+    if let Some(sh_dir) = sh.parent() {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let dirs = std::iter::once(sh_dir.to_owned()).chain(std::env::split_paths(&path));
+        if let Ok(path) = std::env::join_paths(dirs) {
+            command.env("PATH", path);
+        }
+    }
     command
         .arg("-c")
         .arg(&spec.command)
