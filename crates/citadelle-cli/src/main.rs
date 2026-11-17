@@ -2,6 +2,7 @@
 //! repo and works on the config files with the app closed or running. Links
 //! `citadelle-core` and `citadelle-git`, never Tauri.
 
+mod actions;
 mod check;
 mod open;
 mod schema;
@@ -44,6 +45,113 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Reads and writes actions in the user file or, with --repo, a repo file.
+    Actions {
+        #[command(subcommand)]
+        command: ActionsCommand,
+    },
+    /// The config change history, and undo.
+    Changes {
+        #[command(subcommand)]
+        command: ChangesCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum ActionsCommand {
+    /// Effective actions, each with its source layer and marks.
+    List {
+        /// The repo whose repo file to read too.
+        #[arg(long)]
+        repo: Option<PathBuf>,
+        /// Prints JSON for scripts.
+        #[arg(long)]
+        json: bool,
+    },
+    /// One action, with where each field comes from.
+    Get {
+        id: String,
+        /// The repo whose repo file to read too.
+        #[arg(long)]
+        repo: Option<PathBuf>,
+        /// Prints JSON for scripts.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Adds the action read as one [[action]] TOML block from --from or stdin.
+    Add {
+        /// Writes to this repo's repo file instead of the user file.
+        #[arg(long)]
+        repo: Option<PathBuf>,
+        /// Reads the block from this file instead of stdin.
+        #[arg(long)]
+        from: Option<PathBuf>,
+        /// Prints JSON for scripts.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Updates fields; on a built-in or lower-layer action, writes an override.
+    Update {
+        id: String,
+        /// Writes to this repo's repo file instead of the user file.
+        #[arg(long)]
+        repo: Option<PathBuf>,
+        /// <field>=<toml value>, e.g. label="Ship" or places=["toolbar"].
+        #[arg(long = "set", value_name = "FIELD=VALUE")]
+        set: Vec<String>,
+        /// Removes a field from the entry.
+        #[arg(long = "unset", value_name = "FIELD")]
+        unset: Vec<String>,
+        /// Prints JSON for scripts.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Removes the action's entry from the target file.
+    Remove {
+        id: String,
+        /// Writes to this repo's repo file instead of the user file.
+        #[arg(long)]
+        repo: Option<PathBuf>,
+        /// Prints JSON for scripts.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Prints the target file's [[action]] entries as TOML.
+    Export {
+        /// Exports this repo's repo file instead of the user file.
+        #[arg(long)]
+        repo: Option<PathBuf>,
+    },
+    /// Adds or updates every [[action]] in the file; stops at the first refusal.
+    Import {
+        file: PathBuf,
+        /// Writes to this repo's repo file instead of the user file.
+        #[arg(long)]
+        repo: Option<PathBuf>,
+        /// Prints JSON for scripts.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum ChangesCommand {
+    /// The config change history, newest first.
+    List {
+        /// Only this action's changes.
+        #[arg(long)]
+        action: Option<String>,
+        /// Prints JSON for scripts.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Puts the change's action back as it was before the change.
+    Undo {
+        change_id: String,
+        /// Prints JSON for scripts.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// What a command printed and its exit code.
@@ -76,6 +184,31 @@ fn main() -> ExitCode {
                 code: 0,
             })
         }
+        Some(Command::Actions { command }) => match command {
+            ActionsCommand::List { repo, json } => actions::list(repo.as_deref(), json),
+            ActionsCommand::Get { id, repo, json } => actions::get(&id, repo.as_deref(), json),
+            ActionsCommand::Add { repo, from, json } => {
+                actions::add(repo.as_deref(), from.as_deref(), json)
+            }
+            ActionsCommand::Update {
+                id,
+                repo,
+                set,
+                unset,
+                json,
+            } => actions::update(&id, repo.as_deref(), &set, &unset, json),
+            ActionsCommand::Remove { id, repo, json } => {
+                actions::remove(&id, repo.as_deref(), json)
+            }
+            ActionsCommand::Export { repo } => actions::export(repo.as_deref()),
+            ActionsCommand::Import { file, repo, json } => {
+                actions::import(&file, repo.as_deref(), json)
+            }
+        },
+        Some(Command::Changes { command }) => match command {
+            ChangesCommand::List { action, json } => actions::changes_list(action.as_deref(), json),
+            ChangesCommand::Undo { change_id, json } => actions::changes_undo(&change_id, json),
+        },
         None => open::run(&cli.path),
     };
     match result {

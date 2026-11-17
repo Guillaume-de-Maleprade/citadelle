@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use citadelle_core::{
     Action, ConfigSet, Layer, Place, Settings, Theme, Trust, TrustHistory, TrustReview,
-    hash_repo_file, load_trust_history, save_trust_history,
+    hash_repo_file, load_trust_history, update_trust_history,
 };
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
@@ -233,13 +233,19 @@ impl Config {
             {
                 return Err("The repo file changed since this review; review it again".to_owned());
             }
-            let mut history = inner.trust.clone();
-            match trust {
-                Trust::Trusted => history.trust(&version.hash, &version.content),
-                Trust::Ignored => history.ignore(&version.hash),
-                Trust::Untrusted => return Err("Choose Trust or Ignore".to_owned()),
+            if trust == Trust::Untrusted {
+                return Err("Choose Trust or Ignore".to_owned());
             }
-            save_trust_history(&inner.state_path, &inner.common_dir, &history)
+            // Read fresh: the CLI and the MCP server add hashes too (spec §32.1).
+            let history =
+                update_trust_history(
+                    &inner.state_path,
+                    &inner.common_dir,
+                    |history| match trust {
+                        Trust::Trusted => history.trust(&version.hash, &version.content),
+                        _ => history.ignore(&version.hash),
+                    },
+                )
                 .map_err(|error| format!("Trust not saved: {error}"))?;
             inner.trust = history;
             inner.set.set_repo_trust(trust);
@@ -323,6 +329,9 @@ impl Config {
                 content: String::from_utf8_lossy(&bytes).into_owned(),
             });
             let mut inner = self.inner.lock().unwrap();
+            // A CLI or MCP write to a trusted repo file trusts its new hash
+            // in app state just before the file changes (spec §32.1).
+            inner.trust = load_trust_history(&inner.state_path, &inner.common_dir);
             // Trust is decided by the raw bytes' hash (spec §8).
             let trust = version.as_ref().map_or(Trust::Untrusted, |version| {
                 inner.trust.trust_of(&version.hash)

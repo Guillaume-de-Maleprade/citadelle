@@ -237,3 +237,279 @@ fn opening_a_folder_that_does_not_exist_exits_2_without_starting_the_app() {
         all_text(&output)
     );
 }
+
+impl Home {
+    fn run_with_stdin(&self, args: &[&str], stdin: &str) -> Output {
+        use std::io::Write;
+        use std::process::Stdio;
+        let mut child = Command::new(env!("CARGO_BIN_EXE_citadelle"))
+            .args(args)
+            .env("APPDATA", self.appdata.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(stdin.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    }
+
+    fn user_text(&self) -> String {
+        fs::read_to_string(self.appdata.path().join("Citadelle").join("config.toml"))
+            .unwrap_or_default()
+    }
+}
+
+const DEPLOY: &str = "[[action]]\nid = \"deploy\"\nlabel = \"Deploy\"\ncommand = \"make deploy\"\n";
+
+#[test]
+fn actions_add_reads_the_block_from_stdin_and_writes_the_user_file() {
+    let home = Home::new(None);
+    let output = home.run_with_stdin(&["actions", "add"], DEPLOY);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    assert_eq!(home.user_text(), DEPLOY);
+    assert!(stdout(&output).contains("deploy"), "{}", all_text(&output));
+}
+
+#[test]
+fn actions_add_reads_the_block_from_a_file() {
+    let home = Home::new(None);
+    let file = home.appdata.path().join("deploy.toml");
+    fs::write(&file, DEPLOY).unwrap();
+    let output = home.run(&["actions", "add", "--from", arg(&file)]);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    assert_eq!(home.user_text(), DEPLOY);
+}
+
+#[test]
+fn a_refused_write_exits_1_and_bad_toml_exits_2() {
+    let home = Home::new(Some(DEPLOY));
+    let output = home.run_with_stdin(&["actions", "add"], DEPLOY);
+    assert_eq!(output.status.code(), Some(1), "{}", all_text(&output));
+    let output = home.run_with_stdin(&["actions", "add"], "[[action]\n");
+    assert_eq!(output.status.code(), Some(2), "{}", all_text(&output));
+    let output = home.run(&["actions", "update", "deploy", "--set", "label"]);
+    assert_eq!(output.status.code(), Some(2), "{}", all_text(&output));
+    assert_eq!(home.user_text(), DEPLOY);
+}
+
+#[test]
+fn actions_update_sets_and_unsets_fields() {
+    let home = Home::new(Some(
+        "[[action]]\nid = \"deploy\"\nlabel = \"Deploy\"\ncommand = \"make deploy\"\ntimeout = 5\n",
+    ));
+    let output = home.run(&[
+        "actions",
+        "update",
+        "deploy",
+        "--set",
+        "label=\"Ship\"",
+        "--set",
+        "places=[\"toolbar\"]",
+        "--unset",
+        "timeout",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    assert_eq!(
+        home.user_text(),
+        "[[action]]\nid = \"deploy\"\nlabel = \"Ship\"\ncommand = \"make deploy\"\nplaces = [\"toolbar\"]\n"
+    );
+}
+
+#[test]
+fn actions_update_on_a_built_in_writes_an_override() {
+    let home = Home::new(None);
+    let output = home.run(&[
+        "actions",
+        "update",
+        "builtin.push",
+        "--set",
+        "enabled=false",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    assert_eq!(
+        home.user_text(),
+        "[[action]]\nid = \"builtin.push\"\nenabled = false\n"
+    );
+}
+
+#[test]
+fn actions_remove_refuses_a_built_in_with_the_hint() {
+    let home = Home::new(None);
+    let output = home.run(&["actions", "remove", "builtin.push"]);
+    assert_eq!(output.status.code(), Some(1), "{}", all_text(&output));
+    assert!(
+        all_text(&output).contains("enabled = false"),
+        "{}",
+        all_text(&output)
+    );
+}
+
+#[test]
+fn actions_remove_takes_the_entry_out() {
+    let home = Home::new(Some(DEPLOY));
+    let output = home.run(&["actions", "remove", "deploy"]);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    assert_eq!(home.user_text(), "");
+}
+
+#[test]
+fn actions_list_shows_layers_and_marks_and_get_shows_field_sources() {
+    let home = Home::new(Some(GOOD_USER_FILE));
+    let output = home.run(&["actions", "list"]);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    let text = stdout(&output);
+    let push = text
+        .lines()
+        .find(|line| line.starts_with("builtin.push"))
+        .unwrap_or_else(|| panic!("{text}"));
+    assert!(push.contains("overridden by user"), "{push}");
+    assert!(push.contains("disabled"), "{push}");
+
+    let output = home.run(&["actions", "get", "builtin.push"]);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    let text = stdout(&output);
+    let field = |name: &str| {
+        text.lines()
+            .find(|line| line.split_whitespace().next() == Some(name))
+            .unwrap_or_else(|| panic!("no {name} in:\n{text}"))
+            .to_owned()
+    };
+    let enabled = field("enabled");
+    assert!(
+        enabled.contains("false") && enabled.contains("user"),
+        "{enabled}"
+    );
+    assert!(field("command").contains("built-in"), "{text}");
+
+    let output = home.run(&["actions", "get", "nope"]);
+    assert_eq!(output.status.code(), Some(1), "{}", all_text(&output));
+}
+
+#[test]
+fn actions_list_json_marks_unreviewed_actions() {
+    let home = Home::new(Some(DEPLOY));
+    let output = home.run(&["actions", "list", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let deploy = json["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|action| action["id"] == "deploy")
+        .unwrap()
+        .clone();
+    assert_eq!(deploy["layer"], "user");
+    assert_eq!(deploy["unreviewed"], false);
+}
+
+#[test]
+fn actions_with_repo_target_the_repo_file() {
+    let home = Home::new(None);
+    let repo = repo(None);
+    let output = home.run_with_stdin(&["actions", "add", "--repo", arg(repo.path())], DEPLOY);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    assert_eq!(
+        fs::read_to_string(repo.path().join(".citadelle.toml")).unwrap(),
+        DEPLOY
+    );
+    assert_eq!(home.user_text(), "");
+
+    // Reads without --repo show built-in and user actions only.
+    let output = home.run(&["actions", "list"]);
+    assert!(!stdout(&output).contains("deploy"), "{}", stdout(&output));
+    let output = home.run(&["actions", "list", "--repo", arg(repo.path())]);
+    let text = stdout(&output);
+    let deploy = text
+        .lines()
+        .find(|line| line.starts_with("deploy"))
+        .unwrap_or_else(|| panic!("{text}"));
+    assert!(deploy.contains("untrusted"), "{deploy}");
+
+    let output = home.run(&["actions", "export", "--repo", arg(repo.path())]);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    assert_eq!(stdout(&output), DEPLOY);
+}
+
+#[test]
+fn actions_import_adds_or_updates_and_stops_at_the_first_refusal() {
+    let home = Home::new(Some(DEPLOY));
+    let file = home.appdata.path().join("import.toml");
+    fs::write(
+        &file,
+        "[[action]]\nid = \"deploy\"\nlabel = \"Ship\"\n\n[[action]]\nid = \"bad\"\nlabel = \"Bad\"\n\n[[action]]\nid = \"never\"\nlabel = \"N\"\ncommand = \"x\"\n",
+    )
+    .unwrap();
+    let output = home.run(&["actions", "import", arg(&file)]);
+    assert_eq!(output.status.code(), Some(1), "{}", all_text(&output));
+    let user = home.user_text();
+    assert!(user.contains("\"Ship\""), "{user}");
+    assert!(!user.contains("never"), "{user}");
+}
+
+#[test]
+fn changes_list_and_undo_from_the_cli() {
+    let home = Home::new(None);
+    home.run_with_stdin(&["actions", "add"], DEPLOY);
+    home.run(&["actions", "update", "deploy", "--set", "label=\"Ship\""]);
+
+    let output = home.run(&["changes", "list", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    let changes: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let changes = changes.as_array().unwrap();
+    assert_eq!(changes.len(), 2);
+    assert_eq!(changes[0]["writer"], "cli");
+    let newest = changes[0]["id"].as_str().unwrap().to_owned();
+    let oldest = changes[1]["id"].as_str().unwrap().to_owned();
+
+    let output = home.run(&["changes", "list", "--action", "builtin.push"]);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    assert!(!stdout(&output).contains(&newest), "{}", stdout(&output));
+    let output = home.run(&["changes", "list"]);
+    assert!(stdout(&output).contains(&newest), "{}", stdout(&output));
+
+    // The older change is refused: the newer one must be undone first.
+    let output = home.run(&["changes", "undo", &oldest]);
+    assert_eq!(output.status.code(), Some(1), "{}", all_text(&output));
+    assert!(all_text(&output).contains(&newest), "{}", all_text(&output));
+
+    let output = home.run(&["changes", "undo", &newest]);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    assert_eq!(home.user_text(), DEPLOY);
+}
+
+#[test]
+fn a_cli_write_to_a_trusted_repo_file_keeps_it_trusted() {
+    let home = Home::new(None);
+    let repo = repo(Some(DEPLOY));
+    let common_dir = citadelle_git::Repo::open(repo.path()).unwrap().common_dir;
+    let mut history = citadelle_core::TrustHistory::default();
+    history.trust(&citadelle_core::hash_repo_file(DEPLOY.as_bytes()), DEPLOY);
+    let state = home.appdata.path().join("Citadelle").join("state.json");
+    citadelle_core::save_trust_history(&state, &common_dir, &history).unwrap();
+
+    let output = home.run(&[
+        "actions",
+        "update",
+        "deploy",
+        "--repo",
+        arg(repo.path()),
+        "--set",
+        "label=\"Ship\"",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+
+    let output = home.run(&["actions", "list", "--repo", arg(repo.path())]);
+    let text = stdout(&output);
+    let deploy = text
+        .lines()
+        .find(|line| line.starts_with("deploy"))
+        .unwrap_or_else(|| panic!("{text}"));
+    assert!(deploy.contains("Ship"), "{deploy}");
+    assert!(!deploy.contains("untrusted"), "{deploy}");
+}

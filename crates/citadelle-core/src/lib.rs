@@ -4,7 +4,10 @@
 
 mod branch_tree_state;
 mod builtins;
+mod changes;
+mod entry;
 mod error;
+mod lock;
 mod model;
 mod parse;
 mod resolve;
@@ -14,10 +17,12 @@ mod schema;
 mod set;
 mod shortcut;
 mod state;
+mod store;
 mod trust;
 
 pub use branch_tree_state::{BranchTreeState, load_branch_tree_state, save_branch_tree_state};
 pub use builtins::builtins;
+pub use changes::{ConfigChange, Writer};
 pub use error::{ConfigError, ConfigErrorKind};
 pub use model::{
     Action, ActionEntry, Confirm, Input, InputKind, Layer, LayerFile, Output, Place, Settings,
@@ -35,4 +40,8 @@ pub use state::{
     load_recent_repos, load_window_geometry, remember_repo, save_layout, save_window_geometry,
     user_folder,
 };
-pub use trust::{Trust, TrustHistory, hash_repo_file, load_trust_history, save_trust_history};
+pub use store::{ConfigStore, FieldChange, RepoFile, Target, WriteError, Written};
+pub use trust::{
+    Trust, TrustHistory, hash_repo_file, load_trust_history, save_trust_history,
+    update_trust_history,
+};
