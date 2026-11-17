@@ -267,6 +267,37 @@ async fn unstage_hunks(
         .await
 }
 
+/// Discards whole Unstaged files (spec §16.4): untracked ones to the
+/// Recycle Bin, tracked ones back to their index copy.
+#[tauri::command]
+async fn discard_files(
+    paths: Vec<String>,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| {
+            repo.discard_files(&paths, &citadelle_git::recycle)
+        })
+        .await
+}
+
+/// Discards hunks or lines of one Unstaged file.
+#[tauri::command]
+async fn discard_hunks(
+    path: String,
+    untracked: bool,
+    picks: Vec<HunkPick>,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| {
+            repo.discard_hunks(&path, untracked, &picks, &citadelle_git::recycle)
+        })
+        .await
+}
+
 /// The window layout from app state (spec §12).
 #[tauri::command]
 async fn load_layout() -> Result<Layout, String> {
@@ -302,6 +333,8 @@ pub fn run() {
             unstage_all,
             stage_hunks,
             unstage_hunks,
+            discard_files,
+            discard_hunks,
             load_layout,
             save_layout,
             load_config,
