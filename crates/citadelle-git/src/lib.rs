@@ -2,7 +2,7 @@
 
 mod error;
 mod log;
-mod process;
+pub mod process;
 mod repo;
 mod version;
 
