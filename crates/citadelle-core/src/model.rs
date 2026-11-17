@@ -1,0 +1,248 @@
+//! The config model (spec §5, §6): what each file holds and the effective
+//! actions after combining the layers.
+
+use serde::Serialize;
+
+/// A config layer, bottom-up (spec §5.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Layer {
+    BuiltIn,
+    User,
+    Repo,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Theme {
+    #[default]
+    Dark,
+    Light,
+}
+
+impl Theme {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Theme::Dark => "dark",
+            Theme::Light => "light",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "dark" => Some(Theme::Dark),
+            "light" => Some(Theme::Light),
+            _ => None,
+        }
+    }
+}
+
+/// The effective `[settings]`, defaults filled in (spec §5.2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub theme: Theme,
+    pub ai_actions: bool,
+}
+
+/// `[settings]` as one file writes it: only the keys it sets.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SettingsEntry {
+    pub theme: Option<Theme>,
+    pub ai_actions: Option<bool>,
+}
+
+/// Where an action shows (spec §6.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Place {
+    Toolbar,
+    Palette,
+    Commit,
+    Working,
+    File,
+    Branch,
+    CommitBox,
+}
+
+impl Place {
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "toolbar" => Place::Toolbar,
+            "palette" => Place::Palette,
+            "commit" => Place::Commit,
+            "working" => Place::Working,
+            "file" => Place::File,
+            "branch" => Place::Branch,
+            "commit-box" => Place::CommitBox,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind", content = "message")]
+pub enum Confirm {
+    Yes,
+    Message(String),
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Output {
+    #[default]
+    Log,
+    Message,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "type")]
+pub enum InputKind {
+    Text {
+        default: Option<String>,
+    },
+    Choice {
+        options: Vec<String>,
+        default: Option<String>,
+    },
+    Checkbox {
+        value: String,
+        default: bool,
+    },
+    Branch {
+        default: Option<String>,
+    },
+}
+
+/// One value asked for before a run (spec §6.4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Input {
+    pub name: String,
+    pub title: Option<String>,
+    #[serde(flatten)]
+    pub kind: InputKind,
+}
+
+/// One `[[action]]` block as a file writes it: only the fields it sets.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ActionEntry {
+    pub id: String,
+    /// The line of the entry's `[[action]]` header.
+    pub line: usize,
+    pub label: Option<String>,
+    pub description: Option<String>,
+    pub command: Option<String>,
+    pub places: Option<Vec<Place>>,
+    pub multi: Option<bool>,
+    pub inputs: Option<Vec<Input>>,
+    pub confirm: Option<Confirm>,
+    pub icon: Option<String>,
+    pub shortcut: Option<String>,
+    pub enabled: Option<bool>,
+    pub output: Option<Output>,
+    pub timeout: Option<u64>,
+    pub ai: Option<bool>,
+}
+
+/// A file that loaded: its settings, its entries in file order, and warnings
+/// that did not reject it (a malformed shortcut, spec §5.5).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LayerFile {
+    pub settings: Option<SettingsEntry>,
+    pub actions: Vec<ActionEntry>,
+    pub warnings: Vec<String>,
+}
+
+/// An effective action after combining the layers (spec §5.3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Action {
+    pub id: String,
+    /// The layer that defines it.
+    pub layer: Layer,
+    /// The layers whose overrides change it, bottom-up.
+    pub overridden_by: Vec<Layer>,
+    pub label: String,
+    pub description: Option<String>,
+    pub command: String,
+    pub places: Vec<Place>,
+    pub multi: bool,
+    pub inputs: Vec<Input>,
+    pub confirm: Option<Confirm>,
+    pub icon: Option<String>,
+    pub shortcut: Option<String>,
+    pub enabled: bool,
+    pub output: Output,
+    pub timeout: Option<u64>,
+    pub ai: bool,
+}
+
+impl Action {
+    /// A new action from an entry that has `label` and `command`.
+    pub(crate) fn new(entry: &ActionEntry, layer: Layer) -> Self {
+        let mut action = Action {
+            id: entry.id.clone(),
+            layer,
+            overridden_by: Vec::new(),
+            label: String::new(),
+            description: None,
+            command: String::new(),
+            places: Vec::new(),
+            multi: false,
+            inputs: Vec::new(),
+            confirm: None,
+            icon: None,
+            shortcut: None,
+            enabled: true,
+            output: Output::Log,
+            timeout: None,
+            ai: false,
+        };
+        action.apply(entry);
+        action
+    }
+
+    /// Applies the fields an entry sets; list fields are replaced whole.
+    pub(crate) fn apply(&mut self, entry: &ActionEntry) {
+        if let Some(v) = &entry.label {
+            self.label = v.clone();
+        }
+        if let Some(v) = &entry.description {
+            self.description = Some(v.clone());
+        }
+        if let Some(v) = &entry.command {
+            self.command = v.clone();
+        }
+        if let Some(v) = &entry.places {
+            self.places = v.clone();
+        }
+        if let Some(v) = entry.multi {
+            self.multi = v;
+        }
+        if let Some(v) = &entry.inputs {
+            self.inputs = v.clone();
+        }
+        if let Some(v) = &entry.confirm {
+            self.confirm = Some(v.clone());
+        }
+        if let Some(v) = &entry.icon {
+            self.icon = Some(v.clone());
+        }
+        if let Some(v) = &entry.shortcut {
+            self.shortcut = Some(v.clone());
+        }
+        if let Some(v) = entry.enabled {
+            self.enabled = v;
+        }
+        if let Some(v) = entry.output {
+            self.output = v;
+        }
+        if let Some(v) = entry.timeout {
+            self.timeout = Some(v);
+        }
+        if let Some(v) = entry.ai {
+            self.ai = v;
+        }
+    }
+}

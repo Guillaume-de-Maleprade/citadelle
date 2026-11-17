@@ -1,13 +1,16 @@
 import { Component, inject, input, output } from '@angular/core';
 
 import { Commands } from '../commands/commands';
+import { Icon } from '../icon/icon';
+import { Theme } from '../theme';
 
 /**
  * The top bar, which is the custom title bar (spec §12): the app icon, the
- * repo name and the window buttons. Empty space drags the window.
+ * repo name, the theme toggle and the window buttons. Empty space drags the window.
  */
 @Component({
   selector: 'app-title-bar',
+  imports: [Icon],
   template: `
     <header class="bar" data-tauri-drag-region>
       <img class="icon" src="icon.svg" width="16" height="16" alt="" />
@@ -19,6 +22,15 @@ import { Commands } from '../commands/commands';
         <span class="title" data-tauri-drag-region>Citadelle</span>
       }
       <span class="fill" data-tauri-drag-region></span>
+      <button
+        class="theme"
+        type="button"
+        [attr.aria-label]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+        [title]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+        (click)="toggleTheme.emit()"
+      >
+        <app-icon [name]="theme() === 'dark' ? 'moon' : 'sun'" />
+      </button>
       <div class="window-buttons">
         <button type="button" aria-label="Minimize" (click)="commands.minimizeWindow()">
           <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h8" /></svg>
@@ -84,7 +96,21 @@ import { Commands } from '../commands/commands';
       background: #c42b1c;
       color: #fff;
     }
-    svg {
+    .theme {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .theme:hover {
+      background: var(--panel2);
+    }
+    .window-buttons svg {
       width: 10px;
       height: 10px;
       fill: none;
@@ -96,5 +122,7 @@ import { Commands } from '../commands/commands';
 export class TitleBar {
   protected readonly commands = inject(Commands);
   readonly repoName = input<string | null>(null);
+  readonly theme = input<Theme>('dark');
   readonly openFolder = output();
+  readonly toggleTheme = output();
 }

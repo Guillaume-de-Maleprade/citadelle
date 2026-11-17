@@ -44,6 +44,40 @@ export const HEAD_SCOPE: HistoryScope = { kind: 'head' };
 /** Commits per history page (spec §3); matches `HISTORY_PAGE_SIZE` in the app crate. */
 export const HISTORY_PAGE_SIZE = 500;
 
+import type { Theme } from '../theme';
+
+export type { Theme };
+
+/** The effective `[settings]` (Rust: `citadelle_core::Settings`). */
+export interface Settings {
+  theme: Theme;
+  aiActions: boolean;
+}
+
+/** An effective action (Rust: `citadelle_core::Action`); later slices use more of it. */
+export interface Action {
+  id: string;
+  layer: 'builtIn' | 'user' | 'repo';
+  label: string;
+  command: string;
+  places: string[];
+  enabled: boolean;
+}
+
+/** A config file that fails to load, with the shared error text (spec §5.5). */
+export interface ConfigFileError {
+  file: string;
+  message: string;
+}
+
+/** The config as the backend has it after every load (Rust: `ConfigView`). */
+export interface ConfigView {
+  settings: Settings;
+  actions: Action[];
+  errors: ConfigFileError[];
+  warnings: string[];
+}
+
 /** The startup git check (spec §3). */
 export type GitCheck = { ok: true; version: string } | { ok: false; message: string };
 
@@ -62,6 +96,12 @@ export abstract class Commands {
   abstract historyPage(scope: HistoryScope, skip: number): Promise<Commit[]>;
   /** How many files sit in each zone of the open repo. */
   abstract workingDirCounts(): Promise<WorkingDirCounts>;
+  /** Loads the config files and starts watching them. */
+  abstract loadConfig(): Promise<ConfigView>;
+  /** Calls `listener` with the new config after every reload; resolves to an unsubscribe. */
+  abstract onConfigChanged(listener: (view: ConfigView) => void): Promise<() => void>;
+  /** Saves `[settings] theme`; the change comes back through `onConfigChanged`. */
+  abstract setTheme(theme: Theme): Promise<void>;
   /** The folder picker; `null` when the user cancels. */
   abstract pickFolder(): Promise<string | null>;
   abstract minimizeWindow(): Promise<void>;

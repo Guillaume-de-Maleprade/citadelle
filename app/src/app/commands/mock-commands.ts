@@ -1,4 +1,15 @@
-import { Commands, Commit, GitCheck, HISTORY_PAGE_SIZE, HistoryScope, Repo, WorkingDirCounts } from './commands';
+import { Commands, Commit, ConfigView, GitCheck, HISTORY_PAGE_SIZE, HistoryScope, Repo, Theme, WorkingDirCounts } from './commands';
+
+/** A config view with defaults and no actions or errors. */
+export function configView(changes: Partial<ConfigView> = {}): ConfigView {
+  return {
+    settings: { theme: 'dark', aiActions: false },
+    actions: [],
+    errors: [],
+    warnings: [],
+    ...changes,
+  };
+}
 
 /**
  * An in-memory `Commands` for tests (spec §10.1): set the fields to shape what
@@ -16,7 +27,35 @@ export class MockCommands implements Commands {
   historyError: string | null = null;
   /** What `workingDirCounts` answers. */
   counts: WorkingDirCounts = { unstaged: 0, staged: 0 };
+  /** What `loadConfig` answers. */
+  config: ConfigView = configView();
+  /** When set, `setTheme` fails with this message. */
+  saveError: string | null = null;
+  private configListeners: ((view: ConfigView) => void)[] = [];
   calls: string[] = [];
+
+  /** Acts as the watcher: sends every listener a reloaded config. */
+  emitConfig(view: ConfigView): void {
+    this.config = view;
+    for (const listener of this.configListeners) listener(view);
+  }
+
+  async loadConfig(): Promise<ConfigView> {
+    this.calls.push('loadConfig');
+    return this.config;
+  }
+
+  async onConfigChanged(listener: (view: ConfigView) => void): Promise<() => void> {
+    this.configListeners.push(listener);
+    return () => {
+      this.configListeners = this.configListeners.filter((l) => l !== listener);
+    };
+  }
+
+  async setTheme(theme: Theme): Promise<void> {
+    this.calls.push(`setTheme ${theme}`);
+    if (this.saveError) throw this.saveError;
+  }
 
   async checkGit(): Promise<GitCheck> {
     this.calls.push('checkGit');
