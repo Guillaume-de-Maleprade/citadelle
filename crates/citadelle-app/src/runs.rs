@@ -20,6 +20,9 @@ const BATCH: Duration = Duration::from_millis(50);
 /// The failure toast shows the last 3 lines of stderr (spec §9.3).
 const STDERR_TAIL: usize = 3;
 
+#[cfg(test)]
+mod tests;
+
 /// An action as a place shows it for the current selection.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +34,9 @@ pub struct PlacedAction {
     /// Why it can't (spec §6.5), apart from another run going.
     pub greyed: Option<String>,
 }
+
+/// The greyed-out reason of an untrusted or ignored repo file's action (spec §6.5).
+pub const NOT_TRUSTED: &str = "Not trusted, review repo file";
 
 /// What the input dialog gave, by input name (spec §6.4).
 pub type InputValues = BTreeMap<String, InputValue>;
@@ -70,6 +76,7 @@ pub fn placed(
         .into_iter()
         .map(|action| {
             let result = match repo {
+                _ if action.untrusted => Err(NOT_TRUSTED.to_owned()),
                 Some(repo) => resolve_action(
                     &action,
                     repo,

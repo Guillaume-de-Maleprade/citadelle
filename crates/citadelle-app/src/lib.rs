@@ -7,12 +7,12 @@ mod watcher;
 
 use std::sync::{Arc, Mutex};
 
-use citadelle_core::{Action, Layout, Place, RecentRepo, Selection, Theme};
+use citadelle_core::{Action, Layout, Place, RecentRepo, Selection, Theme, Trust};
 use citadelle_git::{
     Commit, CommitDetails, HeadState, HistoryScope, HunkPick, Repo, WorkingDirChanges,
     WorkingDirCounts,
 };
-use config::{Config, ConfigView};
+use config::{Config, ConfigView, ReviewView};
 use runs::{InputValues, PlacedAction, RunStarted, Runs};
 use tauri::{AppHandle, State};
 use watcher::RepoWatch;
@@ -102,8 +102,9 @@ async fn open_repo(
     // Switching repo replaces the repo file and its watch (spec §11, §25).
     let config = config.inner().clone();
     let root = repo.root.clone();
+    let common_dir = repo.common_dir.clone();
     blocking(move || {
-        config.open_repo(&app, root.as_ref());
+        config.open_repo(&app, root.as_ref(), &common_dir);
         Ok(())
     })
     .await?;
@@ -211,13 +212,48 @@ async fn commit_box_actions(
     blocking(move || Ok(runs::placed(actions, repo.as_ref(), &Selection::Nothing))).await
 }
 
-/// The action `id` of `place`, or the error to show.
+/// The action `id` of `place`, or the error to show. An action of an
+/// untrusted or ignored repo file never runs (spec §8).
 fn find_action(config: &Config, place: Place, id: &str) -> Result<Action, String> {
-    config
+    let action = config
         .actions_in(place)
         .into_iter()
         .find(|action| action.id == id)
-        .ok_or_else(|| format!("No action \"{id}\" in this place"))
+        .ok_or_else(|| format!("No action \"{id}\" in this place"))?;
+    if action.untrusted {
+        return Err(runs::NOT_TRUSTED.to_owned());
+    }
+    Ok(action)
+}
+
+/// The trust review of the open repo's repo file, or `None` when there is
+/// nothing to review (spec §8).
+#[tauri::command]
+async fn repo_file_review(config: State<'_, Config>) -> Result<Option<ReviewView>, String> {
+    let config = config.inner().clone();
+    blocking(move || Ok(config.review())).await
+}
+
+/// Trusts the repo file version `hash`, from the trust review.
+#[tauri::command]
+async fn trust_repo_file(
+    hash: String,
+    app: AppHandle,
+    config: State<'_, Config>,
+) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.decide_trust(&app, &hash, Trust::Trusted)).await
+}
+
+/// Ignores the repo file version `hash`, from the trust review.
+#[tauri::command]
+async fn ignore_repo_file(
+    hash: String,
+    app: AppHandle,
+    config: State<'_, Config>,
+) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.decide_trust(&app, &hash, Trust::Ignored)).await
 }
 
 /// The command the action `id` of `place` would run for `selection` with
@@ -424,7 +460,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(OpenRepo::default())
-        .manage(Config::new())
+        .manage(Config::new(state_path()))
         .manage(Writes::default())
         .manage(Runs::default())
         .manage(RepoWatch::default())
@@ -458,7 +494,10 @@ pub fn run() {
             start_run,
             local_branches,
             cancel_run,
-            remove_index_lock
+            remove_index_lock,
+            repo_file_review,
+            trust_repo_file,
+            ignore_repo_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running Citadelle");

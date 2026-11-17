@@ -24,6 +24,7 @@ import type {
   RunStarted,
   Selection,
   Theme,
+  TrustReviewView,
   WorkingDirChanges,
   WorkingDirCounts,
 } from './commands';
@@ -128,6 +129,18 @@ export class TauriCommands implements Commands {
 
   setTheme(theme: Theme): Promise<void> {
     return invoke<void>('set_theme', { theme });
+  }
+
+  repoFileReview(): Promise<TrustReviewView | null> {
+    return invoke<TrustReviewView | null>('repo_file_review');
+  }
+
+  trustRepoFile(hash: string): Promise<void> {
+    return invoke<void>('trust_repo_file', { hash });
+  }
+
+  ignoreRepoFile(hash: string): Promise<void> {
+    return invoke<void>('ignore_repo_file', { hash });
   }
 
   placeActions(place: Place, selection: Selection): Promise<PlacedAction[]> {

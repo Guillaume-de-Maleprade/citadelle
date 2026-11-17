@@ -27,6 +27,9 @@ import { RunStore, selectionOf, tooltip } from './run-store';
       >
         <app-icon [name]="icon(action)" />
         <span>{{ action.label }}</span>
+        @if (action.untrusted) {
+          <span class="repo-tag">repo</span>
+        }
       </button>
     }
     @if (runs.active(); as active) {
@@ -89,6 +92,14 @@ import { RunStore, selectionOf, tooltip } from './run-store';
     }
     .action.greyed:hover {
       background: transparent;
+    }
+    .repo-tag {
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--warn-soft);
+      color: var(--warn);
+      font-size: 11px;
+      font-weight: 600;
     }
     .indicator {
       display: inline-flex;

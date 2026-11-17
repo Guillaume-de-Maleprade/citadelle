@@ -61,6 +61,9 @@ import { subjectOverflow } from './commit-text';
             (click)="run(action)"
           >
             <app-icon [name]="icon(action)" />
+            @if (action.untrusted) {
+              <span class="repo-tag">repo</span>
+            }
           </button>
         }
       }
@@ -78,6 +81,14 @@ import { subjectOverflow } from './commit-text';
     </footer>
   `,
   styles: `
+    .repo-tag {
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--warn-soft);
+      color: var(--warn);
+      font-size: 11px;
+      font-weight: 600;
+    }
     :host {
       display: flex;
       flex-direction: column;

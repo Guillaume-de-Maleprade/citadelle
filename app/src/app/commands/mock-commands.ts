@@ -20,6 +20,7 @@ import {
   RunStarted,
   Selection,
   Theme,
+  TrustReviewView,
   WorkingDirChanges,
   WorkingDirCounts,
 } from './commands';
@@ -42,6 +43,7 @@ export function placedAction(changes: Partial<PlacedAction> = {}): PlacedAction 
     output: 'log',
     timeout: null,
     ai: false,
+    untrusted: false,
     resolved: 'git fetch --all --prune',
     greyed: null,
     ...changes,
@@ -55,6 +57,7 @@ export function configView(changes: Partial<ConfigView> = {}): ConfigView {
     actions: [],
     errors: [],
     warnings: [],
+    repoFile: null,
     ...changes,
   };
 }
@@ -97,6 +100,10 @@ export class MockCommands implements Commands {
   saveError: string | null = null;
   /** What `placeActions` answers, by place. */
   placed: Partial<Record<Place, PlacedAction[]>> = {};
+  /** What `repoFileReview` answers. */
+  review: TrustReviewView | null = null;
+  /** When set, `trustRepoFile` and `ignoreRepoFile` fail with this message. */
+  trustError: string | null = null;
   /** What `localBranches` answers. */
   branches: string[] = [];
   /** What `resolveCommand` answers; a thrown string acts as a greyed-out reason. */
@@ -249,6 +256,21 @@ export class MockCommands implements Commands {
   async onRepoChanged(listener: (changed: RepoChanged) => void): Promise<() => void> {
     this.repoListeners.push(listener);
     return () => (this.repoListeners = this.repoListeners.filter((l) => l !== listener));
+  }
+
+  async repoFileReview(): Promise<TrustReviewView | null> {
+    this.calls.push('repoFileReview');
+    return this.review;
+  }
+
+  async trustRepoFile(hash: string): Promise<void> {
+    this.calls.push(`trustRepoFile ${hash}`);
+    if (this.trustError) throw this.trustError;
+  }
+
+  async ignoreRepoFile(hash: string): Promise<void> {
+    this.calls.push(`ignoreRepoFile ${hash}`);
+    if (this.trustError) throw this.trustError;
   }
 
   async setTheme(theme: Theme): Promise<void> {

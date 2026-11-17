@@ -19,6 +19,8 @@ export class ConfigStore {
 
   readonly theme = this.themes.theme;
   readonly actions = computed(() => this.view()?.actions ?? []);
+  /** The open repo's repo file in effect and its trust (spec §8). */
+  readonly repoFile = computed(() => this.view()?.repoFile ?? null);
   /**
    * One sticky toast per file that fails to load; it goes away by itself on
    * that file's next successful load.

@@ -43,21 +43,39 @@ pub enum ZoneOrientation {
 
 /// The saved layout, or the default when the file is missing or unreadable.
 pub fn load_layout(path: &Path) -> Layout {
-    read(path)
-        .remove(LAYOUT_KEY)
+    read_key(path, LAYOUT_KEY)
         .and_then(|layout| serde_json::from_value(layout).ok())
         .unwrap_or_default()
 }
 
-/// Saves the layout, keeping every other key of the file: a temp file next
-/// to it, then renamed over it.
+/// Saves the layout, keeping every other key of the file.
 pub fn save_layout(path: &Path, layout: &Layout) -> io::Result<()> {
-    let _turn = STATE_WRITES
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut state = read(path);
     let layout = serde_json::to_value(layout).map_err(io::Error::other)?;
-    state.insert(LAYOUT_KEY.to_owned(), layout);
+    write_key(path, LAYOUT_KEY, layout)
+}
+
+/// The value under `key`, if the file has it.
+pub(crate) fn read_key(path: &Path, key: &str) -> Option<Value> {
+    read(path).remove(key)
+}
+
+/// Sets `key` to `value`, keeping every other key of the file: a temp file
+/// next to it, then renamed over it.
+pub(crate) fn write_key(path: &Path, key: &str, value: Value) -> io::Result<()> {
+    update_key(path, key, |_| Ok(value))
+}
+
+pub(crate) fn update_key(
+    path: &Path,
+    key: &str,
+    update: impl FnOnce(Option<Value>) -> io::Result<Value>,
+) -> io::Result<()> {
+    let _write = STATE_WRITES
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let mut state = read(path);
+    let value = update(state.remove(key))?;
+    state.insert(key.to_owned(), value);
     write(path, state)
 }
 
