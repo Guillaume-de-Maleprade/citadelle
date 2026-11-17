@@ -9,6 +9,7 @@ import {
   PlacedAction,
   RunEnded,
   RunOutcome,
+  RunStarted,
   Selection,
   SignInHint,
 } from '../commands/commands';
@@ -192,19 +193,55 @@ export class RunStore {
       values: {},
     };
     const shown = command ?? action.resolved ?? '';
+    await this.launch(
+      action.id,
+      action.label,
+      shown,
+      (runId) => {
+        if (action.output === 'message') {
+          this.commitText.started(runId, action.label);
+          if (!this.repos.selection().rows.has(WORKING_DIR))
+            void this.repos.select(click(WORKING_DIR));
+        }
+      },
+      async (runId) => {
+        const started = await this.commands.startRun(runId, place, action.id, selection, values);
+        this.actionStarted.next({ id: action.id, place });
+        return started;
+      },
+    );
+  }
+
+  /** UI operation steps obey the same run, toast and refresh rules as actions. */
+  async runBuiltIn(
+    id: string,
+    label: string,
+    start: (runId: number) => Promise<RunStarted>,
+  ): Promise<void> {
+    if (this.active()) return;
+    await this.launch(id, label, '', () => undefined, start);
+  }
+
+  notify(text: string): void {
+    this.addToast({ kind: 'success', text });
+  }
+
+  private async launch(
+    id: string,
+    label: string,
+    shown: string,
+    began: (runId: number) => void,
+    start: (runId: number) => Promise<RunStarted>,
+  ): Promise<void> {
     const runId = this.nextRunId++;
     const startedAt = Date.now();
-    this.active.set({ runId, actionId: action.id, label: action.label, startedAt });
-    if (action.output === 'message') {
-      // Wherever it starts from, it fills the box: the window shows it (spec §17.3).
-      this.commitText.started(runId, action.label);
-      if (!this.repos.selection().rows.has(WORKING_DIR)) void this.repos.select(click(WORKING_DIR));
-    }
+    this.active.set({ runId, actionId: id, label, startedAt });
+    began(runId);
     // Its watcher events are dropped; its end refreshes everything once.
     this.suspended.set(runId, this.sync.suspend());
     this.addEntry({
       runId,
-      label: action.label,
+      label,
       command: shown,
       repo: this.repos.repo()?.root ?? '',
       startedAt,
@@ -213,8 +250,7 @@ export class RunStore {
       end: null,
     });
     try {
-      const started = await this.commands.startRun(runId, place, action.id, selection, values);
-      this.actionStarted.next({ id: action.id, place });
+      const started = await start(runId);
       this.updateEntry(runId, (entry) => ({
         ...entry,
         command: started.command,
@@ -234,7 +270,7 @@ export class RunStore {
       this.addToast({
         kind: 'failure',
         runId,
-        title: `${action.label} failed`,
+        title: `${label} failed`,
         detail: String(message),
         stderrTail: [],
         hint: null,

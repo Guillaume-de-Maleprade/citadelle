@@ -3,6 +3,8 @@ import { Component, computed, inject } from '@angular/core';
 import { PlacedAction } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { IconName, isIconName } from '../icon/icon-set';
+import { OperationStore } from '../operation/operation-store';
+import { prefillHint } from '../operation/operation-text';
 import { ActionStarter } from '../runs/action-starter';
 import { RunStore, tooltip } from '../runs/run-store';
 import { CommitBoxStore } from './commit-box-store';
@@ -22,6 +24,7 @@ import { subjectOverflow } from './commit-text';
       spellcheck="false"
       aria-label="Commit message"
       [class.filling]="box.text.filling() !== null"
+      [class.prefilled]="box.text.prefilled()"
       [readOnly]="box.text.filling() !== null"
       [placeholder]="placeholder()"
       [value]="box.text.filling() ? '' : box.text.text()"
@@ -29,6 +32,17 @@ import { subjectOverflow } from './commit-text';
       (keydown.control.enter)="$event.preventDefault(); box.commit()"
       (keydown.control.z)="undo($event)"
     ></textarea>
+    @if (box.text.prefilled() && operation.operation(); as op) {
+      <p class="prefill-hint">
+        @for (segment of prefillHint(op); track $index) {
+          @if (segment.code) {
+            <code>{{ segment.text }}</code>
+          } @else {
+            {{ segment.text }}
+          }
+        }
+      </p>
+    }
     <footer class="bar">
       @if (overflow(); as length) {
         <span class="counter" title="Subject length; keep it to 72 or fewer">{{ length }}</span>
@@ -61,6 +75,9 @@ import { subjectOverflow } from './commit-text';
             (click)="run(action)"
           >
             <app-icon [name]="icon(action)" />
+            @if (action.untrusted) {
+              <span class="repo-tag">repo</span>
+            }
           </button>
         }
       }
@@ -78,6 +95,14 @@ import { subjectOverflow } from './commit-text';
     </footer>
   `,
   styles: `
+    .repo-tag {
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--warn-soft);
+      color: var(--warn);
+      font-size: 11px;
+      font-weight: 600;
+    }
     :host {
       display: flex;
       flex-direction: column;
@@ -99,6 +124,14 @@ import { subjectOverflow } from './commit-text';
     }
     .message:focus {
       border-color: var(--accent);
+    }
+    .message.prefilled {
+      border-color: var(--warn);
+    }
+    .prefill-hint {
+      margin: 0;
+      color: var(--warn);
+      font-size: 12px;
     }
     .message::placeholder {
       color: var(--muted);
@@ -178,6 +211,8 @@ import { subjectOverflow } from './commit-text';
 })
 export class CommitBox {
   protected readonly box = inject(CommitBoxStore);
+  protected readonly operation = inject(OperationStore);
+  protected readonly prefillHint = prefillHint;
   protected readonly runs = inject(RunStore);
   private readonly starter = inject(ActionStarter);
 

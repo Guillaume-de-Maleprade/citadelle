@@ -39,6 +39,9 @@ import { PaletteStore } from './palette-store';
               ← Commands <kbd>Backspace</kbd>
             </button>
           }
+          @if (store.pickerReason(); as reason) {
+            <p class="picker-reason">{{ reason }}</p>
+          }
           <div
             id="palette-results"
             class="results"
@@ -187,6 +190,13 @@ import { PaletteStore } from './palette-store';
     .empty {
       padding: 16px;
       color: var(--muted);
+    }
+    .picker-reason {
+      padding: 6px 10px;
+      margin: 6px 0 0;
+      color: var(--warn);
+      background: var(--warn-soft);
+      border-radius: var(--radius);
     }
     .back {
       margin-top: 6px;

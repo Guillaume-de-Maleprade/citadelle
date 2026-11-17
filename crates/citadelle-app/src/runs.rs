@@ -3,15 +3,16 @@
 
 use std::collections::BTreeMap;
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
 use citadelle_core::{Action, Context, InputValue, Output, Selection, fill_inputs, resolve};
-use citadelle_git::Repo;
 use citadelle_git::run::{self, Canceller, OutputLine, RunOutcome, RunSpec, SignInHint};
+use citadelle_git::{OperationStep, Repo};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
+use tempfile::TempPath;
 
 const OUTPUT_EVENT: &str = "run-output";
 const ENDED_EVENT: &str = "run-ended";
@@ -19,6 +20,9 @@ const ENDED_EVENT: &str = "run-ended";
 const BATCH: Duration = Duration::from_millis(50);
 /// The failure toast shows the last 3 lines of stderr (spec §9.3).
 const STDERR_TAIL: usize = 3;
+
+#[cfg(test)]
+mod tests;
 
 /// An action as a place shows it for the current selection.
 #[derive(Debug, Clone, Serialize)]
@@ -31,6 +35,9 @@ pub struct PlacedAction {
     /// Why it can't (spec §6.5), apart from another run going.
     pub greyed: Option<String>,
 }
+
+/// The greyed-out reason of an untrusted or ignored repo file's action (spec §6.5).
+pub const NOT_TRUSTED: &str = "Not trusted, review repo file";
 
 /// What the input dialog gave, by input name (spec §6.4).
 pub type InputValues = BTreeMap<String, InputValue>;
@@ -70,6 +77,7 @@ pub fn placed(
         .into_iter()
         .map(|action| {
             let result = match repo {
+                _ if action.untrusted => Err(NOT_TRUSTED.to_owned()),
                 Some(repo) => resolve_action(
                     &action,
                     repo,
@@ -144,26 +152,69 @@ impl Runs {
         selection: &Selection,
         values: &InputValues,
     ) -> Result<RunStarted, String> {
-        let mut active = self.0.lock().unwrap();
+        let active = self.0.lock().unwrap();
         if let Some(active) = active.as_ref() {
             return Err(format!("{} is running", active.label));
         }
         let head = repo.head().map_err(|error| error.to_string())?;
         let command = resolve_action(action, &repo, head.as_deref(), selection, values)?;
-
-        let (sender, lines) = mpsc::channel::<OutputLine>();
         let spec = RunSpec {
-            command: command.clone(),
+            command,
             dir: repo.root.clone().into(),
             timeout: action.timeout.map(Duration::from_secs),
             keep_stdout: action.output == Output::Message,
         };
+        self.launch(active, app, run_id, action.label.clone(), spec, repo, None)
+    }
+
+    /// Starts Continue, Abort or Skip of the operation in progress as run
+    /// `run_id` (spec §24.3): built into the UI, but a run like any other.
+    pub fn start_operation(
+        &self,
+        app: &AppHandle,
+        run_id: u32,
+        step: OperationStep,
+        message: &str,
+        repo: Repo,
+    ) -> Result<RunStarted, String> {
+        let active = self.0.lock().unwrap();
+        if let Some(active) = active.as_ref() {
+            return Err(format!("{} is running", active.label));
+        }
+        let operation = repo
+            .operation_run(step, message)
+            .map_err(|error| error.to_string())?;
+        let spec = RunSpec {
+            command: operation.command,
+            dir: repo.root.clone().into(),
+            timeout: None,
+            keep_stdout: false,
+        };
+        let keep = operation.message_file;
+        self.launch(active, app, run_id, operation.label, spec, repo, keep)
+    }
+
+    /// Runs `spec`, holding the one-run slot from `active` on; `keep` lives
+    /// until the run ends.
+    #[allow(clippy::too_many_arguments)]
+    fn launch(
+        &self,
+        mut active: MutexGuard<'_, Option<Active>>,
+        app: &AppHandle,
+        run_id: u32,
+        label: String,
+        spec: RunSpec,
+        repo: Repo,
+        keep: Option<TempPath>,
+    ) -> Result<RunStarted, String> {
+        let command = spec.command.clone();
+        let (sender, lines) = mpsc::channel::<OutputLine>();
         let handle = run::start(spec, move |line| {
             let _ = sender.send(line);
         })
         .map_err(|error| error.to_string())?;
         *active = Some(Active {
-            label: action.label.clone(),
+            label,
             canceller: handle.canceller(),
         });
         drop(active);
@@ -196,6 +247,7 @@ impl Runs {
         let app = app.clone();
         thread::spawn(move || {
             let end = handle.wait();
+            drop(keep);
             let _ = forward.join();
             let failed = !end.outcome.succeeded() && end.outcome != RunOutcome::Cancelled;
             let hint = failed

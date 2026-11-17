@@ -12,6 +12,9 @@ import { Icon } from './icon/icon';
 import { LayoutStore } from './layout-store';
 import { ContextMenuView } from './menus/context-menu';
 import { MenuStore } from './menus/menu-store';
+import { OperationBanner } from './operation/operation-banner';
+import { OperationRail } from './operation/operation-rail';
+import { OperationStore } from './operation/operation-store';
 import { ViewSync } from './refresh/view-sync';
 import { RepoStore } from './repo-store';
 import { ActionDialog } from './runs/action-dialog';
@@ -22,6 +25,8 @@ import { RunStore, selectionOf } from './runs/run-store';
 import { Toolbar } from './runs/toolbar';
 import { ThemeStore } from './theme';
 import { TitleBar } from './title-bar/title-bar';
+import { TrustBanner } from './trust/trust-banner';
+import { TrustReview } from './trust/trust-review';
 import { ZonesPane } from './zones/zones-pane';
 import { ZonesStore } from './zones/zones-store';
 import { CurrentSelection } from './current-selection';
@@ -52,6 +57,10 @@ const COMMIT_BOX_DEFAULT = 0.78;
     ContextMenuView,
     ActionDialog,
     CommandPalette,
+    TrustBanner,
+    TrustReview,
+    OperationBanner,
+    OperationRail,
   ],
   host: {
     '(document:keydown)': 'keyboard.handle($event)',
@@ -68,10 +77,17 @@ const COMMIT_BOX_DEFAULT = 0.78;
         <app-toolbar />
       }
     </app-title-bar>
+    @if (store.repo()) {
+      <app-trust-banner />
+    }
+    <app-operation-banner />
     <main class="body">
       @if (store.gitProblem(); as problem) {
         <section class="card message" role="alert">{{ problem }}</section>
       } @else if (store.repo()) {
+        @if (operation.operation()) {
+          <app-operation-rail />
+        }
         <app-history-list
           class="card history"
           [style.flex-basis.%]="historyShare() * 100"
@@ -153,6 +169,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     <app-context-menu />
     <app-command-palette />
     <app-action-dialog />
+    <app-trust-review />
     <div class="toasts">
       @for (toast of runs.toasts(); track toast.id) {
         @switch (toast.kind) {
@@ -434,6 +451,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
 })
 export class App implements OnInit {
   protected readonly store = inject(RepoStore);
+  protected readonly operation = inject(OperationStore);
   // Applies the app default theme to the document from the first frame on;
   // ConfigStore then sets the one from [settings].
   protected readonly theme = inject(ThemeStore);

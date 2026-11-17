@@ -116,11 +116,48 @@ export interface ZoneFile extends FileDiff {
   untracked: boolean;
 }
 
-/** Both zones, each sorted by path (Rust: `citadelle_git::WorkingDirChanges`). */
+/**
+ * A file with an unresolved conflict (Rust: `citadelle_git::ConflictedFile`):
+ * its working copy against HEAD, markers and all.
+ */
+export interface ConflictedFile extends FileDiff {
+  /** The conflicts left; at least 1 while any marker remains, 0 once all are gone. */
+  conflicts: number;
+}
+
+/**
+ * Both zones, each sorted by path, and the Conflicted group at the top of
+ * Unstaged (Rust: `citadelle_git::WorkingDirChanges`).
+ */
 export interface WorkingDirChanges {
   unstaged: ZoneFile[];
   staged: ZoneFile[];
+  conflicted: ConflictedFile[];
 }
+
+/** The five operations the window shows (spec §24.1; Rust: `OperationKind`). */
+export type OperationKind = 'merge' | 'rebase' | 'cherryPick' | 'revert' | 'am';
+
+/** The operation in progress (Rust: `citadelle_git::Operation`). */
+export interface Operation {
+  kind: OperationKind;
+  /** The branch being merged in (merge) or rebased (rebase). */
+  branch: string | null;
+  /** The branch merged into (merge) or rebased onto (rebase). */
+  onto: string | null;
+  /** The commit picked or reverted, 7 characters. */
+  commit: string | null;
+  step: { current: number; total: number } | null;
+  /** Skip is offered: a rebase, or a cherry-pick or revert sequence. */
+  canSkip: boolean;
+  /** `MERGE_MSG` without its `#` lines; `null` without one, and for `git am`. */
+  message: string | null;
+  /** The commit a rebase stopped at. */
+  stoppedAt: { sha: string; subject: string } | null;
+}
+
+/** A banner button (spec §24.3; Rust: `OperationStep`). */
+export type OperationStep = 'continue' | 'abort' | 'skip';
 
 /**
  * A hunk to stage or unstage, as the zone drew it, with the lines picked in
@@ -206,6 +243,8 @@ export interface Action {
   output: 'log' | 'message';
   timeout: number | null;
   ai: boolean;
+  /** It comes from an untrusted or ignored repo file: greyed, with a `repo` tag (spec §8). */
+  untrusted: boolean;
 }
 
 /** What fills an action's variables (Rust: `citadelle_core::Selection`). */
@@ -280,6 +319,43 @@ export interface ConfigView {
   actions: Action[];
   errors: ConfigFileError[];
   warnings: string[];
+  /** The open repo's repo file in effect, when there is one (spec §8). */
+  repoFile: RepoFileView | null;
+}
+
+/** Where a repo file stands (spec §8; Rust: `citadelle_core::Trust`). */
+export type Trust = 'trusted' | 'untrusted' | 'ignored';
+
+/** The repo file in effect (Rust: `RepoFileView`). */
+export interface RepoFileView {
+  trust: Trust;
+  /** The hash of the version in effect; Trust and Ignore name it. */
+  hash: string;
+  /** The actions it defines, overrides included. */
+  actionCount: number;
+}
+
+/** One action of the repo file in the trust review (Rust: `citadelle_core::ReviewAction`). */
+export interface ReviewAction {
+  id: string;
+  label: string;
+  /** The full command, inherited when not overridden; null if its target was removed. */
+  command: string | null;
+  isOverride: boolean;
+}
+
+/** One line of the diff against the latest trusted version (Rust: `citadelle_core::DiffLine`). */
+export interface ReviewDiffLine {
+  kind: 'same' | 'removed' | 'added';
+  text: string;
+}
+
+/** The trust review of the repo file in effect (Rust: `ReviewView`). */
+export interface TrustReviewView {
+  hash: string;
+  actions: ReviewAction[];
+  /** Against the latest trusted version, when there is one. */
+  diff: ReviewDiffLine[] | null;
 }
 
 /** One batch of watcher changes in the repo at `root` (Rust: `RepoChanged`). */
@@ -349,6 +425,12 @@ export abstract class Commands {
   /** Saves `[settings] theme`; the change comes back through `onConfigChanged`. */
   abstract setTheme(theme: Theme): Promise<void>;
   abstract setAiActions(enabled: boolean): Promise<void>;
+  /** The trust review of the open repo's repo file; `null` when there is nothing to review. */
+  abstract repoFileReview(): Promise<TrustReviewView | null>;
+  /** Trusts the repo file version `hash`; rejects when the file changed since the review. */
+  abstract trustRepoFile(hash: string): Promise<void>;
+  /** Ignores the repo file version `hash`; rejects when the file changed since the review. */
+  abstract ignoreRepoFile(hash: string): Promise<void>;
   /** The `place` actions in place order, resolved for `selection` or greyed out. */
   abstract placeActions(place: LaunchPlace, selection: Selection): Promise<PlacedAction[]>;
   /** The `commit-box` actions, resolved or greyed out (the window adds "Nothing staged"). */
@@ -380,6 +462,16 @@ export abstract class Commands {
   abstract localBranches(): Promise<string[]>;
   /** Kills the run going; it ends as cancelled. */
   abstract cancelRun(): Promise<void>;
+  /** The operation in progress in the open repo (spec ?24). */
+  abstract operation(): Promise<Operation | null>;
+  /** Starts a banner step through the one-run slot and Run log. */
+  abstract startOperationRun(
+    runId: number,
+    step: OperationStep,
+    message: string,
+  ): Promise<RunStarted>;
+  abstract markResolved(path: string): Promise<void>;
+  abstract openFile(path: string): Promise<void>;
   /** Removes the open repo's leftover `index.lock`. */
   abstract removeIndexLock(): Promise<void>;
   abstract onRunOutput(listener: (output: RunOutput) => void): Promise<() => void>;

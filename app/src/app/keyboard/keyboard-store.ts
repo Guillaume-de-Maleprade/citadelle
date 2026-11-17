@@ -9,6 +9,7 @@ import { ActionStarter } from '../runs/action-starter';
 import { RunStore } from '../runs/run-store';
 import { BranchSwitcherStore } from '../switchers/branch-switcher-store';
 import { RepoSwitcherStore } from '../switchers/repo-switcher-store';
+import { TrustStore } from '../trust/trust-store';
 import { isTextField, matchesShortcut, reservedCommand } from './keymap';
 import { UiCommands } from './ui-commands';
 
@@ -27,6 +28,7 @@ export class KeyboardStore {
   private readonly runs = inject(RunStore);
   private readonly branches = inject(BranchSwitcherStore);
   private readonly recent = inject(RepoSwitcherStore);
+  private readonly trust = inject(TrustStore);
 
   async handle(event: KeyboardEvent): Promise<void> {
     if (event.key === 'Escape') this.runs.disarmCancel();
@@ -39,7 +41,11 @@ export class KeyboardStore {
         return;
       }
       // A modal owns its text and selection. Refresh remains available.
-      if ((this.starter.dialog() || this.ui.dialog()) && reserved !== 'refresh') return;
+      if (
+        (this.starter.dialog() || this.ui.dialog() || this.trust.review()) &&
+        reserved !== 'refresh'
+      )
+        return;
       if (reserved === 'commit') {
         if (event.target instanceof Element && event.target.closest('app-commit-box'))
           await this.ui.run('commit');
@@ -72,6 +78,7 @@ export class KeyboardStore {
       .find(
         (action) =>
           action.enabled &&
+          !action.untrusted &&
           (!action.ai || this.config.aiActions()) &&
           action.shortcut &&
           matchesShortcut(action.shortcut, event),
@@ -104,6 +111,7 @@ export class KeyboardStore {
       this.palette.isOpen() ||
       !!this.starter.dialog() ||
       !!this.ui.dialog() ||
+      !!this.trust.review() ||
       this.branches.isOpen() ||
       this.recent.isOpen() ||
       this.runs.logOpen() ||
@@ -112,6 +120,7 @@ export class KeyboardStore {
   }
   private escape(): void {
     this.runs.disarmCancel();
+    if (this.trust.review()) return this.trust.cancel();
     if (this.menus.menu()) return this.menus.close();
     if (this.palette.isOpen()) return this.palette.close();
     if (this.branches.isOpen()) return this.branches.close();

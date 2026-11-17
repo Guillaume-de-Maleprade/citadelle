@@ -43,6 +43,29 @@ describe('BranchSwitcherStore', () => {
     expect(switcher.active()).toBe(2);
   });
 
+  it('keeps the branch list open but locks checkout during an operation', async () => {
+    mock.operationInProgress = {
+      kind: 'rebase',
+      branch: 'feature/login',
+      onto: 'main',
+      commit: null,
+      step: { current: 1, total: 3 },
+      canSkip: true,
+      message: 'feat1',
+      stoppedAt: null,
+    };
+    TestBed.tick();
+    await Promise.resolve();
+    await switcher.show();
+
+    expect(switcher.label()).toBe('Rebasing feature/login');
+    expect(switcher.checkoutBlocked()).toBe(true);
+    await switcher.enter();
+    await switcher.checkout('fix-typo');
+    expect(switcher.isOpen()).toBe(true);
+    expect(mock.calls.some((call) => call.startsWith('switchBranch'))).toBe(false);
+  });
+
   it('filters the branches fuzzily', async () => {
     await switcher.show();
 

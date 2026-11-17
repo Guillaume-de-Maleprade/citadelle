@@ -1,4 +1,4 @@
-use citadelle_core::{ConfigSet, KeyStroke, shortcut_matches};
+use citadelle_core::{ConfigSet, KeyStroke, Trust, shortcut_matches};
 
 #[test]
 fn digits_use_physical_keys_but_letters_and_punctuation_use_typed_characters() {
@@ -157,6 +157,7 @@ id = "builtin.push"
 label = "Repo push label only"
 "#,
         ),
+        Trust::Trusted,
     )
     .unwrap();
     let actions = set.actions();
@@ -184,6 +185,7 @@ fn malformed_override_drops_inherited_shortcut_and_exposes_its_warning_on_the_ac
     set.load_repo(
         "repo",
         Some("[[action]]\nid = \"builtin.push\"\nshortcut = \"shift+u\"\n"),
+        Trust::Trusted,
     )
     .unwrap();
     let action = set
@@ -197,5 +199,70 @@ fn malformed_override_drops_inherited_shortcut_and_exposes_its_warning_on_the_ac
             .shortcut_warning
             .unwrap()
             .contains("needs Ctrl or Alt")
+    );
+}
+
+#[test]
+fn an_untrusted_file_neither_claims_keys_nor_promotes_overrides() {
+    let mut set = ConfigSet::new();
+    set.load_user(
+        "user",
+        Some(
+            r#"
+[[action]]
+id = "mine"
+label = "Mine"
+command = "x"
+shortcut = "ctrl+u"
+[[action]]
+id = "builtin.push"
+shortcut = "ctrl+u"
+"#,
+        ),
+    )
+    .unwrap();
+    set.load_repo(
+        "repo",
+        Some(
+            r#"
+[[action]]
+id = "untrusted"
+label = "Untrusted"
+command = "x"
+shortcut = "ctrl+u"
+[[action]]
+id = "builtin.push"
+shortcut = "ctrl+u"
+"#,
+        ),
+        Trust::Untrusted,
+    )
+    .unwrap();
+    let actions = set.actions();
+    assert_eq!(
+        actions
+            .iter()
+            .find(|a| a.id == "mine")
+            .unwrap()
+            .shortcut
+            .as_deref(),
+        Some("ctrl+u")
+    );
+    assert_eq!(
+        actions
+            .iter()
+            .find(|a| a.id == "builtin.push")
+            .unwrap()
+            .shortcut,
+        None
+    );
+    set.set_repo_trust(Trust::Trusted);
+    assert_eq!(
+        set.actions()
+            .iter()
+            .find(|a| a.id == "mine")
+            .unwrap()
+            .shortcut,
+        None
     );
 }

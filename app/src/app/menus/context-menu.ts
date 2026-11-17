@@ -55,6 +55,9 @@ const EDGE = 8;
             >
               <app-icon [name]="icon(action)" />
               <span class="label">{{ action.label }}</span>
+              @if (action.untrusted) {
+                <span class="repo-tag">repo</span>
+              }
               @if (action.inputs.length) {
                 <span class="more" aria-hidden="true">…</span>
               }
@@ -104,6 +107,14 @@ const EDGE = 8;
     }
     .item.greyed:hover {
       background: transparent;
+    }
+    .repo-tag {
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--warn-soft);
+      color: var(--warn);
+      font-size: 11px;
+      font-weight: 600;
     }
     .label {
       flex: 1;

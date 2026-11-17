@@ -7,6 +7,7 @@ import { RunStore } from '../runs/run-store';
 import { CurrentSelection } from '../current-selection';
 import { UiCommands } from '../keyboard/ui-commands';
 import { PaletteStore } from './palette-store';
+import { OperationStore } from '../operation/operation-store';
 
 describe('command palette', () => {
   let mock: MockCommands;
@@ -142,5 +143,30 @@ describe('command palette', () => {
     expect(palette.isOpen()).toBe(true);
     await palette.choose(palette.items().find((row) => row.id === 'ui:settings')!);
     expect(ui.dialog()).toBe('settings');
+  });
+  it('uses the integrated operation commands, conflict greying and shared Abort confirmation', async () => {
+    mock.operationInProgress = {
+      kind: 'rebase',
+      branch: 'feature',
+      onto: 'main',
+      commit: null,
+      step: { current: 1, total: 3 },
+      canSkip: true,
+      message: null,
+      stoppedAt: null,
+    };
+    TestBed.tick();
+    await Promise.resolve();
+    await palette.show();
+    expect(palette.items().map((row) => row.label)).toEqual(
+      expect.arrayContaining(['Continue rebase', 'Abort rebase', 'Skip rebase']),
+    );
+    const operations = TestBed.inject(OperationStore);
+    await palette.choose(palette.items().find((row) => row.id === 'ui:operation.abort')!);
+    expect(operations.armed()).toBe('abort');
+    expect(mock.calls.some((call) => call.startsWith('startOperationRun'))).toBe(false);
+    await palette.show();
+    await palette.choose(palette.items().find((row) => row.id === 'ui:operation.abort')!);
+    expect(mock.calls).toContain('startOperationRun 1 abort');
   });
 });

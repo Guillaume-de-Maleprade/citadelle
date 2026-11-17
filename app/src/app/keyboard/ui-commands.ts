@@ -10,6 +10,8 @@ import { BranchSwitcherStore } from '../switchers/branch-switcher-store';
 import { RepoSwitcherStore } from '../switchers/repo-switcher-store';
 import { ZonesStore } from '../zones/zones-store';
 import { PaneFocus } from './pane-focus';
+import { OperationStore } from '../operation/operation-store';
+import { continueLabel, stepLabel } from '../operation/operation-text';
 
 export interface UiCommand {
   id: string;
@@ -36,6 +38,7 @@ export class UiCommands {
   private readonly branches = inject(BranchSwitcherStore);
   private readonly recent = inject(RepoSwitcherStore);
   private readonly focus = inject(PaneFocus);
+  private readonly operations = inject(OperationStore);
 
   readonly dialog = this.hooks.dialog;
   readonly operationCommands = this.hooks.operationCommands;
@@ -54,6 +57,26 @@ export class UiCommands {
       run: UiCommand['run'],
       greyed: string | null = null,
     ): UiCommand => ({ id, label, shortcut, run, greyed, description: null });
+    const op = this.operations.operation();
+    const contributed = this.operationCommands();
+    const operationEntries = op
+      ? (['continue', 'abort', ...(op.canSkip ? (['skip'] as const) : [])] as const)
+          .map((step) =>
+            entry(
+              `operation.${step}`,
+              step === 'skip'
+                ? `Skip ${continueLabel(op.kind).slice('Continue '.length)}`
+                : stepLabel(op.kind, step),
+              null,
+              () => this.operations.request(step),
+              noRepo ??
+                (step === 'continue'
+                  ? this.operations.continueReason()
+                  : this.operations.stepReason()),
+            ),
+          )
+          .filter((command) => !contributed.some((other) => other.id === command.id))
+      : [];
     return [
       entry('refresh', 'Refresh', 'f5', () => this.sync.refreshAll()),
       entry('switch-branch', 'Switch branch', 'ctrl+b', () => this.branches.show(), noRepo),
@@ -69,14 +92,18 @@ export class UiCommands {
         'stage-all',
         'Stage all',
         null,
-        () => this.zones.stageAll(),
+        async () => {
+          await this.zones.stageAll();
+        },
         busy ?? (this.repos.counts()?.unstaged ? null : 'Nothing to stage'),
       ),
       entry(
         'unstage-all',
         'Unstage all',
         null,
-        () => this.zones.unstageAll(),
+        async () => {
+          await this.zones.unstageAll();
+        },
         busy ?? (this.repos.counts()?.staged ? null : 'Nothing staged'),
       ),
       entry(
@@ -103,7 +130,8 @@ export class UiCommands {
       entry('focus-history', 'Focus history', 'ctrl+2', () => this.focus.focus('history'), noRepo),
       entry('focus-details', 'Focus details', 'ctrl+3', () => this.focus.focus('details'), noRepo),
       entry('focus-commit', 'Focus commit box', 'ctrl+4', () => this.focus.focus('commit'), noRepo),
-      ...this.operationCommands(),
+      ...operationEntries,
+      ...contributed,
     ];
   });
 

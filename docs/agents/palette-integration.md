@@ -1,6 +1,7 @@
 # Palette and keyboard integration (#53)
 
-Base: `stage/1-the-client` at `2be29b975258c9bf7f7063f022874d992559aa8e` (#51).
+Initial base: `stage/1-the-client` at `2be29b975258c9bf7f7063f022874d992559aa8e` (#51).
+Merged integration `db2ee6a` including #55/#56 before final checks.
 
 ## Branch tree (#54)
 
@@ -15,15 +16,16 @@ the palette copies it once on opening. Optional source names allow refreshes to 
 ## Operation UI (#56)
 
 Inject the dependency-free `UiCommandHooks`, not `UiCommands`, into operation state.
-Set `operationCommands` to live `UiCommand[]` descriptors: stable `id`, operation-specific `label`
+The merged #56 `OperationStore` is already connected: Continue/Abort/Skip use its run and two-click confirmation flow.
+To contribute or replace commands, set `operationCommands` to live `UiCommand[]` descriptors: stable `id`, operation-specific `label`
 (`Continue rebase`, `Abort merge`, `Skip cherry-pick`), `description`, `shortcut`, `greyed`, and `run`.
-Use `[]` when no operation is active. The palette ranks, greys and invokes these alongside other UI commands.
+Use `[]` for no extra contributions. An identical id replaces a native operation command.
+The palette ranks, greys and invokes these alongside other UI commands.
 Callbacks own the existing run/confirmation flow; do not model these as config actions.
 The hook service deliberately has no commit-box/zones dependencies, to avoid injection cycles.
 
 Nested branch picking calls `BranchSwitcherStore.checkout` and reads its `checkoutBlocked` state,
-so operation blocking added there also protects the palette. An operation-specific explanatory line
-can be shared there when #56 adds it.
+so operation blocking also protects the palette. The nested picker shows its gold `lockReason` line.
 
 ## Actions list and settings (#57)
 
@@ -53,6 +55,8 @@ Inputs and confirmations always go through `ActionStarter`.
 - Disabled actions and AI actions while off do not claim keys. Reserved keys always win
   among eligible actions. Modifiers compare exactly; digits use `DigitN`, punctuation uses the typed character.
   Literal plus is written `ctrl++` (or with additional modifiers).
+- Untrusted/ignored repo actions do not claim keys, and ignored overrides do not promote shortcut precedence.
+  The trust review retains modal keyboard ownership and Escape closes it.
 - Runnable entries stay before greyed entries even when a greyed entry is recent or a better label match.
 - The header shows up to three names, then `+N more`; §21's three-file example shows only two names,
   while its prose allows three. The implementation follows the prose limit.

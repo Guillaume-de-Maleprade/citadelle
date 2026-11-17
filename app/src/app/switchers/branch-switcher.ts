@@ -22,10 +22,33 @@ import { BranchSwitcherStore } from './branch-switcher-store';
         aria-haspopup="listbox"
         [attr.aria-expanded]="store.isOpen()"
         [class.open]="store.isOpen()"
+        [class.operation]="store.operation() !== null"
         (click)="store.toggle()"
       >
-        <app-icon [name]="store.detached() ? 'commit' : 'branch'" />
-        <span class="name">{{ label }}</span>
+        <app-icon
+          [name]="
+            store.operation()?.kind === 'rebase'
+              ? 'rebase'
+              : store.operation()
+                ? 'merge'
+                : store.detached()
+                  ? 'commit'
+                  : 'branch'
+          "
+        />
+        <span class="name">
+          @if (store.operationLabel(); as segments) {
+            @for (segment of segments; track $index) {
+              @if (segment.code) {
+                <code>{{ segment.text }}</code>
+              } @else {
+                {{ segment.text }}
+              }
+            }
+          } @else {
+            {{ label }}
+          }
+        </span>
         <app-icon class="caret" name="chevron" />
       </button>
     }
@@ -44,6 +67,9 @@ import { BranchSwitcherStore } from './branch-switcher-store';
           (keydown.enter)="store.enter()"
           (keydown.escape)="$event.preventDefault(); store.close()"
         />
+        @if (store.lockReason(); as reason) {
+          <p class="operation-lock">{{ reason }}</p>
+        }
         <div class="list" role="listbox" aria-label="Local branches">
           @for (branch of store.items(); track branch; let i = $index) {
             <button
@@ -54,6 +80,7 @@ import { BranchSwitcherStore } from './branch-switcher-store';
               [attr.aria-selected]="i === store.active()"
               [attr.aria-current]="branch === store.current()"
               [disabled]="store.checkoutBlocked()"
+              [title]="store.lockReason() ?? branch"
               (pointerenter)="store.active.set(i)"
               (click)="store.checkout(branch)"
               (contextmenu)="onRowMenu($event, branch)"
@@ -72,6 +99,21 @@ import { BranchSwitcherStore } from './branch-switcher-store';
     }
   `,
   styleUrl: './switcher.css',
+  styles: `
+    .trigger.operation {
+      color: var(--warn);
+      background: var(--warn-soft);
+    }
+    .operation-lock {
+      color: var(--warn);
+      margin: 6px 10px;
+    }
+    .name code {
+      padding: 0 4px;
+      border-radius: 4px;
+      background: var(--panel2);
+    }
+  `,
 })
 export class BranchSwitcher {
   protected readonly store = inject(BranchSwitcherStore);

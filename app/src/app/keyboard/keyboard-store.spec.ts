@@ -12,6 +12,7 @@ import { PaletteStore } from '../palette/palette-store';
 import { ActionStarter } from '../runs/action-starter';
 import { KeyboardStore } from './keyboard-store';
 import { PaneFocus } from './pane-focus';
+import { TrustStore } from '../trust/trust-store';
 
 describe('keyboard routing', () => {
   let mock: MockCommands;
@@ -82,5 +83,14 @@ describe('keyboard routing', () => {
     await TestBed.inject(PaletteStore).show();
     await keyboard.handle(new KeyboardEvent('keydown', { key: 'F6' }));
     expect(mock.started).toEqual([]);
+  });
+  it('lets the trust review own the keyboard and closes it with Escape', async () => {
+    mock.review = { hash: 'abc', actions: [], diff: null };
+    const trust = TestBed.inject(TrustStore);
+    await trust.openReview();
+    await keyboard.handle(new KeyboardEvent('keydown', { key: 'F6' }));
+    expect(mock.started).toEqual([]);
+    await keyboard.handle(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(trust.review()).toBeNull();
   });
 });

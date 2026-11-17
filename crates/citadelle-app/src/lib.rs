@@ -7,12 +7,12 @@ mod watcher;
 
 use std::sync::{Arc, Mutex};
 
-use citadelle_core::{Action, Layout, Place, RecentRepo, Selection, Theme};
+use citadelle_core::{Action, Layout, Place, RecentRepo, Selection, Theme, Trust};
 use citadelle_git::{
-    Commit, CommitDetails, HeadState, HistoryScope, HunkPick, Repo, WorkingDirChanges,
-    WorkingDirCounts,
+    Commit, CommitDetails, HeadState, HistoryScope, HunkPick, Operation, OperationStep, Repo,
+    WorkingDirChanges, WorkingDirCounts,
 };
-use config::{Config, ConfigView};
+use config::{Config, ConfigView, ReviewView};
 use runs::{InputValues, PlacedAction, RunStarted, Runs};
 use tauri::{AppHandle, State};
 use watcher::RepoWatch;
@@ -102,8 +102,9 @@ async fn open_repo(
     // Switching repo replaces the repo file and its watch (spec §11, §25).
     let config = config.inner().clone();
     let root = repo.root.clone();
+    let common_dir = repo.common_dir.clone();
     blocking(move || {
-        config.open_repo(&app, root.as_ref());
+        config.open_repo(&app, root.as_ref(), &common_dir);
         Ok(())
     })
     .await?;
@@ -217,13 +218,47 @@ async fn commit_box_actions(
     blocking(move || Ok(runs::placed(actions, repo.as_ref(), &Selection::Nothing))).await
 }
 
-/// The action `id` of `place`, or the error to show.
+/// The action `id` of `place`, or the error to show. Untrusted repo actions never run.
 fn find_action(config: &Config, place: Option<Place>, id: &str) -> Result<Action, String> {
-    config
+    let action = config
         .actions_for(place)
         .into_iter()
         .find(|action| action.id == id)
-        .ok_or_else(|| format!("No action \"{id}\" in this place"))
+        .ok_or_else(|| format!("No action \"{id}\" in this place"))?;
+    if action.untrusted {
+        return Err(runs::NOT_TRUSTED.to_owned());
+    }
+    Ok(action)
+}
+
+/// The trust review of the open repo's repo file, or `None` when there is
+/// nothing to review (spec §8).
+#[tauri::command]
+async fn repo_file_review(config: State<'_, Config>) -> Result<Option<ReviewView>, String> {
+    let config = config.inner().clone();
+    blocking(move || Ok(config.review())).await
+}
+
+/// Trusts the repo file version `hash`, from the trust review.
+#[tauri::command]
+async fn trust_repo_file(
+    hash: String,
+    app: AppHandle,
+    config: State<'_, Config>,
+) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.decide_trust(&app, &hash, Trust::Trusted)).await
+}
+
+/// Ignores the repo file version `hash`, from the trust review.
+#[tauri::command]
+async fn ignore_repo_file(
+    hash: String,
+    app: AppHandle,
+    config: State<'_, Config>,
+) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.decide_trust(&app, &hash, Trust::Ignored)).await
 }
 
 /// The command the action `id` of `place` would run for `selection` with
@@ -273,6 +308,68 @@ async fn start_run(
 async fn local_branches(open: State<'_, OpenRepo>) -> Result<Vec<String>, String> {
     let repo = open.get()?;
     blocking(move || repo.local_branches().map_err(|error| error.to_string())).await
+}
+
+/// The open repo's operation in progress, if any (spec §24.1).
+#[tauri::command]
+async fn operation(open: State<'_, OpenRepo>) -> Result<Option<Operation>, String> {
+    let repo = open.get()?;
+    blocking(move || repo.operation().map_err(|error| error.to_string())).await
+}
+
+/// Starts Continue, Abort or Skip of the operation in progress as run
+/// `run_id` (spec §24.3); Continue commits with `message` when a commit is pending.
+#[tauri::command]
+async fn start_operation_run(
+    run_id: u32,
+    step: OperationStep,
+    message: String,
+    app: AppHandle,
+    open: State<'_, OpenRepo>,
+    runs: State<'_, Runs>,
+) -> Result<RunStarted, String> {
+    let repo = open.get()?;
+    let runs = runs.inner().clone();
+    blocking(move || runs.start_operation(&app, run_id, step, &message, repo)).await
+}
+
+/// Mark resolved on a conflicted file (spec §24.4).
+#[tauri::command]
+async fn mark_resolved(
+    path: String,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| repo.mark_resolved(&path))
+        .await
+}
+
+/// Opens a working-tree file in its default app, as `builtin.open-file`
+/// does (spec §24.4).
+#[tauri::command]
+async fn open_file(path: String, open: State<'_, OpenRepo>) -> Result<(), String> {
+    let repo = open.get()?;
+    blocking(move || {
+        let root = std::path::Path::new(&repo.root);
+        let full = root.join(&path);
+        #[cfg(windows)]
+        let mut command = {
+            // Explorer opens the file's registered app without interpreting
+            // shell metacharacters in its path.
+            let mut command = citadelle_git::process::command("explorer.exe", root);
+            command.arg(&full);
+            command
+        };
+        #[cfg(not(windows))]
+        let mut command = {
+            let mut command = citadelle_git::process::command("xdg-open", root);
+            command.arg(&full);
+            command
+        };
+        command.spawn().map(drop).map_err(|error| error.to_string())
+    })
+    .await
 }
 
 /// Kills the run going (spec §9.2, the second Cancel click).
@@ -430,7 +527,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(OpenRepo::default())
-        .manage(Config::new())
+        .manage(Config::new(state_path()))
         .manage(Writes::default())
         .manage(Runs::default())
         .manage(RepoWatch::default())
@@ -465,7 +562,14 @@ pub fn run() {
             start_run,
             local_branches,
             cancel_run,
-            remove_index_lock
+            remove_index_lock,
+            repo_file_review,
+            trust_repo_file,
+            ignore_repo_file,
+            operation,
+            start_operation_run,
+            mark_resolved,
+            open_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running Citadelle");

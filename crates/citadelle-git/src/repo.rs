@@ -5,11 +5,14 @@ use serde::Serialize;
 use crate::details::{self, CommitDetails};
 use crate::diff;
 use crate::log::{self, Commit};
+use crate::operation::{
+    self, Markers, Operation, OperationKind, OperationRun, OperationStep, Step, StoppedAt,
+};
 use crate::patch::{self, Direction, Pick, RawFilePatch};
 use crate::process::{git, output, run, run_with_input};
 use crate::status::{self, WorkingDirCounts};
 use crate::trash::Trash;
-use crate::zones::{self, HunkPick, WorkingDirChanges, ZoneFile};
+use crate::zones::{self, ConflictedFile, HunkPick, WorkingDirChanges, ZoneFile};
 use crate::{GitError, HistoryScope};
 
 /// Where HEAD points, as the branch switcher shows it (spec §18.1).
@@ -31,6 +34,9 @@ pub struct Repo {
     pub root: String,
     pub git_dir: String,
     pub common_dir: String,
+    /// The operation marker paths, read once when the repo opens (spec §24.1).
+    #[serde(skip)]
+    pub markers: Markers,
 }
 
 impl Repo {
@@ -40,13 +46,15 @@ impl Repo {
         if !path.is_dir() {
             return Err(not_a_repo());
         }
-        let output = run(git(path).args([
-            "rev-parse",
-            "--path-format=absolute",
-            "--show-toplevel",
-            "--git-dir",
-            "--git-common-dir",
-        ]))
+        let output = run(git(path)
+            .args([
+                "rev-parse",
+                "--path-format=absolute",
+                "--show-toplevel",
+                "--git-dir",
+                "--git-common-dir",
+            ])
+            .args(Markers::NAMES.iter().flat_map(|name| ["--git-path", name])))
         .map_err(|error| match error {
             GitError::Failed(message) if message.contains("not a git repository") => not_a_repo(),
             other => other,
@@ -58,6 +66,7 @@ impl Repo {
             root: next()?,
             git_dir: next()?,
             common_dir: next()?,
+            markers: Markers::from_lines(|| next().ok()).ok_or_else(not_a_repo)?,
         })
     }
 
@@ -132,9 +141,11 @@ impl Repo {
                 })
                 .collect()
         };
+        let conflicted = self.conflicted_files(&zones::conflicted_paths(&unstaged_raw))?;
         let mut changes = WorkingDirChanges {
             unstaged: tracked(unstaged),
             staged: tracked(staged),
+            conflicted,
         };
         changes.unstaged.extend(
             zones::parse_paths(&untracked)
@@ -145,6 +156,27 @@ impl Repo {
         zones::sort(&mut changes.unstaged);
         zones::sort(&mut changes.staged);
         Ok(changes)
+    }
+
+    /// The Conflicted group (spec §24.4): each file's working copy against
+    /// HEAD, markers and all, with its conflicts counted. One git call per file.
+    fn conflicted_files(&self, paths: &[String]) -> Result<Vec<ConflictedFile>, GitError> {
+        if paths.is_empty() || !self.has_commits()? {
+            return Ok(Vec::new());
+        }
+        paths
+            .iter()
+            .map(|path| {
+                let mut command = git(self.root.as_ref());
+                command
+                    .args(["--no-optional-locks", "--literal-pathspecs", "diff"])
+                    .args(zones::DIFF_FLAGS)
+                    .args(["--no-renames", "-p", "HEAD", "--", path]);
+                let patch = run(&mut command)?;
+                let content = std::fs::read(Path::new(&self.root).join(path)).ok();
+                Ok(zones::conflicted_file(path, &patch, content.as_deref()))
+            })
+            .collect()
     }
 
     /// `git diff` of one zone: working tree vs index, or (`cached`) index vs
@@ -206,9 +238,28 @@ impl Repo {
         run(self.write().args(["restore", "--"]).args(tracked)).map(drop)
     }
 
-    /// Stage all: every change in the working tree, untracked files included.
+    /// Stage all: every ordinary change, untracked files included. Conflicted
+    /// files stay in their group until explicitly marked resolved (spec section 24.4).
     pub fn stage_all(&self) -> Result<(), GitError> {
-        run(self.write().args(["add", "--all"])).map(drop)
+        let unmerged = run(self
+            .diff(false)
+            .args(["--name-only", "--diff-filter=U", "-z"]))?;
+        let paths = zones::parse_paths(&unmerged);
+        if paths.is_empty() {
+            return run(self.write().args(["add", "--all"])).map(drop);
+        }
+        // Explicit positive paths matter here: Git's add -A can resolve
+        // unmerged index entries even when an exclusion pathspec omits them.
+        let changes = self.working_dir_changes()?;
+        let paths: Vec<String> = changes
+            .unstaged
+            .into_iter()
+            .flat_map(|file| std::iter::once(file.diff.path).chain(file.diff.old_path))
+            .collect();
+        if paths.is_empty() {
+            return Ok(());
+        }
+        self.stage_files(&paths)
     }
 
     /// Unstage all: the index back to HEAD, or emptied before the first commit.
@@ -284,6 +335,194 @@ impl Repo {
         } else {
             text
         }))
+    }
+
+    /// The operation in progress, if any (spec §24.1).
+    pub fn operation(&self) -> Result<Option<Operation>, GitError> {
+        let markers = &self.markers;
+        let Some(kind) = markers.kind() else {
+            return Ok(None);
+        };
+        let mut found = Operation {
+            kind,
+            branch: None,
+            onto: None,
+            commit: None,
+            step: None,
+            can_skip: false,
+            message: None,
+            stopped_at: None,
+        };
+        match kind {
+            OperationKind::Merge => {
+                found.branch = operation::read(&markers.merge_head).map(|sha| self.ref_name(&sha));
+                found.onto = self.head()?;
+            }
+            OperationKind::Rebase | OperationKind::Am => {
+                let dir = markers.rebase_dir();
+                let file = |name: &str| operation::read(&dir.join(name));
+                if kind == OperationKind::Rebase {
+                    found.can_skip = true;
+                    found.branch = file("head-name")
+                        .and_then(|name| name.strip_prefix("refs/heads/").map(str::to_owned));
+                    found.onto = file("onto").map(|sha| self.ref_name(&sha));
+                    if let Some(sha) = file("stopped-sha") {
+                        found.stopped_at = Some(StoppedAt {
+                            subject: self.subject(&sha)?,
+                            sha: short(&sha),
+                        });
+                    }
+                }
+                let (current, total) = if dir == markers.rebase_merge {
+                    ("msgnum", "end")
+                } else {
+                    ("next", "last")
+                };
+                found.step = file(current).zip(file(total)).and_then(|(current, total)| {
+                    Some(Step {
+                        current: current.parse().ok()?,
+                        total: total.parse().ok()?,
+                    })
+                });
+            }
+            OperationKind::CherryPick | OperationKind::Revert => {
+                let head = if kind == OperationKind::CherryPick {
+                    &markers.cherry_pick_head
+                } else {
+                    &markers.revert_head
+                };
+                found.commit = operation::read(head).map(|sha| short(&sha));
+                if markers.sequencer.is_dir() {
+                    found.can_skip = true;
+                    found.step = self.sequence_step(&markers.sequencer)?;
+                }
+            }
+        }
+        if kind != OperationKind::Am {
+            found.message = std::fs::read_to_string(&markers.merge_msg)
+                .ok()
+                .map(|text| operation::strip_comments(&text))
+                .filter(|text| !text.is_empty());
+        }
+        Ok(Some(found))
+    }
+
+    /// A cherry-pick or revert sequence's step: the commits made since it
+    /// started, plus those left in its todo (the stopped one first).
+    fn sequence_step(&self, sequencer: &Path) -> Result<Option<Step>, GitError> {
+        let todo = operation::read(&sequencer.join("todo")).unwrap_or_default();
+        let left = operation::todo_items(&todo).count();
+        let Some(start) = operation::read(&sequencer.join("head")) else {
+            return Ok(None);
+        };
+        let done =
+            run(git(self.root.as_ref()).args(["rev-list", "--count", &format!("{start}..HEAD")]))?;
+        let done: usize = String::from_utf8_lossy(&done).trim().parse().unwrap_or(0);
+        Ok((left > 0).then_some(Step {
+            current: done + 1,
+            total: done + left,
+        }))
+    }
+
+    /// A branch, remote branch or tag pointing at `sha`, else `sha` abbreviated.
+    fn ref_name(&self, sha: &str) -> String {
+        let names = run(git(self.root.as_ref()).args([
+            "for-each-ref",
+            &format!("--points-at={sha}"),
+            "--format=%(refname:short)",
+            "refs/heads",
+            "refs/remotes",
+            "refs/tags",
+        ]))
+        .unwrap_or_default();
+        String::from_utf8_lossy(&names)
+            .lines()
+            .next()
+            .map(str::to_owned)
+            .unwrap_or_else(|| short(sha))
+    }
+
+    fn subject(&self, sha: &str) -> Result<String, GitError> {
+        let output = run(git(self.root.as_ref()).args([
+            "log",
+            "-1",
+            "--no-show-signature",
+            "--format=%s",
+            sha,
+        ]))?;
+        Ok(String::from_utf8_lossy(&output).trim().to_owned())
+    }
+
+    /// Mark resolved (spec §24.4): `git add` of a conflicted file, refused
+    /// while it still holds a conflict marker. A file deleted on disk is
+    /// staged as deleted.
+    pub fn mark_resolved(&self, path: &str) -> Result<(), GitError> {
+        match std::fs::read(Path::new(&self.root).join(path)) {
+            Ok(bytes) => {
+                if let Some(line) = operation::first_marker(&String::from_utf8_lossy(&bytes)) {
+                    return Err(GitError::Failed(format!(
+                        "{path} still has conflict markers (line {line})"
+                    )));
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        run(self.write().args(["add", "-A", "--", path])).map(drop)
+    }
+
+    /// Continue, Abort or Skip of the operation in progress (spec §24.3), as a
+    /// command for the action runner. Continue first commits the staged
+    /// changes with `message` when a commit is pending: always in a merge;
+    /// with staged changes in a cherry-pick, a revert, or a rebase stopped on
+    /// a conflict (not an `edit` stop, nor the apply backend, whose
+    /// `--continue` commits itself); never in `git am`.
+    pub fn operation_run(
+        &self,
+        step: OperationStep,
+        message: &str,
+    ) -> Result<OperationRun, GitError> {
+        let markers = &self.markers;
+        let kind = markers
+            .kind()
+            .ok_or_else(|| GitError::Failed("No operation is in progress".to_owned()))?;
+        let pending = step == OperationStep::Continue
+            && match kind {
+                OperationKind::Merge => true,
+                OperationKind::Am => false,
+                OperationKind::Rebase => {
+                    markers.rebase_merge.is_dir()
+                        && !markers.rebase_merge.join("amend").exists()
+                        && self.has_staged()?
+                }
+                OperationKind::CherryPick | OperationKind::Revert => self.has_staged()?,
+            };
+        let message_file = if pending {
+            let mut file = tempfile::Builder::new()
+                .prefix("citadelle-commit-")
+                .suffix(".txt")
+                .tempfile()?;
+            std::io::Write::write_all(&mut file, message.as_bytes())?;
+            Some(file.into_temp_path())
+        } else {
+            None
+        };
+        Ok(OperationRun {
+            label: operation::step_label(kind, step),
+            command: operation::step_command(kind, step, markers, message_file.as_deref()),
+            message_file,
+        })
+    }
+
+    /// Whether the index differs from HEAD.
+    fn has_staged(&self) -> Result<bool, GitError> {
+        let result = output(git(self.root.as_ref()).args([
+            "--no-optional-locks",
+            "diff",
+            "--cached",
+            "--quiet",
+        ]))?;
+        Ok(result.status.code() == Some(1))
     }
 
     /// Discards hunks or lines of one Unstaged file (spec §16.4): the reverse
@@ -511,6 +750,11 @@ impl Repo {
             output(git(self.root.as_ref()).args(["rev-parse", "--verify", "--quiet", "HEAD"]))?;
         Ok(output.status.success())
     }
+}
+
+/// A commit id abbreviated to 7 characters, as the banner shows it.
+fn short(sha: &str) -> String {
+    sha.chars().take(7).collect()
 }
 
 /// What a hunk or line write does with the picked changes.

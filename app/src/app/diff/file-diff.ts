@@ -3,6 +3,7 @@ import { Component, computed, inject, input, output } from '@angular/core';
 import { DiffLine, FileDiff, Zone } from '../commands/commands';
 import { ConfirmButton } from '../confirm/confirm-button';
 import { Icon } from '../icon/icon';
+import { ConflictTint, conflictTints } from '../operation/conflict-lines';
 import { LinePoint, lineKey } from '../zones/line-selection';
 import { binaryLabel } from './binary-label';
 import { DiffCollapse } from './collapse';
@@ -11,6 +12,7 @@ import { Token, highlight } from './syntax';
 interface Row {
   line: DiffLine;
   tokens: Token[];
+  tint: ConflictTint;
 }
 
 const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−' };
@@ -37,6 +39,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     <header
       class="head"
       (pointerdown)="hunkFocus.emit(0)"
+      [class.conflicted]="conflicts() !== null"
       [class.clickable]="!!zone()"
       (click)="headerClick.emit($event)"
       (contextmenu)="$event.preventDefault(); $event.stopPropagation(); headerMenu.emit($event)"
@@ -51,6 +54,9 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       >
         <app-icon name="chevron" [class.closed]="collapsed()" />
       </button>
+      @if (conflicts() !== null) {
+        <app-icon name="warning" />
+      }
       <span class="status s-{{ file().status }}" [title]="statusName()">{{ file().status }}</span>
       <span class="path" [title]="file().path">
         @if (file().oldPath; as oldPath) {
@@ -61,6 +67,19 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
           {{ file().path }}
         }
       </span>
+      @if (conflicts() !== null) {
+        <span class="conflict-count" [class.ready]="conflicts() === 0">{{
+          conflicts() === 0
+            ? 'markers gone'
+            : conflicts() + (conflicts() === 1 ? ' conflict' : ' conflicts')
+        }}</span>
+        <button class="act" type="button" (click)="$event.stopPropagation(); openFile.emit()">
+          Open file
+        </button>
+        <button class="act" type="button" (click)="$event.stopPropagation(); markResolved.emit()">
+          Mark resolved
+        </button>
+      }
       @if (untracked()) {
         <span class="tag">untracked</span>
       }
@@ -120,6 +139,10 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
                 [class.sel]="isPicked(h, l)"
                 role="row"
                 (pointerdown)="hunkFocus.emit(h)"
+                [class.marker]="row.tint === 'marker'"
+                [class.ours]="row.tint === 'ours'"
+                [class.theirs]="row.tint === 'theirs'"
+                role="row"
               >
                 <span
                   class="gutter"
@@ -152,6 +175,32 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     }
     :host(.picked) {
       border-color: var(--accent);
+    }
+    .head.conflicted {
+      background: var(--warn-soft);
+      color: var(--warn);
+      flex-wrap: wrap;
+    }
+    .conflict-count {
+      color: var(--warn);
+      font-size: 12px;
+    }
+    .conflict-count.ready {
+      color: var(--add-text);
+    }
+    .line.marker {
+      background: var(--warn-soft);
+      color: var(--warn);
+      font-weight: 700;
+    }
+    .line.marker .code span {
+      color: var(--warn);
+    }
+    .line.ours {
+      background: var(--accent-soft);
+    }
+    .line.theirs {
+      background: var(--warn-soft);
     }
     .head.clickable {
       cursor: pointer;
@@ -365,6 +414,10 @@ export class FileDiffCard {
   /** Set in the changes pane: the zone the card sits in. */
   readonly zone = input<Zone | null>(null);
   readonly untracked = input(false);
+  /** Conflict cards have no zone, so file/hunk/line staging stays off. */
+  readonly conflicts = input<number | null>(null);
+  readonly openFile = output<void>();
+  readonly markResolved = output<void>();
   /** Picked by a header click (spec §16.3). */
   readonly selected = input(false);
   /** The gutter's picked lines in this file, as `lineKey` values. */
@@ -394,10 +447,17 @@ export class FileDiffCard {
   protected readonly hunks = computed(() => {
     if (this.collapsed()) return [];
     const { path, hunks } = this.file();
-    return hunks.map((hunk) => ({
-      header: hunk.header,
-      rows: hunk.lines.map((line): Row => ({ line, tokens: highlight(line.text, path) })),
-    }));
+    return hunks.map((hunk) => {
+      const tints = this.conflicts() !== null ? conflictTints(hunk.lines) : [];
+      return {
+        header: hunk.header,
+        rows: hunk.lines.map((line, index): Row => ({
+          line,
+          tokens: highlight(line.text, path),
+          tint: tints[index] ?? '',
+        })),
+      };
+    });
   });
   protected readonly statusName = computed(
     () =>

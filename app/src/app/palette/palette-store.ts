@@ -49,6 +49,9 @@ export class PaletteStore {
   private readonly actions = signal<PlacedAction[]>([]);
   private readonly branchNames = signal<string[]>([]);
   readonly header = computed(() => selectionHeader(this.captured()));
+  readonly pickerReason = computed(() =>
+    this.mode() === 'branches' ? this.branches.lockReason() : null,
+  );
   private generation = 0;
   private actionGeneration = 0;
   private release: (() => void) | null = null;
@@ -71,7 +74,13 @@ export class PaletteStore {
 
   readonly items = computed((): PaletteEntry[] => {
     if (this.mode() === 'branches') {
-      const busy = this.branches.checkoutBlocked() ? 'Another run is going' : null;
+      const busy =
+        this.branches.lockReason() ??
+        (this.branches.checkoutBlocked()
+          ? this.runs.active()
+            ? `${this.runs.active()!.label} is running`
+            : 'Switching branch…'
+          : null);
       return fuzzyFilter(this.query(), this.branchNames()).map((branch) => ({
         id: `branch:${branch}`,
         label: branch,
@@ -84,18 +93,16 @@ export class PaletteStore {
       }));
     }
     if (this.mode() === 'repos') {
-      const entries: PaletteEntry[] = this.repos
-        .recent()
-        .map((repo) => ({
-          id: `repo:${repo.path}`,
-          label: repo.path,
-          description: null,
-          shortcut: null,
-          repo: false,
-          greyed: repo.missing ? 'Missing' : null,
-          tip: repo.missing ? 'Missing' : repo.path,
-          run: () => this.recent.choose(repo),
-        }));
+      const entries: PaletteEntry[] = this.repos.recent().map((repo) => ({
+        id: `repo:${repo.path}`,
+        label: repo.path,
+        description: null,
+        shortcut: null,
+        repo: false,
+        greyed: repo.missing ? 'Missing' : null,
+        tip: repo.missing ? 'Missing' : repo.path,
+        run: () => this.recent.choose(repo),
+      }));
       // Open folder remains reachable even when no recent path matches.
       return [
         ...rankEntries(this.query(), entries, []),
@@ -127,14 +134,12 @@ export class PaletteStore {
         };
       });
     entries.push(
-      ...this.ui
-        .entries()
-        .map((command) => ({
-          ...command,
-          id: `ui:${command.id}`,
-          repo: false,
-          tip: command.greyed ?? command.label,
-        })),
+      ...this.ui.entries().map((command) => ({
+        ...command,
+        id: `ui:${command.id}`,
+        repo: false,
+        tip: command.greyed ?? command.label,
+      })),
     );
     return rankEntries(this.query(), entries, this.recents());
   });

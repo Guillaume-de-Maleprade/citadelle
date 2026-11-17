@@ -11,6 +11,8 @@ import {
   InputValues,
   Layout,
   LaunchPlace,
+  Operation,
+  OperationStep,
   Place,
   PlacedAction,
   RecentRepo,
@@ -21,6 +23,7 @@ import {
   RunStarted,
   Selection,
   Theme,
+  TrustReviewView,
   WorkingDirChanges,
   WorkingDirCounts,
 } from './commands';
@@ -43,6 +46,7 @@ export function placedAction(changes: Partial<PlacedAction> = {}): PlacedAction 
     output: 'log',
     timeout: null,
     ai: false,
+    untrusted: false,
     resolved: 'git fetch --all --prune',
     greyed: null,
     ...changes,
@@ -56,6 +60,7 @@ export function configView(changes: Partial<ConfigView> = {}): ConfigView {
     actions: [],
     errors: [],
     warnings: [],
+    repoFile: null,
     ...changes,
   };
 }
@@ -85,7 +90,7 @@ export class MockCommands implements Commands {
   /** Commit details by SHA; any other SHA is not a commit. */
   details = new Map<string, CommitDetails>();
   /** What `workingDirChanges` answers. */
-  changes: WorkingDirChanges = { unstaged: [], staged: [] };
+  changes: WorkingDirChanges = { unstaged: [], staged: [], conflicted: [] };
   /** When set, the next staging write fails with this message (once). */
   writeError: string | null = null;
   /** What `loadLayout` answers; `saveLayout` replaces it. */
@@ -99,6 +104,10 @@ export class MockCommands implements Commands {
   /** What `placeActions` answers, by place. */
   placed: Partial<Record<Place, PlacedAction[]>> = {};
   shortcuts: PlacedAction[] = [];
+  /** What `repoFileReview` answers. */
+  review: TrustReviewView | null = null;
+  /** When set, `trustRepoFile` and `ignoreRepoFile` fail with this message. */
+  trustError: string | null = null;
   /** What `localBranches` answers. */
   branches: string[] = [];
   /** What `resolveCommand` answers; a thrown string acts as a greyed-out reason. */
@@ -116,6 +125,12 @@ export class MockCommands implements Commands {
   removeLockError: string | null = null;
   /** The text `copyText` got last. */
   copied: string | null = null;
+  /** What `operation` answers. */
+  operationInProgress: Operation | null = null;
+  /** Every `startOperationRun` message, in order. */
+  operationMessages: string[] = [];
+  /** When set, the next `markResolved` fails with this message (once). */
+  markResolvedError: string | null = null;
   /** When set, `workingDirChanges` fails with this message. */
   changesError: string | null = null;
   private configListeners: ((view: ConfigView) => void)[] = [];
@@ -221,6 +236,33 @@ export class MockCommands implements Commands {
     this.calls.push('cancelRun');
   }
 
+  async operation(): Promise<Operation | null> {
+    this.calls.push('operation');
+    return this.operationInProgress;
+  }
+
+  async startOperationRun(
+    runId: number,
+    step: OperationStep,
+    message: string,
+  ): Promise<RunStarted> {
+    this.calls.push(`startOperationRun ${runId} ${step}`);
+    this.operationMessages.push(message);
+    if (this.startError) throw this.startError;
+    return { command: `git ${step}`, repo: 'C:/code/app' };
+  }
+
+  async markResolved(path: string): Promise<void> {
+    this.calls.push(`markResolved ${path}`);
+    const error = this.markResolvedError;
+    this.markResolvedError = null;
+    if (error) throw error;
+  }
+
+  async openFile(path: string): Promise<void> {
+    this.calls.push(`openFile ${path}`);
+  }
+
   async removeIndexLock(): Promise<void> {
     this.calls.push('removeIndexLock');
     if (this.removeLockError) throw this.removeLockError;
@@ -256,6 +298,21 @@ export class MockCommands implements Commands {
   async onRepoChanged(listener: (changed: RepoChanged) => void): Promise<() => void> {
     this.repoListeners.push(listener);
     return () => (this.repoListeners = this.repoListeners.filter((l) => l !== listener));
+  }
+
+  async repoFileReview(): Promise<TrustReviewView | null> {
+    this.calls.push('repoFileReview');
+    return this.review;
+  }
+
+  async trustRepoFile(hash: string): Promise<void> {
+    this.calls.push(`trustRepoFile ${hash}`);
+    if (this.trustError) throw this.trustError;
+  }
+
+  async ignoreRepoFile(hash: string): Promise<void> {
+    this.calls.push(`ignoreRepoFile ${hash}`);
+    if (this.trustError) throw this.trustError;
   }
 
   async setTheme(theme: Theme): Promise<void> {

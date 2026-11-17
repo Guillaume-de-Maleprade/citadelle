@@ -21,6 +21,8 @@ export class ConfigStore {
   readonly actions = computed(() => this.view()?.actions ?? []);
   readonly aiActions = computed(() => this.view()?.settings.aiActions ?? false);
   readonly warnings = computed(() => this.view()?.warnings ?? []);
+  /** The open repo's repo file in effect and its trust (spec §8). */
+  readonly repoFile = computed(() => this.view()?.repoFile ?? null);
   /**
    * One sticky toast per file that fails to load; it goes away by itself on
    * that file's next successful load.

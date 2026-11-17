@@ -15,6 +15,8 @@ import type {
   InputValues,
   Layout,
   LaunchPlace,
+  Operation,
+  OperationStep,
   PlacedAction,
   RecentRepo,
   Repo,
@@ -24,6 +26,7 @@ import type {
   RunStarted,
   Selection,
   Theme,
+  TrustReviewView,
   WorkingDirChanges,
   WorkingDirCounts,
 } from './commands';
@@ -134,6 +137,18 @@ export class TauriCommands implements Commands {
     return invoke<void>('set_ai_actions', { enabled });
   }
 
+  repoFileReview(): Promise<TrustReviewView | null> {
+    return invoke<TrustReviewView | null>('repo_file_review');
+  }
+
+  trustRepoFile(hash: string): Promise<void> {
+    return invoke<void>('trust_repo_file', { hash });
+  }
+
+  ignoreRepoFile(hash: string): Promise<void> {
+    return invoke<void>('ignore_repo_file', { hash });
+  }
+
   placeActions(place: LaunchPlace, selection: Selection): Promise<PlacedAction[]> {
     return invoke<PlacedAction[]>('place_actions', { place, selection });
   }
@@ -171,6 +186,22 @@ export class TauriCommands implements Commands {
 
   cancelRun(): Promise<void> {
     return invoke<void>('cancel_run');
+  }
+
+  operation(): Promise<Operation | null> {
+    return invoke<Operation | null>('operation');
+  }
+
+  startOperationRun(runId: number, step: OperationStep, message: string): Promise<RunStarted> {
+    return invoke<RunStarted>('start_operation_run', { runId, step, message });
+  }
+
+  markResolved(path: string): Promise<void> {
+    return invoke<void>('mark_resolved', { path });
+  }
+
+  openFile(path: string): Promise<void> {
+    return invoke<void>('open_file', { path });
   }
 
   removeIndexLock(): Promise<void> {
