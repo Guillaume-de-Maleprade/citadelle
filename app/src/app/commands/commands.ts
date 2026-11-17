@@ -186,7 +186,21 @@ export interface Layout {
  * Which commits the history list shows (spec §14; Rust: `citadelle_git::HistoryScope`).
  * One value the history view is built from; new scopes are new variants.
  */
-export type HistoryScope = { kind: 'head' };
+export type HistoryScope = { kind: 'head' } | { kind: 'branch'; name: string };
+
+export interface TreeRef {
+  kind: 'local' | 'remote' | 'tag';
+  name: string;
+  fullName: string;
+  sha: string;
+  current: boolean;
+  ahead: number;
+  behind: number;
+}
+export interface Stash { name: string; sha: string; subject: string }
+export interface BranchTreeSnapshot { refs: TreeRef[]; stashes: Stash[] }
+export interface BranchTreeState { pinned: boolean; width: number; pins: string[] }
+export type TreeWrite = 'checkoutRemote' | 'checkoutTag' | 'deleteTag' | 'applyStash' | 'popStash' | 'dropStash';
 
 /** The default history scope: `git log HEAD`. */
 export const HEAD_SCOPE: HistoryScope = { kind: 'head' };
@@ -375,6 +389,10 @@ export type GitCheck = { ok: true; version: string } | { ok: false; message: str
  */
 @Service({ factory: () => new TauriCommands() })
 export abstract class Commands {
+  abstract branchTree(): Promise<BranchTreeSnapshot>;
+  abstract treeWrite(action: TreeWrite, name: string): Promise<void>;
+  abstract loadBranchTreeState(root: string): Promise<BranchTreeState>;
+  abstract saveBranchTreeState(root: string, value: BranchTreeState): Promise<void>;
   abstract checkGit(): Promise<GitCheck>;
   /** Opens the repo holding `path`; it becomes the open repo. */
   abstract openRepo(path: string): Promise<Repo>;

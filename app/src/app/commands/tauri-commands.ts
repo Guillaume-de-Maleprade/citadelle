@@ -5,6 +5,9 @@ import { open } from '@tauri-apps/plugin-dialog';
 
 import type {
   Commands,
+  BranchTreeSnapshot,
+  BranchTreeState,
+  TreeWrite,
   Commit,
   CommitDetails,
   ConfigView,
@@ -33,6 +36,10 @@ import type {
 
 /** `Commands` over Tauri's `invoke`; command names match `crates/citadelle-app/src/lib.rs`. */
 export class TauriCommands implements Commands {
+  branchTree(): Promise<BranchTreeSnapshot> { return invoke('branch_tree'); }
+  treeWrite(action: TreeWrite, name: string): Promise<void> { return invoke('tree_write', { action, name }); }
+  loadBranchTreeState(root: string): Promise<BranchTreeState> { return invoke('load_branch_tree_state', { root }); }
+  saveBranchTreeState(root: string, value: BranchTreeState): Promise<void> { return invoke('save_branch_tree_state', { root, value }); }
   async checkGit(): Promise<GitCheck> {
     try {
       return { ok: true, version: await invoke<string>('check_git') };

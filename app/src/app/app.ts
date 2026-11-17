@@ -13,7 +13,7 @@ import { LayoutStore } from './layout-store';
 import { ContextMenuView } from './menus/context-menu';
 import { MenuStore } from './menus/menu-store';
 import { OperationBanner } from './operation/operation-banner';
-import { OperationRail } from './operation/operation-rail';
+import { BranchTree } from './branch-tree/branch-tree';
 import { OperationStore } from './operation/operation-store';
 import { ViewSync } from './refresh/view-sync';
 import { RepoStore } from './repo-store';
@@ -60,7 +60,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     TrustBanner,
     TrustReview,
     OperationBanner,
-    OperationRail,
+    BranchTree,
   ],
   host: {
     '(document:keydown)': 'keyboard.handle($event)',
@@ -85,13 +85,13 @@ const COMMIT_BOX_DEFAULT = 0.78;
       @if (store.gitProblem(); as problem) {
         <section class="card message" role="alert">{{ problem }}</section>
       } @else if (store.repo()) {
-        @if (operation.operation()) {
-          <app-operation-rail />
-        }
+        <app-branch-tree />
         <app-history-list
           class="card history"
           [style.flex-basis.%]="historyShare() * 100"
           [commits]="store.commits()"
+          [scope]="store.scope()"
+          (clearScope)="store.returnToHead()"
           [counts]="store.counts()"
           [selection]="store.selection()"
           [complete]="store.historyComplete()"
@@ -470,7 +470,7 @@ export class App implements OnInit {
   );
   /** The working-directory row selected: the right side shows the changes pane (§12). */
   protected readonly workingDirSelected = computed(() =>
-    this.store.selection().rows.has(WORKING_DIR),
+    this.store.selection().rows.has(WORKING_DIR) && this.store.externalDetailsSha() === null,
   );
 
   protected readonly runs = inject(RunStore);

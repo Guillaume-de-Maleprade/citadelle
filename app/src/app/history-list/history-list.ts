@@ -9,7 +9,7 @@ import {
   untracked,
 } from '@angular/core';
 
-import { Commit, RefChip, WorkingDirCounts } from '../commands/commands';
+import { Commit, HistoryScope, RefChip, WorkingDirCounts } from '../commands/commands';
 import { absoluteDate, relativeTime } from '../relative-time';
 import {
   HistorySelection,
@@ -43,6 +43,13 @@ const LOAD_MORE_MARGIN = 600;
     '(scroll)': 'onScroll()',
   },
   template: `
+    @if (scope(); as scope) {
+      @if (scope.kind === 'branch') {
+        <div class="viewing">Viewing <code>{{ scope.name.replace('refs/heads/', '').replace('refs/remotes/', '') }}</code>
+          <button type="button" aria-label="Return to HEAD history" (click)="clearScope.emit()">×</button>
+        </div>
+      }
+    }
     <div
       class="row working"
       role="option"
@@ -93,6 +100,8 @@ const LOAD_MORE_MARGIN = 600;
     }
   `,
   styles: `
+    .viewing { display: flex; align-items: center; gap: 8px; padding: 6px 12px; color: var(--accent); background: var(--accent-soft); }
+    .viewing button { margin-left: auto; border: 0; background: transparent; color: inherit; cursor: pointer; }
     :host {
       display: block;
       overflow: auto;
@@ -182,6 +191,8 @@ const LOAD_MORE_MARGIN = 600;
   `,
 })
 export class HistoryList {
+  readonly scope = input<HistoryScope>({ kind: 'head' });
+  readonly clearScope = output<void>();
   readonly commits = input.required<Commit[]>();
   readonly counts = input.required<WorkingDirCounts | null>();
   readonly selection = input.required<HistorySelection>();
@@ -247,6 +258,9 @@ export class HistoryList {
   }
 
   protected onKey(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && this.scope().kind === 'branch') {
+      event.preventDefault(); this.clearScope.emit(); return;
+    }
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     const selection = this.selection();
     const count = this.commits().length;

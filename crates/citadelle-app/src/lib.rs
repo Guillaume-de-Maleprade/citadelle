@@ -17,6 +17,41 @@ use runs::{InputValues, PlacedAction, RunStarted, Runs};
 use tauri::{AppHandle, State};
 use watcher::RepoWatch;
 
+#[tauri::command]
+async fn branch_tree(open: State<'_, OpenRepo>) -> Result<citadelle_git::BranchTree, String> {
+    let repo = open.get()?;
+    blocking(move || repo.branch_tree().map_err(|e| e.to_string())).await
+}
+
+#[tauri::command]
+async fn tree_write(
+    action: citadelle_git::TreeWrite,
+    name: String,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| repo.tree_write(action, &name))
+        .await
+}
+
+#[tauri::command]
+async fn load_branch_tree_state(root: String) -> Result<citadelle_core::BranchTreeState, String> {
+    blocking(move || Ok(citadelle_core::load_branch_tree_state(&state_path(), &root))).await
+}
+
+#[tauri::command]
+async fn save_branch_tree_state(
+    root: String,
+    value: citadelle_core::BranchTreeState,
+) -> Result<(), String> {
+    blocking(move || {
+        citadelle_core::save_branch_tree_state(&state_path(), &root, &value)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
 /// History pages hold 500 commits (spec §3).
 const HISTORY_PAGE_SIZE: usize = 500;
 
@@ -538,6 +573,10 @@ pub fn run() {
             forget_repo,
             head_state,
             switch_branch,
+            branch_tree,
+            tree_write,
+            load_branch_tree_state,
+            save_branch_tree_state,
             history_page,
             working_dir_counts,
             commit_details,

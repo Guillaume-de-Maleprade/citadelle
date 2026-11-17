@@ -2,6 +2,7 @@
 //! procedure, the config change history, repo file trust hashing, and variable
 //! resolution and quoting (spec §2). No Tauri, no UI.
 
+mod branch_tree_state;
 mod builtins;
 mod error;
 mod model;
@@ -14,6 +15,7 @@ mod shortcut;
 mod state;
 mod trust;
 
+pub use branch_tree_state::{BranchTreeState, load_branch_tree_state, save_branch_tree_state};
 pub use builtins::builtins;
 pub use error::{ConfigError, ConfigErrorKind};
 pub use model::{

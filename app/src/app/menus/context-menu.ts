@@ -33,8 +33,11 @@ const EDGE = 8;
         (contextmenu)="$event.preventDefault()"
       >
         @for (entry of menu.entries; track entry.label) {
-          <button class="item" type="button" role="menuitem" (click)="menus.chooseEntry(entry)">
-            <span class="label">{{ entry.label }}</span>
+          <button class="item" type="button" role="menuitem" (click)="menus.chooseEntry(entry)"
+            [class.greyed]="!!entry.greyed?.()" [attr.aria-disabled]="!!entry.greyed?.()"
+            [class.armed]="menus.armedEntry() === entry && menus.entryConfirm.armed()"
+            [title]="entry.greyed?.() ?? entry.label" (pointerleave)="menus.disarmEntry()">
+            <span class="label">{{ menus.armedEntry() === entry && menus.entryConfirm.armed() ? 'Confirm ' + entry.label : entry.label }}</span>
           </button>
         }
         @if (menu.entries.length && menu.actions?.length) {
@@ -105,6 +108,7 @@ const EDGE = 8;
       opacity: 0.45;
       cursor: default;
     }
+    .item.armed { background: var(--del-text); color: white; }
     .item.greyed:hover {
       background: transparent;
     }

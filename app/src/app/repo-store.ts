@@ -45,7 +45,7 @@ export class RepoStore {
   readonly recent = signal<RecentRepo[]>([]);
   /** The open repo's current branch or detached commit; `null` until read. */
   readonly head = signal<HeadState | null>(null);
-  /** The one value the history list is built from (spec §14); `HEAD` for now. */
+  /** The one value the history list is built from: HEAD or one branch (spec §14). */
   readonly scope = signal<HistoryScope>(HEAD_SCOPE);
   /** The loaded commits of the scope, in git's order (newest first). */
   readonly commits = signal<Commit[]>([]);
@@ -54,10 +54,12 @@ export class RepoStore {
   /** The counts on the working-directory row; `null` until read. */
   readonly counts = signal<WorkingDirCounts | null>(null);
   readonly selection = signal<HistorySelection>(click(WORKING_DIR));
+  readonly externalDetailsSha = signal<string | null>(null);
   /** The selected commits, oldest first (`${shas}`). */
   readonly selectedShas = computed(() => selectedShas(this.selection(), this.commits()));
   /** The selected commit's SHA when exactly one commit is selected. */
   readonly detailsSha = computed(() => {
+    if (this.externalDetailsSha()) return this.externalDetailsSha();
     const shas = this.selectedShas();
     return shas.length === 1 && !this.selection().rows.has(WORKING_DIR) ? shas[0] : null;
   });
@@ -77,6 +79,7 @@ export class RepoStore {
   private generation = 0;
   /** Bumped on every refresh, so a page read before it is dropped. */
   private refreshes = 0;
+  private scopeRequest = 0;
 
   constructor() {
     // The history and the working-directory row follow the repo (spec §23.3).
@@ -149,6 +152,8 @@ export class RepoStore {
     this.repo.set(repo);
     this.sync.follow(repo.root);
     this.scope.set(HEAD_SCOPE);
+    this.externalDetailsSha.set(null);
+    this.scopeRequest++;
     this.commits.set([]);
     this.historyComplete.set(false);
     this.counts.set(null);
@@ -227,9 +232,10 @@ export class RepoStore {
 
   /** The scope's first `pages` pages, stopping at a short one. */
   private async readPages(pages: number): Promise<{ commits: Commit[]; complete: boolean }> {
+    const scope = this.scope();
     const commits: Commit[] = [];
     for (let i = 0; i < pages; i++) {
-      const page = await this.commands.historyPage(this.scope(), commits.length);
+      const page = await this.commands.historyPage(scope, commits.length);
       commits.push(...page);
       if (page.length < HISTORY_PAGE_SIZE) return { commits, complete: true };
     }
@@ -237,10 +243,48 @@ export class RepoStore {
   }
 
   /** Selects these rows and reads the commit details when one commit is selected. */
-  select(selection: HistorySelection): Promise<void> {
+  select(selection: HistorySelection, publish = true): Promise<void> {
+    ++this.scopeRequest;
+    this.externalDetailsSha.set(null);
     this.selection.set(selection);
-    this.publishSelection();
+    if (publish) this.publishSelection();
     return this.loadDetails();
+  }
+
+  /** A tree branch changes scope; its tip is selected without checking out. */
+  async viewBranch(name: string, sha: string): Promise<void> {
+    const request = ++this.scopeRequest;
+    await this.changeScope({ kind: 'branch', name });
+    if (request !== this.scopeRequest) return;
+    await this.showCommit(sha, false);
+  }
+
+  async returnToHead(): Promise<void> {
+    ++this.scopeRequest;
+    this.currentSelection.set({ kind: 'nothing' }, 'history');
+    await this.changeScope(HEAD_SCOPE);
+  }
+
+  private async changeScope(scope: HistoryScope): Promise<void> {
+    this.refreshes++;
+    this.loading = null;
+    this.scope.set(scope);
+    this.commits.set([]);
+    this.historyComplete.set(false);
+    this.externalDetailsSha.set(null);
+    this.selection.set(click(WORKING_DIR));
+    this.details.set(null);
+    await this.loadMore();
+  }
+
+  /** Tags and stashes can show details without replacing the current scope. */
+  async showCommit(sha: string, publish = true): Promise<void> {
+    ++this.scopeRequest;
+    const row = this.commits().findIndex((commit) => commit.sha === sha);
+    if (row >= 0) return this.select(click(row), publish);
+    this.externalDetailsSha.set(sha);
+    if (publish) this.currentSelection.set({ kind: 'commits', shas: [sha] }, 'branches');
+    await this.loadDetails();
   }
 
   private publishSelection(): void {

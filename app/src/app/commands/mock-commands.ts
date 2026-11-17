@@ -1,5 +1,8 @@
 import {
   Commands,
+  BranchTreeSnapshot,
+  BranchTreeState,
+  TreeWrite,
   Commit,
   CommitDetails,
   ConfigView,
@@ -70,6 +73,20 @@ export function configView(changes: Partial<ConfigView> = {}): ConfigView {
  * the "backend" answers, then read `calls` to see what was asked.
  */
 export class MockCommands implements Commands {
+  tree: BranchTreeSnapshot = { refs: [], stashes: [] };
+  treeState: BranchTreeState = { pinned: false, width: 260, pins: [] };
+  treeStates = new Map<string, BranchTreeState>();
+  treeWrites: { action: TreeWrite; name: string }[] = [];
+  async branchTree(): Promise<BranchTreeSnapshot> { this.calls.push('branchTree'); return this.tree; }
+  async treeWrite(action: TreeWrite, name: string): Promise<void> {
+    this.treeWrites.push({ action, name });
+    if (this.writeError) { const error = this.writeError; this.writeError = null; throw error; }
+  }
+  async loadBranchTreeState(root: string): Promise<BranchTreeState> { return this.treeStates.get(root) ?? this.treeState; }
+  async saveBranchTreeState(root: string, value: BranchTreeState): Promise<void> {
+    this.treeState = { ...value, pins: [] };
+    this.treeStates.set(root, structuredClone(value));
+  }
   gitCheck: GitCheck = { ok: true, version: '2.49.0' };
   /** The folder the picker returns; `null` acts as a cancelled picker. */
   pickedFolder: string | null = null;
