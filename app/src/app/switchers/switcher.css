@@ -1,0 +1,117 @@
+/* Shared by the branch and repo switchers (spec §18): a top-bar button and its dropdown list. */
+:host {
+  position: relative;
+  display: inline-flex;
+}
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.trigger:hover,
+.trigger.open {
+  background: var(--panel2);
+}
+.trigger .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trigger .caret {
+  color: var(--muted);
+  transform: rotate(90deg);
+}
+.dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  max-height: min(420px, 70vh);
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.filter {
+  height: 28px;
+  margin-bottom: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.filter:focus {
+  outline: 1px solid var(--accent);
+}
+.list {
+  overflow-y: auto;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.row.active {
+  background: var(--accent-soft);
+}
+.row.greyed {
+  opacity: 0.5;
+  cursor: default;
+}
+.row .label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row .mark {
+  color: var(--accent);
+}
+.row .sub {
+  color: var(--muted);
+  font-size: 12px;
+}
+.separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+.note {
+  padding: 6px 8px;
+  color: var(--muted);
+}
+.link {
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

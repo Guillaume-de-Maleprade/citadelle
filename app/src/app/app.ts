@@ -16,6 +16,9 @@ import { ViewSync } from './refresh/view-sync';
 import { RepoStore } from './repo-store';
 import { ActionDialog } from './runs/action-dialog';
 import { ActionStarter } from './runs/action-starter';
+import { BranchSwitcherStore } from './switchers/branch-switcher-store';
+import { folderName } from './switchers/repo-switcher';
+import { RepoSwitcherStore } from './switchers/repo-switcher-store';
 import { RunLog } from './runs/run-log';
 import { RunStore, selectionOf } from './runs/run-store';
 import { Toolbar } from './runs/toolbar';
@@ -49,13 +52,14 @@ const COMMIT_BOX_DEFAULT = 0.78;
   host: {
     '(document:keydown.escape)': 'onEscape()',
     '(document:keydown.f5)': 'onRefreshKey($event)',
+    '(document:keydown.control.b)': 'onSwitcherKey($event, branchSwitcher)',
+    '(document:keydown.control.o)': 'onSwitcherKey($event, repoSwitcher)',
     '(window:focus)': 'sync.refreshAll()',
   },
   template: `
     <app-title-bar
-      [repoName]="store.repoName()"
+      [switchers]="store.gitChecked() && !store.gitProblem()"
       [theme]="config.theme()"
-      (openFolder)="store.openFolder()"
       (toggleTheme)="config.toggleTheme()"
     >
       @if (store.repo()) {
@@ -109,7 +113,35 @@ const COMMIT_BOX_DEFAULT = 0.78;
         }
       } @else if (store.gitChecked()) {
         <section class="card empty">
-          <button class="primary" type="button" (click)="store.openFolder()">Open a repo</button>
+          <div class="empty-body">
+            <button class="primary" type="button" (click)="store.openFolder()">Open a repo</button>
+            @if (store.recent().length) {
+              <h2>Recent repos</h2>
+              <ul class="recent">
+                @for (recent of store.recent(); track recent.path) {
+                  <li [class.missing]="recent.missing">
+                    <button
+                      class="recent-open"
+                      type="button"
+                      [disabled]="recent.missing"
+                      [title]="recent.path"
+                      (click)="store.openPath(recent.path)"
+                    >
+                      <app-icon name="repo" />
+                      <span class="recent-name">{{ folderName(recent.path) }}</span>
+                      <span class="recent-path">{{ recent.path }}</span>
+                    </button>
+                    @if (recent.missing) {
+                      <span class="recent-path">Missing</span>
+                      <button class="link" type="button" (click)="store.forgetRepo(recent.path)">
+                        Remove
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </div>
         </section>
       }
     </main>
@@ -261,6 +293,78 @@ const COMMIT_BOX_DEFAULT = 0.78;
       color: var(--warn);
       font-size: 15px;
     }
+    .empty-body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      width: min(520px, 100%);
+    }
+    .empty h2 {
+      align-self: flex-start;
+      margin: 12px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .recent {
+      align-self: stretch;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .recent li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .recent li.missing {
+      opacity: 0.55;
+    }
+    .recent-open {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 32px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .recent-open:hover:not(:disabled) {
+      background: var(--panel2);
+    }
+    .recent-open:disabled {
+      cursor: default;
+    }
+    .recent-name {
+      font-weight: 600;
+    }
+    .recent-path {
+      min-width: 0;
+      overflow: hidden;
+      color: var(--muted);
+      font-size: 12px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .link {
+      padding: 0 4px;
+      border: 0;
+      background: transparent;
+      color: var(--accent);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
     .toasts {
       position: fixed;
       right: 16px;
@@ -352,6 +456,9 @@ export class App implements OnInit {
   protected readonly sync = inject(ViewSync);
   private readonly menus = inject(MenuStore);
   private readonly starter = inject(ActionStarter);
+  protected readonly branchSwitcher = inject(BranchSwitcherStore);
+  protected readonly repoSwitcher = inject(RepoSwitcherStore);
+  protected readonly folderName = folderName;
 
   constructor() {
     // The toolbar follows the selection, the config and the open repo.
@@ -394,12 +501,23 @@ export class App implements OnInit {
     this.sync.refreshAll();
   }
 
+  /** Ctrl+B and Ctrl+O open the branch and repo switchers (spec §18), one at a time. */
+  protected onSwitcherKey(event: Event, switcher: BranchSwitcherStore | RepoSwitcherStore): void {
+    event.preventDefault();
+    const other = switcher === this.branchSwitcher ? this.repoSwitcher : this.branchSwitcher;
+    other.close();
+    this.menus.close();
+    void switcher.toggle();
+  }
+
   /**
    * Esc closes a menu, a dialog or the Run log and disarms Cancel; it never
    * cancels a run (spec §9.2, §22.1).
    */
   protected onEscape(): void {
     if (this.menus.menu()) return this.menus.close();
+    if (this.branchSwitcher.isOpen()) return this.branchSwitcher.close();
+    if (this.repoSwitcher.isOpen()) return this.repoSwitcher.close();
     if (this.starter.dialog()) return this.starter.cancel();
     this.runs.closeLog();
     this.runs.disarmCancel();

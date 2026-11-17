@@ -4,6 +4,7 @@ import {
   CommitDetails,
   ConfigView,
   GitCheck,
+  HeadState,
   HISTORY_PAGE_SIZE,
   HistoryScope,
   HunkPick,
@@ -11,6 +12,7 @@ import {
   Layout,
   Place,
   PlacedAction,
+  RecentRepo,
   Repo,
   RepoChanged,
   RunEnded,
@@ -67,6 +69,12 @@ export class MockCommands implements Commands {
   pickedFolder: string | null = null;
   /** Repos by the path they open from; any other path is not a repo. */
   repos = new Map<string, Repo>();
+  /** The recent repos list; a successful `openRepo` puts the repo first, as the backend does. */
+  recent: RecentRepo[] = [];
+  /** What `headState` answers; a successful `switchBranch` moves it. */
+  head: HeadState = { kind: 'branch', name: 'main' };
+  /** When set, the next `switchBranch` fails with this message (once). */
+  switchError: string | null = null;
   /** The open repo's whole history; `historyPage` slices it. */
   history: Commit[] = [];
   /** When set, `historyPage` fails with this message. */
@@ -257,7 +265,34 @@ export class MockCommands implements Commands {
     this.calls.push(`openRepo ${path}`);
     const repo = this.repos.get(path);
     if (!repo) throw `Not a Git repo: ${path}`;
+    this.recent = [
+      { path: repo.root, missing: false },
+      ...this.recent.filter((r) => r.path !== repo.root),
+    ];
     return repo;
+  }
+
+  async recentRepos(): Promise<RecentRepo[]> {
+    this.calls.push('recentRepos');
+    return this.recent;
+  }
+
+  async forgetRepo(path: string): Promise<void> {
+    this.calls.push(`forgetRepo ${path}`);
+    this.recent = this.recent.filter((r) => r.path !== path);
+  }
+
+  async headState(): Promise<HeadState> {
+    this.calls.push('headState');
+    return this.head;
+  }
+
+  async switchBranch(branch: string): Promise<void> {
+    this.calls.push(`switchBranch ${branch}`);
+    const error = this.switchError;
+    this.switchError = null;
+    if (error) throw error;
+    this.head = { kind: 'branch', name: branch };
   }
 
   async historyPage(scope: HistoryScope, skip: number): Promise<Commit[]> {

@@ -12,6 +12,16 @@ use crate::trash::Trash;
 use crate::zones::{self, HunkPick, WorkingDirChanges, ZoneFile};
 use crate::{GitError, HistoryScope};
 
+/// Where HEAD points, as the branch switcher shows it (spec §18.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum HeadState {
+    /// On a branch, born or not.
+    Branch { name: String },
+    /// "Detached at `a1b2c3d`".
+    Detached { sha: String },
+}
+
 /// An open repo, as `git rev-parse` locates it (spec §11).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -353,10 +363,39 @@ impl Repo {
     /// The current branch (`${head}`), `None` when HEAD is detached. An unborn
     /// branch (no commit yet) still has its name.
     pub fn head(&self) -> Result<Option<String>, GitError> {
-        let output =
-            output(git(self.root.as_ref()).args(["symbolic-ref", "--quiet", "--short", "HEAD"]))?;
-        let name = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        let output = output(git(self.root.as_ref()).args(["symbolic-ref", "--quiet", "HEAD"]))?;
+        let full_name = String::from_utf8_lossy(&output.stdout);
+        let name = full_name
+            .trim()
+            .strip_prefix("refs/heads/")
+            .unwrap_or("")
+            .to_owned();
         Ok((output.status.success() && !name.is_empty()).then_some(name))
+    }
+
+    /// What the branch switcher shows (spec §18.1): the current branch, or
+    /// the commit a detached HEAD is at, abbreviated to 7 characters.
+    pub fn head_state(&self) -> Result<HeadState, GitError> {
+        if let Some(name) = self.head()? {
+            return Ok(HeadState::Branch { name });
+        }
+        let output = run(git(self.root.as_ref()).args(["rev-parse", "--short=7", "HEAD"]))?;
+        Ok(HeadState::Detached {
+            sha: String::from_utf8_lossy(&output).trim().to_owned(),
+        })
+    }
+
+    /// Checks out a local branch: `git switch <branch>` (spec §18.1). A
+    /// refusal (local changes would be overwritten) fails with git's message.
+    pub fn switch_branch(&self, branch: &str) -> Result<(), GitError> {
+        run(git(self.root.as_ref()).args([
+            "switch",
+            "--quiet",
+            "--no-guess",
+            "--end-of-options",
+            branch,
+        ]))
+        .map(drop)
     }
 
     /// The local branch names, sorted A to Z: what a `branch` input picks
@@ -365,7 +404,7 @@ impl Repo {
         let output = run(git(self.root.as_ref()).args([
             "for-each-ref",
             "--sort=refname",
-            "--format=%(refname:short)",
+            "--format=%(refname:lstrip=2)",
             "refs/heads",
         ]))?;
         Ok(String::from_utf8_lossy(&output)
