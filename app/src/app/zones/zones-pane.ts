@@ -71,7 +71,10 @@ interface ZoneView {
         >
           <header class="zone-head">
             <span class="zone-name">{{ view.name }}</span>
-            <span class="count">{{ view.files.length }}</span>
+            <span class="count">{{
+              view.files.length +
+                (view.zone === 'unstaged' ? (zones.changes()?.conflicted?.length ?? 0) : 0)
+            }}</span>
             <button
               class="all"
               type="button"
