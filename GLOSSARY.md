@@ -78,6 +78,10 @@ _Avoid_: Predefined action, default action
 The config file for one person across all their repos; holds their actions and settings.
 _Avoid_: Global config, settings file
 
+**CSS snippet**:
+A personal stylesheet for customizing Citadelle's appearance, enabled or disabled independently of other snippets in Settings.
+_Avoid_: User stylesheet, user file (that holds actions and settings), repo theme
+
 **Repo file**:
 The config file committed at the root of a repo; holds actions shared by everyone who clones it.
 _Avoid_: Project config, local config
