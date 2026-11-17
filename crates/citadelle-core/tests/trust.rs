@@ -62,3 +62,39 @@ fn trust_history_lives_in_app_state_per_common_git_dir() {
     assert_eq!(saved["layout"]["zoneOrientation"], "stacked");
     assert_eq!(saved["repoTrust"]["C:/code/app/.git"]["trusted"][0], "a");
 }
+
+#[test]
+fn saving_trust_and_layout_concurrently_keeps_both() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.json");
+    let mut history = TrustHistory::default();
+    history.trust("approved", "reviewed content");
+    let layout = citadelle_core::Layout {
+        zone_orientation: citadelle_core::ZoneOrientation::Stacked,
+        ..Default::default()
+    };
+    let barrier = std::sync::Barrier::new(2);
+    let (trust_result, layout_result) = std::thread::scope(|scope| {
+        let trust = scope.spawn(|| {
+            let mut result = Ok(());
+            for _ in 0..20 {
+                barrier.wait();
+                result = save_trust_history(&path, "common-dir", &history).and(result);
+            }
+            result
+        });
+        let layout_save = scope.spawn(|| {
+            let mut result = Ok(());
+            for _ in 0..20 {
+                barrier.wait();
+                result = citadelle_core::save_layout(&path, &layout).and(result);
+            }
+            result
+        });
+        (trust.join().unwrap(), layout_save.join().unwrap())
+    });
+    trust_result.unwrap();
+    layout_result.unwrap();
+    assert_eq!(load_trust_history(&path, "common-dir"), history);
+    assert_eq!(citadelle_core::load_layout(&path), layout);
+}

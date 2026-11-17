@@ -6,12 +6,16 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// The key the layout lives under in `state.json`.
 const LAYOUT_KEY: &str = "layout";
+// Tauri commands can save layout and trust on different threads. Keep the
+// entire read-modify-rename sequence together so neither drops the other's key.
+static STATE_WRITES: Mutex<()> = Mutex::new(());
 
 /// The window layout, shared by all repos and restored at launch (spec §12).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -53,7 +57,19 @@ pub(crate) fn read_key(path: &Path, key: &str) -> Option<Value> {
 /// Sets `key` to `value`, keeping every other key of the file: a temp file
 /// next to it, then renamed over it.
 pub(crate) fn write_key(path: &Path, key: &str, value: Value) -> io::Result<()> {
+    update_key(path, key, |_| Ok(value))
+}
+
+pub(crate) fn update_key(
+    path: &Path,
+    key: &str,
+    update: impl FnOnce(Option<Value>) -> io::Result<Value>,
+) -> io::Result<()> {
+    let _write = STATE_WRITES
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     let mut state = read(path);
+    let value = update(state.remove(key))?;
     state.insert(key.to_owned(), value);
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;

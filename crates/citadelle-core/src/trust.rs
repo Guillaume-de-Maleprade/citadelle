@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::state::{read_key, write_key};
+use crate::state::{read_key, update_key};
 
 /// The key the trust histories live under in `state.json`, by common git dir.
 const TRUST_KEY: &str = "repoTrust";
@@ -81,10 +81,13 @@ pub fn load_trust_history(path: &Path, common_dir: &str) -> TrustHistory {
 /// Saves one repo's trust history, keeping the other repos' and every other
 /// key of app state.
 pub fn save_trust_history(path: &Path, common_dir: &str, history: &TrustHistory) -> io::Result<()> {
-    let mut histories = all(path);
-    histories.insert(common_dir.to_owned(), history.clone());
-    let value = serde_json::to_value(histories).map_err(io::Error::other)?;
-    write_key(path, TRUST_KEY, value)
+    update_key(path, TRUST_KEY, |value| {
+        let mut histories: BTreeMap<String, TrustHistory> = value
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default();
+        histories.insert(common_dir.to_owned(), history.clone());
+        serde_json::to_value(histories).map_err(io::Error::other)
+    })
 }
 
 fn all(path: &Path) -> BTreeMap<String, TrustHistory> {
