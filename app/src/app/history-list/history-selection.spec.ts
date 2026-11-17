@@ -8,6 +8,7 @@ import {
   isSelected,
   jumpTo,
   moveBy,
+  rightClick,
   selectedShas,
   toggle,
 } from './history-selection';
@@ -92,6 +93,16 @@ describe('history selection', () => {
   it('Home and End jump to the newest and the oldest loaded commit', () => {
     expect(picked(jumpTo('newest', COUNT))).toEqual([0]);
     expect(picked(jumpTo('oldest', COUNT))).toEqual([5]);
+  });
+
+  it('right-clicking a selected commit keeps the multi-selection for its menu', () => {
+    const several = extendTo(click(1), 3);
+    expect(picked(rightClick(several, 2))).toEqual([1, 2, 3]);
+  });
+
+  it('right-clicking a row outside the selection selects it alone', () => {
+    expect(picked(rightClick(extendTo(click(1), 3), 5))).toEqual([5]);
+    expect(picked(rightClick(click(1), WORKING_DIR))).toEqual([WORKING_DIR]);
   });
 
   it('with no commits, every key stays on the working-directory row', () => {

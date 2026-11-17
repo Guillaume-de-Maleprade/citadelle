@@ -93,6 +93,22 @@ export class ZonesStore {
     this.files.set({ zone, paths: new Set([path]), anchor: path });
   }
 
+  /**
+   * The files a file's context menu acts on (`${file}` / `${files}`, spec
+   * §16.3): the zone's selected files in list order when it opened on one of
+   * them; otherwise that file, which becomes the selection.
+   */
+  menuFiles(zone: Zone, path: string): string[] {
+    const picked = this.files();
+    if (picked.zone === zone && picked.paths.has(path)) {
+      return this.zoneFiles(zone)
+        .map((file) => file.path)
+        .filter((p) => picked.paths.has(p));
+    }
+    this.files.set({ zone, paths: new Set([path]), anchor: path });
+    return [path];
+  }
+
   /** Mouse down in the gutter: one line, or Shift extends from the anchor. */
   pressLine(zone: Zone, file: ZoneFile, at: LinePoint, shift: boolean): void {
     this.lines.set(shift ? extendLines(this.lines(), zone, file, at) : pickLine(zone, file, at));
