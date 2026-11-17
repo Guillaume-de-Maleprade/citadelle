@@ -1,0 +1,190 @@
+# The built-in actions (spec §7), in shipped order. Ids are written without
+# their `builtin.` prefix; `builtins()` adds it. Every built-in lists
+# `palette`; none has a shortcut. A built-in confirms only when it loses work
+# the reflog can't bring back or rewrites the remote.
+
+[[action]]
+id = "fetch"
+label = "Fetch"
+description = "Downloads new commits and branches from every remote"
+command = "git fetch --all --prune"
+places = ["toolbar", "palette"]
+
+[[action]]
+id = "pull"
+label = "Pull"
+description = "Retrieves changes from the remote and fast-forwards the current branch"
+command = "git pull --ff-only"
+places = ["toolbar", "palette"]
+
+[[action]]
+id = "push"
+label = "Push"
+description = "Sends the current branch to origin and makes it the branch's upstream"
+command = "git push -u origin ${head}"
+places = ["toolbar", "palette"]
+
+[[action]]
+id = "force-push"
+label = "Force push"
+description = "Overwrites the remote branch, unless someone else pushed to it since your last fetch"
+command = "git push --force-with-lease"
+places = ["palette"]
+confirm = true
+
+[[action]]
+id = "stash"
+label = "Stash"
+description = "Puts all changes, untracked files included, aside and cleans the working directory"
+command = "git stash push -u"
+places = ["toolbar", "working", "palette"]
+
+[[action]]
+id = "stash-pop"
+label = "Pop stash"
+description = "Brings back the most recent stash and removes it from the stash list"
+command = "git stash pop"
+places = ["toolbar", "palette"]
+
+[[action]]
+id = "discard-all"
+label = "Discard all changes"
+description = "Throws away every change and untracked file in the working directory"
+command = "git reset --hard && git clean -fd"
+places = ["working", "palette"]
+confirm = true
+
+[[action]]
+id = "amend"
+label = "Amend last commit (keep message)"
+description = "Adds the staged changes to the last commit, keeping its message"
+command = "git commit --amend --no-edit"
+places = ["working", "palette"]
+
+[[action]]
+id = "open-terminal"
+label = "Open terminal here"
+description = "Opens Windows Terminal in the repo folder"
+command = "wt -d ."
+places = ["toolbar", "palette"]
+
+[[action]]
+id = "new-branch"
+label = "New branch"
+description = "Creates a branch from the current commit and switches to it"
+command = "git switch -c ${name}"
+places = ["palette"]
+inputs = [{ name = "name", type = "text", title = "Branch name" }]
+
+[[action]]
+id = "switch-branch"
+label = "Switch to branch"
+description = "Checks out this branch"
+command = "git switch ${branch}"
+places = ["branch", "palette"]
+
+[[action]]
+id = "merge-branch"
+label = "Merge into current"
+description = "Merges this branch into the current branch"
+command = "git merge ${branch}"
+places = ["branch", "palette"]
+
+[[action]]
+id = "rebase-onto-branch"
+label = "Rebase current onto"
+description = "Replays the current branch's commits on top of this branch"
+command = "git rebase ${branch}"
+places = ["branch", "palette"]
+
+[[action]]
+id = "rename-branch"
+label = "Rename"
+description = "Renames this branch"
+command = "git branch -m ${branch} ${name}"
+places = ["branch", "palette"]
+inputs = [{ name = "name", type = "text", title = "New name" }]
+
+[[action]]
+id = "delete-branch"
+label = "Delete"
+description = "Deletes this branch; Git refuses if it is not merged"
+command = "git branch -d ${branch}"
+places = ["branch", "palette"]
+
+[[action]]
+id = "force-delete-branch"
+label = "Delete (unmerged)"
+description = "Deletes this branch even if its commits are merged nowhere"
+command = "git branch -D ${branch}"
+places = ["branch", "palette"]
+confirm = true
+
+[[action]]
+id = "branch-here"
+label = "New branch here"
+description = "Creates a branch at this commit and switches to it"
+command = "git switch -c ${name} ${sha}"
+places = ["commit", "palette"]
+inputs = [{ name = "name", type = "text", title = "Branch name" }]
+
+[[action]]
+id = "checkout-commit"
+label = "Check out (detached)"
+description = "Checks out this commit without a branch"
+command = "git switch --detach ${sha}"
+places = ["commit", "palette"]
+
+[[action]]
+id = "cherry-pick"
+label = "Cherry-pick"
+description = "Applies these commits on top of the current branch, oldest first"
+command = "git cherry-pick ${shas}"
+places = ["commit", "palette"]
+multi = true
+
+[[action]]
+id = "revert"
+label = "Revert"
+description = "Adds a commit that undoes this one"
+command = "git revert --no-edit ${sha}"
+places = ["commit", "palette"]
+
+# The input dialog's Run is the confirmation (spec §9.1).
+[[action]]
+id = "reset-to"
+label = "Reset current branch here"
+description = "Moves the current branch to this commit; hard also throws away uncommitted changes"
+command = "git reset --${mode} ${sha}"
+places = ["commit", "palette"]
+inputs = [{ name = "mode", type = "choice", title = "Reset mode", options = ["soft", "mixed", "hard"], default = "mixed" }]
+confirm = true
+
+[[action]]
+id = "tag-here"
+label = "Tag"
+description = "Adds a lightweight tag on this commit"
+command = "git tag ${name} ${sha}"
+places = ["commit", "palette"]
+inputs = [{ name = "name", type = "text", title = "Tag name" }]
+
+[[action]]
+id = "copy-sha"
+label = "Copy SHA"
+description = "Copies the full commit SHA to the clipboard"
+command = "printf %s ${sha} | clip"
+places = ["commit", "palette"]
+
+[[action]]
+id = "copy-path"
+label = "Copy path"
+description = "Copies the file's path, relative to the repo, to the clipboard"
+command = "printf %s ${file} | clip"
+places = ["file", "palette"]
+
+[[action]]
+id = "open-file"
+label = "Open file"
+description = "Opens the file in its default app"
+command = 'cmd //c start "" ${file}'
+places = ["file", "palette"]

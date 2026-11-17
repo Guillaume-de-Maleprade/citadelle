@@ -2,6 +2,7 @@
 //! procedure, the config change history, repo file trust hashing, and variable
 //! resolution and quoting (spec §2). No Tauri, no UI.
 
+mod builtins;
 mod error;
 mod model;
 mod parse;
@@ -11,6 +12,7 @@ mod set;
 mod shortcut;
 mod state;
 
+pub use builtins::builtins;
 pub use error::{ConfigError, ConfigErrorKind};
 pub use model::{
     Action, ActionEntry, Confirm, Input, InputKind, Layer, LayerFile, Output, Place, Settings,
@@ -21,8 +23,3 @@ pub use resolve::{Context, Greyed, InputFill, InputValue, Selection, fill_inputs
 pub use save::{SaveError, save_theme};
 pub use set::ConfigSet;
 pub use state::{Layout, ZoneOrientation, load_layout, save_layout};
-
-/// The built-in actions (spec §7), in shipped order. Slice 10 fills it.
-pub fn builtins() -> Vec<Action> {
-    Vec::new()
-}
