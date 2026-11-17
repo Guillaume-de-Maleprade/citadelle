@@ -1,0 +1,67 @@
+//! The shared save procedure on real files (spec §5.4).
+
+use std::fs;
+
+use citadelle_core::{SaveError, Theme, save_theme};
+
+#[test]
+fn sets_the_theme_keeping_comments_and_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let before = "# my config\n[settings]\n# dark at night\ntheme = \"dark\"\nai_actions = true\n\n[[action]]\nid = \"a\" # keep me\nlabel = \"A\"\ncommand = \"x\"\n";
+    fs::write(&path, before).unwrap();
+
+    save_theme(&path, Theme::Light).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        before.replace("theme = \"dark\"", "theme = \"light\"")
+    );
+    assert!(!dir.path().join("config.toml.lock").exists());
+}
+
+#[test]
+fn creates_the_file_and_its_folder_when_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Citadelle").join("config.toml");
+
+    save_theme(&path, Theme::Light).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "[settings]\ntheme = \"light\"\n"
+    );
+}
+
+#[test]
+fn never_writes_over_a_file_that_would_not_load() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let broken = "[settings]\ntheme = \"dark\"\nmystery = 1\n";
+    fs::write(&path, broken).unwrap();
+
+    let error = save_theme(&path, Theme::Light).unwrap_err();
+
+    assert!(matches!(error, SaveError::Invalid(_)));
+    assert!(
+        error
+            .to_string()
+            .ends_with(":3: settings: unknown key \"mystery\"")
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+}
+
+#[test]
+fn fails_when_another_process_holds_the_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    fs::write(dir.path().join("config.toml.lock"), "").unwrap();
+
+    let error = save_theme(&path, Theme::Light).unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        format!("Another Citadelle process is saving {}", path.display())
+    );
+    assert!(!path.exists());
+}
