@@ -11,6 +11,7 @@ pub mod run;
 mod scope;
 mod status;
 mod version;
+pub mod watch;
 mod zones;
 
 pub use details::{CommitDetails, Signature};
