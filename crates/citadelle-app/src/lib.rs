@@ -6,7 +6,7 @@ mod config;
 use std::sync::Mutex;
 
 use citadelle_core::Theme;
-use citadelle_git::{Commit, HistoryScope, Repo, WorkingDirCounts};
+use citadelle_git::{Commit, CommitDetails, HistoryScope, Repo, WorkingDirCounts};
 use config::{Config, ConfigView};
 use tauri::{AppHandle, State};
 
@@ -105,6 +105,13 @@ async fn working_dir_counts(open: State<'_, OpenRepo>) -> Result<WorkingDirCount
     blocking(move || repo.working_dir_counts().map_err(|error| error.to_string())).await
 }
 
+/// One commit of the open repo: its header and its file diffs.
+#[tauri::command]
+async fn commit_details(sha: String, open: State<'_, OpenRepo>) -> Result<CommitDetails, String> {
+    let repo = open.get()?;
+    blocking(move || repo.commit_details(&sha).map_err(|error| error.to_string())).await
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -115,6 +122,7 @@ pub fn run() {
             open_repo,
             history_page,
             working_dir_counts,
+            commit_details,
             load_config,
             set_theme
         ])

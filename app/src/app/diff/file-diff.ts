@@ -1,0 +1,274 @@
+import { Component, computed, inject, input } from '@angular/core';
+
+import { DiffLine, FileDiff } from '../commands/commands';
+import { Icon } from '../icon/icon';
+import { binaryLabel } from './binary-label';
+import { DiffCollapse } from './collapse';
+import { Token, highlight } from './syntax';
+
+interface Row {
+  line: DiffLine;
+  tokens: Token[];
+}
+
+const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−' };
+
+/**
+ * One file card (spec §15, shared with the zones in §16): a header with the
+ * status letter, path and `+N −M`, then the unified diff, or the binary sizes,
+ * or "Show diff" while a large diff is collapsed.
+ */
+@Component({
+  selector: 'app-file-diff',
+  imports: [Icon],
+  template: `
+    <header class="head">
+      <button
+        class="fold"
+        type="button"
+        [attr.aria-expanded]="!collapsed()"
+        [attr.aria-label]="collapsed() ? 'Show diff' : 'Hide diff'"
+        [disabled]="!!file().binary"
+        (click)="toggle()"
+      >
+        <app-icon name="chevron" [class.closed]="collapsed()" />
+      </button>
+      <span class="status s-{{ file().status }}" [title]="statusName()">{{ file().status }}</span>
+      <span class="path" [title]="file().path">
+        @if (file().oldPath; as oldPath) {
+          <span class="old">{{ oldPath }}</span>
+          <span class="arrow">→</span>
+          <span class="new">{{ file().path }}</span>
+        } @else {
+          {{ file().path }}
+        }
+      </span>
+      @if (file().binary; as sizes) {
+        <span class="stat">{{ binaryLabel(sizes) }}</span>
+      } @else {
+        <span class="stat">
+          <span class="plus">+{{ file().added }}</span>
+          <span class="minus">−{{ file().removed }}</span>
+        </span>
+      }
+    </header>
+    @if (!file().binary) {
+      @if (collapsed()) {
+        <button class="show" type="button" (click)="toggle()">
+          Show diff · {{ file().added + file().removed }} changed lines
+        </button>
+      } @else if (file().hunks.length === 0) {
+        <div class="note">No content changes</div>
+      } @else {
+        <div class="diff" role="table">
+          @for (hunk of hunks(); track $index) {
+            <div class="hunk-head" role="row">{{ hunk.header }}</div>
+            @for (row of hunk.rows; track $index) {
+              <div class="line {{ row.line.kind }}" role="row">
+                <span class="num">{{ row.line.oldLine }}</span>
+                <span class="num">{{ row.line.newLine }}</span>
+                <span class="sign">{{ SIGN[row.line.kind] }}</span>
+                <span class="code">
+                  @for (token of row.tokens; track $index) {
+                    <span class="t-{{ token.kind }}">{{ token.text }}</span>
+                  }
+                </span>
+              </div>
+            }
+          }
+        </div>
+      }
+    }
+  `,
+  styles: `
+    :host {
+      display: block;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      background: var(--panel2);
+      white-space: nowrap;
+    }
+    .fold {
+      display: inline-flex;
+      padding: 2px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .fold:disabled {
+      visibility: hidden;
+    }
+    .closed {
+      transform: rotate(-90deg);
+    }
+    .status {
+      flex: none;
+      width: 18px;
+      text-align: center;
+      font-family: var(--mono);
+      font-weight: 700;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .s-A {
+      background: var(--add);
+      color: var(--add-text);
+    }
+    .s-D {
+      background: var(--del);
+      color: var(--del-text);
+    }
+    .s-R,
+    .s-C {
+      background: var(--warn-soft);
+      color: var(--warn);
+    }
+    .path {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .old {
+      color: var(--del-text);
+    }
+    .new {
+      color: var(--add-text);
+    }
+    .arrow {
+      margin: 0 4px;
+      color: var(--muted);
+    }
+    .stat {
+      flex: none;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .plus {
+      color: var(--add-text);
+      margin-right: 6px;
+    }
+    .minus {
+      color: var(--del-text);
+    }
+    .show {
+      display: block;
+      width: 100%;
+      padding: 10px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--accent);
+      cursor: pointer;
+    }
+    .show:hover {
+      background: var(--panel2);
+    }
+    .note {
+      padding: 8px 12px;
+      color: var(--muted);
+    }
+    .diff {
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 18px;
+    }
+    .hunk-head {
+      padding: 2px 10px;
+      background: var(--accent-soft);
+      color: var(--muted);
+      white-space: pre;
+    }
+    .line {
+      display: flex;
+      min-width: max-content;
+      white-space: pre;
+    }
+    .line.added {
+      background: var(--add);
+    }
+    .line.removed {
+      background: var(--del);
+    }
+    .num {
+      flex: none;
+      width: 44px;
+      padding-right: 6px;
+      text-align: right;
+      color: var(--muted);
+      user-select: none;
+    }
+    .sign {
+      flex: none;
+      width: 16px;
+      text-align: center;
+      user-select: none;
+    }
+    .added .sign {
+      color: var(--add-text);
+    }
+    .removed .sign {
+      color: var(--del-text);
+    }
+    .code {
+      padding-right: 12px;
+    }
+    .t-keyword {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .t-string {
+      color: var(--add-text);
+    }
+    .t-number {
+      color: var(--warn);
+    }
+    .t-comment {
+      color: var(--muted);
+      font-style: italic;
+    }
+  `,
+})
+export class FileDiffCard {
+  readonly file = input.required<FileDiff>();
+
+  private readonly collapse = inject(DiffCollapse);
+
+  protected readonly SIGN = SIGN;
+  protected readonly binaryLabel = binaryLabel;
+  protected readonly collapsed = computed(
+    () => !this.file().binary && this.collapse.isCollapsed(this.file()),
+  );
+  /** Tokens only for an open diff: a collapsed one is never highlighted. */
+  protected readonly hunks = computed(() => {
+    if (this.collapsed()) return [];
+    const { path, hunks } = this.file();
+    return hunks.map((hunk) => ({
+      header: hunk.header,
+      rows: hunk.lines.map((line): Row => ({ line, tokens: highlight(line.text, path) })),
+    }));
+  });
+  protected readonly statusName = computed(
+    () =>
+      ({ A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed' })[
+        this.file().status
+      ],
+  );
+
+  protected toggle(): void {
+    this.collapse.setCollapsed(this.file().path, !this.collapsed());
+  }
+}

@@ -151,7 +151,32 @@ pub(crate) fn output(command: &mut Command) -> io::Result<Output> {
 
 /// Runs the command and returns its stdout, or git's stderr as the error.
 pub(crate) fn run(command: &mut Command) -> Result<Vec<u8>, GitError> {
-    let output = output(command)?;
+    stdout_or_error(output(command)?)
+}
+
+/// Like [`run`], with `input` piped to stdin in place of the null stdin. For
+/// data git reads (object ids, patches), never for anything that prompts.
+pub(crate) fn run_with_input(command: &mut Command, input: Vec<u8>) -> Result<Vec<u8>, GitError> {
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut process = Process::spawn(command)?;
+    let writer = process.child.stdin.take().map(|mut stdin| {
+        std::thread::spawn(move || {
+            use io::Write;
+            // A process that exits early closes the pipe; its status tells why.
+            let _ = stdin.write_all(&input);
+        })
+    });
+    let output = process.wait_with_output()?;
+    if let Some(writer) = writer {
+        let _ = writer.join();
+    }
+    stdout_or_error(output)
+}
+
+fn stdout_or_error(output: Output) -> Result<Vec<u8>, GitError> {
     if output.status.success() {
         Ok(output.stdout)
     } else {

@@ -3,13 +3,22 @@ import { Service, computed, inject, signal } from '@angular/core';
 import {
   Commands,
   Commit,
+  CommitDetails,
   HEAD_SCOPE,
   HISTORY_PAGE_SIZE,
   HistoryScope,
   Repo,
   WorkingDirCounts,
 } from './commands/commands';
-import { HistorySelection, WORKING_DIR, click, selectedShas } from './history-list/history-selection';
+import {
+  HistorySelection,
+  WORKING_DIR,
+  click,
+  selectedShas,
+} from './history-list/history-selection';
+
+/** How many commits' details stay in memory for quick reselection. */
+const DETAILS_CACHE_SIZE = 50;
 
 /** The window's state: the git check, the open repo and its history (spec §11, §14). */
 @Service()
@@ -32,14 +41,21 @@ export class RepoStore {
   readonly selection = signal<HistorySelection>(click(WORKING_DIR));
   /** The selected commits, oldest first (`${shas}`). */
   readonly selectedShas = computed(() => selectedShas(this.selection(), this.commits()));
+  /** The selected commit's SHA when exactly one commit is selected. */
+  readonly detailsSha = computed(() => {
+    const shas = this.selectedShas();
+    return shas.length === 1 && !this.selection().rows.has(WORKING_DIR) ? shas[0] : null;
+  });
+  /** The details of `detailsSha`, once read; `null` while loading. */
+  readonly details = signal<CommitDetails | null>(null);
   /** The latest failure, shown as a toast. */
   readonly toast = signal<string | null>(null);
 
   /** The repo folder's name, for the top bar. */
-  readonly repoName = computed(
-    () => this.repo()?.root.split('/').filter(Boolean).at(-1) ?? null,
-  );
+  readonly repoName = computed(() => this.repo()?.root.split('/').filter(Boolean).at(-1) ?? null);
 
+  /** Details already read, by SHA: a commit never changes (spec §15). */
+  private readonly detailsCache = new Map<string, CommitDetails>();
   /** The page being read, so scrolling asks for one page at a time. */
   private loading: Promise<void> | null = null;
   /** Bumped on every repo switch, so a late page from the old repo is dropped. */
@@ -73,7 +89,8 @@ export class RepoStore {
     this.commits.set([]);
     this.historyComplete.set(false);
     this.counts.set(null);
-    this.selection.set(click(WORKING_DIR));
+    this.detailsCache.clear();
+    this.select(click(WORKING_DIR));
     this.toast.set(null);
     await Promise.all([this.loadMore(), this.loadCounts()]);
   }
@@ -88,6 +105,27 @@ export class RepoStore {
       this.loading = loading;
     }
     return this.loading;
+  }
+
+  /** Selects these rows and reads the commit details when one commit is selected. */
+  select(selection: HistorySelection): Promise<void> {
+    this.selection.set(selection);
+    return this.loadDetails();
+  }
+
+  /**
+   * Selects the commit with this SHA (a clicked parent, spec §15), reading
+   * more history pages until it is loaded; does nothing if the scope lacks it.
+   */
+  async selectSha(sha: string): Promise<void> {
+    const generation = this.generation;
+    for (;;) {
+      const row = this.commits().findIndex((commit) => commit.sha === sha);
+      if (row >= 0) return this.select(click(row));
+      if (this.historyComplete()) return;
+      await this.loadMore();
+      if (generation !== this.generation) return;
+    }
   }
 
   dismissToast(): void {
@@ -106,6 +144,31 @@ export class RepoStore {
       // Stop paging: scrolling would only repeat the failure.
       this.historyComplete.set(true);
       this.toast.set(String(message));
+    }
+  }
+
+  private async loadDetails(): Promise<void> {
+    const sha = this.detailsSha();
+    const cached = sha === null ? undefined : this.detailsCache.get(sha);
+    this.details.set(cached ?? null);
+    if (sha === null || cached) return;
+    const generation = this.generation;
+    // A late answer is dropped: the repo switched or the selection moved on.
+    const current = () => generation === this.generation && this.detailsSha() === sha;
+    try {
+      const details = await this.commands.commitDetails(sha);
+      if (generation !== this.generation) return;
+      this.cacheDetails(details);
+      if (current()) this.details.set(details);
+    } catch (message) {
+      if (current()) this.toast.set(String(message));
+    }
+  }
+
+  private cacheDetails(details: CommitDetails): void {
+    this.detailsCache.set(details.sha, details);
+    if (this.detailsCache.size > DETAILS_CACHE_SIZE) {
+      this.detailsCache.delete(this.detailsCache.keys().next().value!);
     }
   }
 

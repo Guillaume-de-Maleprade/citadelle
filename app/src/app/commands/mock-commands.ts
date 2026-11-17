@@ -1,4 +1,15 @@
-import { Commands, Commit, ConfigView, GitCheck, HISTORY_PAGE_SIZE, HistoryScope, Repo, Theme, WorkingDirCounts } from './commands';
+import {
+  Commands,
+  Commit,
+  CommitDetails,
+  ConfigView,
+  GitCheck,
+  HISTORY_PAGE_SIZE,
+  HistoryScope,
+  Repo,
+  Theme,
+  WorkingDirCounts,
+} from './commands';
 
 /** A config view with defaults and no actions or errors. */
 export function configView(changes: Partial<ConfigView> = {}): ConfigView {
@@ -27,6 +38,8 @@ export class MockCommands implements Commands {
   historyError: string | null = null;
   /** What `workingDirCounts` answers. */
   counts: WorkingDirCounts = { unstaged: 0, staged: 0 };
+  /** Commit details by SHA; any other SHA is not a commit. */
+  details = new Map<string, CommitDetails>();
   /** What `loadConfig` answers. */
   config: ConfigView = configView();
   /** When set, `setTheme` fails with this message. */
@@ -78,6 +91,13 @@ export class MockCommands implements Commands {
   async workingDirCounts(): Promise<WorkingDirCounts> {
     this.calls.push('workingDirCounts');
     return this.counts;
+  }
+
+  async commitDetails(sha: string): Promise<CommitDetails> {
+    this.calls.push(`commitDetails ${sha}`);
+    const details = this.details.get(sha);
+    if (!details) throw `Not a commit: ${sha}`;
+    return details;
   }
 
   async pickFolder(): Promise<string | null> {

@@ -1,5 +1,7 @@
 //! Every call to `git` (spec §3).
 
+mod details;
+mod diff;
 mod error;
 mod log;
 pub mod process;
@@ -8,6 +10,8 @@ mod scope;
 mod status;
 mod version;
 
+pub use details::{CommitDetails, Signature};
+pub use diff::{BinarySizes, DiffLine, FileDiff, FileStatus, Hunk, LineKind};
 pub use error::GitError;
 pub use log::{Commit, RefChip};
 pub use repo::Repo;
