@@ -206,7 +206,8 @@ fn read(path: &Path) -> Option<Option<String>> {
 }
 
 /// `%APPDATA%\Citadelle` (spec §5.1); elsewhere, the XDG config folder.
-fn user_folder() -> PathBuf {
+/// `%APPDATA%\Citadelle`: the user file and app state live here.
+pub(crate) fn user_folder() -> PathBuf {
     let base = std::env::var_os("APPDATA")
         .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
         .map(PathBuf::from)

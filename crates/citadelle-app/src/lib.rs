@@ -3,10 +3,12 @@
 
 mod config;
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-use citadelle_core::Theme;
-use citadelle_git::{Commit, CommitDetails, HistoryScope, Repo, WorkingDirCounts};
+use citadelle_core::{Layout, Theme};
+use citadelle_git::{
+    Commit, CommitDetails, HistoryScope, HunkPick, Repo, WorkingDirChanges, WorkingDirCounts,
+};
 use config::{Config, ConfigView};
 use tauri::{AppHandle, State};
 
@@ -25,6 +27,34 @@ impl OpenRepo {
             .clone()
             .ok_or_else(|| "No repo is open".to_owned())
     }
+}
+
+/// The app's own repo writes run one at a time, in the order they arrive
+/// (spec §3); reads don't wait for them.
+#[derive(Default, Clone)]
+struct Writes(Arc<Mutex<()>>);
+
+impl Writes {
+    /// Runs `write` on the open repo off the main thread, after any write
+    /// already running.
+    async fn run(
+        &self,
+        open: &OpenRepo,
+        write: impl FnOnce(&Repo) -> Result<(), citadelle_git::GitError> + Send + 'static,
+    ) -> Result<(), String> {
+        let repo = open.get()?;
+        let lock = self.0.clone();
+        blocking(move || {
+            let _turn = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            write(&repo).map_err(|error| error.to_string())
+        })
+        .await
+    }
+}
+
+/// `state.json`, the app state file (spec §5.1).
+fn state_path() -> std::path::PathBuf {
+    config::user_folder().join("state.json")
 }
 
 /// Runs blocking git work off the main thread.
@@ -112,17 +142,117 @@ async fn commit_details(sha: String, open: State<'_, OpenRepo>) -> Result<Commit
     blocking(move || repo.commit_details(&sha).map_err(|error| error.to_string())).await
 }
 
+/// Both zones of the open repo's changes pane (spec §16.1).
+#[tauri::command]
+async fn working_dir_changes(open: State<'_, OpenRepo>) -> Result<WorkingDirChanges, String> {
+    let repo = open.get()?;
+    blocking(move || {
+        repo.working_dir_changes()
+            .map_err(|error| error.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn stage_files(
+    paths: Vec<String>,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| repo.stage_files(&paths))
+        .await
+}
+
+#[tauri::command]
+async fn unstage_files(
+    paths: Vec<String>,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| repo.unstage_files(&paths))
+        .await
+}
+
+#[tauri::command]
+async fn stage_all(open: State<'_, OpenRepo>, writes: State<'_, Writes>) -> Result<(), String> {
+    writes.run(&open, Repo::stage_all).await
+}
+
+#[tauri::command]
+async fn unstage_all(open: State<'_, OpenRepo>, writes: State<'_, Writes>) -> Result<(), String> {
+    writes.run(&open, Repo::unstage_all).await
+}
+
+/// Stages hunks or lines of one Unstaged file.
+#[tauri::command]
+async fn stage_hunks(
+    path: String,
+    untracked: bool,
+    picks: Vec<HunkPick>,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| {
+            repo.stage_hunks(&path, untracked, &picks)
+        })
+        .await
+}
+
+/// Unstages hunks or lines of one Staged file.
+#[tauri::command]
+async fn unstage_hunks(
+    path: String,
+    old_path: Option<String>,
+    picks: Vec<HunkPick>,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| {
+            repo.unstage_hunks(&path, old_path.as_deref(), &picks)
+        })
+        .await
+}
+
+/// The window layout from app state (spec §12).
+#[tauri::command]
+async fn load_layout() -> Result<Layout, String> {
+    blocking(|| Ok(citadelle_core::load_layout(&state_path()))).await
+}
+
+/// Saves the window layout to app state.
+#[tauri::command]
+async fn save_layout(layout: Layout) -> Result<(), String> {
+    blocking(move || {
+        citadelle_core::save_layout(&state_path(), &layout).map_err(|error| error.to_string())
+    })
+    .await
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(OpenRepo::default())
         .manage(Config::new())
+        .manage(Writes::default())
         .invoke_handler(tauri::generate_handler![
             check_git,
             open_repo,
             history_page,
             working_dir_counts,
             commit_details,
+            working_dir_changes,
+            stage_files,
+            unstage_files,
+            stage_all,
+            unstage_all,
+            stage_hunks,
+            unstage_hunks,
+            load_layout,
+            save_layout,
             load_config,
             set_theme
         ])
