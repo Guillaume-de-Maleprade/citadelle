@@ -1,0 +1,362 @@
+import { Service, computed, inject, signal } from '@angular/core';
+
+import {
+  Commands,
+  OutputLine,
+  PlacedAction,
+  RunEnded,
+  RunOutcome,
+  Selection,
+  SignInHint,
+} from '../commands/commands';
+import { RepoStore } from '../repo-store';
+
+/** The Run log keeps the last 50 runs (spec §9.4). */
+export const RUN_LOG_SIZE = 50;
+/** Each run keeps its last 10,000 lines (spec §9.4). */
+export const RUN_LINES = 10_000;
+/** At most 3 toasts show (spec §9.3). */
+export const TOASTS_SHOWN = 3;
+/** A success toast stays about 3 s (spec §9.3). */
+export const SUCCESS_TOAST_MS = 3000;
+/** Cancel stays armed ("Click again to stop") for 3 s (spec §9.2). */
+export const CANCEL_ARMED_MS = 3000;
+
+/** One run in the Run log, newest first. */
+export interface RunLogEntry {
+  runId: number;
+  label: string;
+  /** The resolved command; empty until the backend answers. */
+  command: string;
+  repo: string;
+  startedAt: number;
+  lines: OutputLine[];
+  /** Lines dropped from the front past `RUN_LINES`. */
+  dropped: number;
+  /** Set once it ended. */
+  end: RunEnd | null;
+}
+
+export interface RunEnd {
+  outcome: RunOutcome | { kind: 'notStarted'; message: string };
+  durationMs: number;
+  hint: SignInHint | null;
+}
+
+export type Toast =
+  | { id: number; kind: 'success'; text: string }
+  | {
+      id: number;
+      kind: 'failure';
+      runId: number;
+      title: string;
+      detail: string;
+      stderrTail: string[];
+      hint: SignInHint | null;
+      /** The command, for an SSH hint's Copy command. */
+      command: string;
+    }
+  | { id: number; kind: 'lock'; runId: number; text: string };
+
+/** The run going (spec §9.2). */
+export interface ActiveRun {
+  runId: number;
+  label: string;
+  startedAt: number;
+}
+
+/** A selection of commits (oldest first) as the backend takes it. */
+export function selectionOf(shas: readonly string[]): Selection {
+  return shas.length === 0 ? { kind: 'nothing' } : { kind: 'commits', shas: [...shas] };
+}
+
+/** The greyed-out reason shown for `action`, or `null` when it can run (spec §6.5). */
+export function greyedReason(action: PlacedAction, active: ActiveRun | null): string | null {
+  if (active) return `${active.label} is running`;
+  return action.greyed;
+}
+
+/**
+ * An action's tooltip (spec §6.7): its description, then "Runs" with the
+ * resolved command, then its shortcut, then the greyed-out reason.
+ */
+export function tooltip(action: PlacedAction, reason: string | null): string {
+  const parts: string[] = [];
+  if (action.description) parts.push(action.description);
+  if (action.resolved) parts.push(`Runs: ${action.resolved}`);
+  if (action.shortcut) parts.push(`Shortcut: ${action.shortcut}`);
+  if (reason) parts.push(reason);
+  return parts.join('\n');
+}
+
+/** "exit code 1", "timed out after 30 s", "cancelled". */
+export function outcomeText(outcome: RunEnd['outcome']): string {
+  switch (outcome.kind) {
+    case 'exited':
+      return `exit code ${outcome.code}`;
+    case 'timedOut':
+      return `timed out after ${outcome.seconds} s`;
+    case 'cancelled':
+      return 'cancelled';
+    case 'notStarted':
+      return 'not started';
+  }
+}
+
+/**
+ * Runs in the window (spec §9): the toolbar actions, the one run going with
+ * its two-step Cancel, the toasts, and the Run log (memory only).
+ */
+@Service()
+export class RunStore {
+  private readonly commands = inject(Commands);
+  private readonly repos = inject(RepoStore);
+
+  /** The toolbar actions for the current selection, in place order. */
+  readonly toolbar = signal<PlacedAction[]>([]);
+  readonly active = signal<ActiveRun | null>(null);
+  /** True between Cancel's first and second click. */
+  readonly cancelArmed = signal(false);
+  readonly log = signal<RunLogEntry[]>([]);
+  readonly toasts = signal<Toast[]>([]);
+  readonly logOpen = signal(false);
+  /** The run the Run log shows. */
+  readonly shownRunId = signal<number | null>(null);
+  readonly shownRun = computed(() => {
+    const id = this.shownRunId();
+    return this.log().find((entry) => entry.runId === id) ?? this.log()[0] ?? null;
+  });
+
+  private nextRunId = 1;
+  private nextToastId = 1;
+  private disarm: ReturnType<typeof setTimeout> | null = null;
+  /** Bumped by every toolbar refresh, so a late answer is dropped. */
+  private toolbarGeneration = 0;
+
+  /** Starts following run output and ends. */
+  async start(): Promise<void> {
+    await this.commands.onRunOutput((output) => this.append(output.runId, output.lines));
+    await this.commands.onRunEnded((ended) => this.ended(ended));
+  }
+
+  /** Reads the toolbar actions again for the current selection. */
+  async refreshToolbar(): Promise<void> {
+    const generation = ++this.toolbarGeneration;
+    try {
+      const actions = await this.commands.toolbarActions(selectionOf(this.repos.selectedShas()));
+      if (generation === this.toolbarGeneration) this.toolbar.set(actions);
+    } catch {
+      if (generation === this.toolbarGeneration) this.toolbar.set([]);
+    }
+  }
+
+  reason(action: PlacedAction): string | null {
+    return greyedReason(action, this.active());
+  }
+
+  /** Starts a run of `action`, unless it is greyed out (spec §9.1). */
+  async run(action: PlacedAction): Promise<void> {
+    if (this.reason(action) !== null) return;
+    const runId = this.nextRunId++;
+    const startedAt = Date.now();
+    this.active.set({ runId, label: action.label, startedAt });
+    this.addEntry({
+      runId,
+      label: action.label,
+      command: action.resolved ?? '',
+      repo: this.repos.repo()?.root ?? '',
+      startedAt,
+      lines: [],
+      dropped: 0,
+      end: null,
+    });
+    try {
+      const started = await this.commands.startRun(
+        runId,
+        action.id,
+        selectionOf(this.repos.selectedShas()),
+      );
+      this.updateEntry(runId, (entry) => ({
+        ...entry,
+        command: started.command,
+        repo: started.repo,
+      }));
+    } catch (message) {
+      // It never ran: nothing to refresh.
+      this.finish(runId);
+      const end: RunEnd = {
+        outcome: { kind: 'notStarted', message: String(message) },
+        durationMs: 0,
+        hint: null,
+      };
+      this.updateEntry(runId, (entry) => ({ ...entry, end }));
+      this.addToast({
+        kind: 'failure',
+        runId,
+        title: `${action.label} failed`,
+        detail: String(message),
+        stderrTail: [],
+        hint: null,
+        command: action.resolved ?? '',
+      });
+    }
+  }
+
+  /** Cancel on the run indicator: the first click arms it, the second kills the run (spec §9.2). */
+  cancel(): void {
+    if (!this.active()) return;
+    if (!this.cancelArmed()) {
+      this.cancelArmed.set(true);
+      this.disarm = setTimeout(() => this.disarmCancel(), CANCEL_ARMED_MS);
+      return;
+    }
+    this.disarmCancel();
+    void this.commands.cancelRun();
+  }
+
+  disarmCancel(): void {
+    if (this.disarm) clearTimeout(this.disarm);
+    this.disarm = null;
+    this.cancelArmed.set(false);
+  }
+
+  /** Opens the Run log on `runId`, or on the newest run. */
+  openLog(runId: number | null = null): void {
+    this.shownRunId.set(runId);
+    this.logOpen.set(true);
+  }
+
+  closeLog(): void {
+    this.logOpen.set(false);
+  }
+
+  dismiss(toastId: number): void {
+    this.toasts.update((toasts) => toasts.filter((toast) => toast.id !== toastId));
+  }
+
+  /** Remove lock (spec §9.2): deletes the leftover `index.lock`. */
+  async removeLock(toastId: number): Promise<void> {
+    const toast = this.toasts().find((t) => t.id === toastId);
+    try {
+      await this.commands.removeIndexLock();
+      this.dismiss(toastId);
+      void this.repos.refresh();
+    } catch (message) {
+      this.dismiss(toastId);
+      this.addToast({
+        kind: 'failure',
+        runId: toast && toast.kind !== 'success' ? toast.runId : 0,
+        title: 'Lock not removed',
+        detail: String(message),
+        stderrTail: [],
+        hint: null,
+        command: '',
+      });
+    }
+  }
+
+  /**
+   * An app write git refused (spec §16.5, a stage or unstage): git's output
+   * goes to the Run log, under a sticky failure toast.
+   */
+  reportWriteFailure(label: string, command: string, message: string): void {
+    const runId = this.nextRunId++;
+    const lines = message
+      .split(/\r?\n/)
+      .filter((text) => text.length > 0)
+      .map((text): OutputLine => ({ stream: 'stderr', text }));
+    const reloaded = 'Nothing changed; the zones were reloaded from disk.';
+    this.addEntry({
+      runId,
+      label,
+      command,
+      repo: this.repos.repo()?.root ?? '',
+      startedAt: Date.now(),
+      lines,
+      dropped: 0,
+      end: { outcome: { kind: 'notStarted', message: reloaded }, durationMs: 0, hint: null },
+    });
+    this.addToast({
+      kind: 'failure',
+      runId,
+      title: `${label} failed`,
+      detail: reloaded,
+      stderrTail: lines.slice(-3).map((line) => line.text),
+      hint: null,
+      command,
+    });
+  }
+
+  copyCommand(command: string): Promise<void> {
+    return this.commands.copyText(command);
+  }
+
+  private ended(ended: RunEnded): void {
+    const entry = this.log().find((e) => e.runId === ended.runId);
+    if (!entry) return;
+    const end: RunEnd = { outcome: ended.outcome, durationMs: ended.durationMs, hint: ended.hint };
+    this.updateEntry(ended.runId, (e) => ({ ...e, end }));
+    this.finish(ended.runId);
+    const outcome = ended.outcome;
+    if (outcome.kind === 'exited' && outcome.code === 0) {
+      this.addToast({ kind: 'success', text: `${entry.label} done` });
+    } else if (outcome.kind === 'cancelled') {
+      this.addToast({ kind: 'success', text: `${entry.label} cancelled` });
+    } else {
+      this.addToast({
+        kind: 'failure',
+        runId: ended.runId,
+        title: `${entry.label} failed`,
+        detail: outcomeText(outcome),
+        stderrTail: ended.stderrTail,
+        hint: ended.hint,
+        command: entry.command,
+      });
+    }
+    if (ended.indexLockLeft) {
+      const text =
+        'index.lock was left behind by the cancelled run. Git refuses to change the index while it is there.';
+      this.addToast({ kind: 'lock', runId: ended.runId, text });
+      this.append(ended.runId, [{ stream: 'stderr', text }]);
+    }
+    // The app refreshes after every run (spec §9.3).
+    void this.repos.refresh();
+    void this.refreshToolbar();
+  }
+
+  private finish(runId: number): void {
+    if (this.active()?.runId !== runId) return;
+    this.active.set(null);
+    this.disarmCancel();
+  }
+
+  private append(runId: number, lines: OutputLine[]): void {
+    this.updateEntry(runId, (entry) => {
+      const all = [...entry.lines, ...lines];
+      const over = Math.max(0, all.length - RUN_LINES);
+      return { ...entry, lines: over ? all.slice(over) : all, dropped: entry.dropped + over };
+    });
+  }
+
+  private addEntry(entry: RunLogEntry): void {
+    this.log.update((log) => [entry, ...log].slice(0, RUN_LOG_SIZE));
+  }
+
+  private updateEntry(runId: number, change: (entry: RunLogEntry) => RunLogEntry): void {
+    this.log.update((log) => log.map((entry) => (entry.runId === runId ? change(entry) : entry)));
+  }
+
+  /** Adds a toast; past 3, the oldest success goes first, so failures stay (spec §9.3). */
+  private addToast(toast: DistributiveOmit<Toast, 'id'>): void {
+    const id = this.nextToastId++;
+    const toasts = [...this.toasts(), { ...toast, id } as Toast];
+    while (toasts.length > TOASTS_SHOWN) {
+      const success = toasts.findIndex((t) => t.kind === 'success');
+      toasts.splice(success === -1 ? 0 : success, 1);
+    }
+    this.toasts.set(toasts);
+    if (toast.kind === 'success') setTimeout(() => this.dismiss(id), SUCCESS_TOAST_MS);
+  }
+}
+
+type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;

@@ -6,8 +6,10 @@ mod job;
 
 use std::ffi::OsStr;
 use std::io;
-use std::path::Path;
-use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStderr, ChildStdout, Command, ExitStatus, Output, Stdio};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::GitError;
 
@@ -32,6 +34,37 @@ pub fn git(dir: &Path) -> Command {
     let mut command = command("git", dir);
     command.env("GIT_EDITOR", "true");
     command
+}
+
+/// The `sh` action runs go through (spec §9.1): on Windows, the `sh.exe`
+/// shipped with the `git` on PATH (`<git root>\usr\bin\sh.exe` or
+/// `<git root>\bin\sh.exe`), found once; elsewhere, `sh` from PATH.
+pub fn sh() -> Result<PathBuf, GitError> {
+    static SH: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+    SH.get_or_init(find_sh).clone().map_err(GitError::Failed)
+}
+
+#[cfg(windows)]
+fn find_sh() -> Result<PathBuf, String> {
+    let exec_path = run(git(&std::env::temp_dir()).arg("--exec-path"))
+        .map_err(|error| format!("Could not find Git for Windows' sh.exe: {error}"))?;
+    // <git root>/mingw64/libexec/git-core: look up from it for the git root.
+    let exec_path = PathBuf::from(String::from_utf8_lossy(&exec_path).trim());
+    exec_path
+        .ancestors()
+        .flat_map(|root| [root.join("usr/bin/sh.exe"), root.join("bin/sh.exe")])
+        .find(|path| path.is_file())
+        .ok_or_else(|| {
+            format!(
+                "Could not find Git for Windows' sh.exe near {}",
+                exec_path.display()
+            )
+        })
+}
+
+#[cfg(not(windows))]
+fn find_sh() -> Result<PathBuf, String> {
+    Ok(PathBuf::from("sh"))
 }
 
 /// The setup without the SSH choice (which itself needs a git call).
@@ -90,10 +123,18 @@ impl Process {
         }
         #[cfg(not(windows))]
         {
+            // Its own process group, so a kill reaches the whole tree.
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
             Ok(Process {
                 child: command.spawn()?,
             })
         }
+    }
+
+    /// Takes the piped stdout and stderr, to read them as they come.
+    pub fn take_pipes(&mut self) -> (Option<ChildStdout>, Option<ChildStderr>) {
+        (self.child.stdout.take(), self.child.stderr.take())
     }
 
     /// Kills the process and every process it started.
@@ -101,7 +142,16 @@ impl Process {
         #[cfg(windows)]
         self.job.terminate()?;
         #[cfg(not(windows))]
-        self.child.kill()?;
+        {
+            let group = format!("-{}", self.child.id());
+            let killed = Command::new("kill")
+                .args(["-KILL", "--", &group])
+                .stderr(Stdio::null())
+                .status();
+            if !killed.is_ok_and(|status| status.success()) {
+                self.child.kill()?;
+            }
+        }
         self.child.wait().map(drop)
     }
 
@@ -144,9 +194,22 @@ fn join(reader: Option<Reader>) -> io::Result<Vec<u8>> {
 }
 
 /// Runs `command` in a Job Object and collects its output.
+/// Used for the app's own git calls, which are counted while they run.
 pub(crate) fn output(command: &mut Command) -> io::Result<Output> {
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    Process::spawn(command)?.wait_with_output()
+    OWN_CALLS.fetch_add(1, Ordering::SeqCst);
+    let output = Process::spawn(command).and_then(Process::wait_with_output);
+    OWN_CALLS.fetch_sub(1, Ordering::SeqCst);
+    output
+}
+
+/// How many of the app's own git calls are running right now.
+static OWN_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether one of the app's own git calls is running: a leftover
+/// `index.lock` is only offered for removal when none is (spec §9.2).
+pub fn own_git_running() -> bool {
+    OWN_CALLS.load(Ordering::SeqCst) > 0
 }
 
 /// Runs the command and returns its stdout, or git's stderr as the error.

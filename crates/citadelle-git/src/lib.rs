@@ -7,6 +7,7 @@ mod log;
 mod patch;
 pub mod process;
 mod repo;
+pub mod run;
 mod scope;
 mod status;
 mod version;

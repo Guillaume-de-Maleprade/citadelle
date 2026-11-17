@@ -8,11 +8,37 @@ import {
   HistoryScope,
   HunkPick,
   Layout,
+  PlacedAction,
   Repo,
+  RunEnded,
+  RunOutput,
+  RunStarted,
+  Selection,
   Theme,
   WorkingDirChanges,
   WorkingDirCounts,
 } from './commands';
+
+/** A runnable toolbar action; pass `changes` to shape it. */
+export function placedAction(changes: Partial<PlacedAction> = {}): PlacedAction {
+  return {
+    id: 'fetch',
+    layer: 'builtIn',
+    label: 'Fetch',
+    description: null,
+    command: 'git fetch --all --prune',
+    places: ['toolbar'],
+    multi: false,
+    icon: null,
+    shortcut: null,
+    enabled: true,
+    timeout: null,
+    ai: false,
+    resolved: 'git fetch --all --prune',
+    greyed: null,
+    ...changes,
+  };
+}
 
 /** A config view with defaults and no actions or errors. */
 export function configView(changes: Partial<ConfigView> = {}): ConfigView {
@@ -55,13 +81,71 @@ export class MockCommands implements Commands {
   config: ConfigView = configView();
   /** When set, `setTheme` fails with this message. */
   saveError: string | null = null;
+  /** What `toolbarActions` answers. */
+  toolbar: PlacedAction[] = [];
+  /** When set, `startRun` fails with this message. */
+  startError: string | null = null;
+  /** When set, `removeIndexLock` fails with this message. */
+  removeLockError: string | null = null;
+  /** The text `copyText` got last. */
+  copied: string | null = null;
   private configListeners: ((view: ConfigView) => void)[] = [];
+  private outputListeners: ((output: RunOutput) => void)[] = [];
+  private endedListeners: ((ended: RunEnded) => void)[] = [];
   calls: string[] = [];
 
   /** Acts as the watcher: sends every listener a reloaded config. */
   emitConfig(view: ConfigView): void {
     this.config = view;
     for (const listener of this.configListeners) listener(view);
+  }
+
+  /** Acts as the runner: sends a batch of output lines. */
+  emitRunOutput(output: RunOutput): void {
+    for (const listener of this.outputListeners) listener(output);
+  }
+
+  /** Acts as the runner: ends a run. */
+  emitRunEnded(ended: RunEnded): void {
+    for (const listener of this.endedListeners) listener(ended);
+  }
+
+  async toolbarActions(selection: Selection): Promise<PlacedAction[]> {
+    this.calls.push(
+      `toolbarActions ${selection.kind === 'commits' ? selection.shas.join(',') : 'nothing'}`,
+    );
+    return this.toolbar;
+  }
+
+  async startRun(runId: number, id: string, selection: Selection): Promise<RunStarted> {
+    this.calls.push(`startRun ${runId} ${id}`);
+    if (this.startError) throw this.startError;
+    const action = this.toolbar.find((a) => a.id === id);
+    return { command: action?.resolved ?? '', repo: 'C:/code/app' };
+  }
+
+  async cancelRun(): Promise<void> {
+    this.calls.push('cancelRun');
+  }
+
+  async removeIndexLock(): Promise<void> {
+    this.calls.push('removeIndexLock');
+    if (this.removeLockError) throw this.removeLockError;
+  }
+
+  async onRunOutput(listener: (output: RunOutput) => void): Promise<() => void> {
+    this.outputListeners.push(listener);
+    return () => (this.outputListeners = this.outputListeners.filter((l) => l !== listener));
+  }
+
+  async onRunEnded(listener: (ended: RunEnded) => void): Promise<() => void> {
+    this.endedListeners.push(listener);
+    return () => (this.endedListeners = this.endedListeners.filter((l) => l !== listener));
+  }
+
+  async copyText(text: string): Promise<void> {
+    this.calls.push('copyText');
+    this.copied = text;
   }
 
   async loadConfig(): Promise<ConfigView> {

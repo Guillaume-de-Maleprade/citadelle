@@ -6,7 +6,8 @@ import { Theme } from '../theme';
 
 /**
  * The top bar, which is the custom title bar (spec §12): the app icon, the
- * repo name, the theme toggle and the window buttons. Empty space drags the window.
+ * repo name, the toolbar actions (projected), the theme toggle and the window
+ * buttons. Empty space drags the window.
  */
 @Component({
   selector: 'app-title-bar',
@@ -21,6 +22,7 @@ import { Theme } from '../theme';
       } @else {
         <span class="title" data-tauri-drag-region>Citadelle</span>
       }
+      <ng-content />
       <span class="fill" data-tauri-drag-region></span>
       <button
         class="theme"

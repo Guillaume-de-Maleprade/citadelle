@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use citadelle_core::{Action, ConfigSet, Settings, Theme};
+use citadelle_core::{Action, ConfigSet, Place, Settings, Theme};
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
 use serde::Serialize;
@@ -115,6 +115,11 @@ impl Config {
         }
     }
 
+    /// The actions that show in `place`, in place order.
+    pub fn actions_in(&self, place: Place) -> Vec<Action> {
+        self.inner.lock().unwrap().set.actions_in(place)
+    }
+
     /// Saves `theme` to the user file (spec §27). A user file that fails to
     /// load is never written over. The watcher reloads the result.
     pub fn save_theme(&self, theme: Theme) -> Result<(), String> {
@@ -205,8 +210,8 @@ fn read(path: &Path) -> Option<Option<String>> {
     None
 }
 
-/// `%APPDATA%\Citadelle` (spec §5.1); elsewhere, the XDG config folder.
-/// `%APPDATA%\Citadelle`: the user file and app state live here.
+/// `%APPDATA%\Citadelle` (spec §5.1); elsewhere, the XDG config folder. The
+/// user file and app state live here.
 pub(crate) fn user_folder() -> PathBuf {
     let base = std::env::var_os("APPDATA")
         .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))

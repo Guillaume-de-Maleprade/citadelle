@@ -158,9 +158,66 @@ export interface Action {
   id: string;
   layer: 'builtIn' | 'user' | 'repo';
   label: string;
+  description: string | null;
   command: string;
   places: string[];
+  multi: boolean;
+  icon: string | null;
+  shortcut: string | null;
   enabled: boolean;
+  timeout: number | null;
+  ai: boolean;
+}
+
+/** What fills an action's variables (Rust: `citadelle_core::Selection`). */
+export type Selection = { kind: 'nothing' } | { kind: 'commits'; shas: string[] };
+
+/** An action as a place shows it for the current selection (Rust: `PlacedAction`). */
+export interface PlacedAction extends Action {
+  /** The resolved command, when it can run for the selection. */
+  resolved: string | null;
+  /** Why it can't (spec §6.5), apart from another run going. */
+  greyed: string | null;
+}
+
+/** What the backend ran (Rust: `RunStarted`). */
+export interface RunStarted {
+  command: string;
+  /** The repo folder. */
+  repo: string;
+}
+
+export interface OutputLine {
+  stream: 'stdout' | 'stderr';
+  text: string;
+}
+
+/** A batch of a run's output (Rust: `RunOutput`). */
+export interface RunOutput {
+  runId: number;
+  lines: OutputLine[];
+}
+
+/** How a run ended (Rust: `citadelle_git::run::RunOutcome`). */
+export type RunOutcome =
+  { kind: 'exited'; code: number } | { kind: 'timedOut'; seconds: number } | { kind: 'cancelled' };
+
+/** A sign-in hint (spec §9.5; Rust: `SignInHint`). */
+export interface SignInHint {
+  kind: 'ssh' | 'https';
+  text: string;
+}
+
+/** A run's end (Rust: `RunEnded`). */
+export interface RunEnded {
+  runId: number;
+  outcome: RunOutcome;
+  durationMs: number;
+  /** The last 3 lines of stderr. */
+  stderrTail: string[];
+  hint: SignInHint | null;
+  /** After a cancel, `index.lock` was left behind: offer Remove lock. */
+  indexLockLeft: boolean;
 }
 
 /** A config file that fails to load, with the shared error text (spec §5.5). */
@@ -218,6 +275,20 @@ export abstract class Commands {
   abstract onConfigChanged(listener: (view: ConfigView) => void): Promise<() => void>;
   /** Saves `[settings] theme`; the change comes back through `onConfigChanged`. */
   abstract setTheme(theme: Theme): Promise<void>;
+  /** The toolbar actions, resolved for `selection` or greyed out. */
+  abstract toolbarActions(selection: Selection): Promise<PlacedAction[]>;
+  /**
+   * Starts the toolbar action `id` as run `runId`; its output and end arrive
+   * through `onRunOutput` and `onRunEnded`. Rejects when it can't start.
+   */
+  abstract startRun(runId: number, id: string, selection: Selection): Promise<RunStarted>;
+  /** Kills the run going; it ends as cancelled. */
+  abstract cancelRun(): Promise<void>;
+  /** Removes the open repo's leftover `index.lock`. */
+  abstract removeIndexLock(): Promise<void>;
+  abstract onRunOutput(listener: (output: RunOutput) => void): Promise<() => void>;
+  abstract onRunEnded(listener: (ended: RunEnded) => void): Promise<() => void>;
+  abstract copyText(text: string): Promise<void>;
   /** The folder picker; `null` when the user cancels. */
   abstract pickFolder(): Promise<string | null>;
   abstract minimizeWindow(): Promise<void>;

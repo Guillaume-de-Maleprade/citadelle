@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { DiffLine, ZoneFile } from '../commands/commands';
 import { MockCommands, provideMockCommands } from '../commands/mock-commands';
 import { RepoStore } from '../repo-store';
+import { RunStore } from '../runs/run-store';
 import { ZonesStore } from './zones-store';
 
 const REPO = { root: 'C:/code/r', gitDir: 'C:/code/r/.git', commonDir: 'C:/code/r/.git' };
@@ -115,15 +116,20 @@ describe('ZonesStore', () => {
     ]);
   });
 
-  it('reloads from disk and keeps a sticky toast when a patch is refused', async () => {
-    mock.writeError = 'error: patch failed: a.txt:1';
+  it('reloads from disk and shows a sticky toast with git output in the Run log', async () => {
+    mock.writeError = 'error: patch failed: a.txt:1\nerror: a.txt: patch does not apply';
     mock.changes = { unstaged: [zoneFile('a.txt', { added: 7 })], staged: [] };
 
     await zones.moveHunk('unstaged', zones.changes()!.unstaged[0], 0);
 
-    expect(zones.failure()).toBe('error: patch failed: a.txt:1');
     expect(zones.changes()!.unstaged[0].added).toBe(7);
-    zones.dismissFailure();
-    expect(zones.failure()).toBeNull();
+    const runs = TestBed.inject(RunStore);
+    const [toast] = runs.toasts();
+    expect(toast.kind).toBe('failure');
+    expect(toast.kind === 'failure' && toast.title).toBe('Stage hunk failed');
+    expect(runs.log()[0].lines.map((line) => line.text)).toEqual([
+      'error: patch failed: a.txt:1',
+      'error: a.txt: patch does not apply',
+    ]);
   });
 });

@@ -2,6 +2,7 @@ import { Service, effect, inject, signal, untracked } from '@angular/core';
 
 import { Commands, HunkPick, WorkingDirChanges, Zone, ZoneFile } from '../commands/commands';
 import { RepoStore } from '../repo-store';
+import { RunStore } from '../runs/run-store';
 import {
   LineSelection,
   LinePoint,
@@ -30,13 +31,12 @@ const NO_FILES: FileSelection = { zone: 'unstaged', paths: new Set(), anchor: nu
 export class ZonesStore {
   private readonly commands = inject(Commands);
   private readonly repos = inject(RepoStore);
+  private readonly runs = inject(RunStore);
 
   /** Both zones; `null` until read. */
   readonly changes = signal<WorkingDirChanges | null>(null);
   readonly files = signal<FileSelection>(NO_FILES);
   readonly lines = signal<LineSelection | null>(null);
-  /** A failed write, shown as a sticky toast until dismissed (spec §16.5). */
-  readonly failure = signal<string | null>(null);
 
   /** The writes so far, chained so each starts after the one before. */
   private queue: Promise<void> = Promise.resolve();
@@ -52,7 +52,6 @@ export class ZonesStore {
         this.changes.set(null);
         this.files.set(NO_FILES);
         this.lines.set(null);
-        this.failure.set(null);
         if (repo) void this.load();
       });
     });
@@ -68,7 +67,7 @@ export class ZonesStore {
       this.changes.set(changes);
       this.dropMissing(before, changes);
     } catch (message) {
-      if (generation === this.generation) this.failure.set(String(message));
+      if (generation === this.generation) this.repos.toast.set(String(message));
     }
   }
 
@@ -124,11 +123,14 @@ export class ZonesStore {
         ? this.zoneFiles(zone).filter((f) => picked.paths.has(f.path))
         : [file];
     if (zone === 'unstaged') {
-      return this.write(() => this.commands.stageFiles(targets.map((f) => f.path)));
+      const paths = targets.map((f) => f.path);
+      return this.write('Stage file', 'git add', () => this.commands.stageFiles(paths));
     }
     // A staged rename unstages from both of its paths.
     const paths = targets.flatMap((f) => (f.oldPath ? [f.oldPath, f.path] : [f.path]));
-    return this.write(() => this.commands.unstageFiles(paths));
+    return this.write('Unstage file', 'git restore --staged', () =>
+      this.commands.unstageFiles(paths),
+    );
   }
 
   /**
@@ -137,38 +139,40 @@ export class ZonesStore {
    */
   moveHunk(zone: Zone, file: ZoneFile, index: number): Promise<void> {
     const selection = this.lines();
-    const picks: HunkPick[] =
-      selection && this.hunkHasLines(zone, file.path, index)
-        ? linePicks(file, selection)
-        : [{ index, hunk: file.hunks[index], lines: null }];
+    const lines = selection !== null && this.hunkHasLines(zone, file.path, index);
+    const picks: HunkPick[] = lines
+      ? linePicks(file, selection)
+      : [{ index, hunk: file.hunks[index], lines: null }];
+    const what = lines ? 'lines' : 'hunk';
     if (zone === 'unstaged') {
-      return this.write(() => this.commands.stageHunks(file.path, file.untracked, picks));
+      return this.write(`Stage ${what}`, 'git apply --cached', () =>
+        this.commands.stageHunks(file.path, file.untracked, picks),
+      );
     }
-    return this.write(() => this.commands.unstageHunks(file.path, file.oldPath, picks));
+    return this.write(`Unstage ${what}`, 'git apply --cached --reverse', () =>
+      this.commands.unstageHunks(file.path, file.oldPath, picks),
+    );
   }
 
   stageAll(): Promise<void> {
-    return this.write(() => this.commands.stageAll());
+    return this.write('Stage all', 'git add --all', () => this.commands.stageAll());
   }
 
   unstageAll(): Promise<void> {
-    return this.write(() => this.commands.unstageAll());
-  }
-
-  dismissFailure(): void {
-    this.failure.set(null);
+    return this.write('Unstage all', 'git reset', () => this.commands.unstageAll());
   }
 
   /**
    * Queues a write. Whatever happens, the zones reload from disk after it: a
-   * refused patch means the file changed since its diff was drawn (§16.5).
+   * refused patch means the file changed since its diff was drawn, and shows
+   * as a sticky toast with git's output in the Run log (spec §16.5).
    */
-  private write(run: () => Promise<void>): Promise<void> {
+  private write(label: string, command: string, run: () => Promise<void>): Promise<void> {
     const next = this.queue.then(async () => {
       try {
         await run();
       } catch (message) {
-        this.failure.set(String(message));
+        this.runs.reportWriteFailure(label, command, String(message));
       }
       this.lines.set(null);
       await Promise.all([this.load(), this.repos.refreshCounts()]);

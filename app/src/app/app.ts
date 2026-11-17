@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, untracked } from '@angular/core';
 
 import { CommitDetailsPane } from './commit-details/commit-details';
 import { ConfigStore } from './config-store';
@@ -8,6 +8,9 @@ import { WORKING_DIR } from './history-list/history-selection';
 import { Icon } from './icon/icon';
 import { LayoutStore } from './layout-store';
 import { RepoStore } from './repo-store';
+import { RunLog } from './runs/run-log';
+import { RunStore } from './runs/run-store';
+import { Toolbar } from './runs/toolbar';
 import { ThemeStore } from './theme';
 import { TitleBar } from './title-bar/title-bar';
 import { ZonesPane } from './zones/zones-pane';
@@ -19,14 +22,19 @@ const HISTORY_DEFAULT = 0.42;
 
 @Component({
   selector: 'app-root',
-  imports: [TitleBar, HistoryList, CommitDetailsPane, ZonesPane, Divider, Icon],
+  imports: [TitleBar, HistoryList, CommitDetailsPane, ZonesPane, Divider, Icon, Toolbar, RunLog],
+  host: { '(document:keydown.escape)': 'onEscape()' },
   template: `
     <app-title-bar
       [repoName]="store.repoName()"
       [theme]="config.theme()"
       (openFolder)="store.openFolder()"
       (toggleTheme)="config.toggleTheme()"
-    />
+    >
+      @if (store.repo()) {
+        <app-toolbar />
+      }
+    </app-title-bar>
     <main class="body">
       @if (store.gitProblem(); as problem) {
         <section class="card message" role="alert">{{ problem }}</section>
@@ -64,7 +72,73 @@ const HISTORY_DEFAULT = 0.42;
         </section>
       }
     </main>
+    @if (runs.logOpen()) {
+      <app-run-log />
+    }
     <div class="toasts">
+      @for (toast of runs.toasts(); track toast.id) {
+        @switch (toast.kind) {
+          @case ('success') {
+            <div class="toast success" role="status">
+              <span class="toast-body">{{ toast.text }}</span>
+              <button type="button" aria-label="Dismiss" (click)="runs.dismiss(toast.id)">
+                <app-icon name="close" />
+              </button>
+            </div>
+          }
+          @case ('failure') {
+            <div class="toast" role="alert">
+              <div class="toast-body">
+                <strong>{{ toast.title }}</strong> · {{ toast.detail }}
+                @if (toast.stderrTail.length) {
+                  <pre>{{
+                    toast.stderrTail.join(
+                      '
+'
+                    )
+                  }}</pre>
+                }
+                @if (toast.hint; as hint) {
+                  <p class="hint">{{ hint.text }}</p>
+                }
+                <div class="toast-actions">
+                  @if (toast.runId) {
+                    <button type="button" class="link" (click)="runs.openLog(toast.runId)">
+                      Show output
+                    </button>
+                  }
+                  @if (toast.hint?.kind === 'ssh') {
+                    <button type="button" class="link" (click)="runs.copyCommand(toast.command)">
+                      Copy command
+                    </button>
+                  }
+                </div>
+              </div>
+              <button type="button" aria-label="Dismiss" (click)="runs.dismiss(toast.id)">
+                <app-icon name="close" />
+              </button>
+            </div>
+          }
+          @case ('lock') {
+            <div class="toast" role="alert">
+              <div class="toast-body">
+                <span>{{ toast.text }}</span>
+                <div class="toast-actions">
+                  <button type="button" class="link" (click)="runs.removeLock(toast.id)">
+                    Remove lock
+                  </button>
+                  <button type="button" class="link" (click)="runs.openLog(toast.runId)">
+                    Show output
+                  </button>
+                </div>
+              </div>
+              <button type="button" aria-label="Dismiss" (click)="runs.dismiss(toast.id)">
+                <app-icon name="close" />
+              </button>
+            </div>
+          }
+        }
+      }
       @for (error of config.errors(); track error.file) {
         <div class="toast" role="alert">
           <div class="toast-body">
@@ -77,17 +151,6 @@ const HISTORY_DEFAULT = 0.42;
         <div class="toast" role="alert">
           <pre class="toast-body">{{ message }}</pre>
           <button type="button" aria-label="Dismiss" (click)="config.dismissSaveError()">
-            <app-icon name="close" />
-          </button>
-        </div>
-      }
-      @if (zones.failure(); as failure) {
-        <div class="toast" role="alert">
-          <div class="toast-body">
-            <strong>Not staged</strong>
-            <pre>{{ failure }}</pre>
-          </div>
-          <button type="button" aria-label="Dismiss" (click)="zones.dismissFailure()">
             <app-icon name="close" />
           </button>
         </div>
@@ -158,6 +221,27 @@ const HISTORY_DEFAULT = 0.42;
     .toast-body {
       min-width: 0;
     }
+    .toast.success {
+      border-left-color: var(--add-text);
+    }
+    .hint {
+      margin: 6px 0 0;
+      padding: 4px 8px;
+      border-left: 3px solid var(--warn);
+      border-radius: var(--radius);
+      background: var(--warn-soft);
+    }
+    .toast-actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 6px;
+    }
+    .toast .link {
+      padding: 0;
+      color: var(--accent);
+      font: inherit;
+      font-weight: 600;
+    }
     pre {
       margin: 4px 0 0;
       font: 12px var(--mono);
@@ -196,6 +280,18 @@ export class App implements OnInit {
     this.store.selection().rows.has(WORKING_DIR),
   );
 
+  protected readonly runs = inject(RunStore);
+
+  constructor() {
+    // The toolbar follows the selection, the config and the open repo.
+    effect(() => {
+      this.store.selectedShas();
+      this.store.repo();
+      this.config.actions();
+      untracked(() => void this.runs.refreshToolbar());
+    });
+  }
+
   /** What the right side says when no single commit is selected. */
   protected readonly detailsPlaceholder = computed(() => {
     const count = this.store.selectedShas().length;
@@ -211,5 +307,12 @@ export class App implements OnInit {
     void this.store.start();
     void this.config.start();
     void this.layout.start();
+    void this.runs.start();
+  }
+
+  /** Esc closes the Run log and disarms Cancel; it never cancels a run (spec §9.2, §22.1). */
+  protected onEscape(): void {
+    this.runs.closeLog();
+    this.runs.disarmCancel();
   }
 }

@@ -18,4 +18,5 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
+citadelle-core.workspace = true
 tempfile.workspace = true

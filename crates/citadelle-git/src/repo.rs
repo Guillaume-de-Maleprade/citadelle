@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
@@ -103,15 +103,7 @@ impl Repo {
             .chain(zones::binary_blobs(&staged))
             .collect();
         if !blobs.is_empty() {
-            let input: String = blobs
-                .iter()
-                .map(|blob| {
-                    format!(
-                        "{blob}
-"
-                    )
-                })
-                .collect();
+            let input: String = blobs.iter().map(|blob| format!("{blob}\n")).collect();
             let sizes = diff::parse_sizes(&run_with_input(
                 git(self.root.as_ref()).args(["cat-file", "--batch-check"]),
                 input.into_bytes(),
@@ -269,6 +261,50 @@ impl Repo {
         let mut command = git(self.root.as_ref());
         command.arg("--literal-pathspecs");
         command
+    }
+
+    /// The current branch (`${head}`), `None` when HEAD is detached. An unborn
+    /// branch (no commit yet) still has its name.
+    pub fn head(&self) -> Result<Option<String>, GitError> {
+        let output =
+            output(git(self.root.as_ref()).args(["symbolic-ref", "--quiet", "--short", "HEAD"]))?;
+        let name = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        Ok((output.status.success() && !name.is_empty()).then_some(name))
+    }
+
+    /// The URL sign-in hints read the scheme and host from (spec §9.5): the
+    /// current branch's upstream remote, else `origin`.
+    pub fn remote_url(&self) -> Option<String> {
+        let upstream = self
+            .head()
+            .ok()
+            .flatten()
+            .and_then(|branch| self.config(&format!("branch.{branch}.remote")));
+        let remote = upstream.unwrap_or_else(|| "origin".to_owned());
+        self.config(&format!("remote.{remote}.url"))
+    }
+
+    /// Whether `index.lock` is still there (spec §9.2, after a cancel).
+    pub fn index_lock_left(&self) -> Result<bool, GitError> {
+        Ok(self.index_lock().try_exists()?)
+    }
+
+    /// Removes a leftover `index.lock` (spec §9.2, Remove lock).
+    pub fn remove_index_lock(&self) -> Result<(), GitError> {
+        match std::fs::remove_file(self.index_lock()) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
+            _ => Ok(()),
+        }
+    }
+
+    fn index_lock(&self) -> PathBuf {
+        Path::new(&self.git_dir).join("index.lock")
+    }
+
+    fn config(&self, key: &str) -> Option<String> {
+        let output = output(git(self.root.as_ref()).args(["config", "--get", key])).ok()?;
+        let value = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        (output.status.success() && !value.is_empty()).then_some(value)
     }
 
     /// One commit's header and its changed files against the first parent (spec §15).
