@@ -1,4 +1,13 @@
-import { Commands, Commit, GitCheck, HISTORY_PAGE_SIZE, HistoryScope, Repo, WorkingDirCounts } from './commands';
+import {
+  Commands,
+  Commit,
+  CommitDetails,
+  GitCheck,
+  HISTORY_PAGE_SIZE,
+  HistoryScope,
+  Repo,
+  WorkingDirCounts,
+} from './commands';
 
 /**
  * An in-memory `Commands` for tests (spec §10.1): set the fields to shape what
@@ -16,6 +25,8 @@ export class MockCommands implements Commands {
   historyError: string | null = null;
   /** What `workingDirCounts` answers. */
   counts: WorkingDirCounts = { unstaged: 0, staged: 0 };
+  /** Commit details by SHA; any other SHA is not a commit. */
+  details = new Map<string, CommitDetails>();
   calls: string[] = [];
 
   async checkGit(): Promise<GitCheck> {
@@ -39,6 +50,13 @@ export class MockCommands implements Commands {
   async workingDirCounts(): Promise<WorkingDirCounts> {
     this.calls.push('workingDirCounts');
     return this.counts;
+  }
+
+  async commitDetails(sha: string): Promise<CommitDetails> {
+    this.calls.push(`commitDetails ${sha}`);
+    const details = this.details.get(sha);
+    if (!details) throw `Not a commit: ${sha}`;
+    return details;
   }
 
   async pickFolder(): Promise<string | null> {

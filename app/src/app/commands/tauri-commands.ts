@@ -2,7 +2,15 @@ import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-dialog';
 
-import type { Commands, Commit, GitCheck, HistoryScope, Repo, WorkingDirCounts } from './commands';
+import type {
+  Commands,
+  Commit,
+  CommitDetails,
+  GitCheck,
+  HistoryScope,
+  Repo,
+  WorkingDirCounts,
+} from './commands';
 
 /** `Commands` over Tauri's `invoke`; command names match `crates/citadelle-app/src/lib.rs`. */
 export class TauriCommands implements Commands {
@@ -24,6 +32,10 @@ export class TauriCommands implements Commands {
 
   workingDirCounts(): Promise<WorkingDirCounts> {
     return invoke<WorkingDirCounts>('working_dir_counts');
+  }
+
+  commitDetails(sha: string): Promise<CommitDetails> {
+    return invoke<CommitDetails>('commit_details', { sha });
   }
 
   async pickFolder(): Promise<string | null> {

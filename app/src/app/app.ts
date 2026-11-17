@@ -1,5 +1,6 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, computed, inject } from '@angular/core';
 
+import { CommitDetailsPane } from './commit-details/commit-details';
 import { HistoryList } from './history-list/history-list';
 import { Icon } from './icon/icon';
 import { RepoStore } from './repo-store';
@@ -8,7 +9,7 @@ import { TitleBar } from './title-bar/title-bar';
 
 @Component({
   selector: 'app-root',
-  imports: [TitleBar, HistoryList, Icon],
+  imports: [TitleBar, HistoryList, CommitDetailsPane, Icon],
   template: `
     <app-title-bar [repoName]="store.repoName()" (openFolder)="store.openFolder()" />
     <main class="body">
@@ -16,13 +17,21 @@ import { TitleBar } from './title-bar/title-bar';
         <section class="card message" role="alert">{{ problem }}</section>
       } @else if (store.repo()) {
         <app-history-list
-          class="card"
+          class="card history"
           [commits]="store.commits()"
           [counts]="store.counts()"
           [selection]="store.selection()"
           [complete]="store.historyComplete()"
-          (selectionChange)="store.selection.set($event)"
+          (selectionChange)="store.select($event)"
           (loadMore)="store.loadMore()"
+          (openDetails)="focusDetails()"
+        />
+        <app-commit-details
+          class="card"
+          [details]="store.details()"
+          [loading]="store.detailsSha() !== null"
+          [placeholder]="detailsPlaceholder()"
+          (selectParent)="store.selectSha($event)"
         />
       } @else if (store.gitChecked()) {
         <section class="card empty">
@@ -55,6 +64,9 @@ import { TitleBar } from './title-bar/title-bar';
     .card {
       flex: 1;
       min-width: 0;
+    }
+    .history {
+      flex: 0 0 42%;
     }
     .empty,
     .message {
@@ -94,6 +106,17 @@ export class App implements OnInit {
   protected readonly store = inject(RepoStore);
   // Applies the app default theme to the document from the first frame on.
   protected readonly theme = inject(ThemeStore);
+
+  /** What the right side says when no single commit is selected. */
+  protected readonly detailsPlaceholder = computed(() => {
+    const count = this.store.selectedShas().length;
+    return count > 1 ? `${count} commits selected` : 'Select a commit to see its details';
+  });
+
+  /** Enter in the history moves focus into the commit details (spec §14). */
+  protected focusDetails(): void {
+    document.querySelector<HTMLElement>('app-commit-details')?.focus();
+  }
 
   ngOnInit(): void {
     void this.store.start();
