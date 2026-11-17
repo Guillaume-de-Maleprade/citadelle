@@ -124,12 +124,14 @@ export class BranchSwitcherStore {
   async checkout(branch: string): Promise<void> {
     if (this.checkoutBlocked()) return;
     this.close();
-    if (!this.repos.repo() || branch === this.current()) return;
+    if (!this.repos.repo()) return;
+    if (branch === this.current()) { await this.repos.returnToHead(); return; }
     this.checkingOut.set(true);
     const end = this.sync.suspend();
     const before = this.label();
     try {
       await this.commands.switchBranch(branch);
+      await this.repos.returnToHead();
     } catch (message) {
       this.runs.reportWriteFailure(
         'Switch branch',

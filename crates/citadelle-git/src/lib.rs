@@ -1,5 +1,6 @@
 //! Every call to `git` (spec §3).
 
+mod branch_tree;
 mod details;
 mod diff;
 mod error;
@@ -16,6 +17,7 @@ mod version;
 pub mod watch;
 mod zones;
 
+pub use branch_tree::{BranchTree, Stash, TreeRef, TreeRefKind, TreeWrite};
 pub use details::{CommitDetails, Signature};
 pub use diff::{BinarySizes, DiffLine, FileDiff, FileStatus, Hunk, LineKind};
 pub use error::GitError;

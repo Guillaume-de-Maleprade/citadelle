@@ -627,6 +627,11 @@ impl Repo {
     /// Checks out a local branch: `git switch <branch>` (spec §18.1). A
     /// refusal (local changes would be overwritten) fails with git's message.
     pub fn switch_branch(&self, branch: &str) -> Result<(), GitError> {
+        if self.markers.kind().is_some() {
+            return Err(GitError::Failed(
+                "Finish the operation in progress before switching branches".into(),
+            ));
+        }
         run(git(self.root.as_ref()).args([
             "switch",
             "--quiet",

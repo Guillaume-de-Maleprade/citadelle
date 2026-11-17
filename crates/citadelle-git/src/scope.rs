@@ -11,13 +11,17 @@ pub enum HistoryScope {
     /// The current branch's history: `git log HEAD`.
     #[default]
     Head,
+    Branch {
+        name: String,
+    },
 }
 
 impl HistoryScope {
     /// The `git log` revision arguments for this scope.
-    pub(crate) fn revisions(&self) -> &[&str] {
+    pub(crate) fn revisions(&self) -> Vec<&str> {
         match self {
-            HistoryScope::Head => &["HEAD"],
+            HistoryScope::Head => vec!["HEAD"],
+            HistoryScope::Branch { name } => vec!["--end-of-options", name],
         }
     }
 }
