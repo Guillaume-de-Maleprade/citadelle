@@ -55,6 +55,7 @@ export function placedAction(changes: Partial<PlacedAction> = {}): PlacedAction 
     untrusted: false,
     resolved: 'git fetch --all --prune',
     greyed: null,
+    unreviewed: false,
     ...changes,
   };
 }
@@ -67,6 +68,7 @@ export function configView(changes: Partial<ConfigView> = {}): ConfigView {
     errors: [],
     warnings: [],
     repoFile: null,
+    unreviewed: [],
     ...changes,
   };
 }
@@ -206,7 +208,8 @@ export class MockCommands implements Commands {
     this.calls.push(`actionDetail ${id} ${describe(selection)}`);
     const action = this.config.actions.find((action) => action.id === id);
     if (!action) throw `No action "${id}"`;
-    return { ...action, resolved: this.resolver(id, {}), greyed: null };
+    const unreviewed = this.config.unreviewed.includes(id);
+    return { ...action, resolved: this.resolver(id, {}), greyed: null, unreviewed };
   }
 
   async openConfigFile(id: string | null): Promise<void> {

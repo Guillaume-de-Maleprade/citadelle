@@ -230,7 +230,13 @@ async fn action_detail(
         .find(|action| action.id == id)
         .ok_or_else(|| format!("No action \"{id}\""))?;
     let repo = open.get().ok();
-    blocking(move || Ok(runs::inspect(action, repo.as_ref(), &selection))).await
+    let config = config.inner().clone();
+    blocking(move || {
+        let mut detail = runs::inspect(action, repo.as_ref(), &selection);
+        detail.unreviewed = config.unreviewed().contains(&detail.action.id);
+        Ok(detail)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -277,7 +283,20 @@ async fn place_actions(
 ) -> Result<Vec<PlacedAction>, String> {
     let repo = open.get().ok();
     let actions = config.actions_for(place);
-    blocking(move || Ok(runs::placed(actions, repo.as_ref(), &selection))).await
+    let config = config.inner().clone();
+    blocking(move || {
+        Ok(marked(
+            &config,
+            runs::placed(actions, repo.as_ref(), &selection),
+        ))
+    })
+    .await
+}
+
+/// `actions` with their unreviewed marks (spec §32.2).
+fn marked(config: &Config, mut actions: Vec<PlacedAction>) -> Vec<PlacedAction> {
+    runs::mark_unreviewed(&mut actions, &config.unreviewed());
+    actions
 }
 
 /// The `commit-box` actions, each resolved or greyed out with its reason; the
@@ -289,7 +308,12 @@ async fn commit_box_actions(
 ) -> Result<Vec<PlacedAction>, String> {
     let repo = open.get().ok();
     let actions = config.actions_in(Place::CommitBox);
-    blocking(move || Ok(runs::placed(actions, repo.as_ref(), &Selection::Nothing))).await
+    let config = config.inner().clone();
+    blocking(move || {
+        let placed = runs::placed(actions, repo.as_ref(), &Selection::Nothing);
+        Ok(marked(&config, placed))
+    })
+    .await
 }
 
 /// The action `id` of `place`, or the error to show. Untrusted repo actions never run.
@@ -374,7 +398,19 @@ async fn start_run(
     let repo = open.get()?;
     let action = find_action(&config, place, &id)?;
     let runs = runs.inner().clone();
-    blocking(move || runs.start(&app, run_id, &action, repo, &selection, &values)).await
+    let config = config.inner().clone();
+    blocking(move || {
+        let started = runs.start(&app, run_id, &action, repo, &selection, &values)?;
+        // The window only runs an unreviewed action from its confirm or input
+        // dialog, so this run reviewed it (spec §32.2).
+        match config.clear_unreviewed(&id) {
+            Ok(true) => config.emit_view(&app),
+            Ok(false) => {}
+            Err(error) => eprintln!("Unreviewed mark not cleared: {error}"),
+        }
+        Ok(started)
+    })
+    .await
 }
 
 /// The open repo's local branches, for a `branch` input (spec §6.4).

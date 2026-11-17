@@ -11,7 +11,8 @@ const BRANCHES_SHOWN = 8;
  * The dialog asked before a run (spec §6.4, §9.1): the input dialog, titled
  * with the action's label, every input in one form and the fully resolved
  * command updated as the user types; or the confirm dialog with the label,
- * the confirm message and the resolved command. Run runs; Esc or Cancel aborts.
+ * the confirm message and the resolved command. An unreviewed action's
+ * dialog says so (spec §32.2). Run runs; Esc or Cancel aborts.
  */
 @Component({
   selector: 'app-action-dialog',
@@ -29,6 +30,12 @@ const BRANCHES_SHOWN = 8;
           (submit)="$event.preventDefault(); starter.confirm()"
         >
           <h2>{{ dialog.title }}</h2>
+          @if (dialog.unreviewed) {
+            <p class="unreviewed" role="note">
+              Last changed by an agent and not reviewed yet. Check the command before running it;
+              running it marks it reviewed.
+            </p>
+          }
           @if (dialog.message) {
             <p class="message">{{ dialog.message }}</p>
           }
@@ -147,6 +154,13 @@ const BRANCHES_SHOWN = 8;
     }
     .message {
       margin: 0;
+    }
+    .unreviewed {
+      margin: 0;
+      padding: 6px 10px;
+      border-left: 3px solid var(--warn);
+      border-radius: 4px;
+      background: var(--panel2);
     }
     .field {
       display: flex;

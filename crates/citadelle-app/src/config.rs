@@ -3,6 +3,7 @@
 //! sends the frontend a fresh `ConfigView`. The app's own saves come back
 //! through the same watcher (spec §2: one reload path).
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -11,8 +12,8 @@ use std::thread;
 use std::time::Duration;
 
 use citadelle_core::{
-    Action, ConfigSet, Layer, Place, Settings, Theme, Trust, TrustHistory, TrustReview,
-    hash_repo_file, load_trust_history, update_trust_history,
+    Action, ConfigSet, ConfigStore, Layer, Place, Settings, Theme, Trust, TrustHistory,
+    TrustReview, hash_repo_file, load_trust_history, update_trust_history,
 };
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
@@ -44,6 +45,8 @@ pub struct ConfigView {
     pub warnings: Vec<String>,
     /// The open repo's repo file in effect, when there is one (spec §8).
     pub repo_file: Option<RepoFileView>,
+    /// The ids of the unreviewed actions, from the change history (spec §32.2).
+    pub unreviewed: Vec<String>,
 }
 
 /// The repo file in effect: its trust, for the banner and the greyed actions.
@@ -91,6 +94,8 @@ pub struct Config {
     inner: Arc<Mutex<Inner>>,
     /// Keeps the user folder watch alive.
     user_watcher: Arc<Mutex<Option<Debouncer<RecommendedWatcher>>>>,
+    /// The user folder holding the config change history.
+    store: ConfigStore,
 }
 
 impl Config {
@@ -118,7 +123,15 @@ impl Config {
 
     pub fn new(state_path: PathBuf) -> Self {
         let user_path = user_folder().join(USER_FILE);
+        // The change history sits beside app state, in the user folder.
+        let store = ConfigStore::new(
+            state_path
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_default(),
+        );
         Self {
+            store,
             inner: Arc::new(Mutex::new(Inner {
                 set: ConfigSet::new(),
                 user_path,
@@ -190,7 +203,27 @@ impl Config {
             errors,
             warnings: inner.set.warnings(),
             repo_file,
+            unreviewed: self.unreviewed().into_iter().collect(),
         }
+    }
+
+    /// Sends the frontend the current view.
+    pub fn emit_view<R: Runtime>(&self, app: &AppHandle<R>) {
+        let _ = app.emit(CHANGED_EVENT, self.view());
+    }
+
+    /// The ids of the unreviewed actions (spec §32.2).
+    pub fn unreviewed(&self) -> BTreeSet<String> {
+        self.store.unreviewed_actions()
+    }
+
+    /// Records that the window reviewed action `id`, run from the confirm
+    /// dialog (spec §32.2). `true` when it was unreviewed.
+    pub fn clear_unreviewed(&self, id: &str) -> Result<bool, String> {
+        self.store
+            .review(id)
+            .map(|change| change.is_some())
+            .map_err(|error| error.to_string())
     }
 
     /// The trust review of the repo file in effect, diffed against the latest

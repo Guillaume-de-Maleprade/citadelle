@@ -1,7 +1,7 @@
 //! Runs in the window (spec §9): one at a time, their output sent to the
 //! frontend as it comes, their end with what the toast and Run log need.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -34,6 +34,16 @@ pub struct PlacedAction {
     pub resolved: Option<String>,
     /// Why it can't (spec §6.5), apart from another run going.
     pub greyed: Option<String>,
+    /// Its latest config change came over MCP: the first click shows the
+    /// confirm dialog (spec §32.2).
+    pub unreviewed: bool,
+}
+
+/// Marks the actions whose id is in `unreviewed` (spec §32.2).
+pub fn mark_unreviewed(actions: &mut [PlacedAction], unreviewed: &BTreeSet<String>) {
+    for placed in actions {
+        placed.unreviewed = unreviewed.contains(&placed.action.id);
+    }
 }
 
 /// The greyed-out reason of an untrusted or ignored repo file's action (spec §6.5).
@@ -88,6 +98,7 @@ pub fn inspect(action: Action, repo: Option<&Repo>, selection: &Selection) -> Pl
         action,
         resolved,
         greyed,
+        unreviewed: false,
     }
 }
 
@@ -121,6 +132,7 @@ pub fn placed(
                 action,
                 resolved,
                 greyed,
+                unreviewed: false,
             }
         })
         .collect()

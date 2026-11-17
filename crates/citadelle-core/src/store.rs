@@ -3,6 +3,7 @@
 //! (§5.4), records a config change (§29.2), keeps a trusted repo file
 //! trusted (§32.1), and returns the resulting effective action.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -311,6 +312,45 @@ impl ConfigStore {
             .is_some_and(|change| change.writer == Writer::Mcp)
     }
 
+    /// The ids of every unreviewed action, from one read of the history.
+    pub fn unreviewed_actions(&self) -> BTreeSet<String> {
+        let mut seen = BTreeSet::new();
+        let mut unreviewed = BTreeSet::new();
+        for change in self.changes(None) {
+            if seen.insert(change.action.clone()) && change.writer == Writer::Mcp {
+                unreviewed.insert(change.action);
+            }
+        }
+        unreviewed
+    }
+
+    /// Clears the action's unreviewed mark by recording a `review` change
+    /// whose entry is the same before and after, in the file of the agent's
+    /// change; the config is not touched. `None` when it was not unreviewed.
+    pub fn review(&self, action: &str) -> Result<Option<ConfigChange>, WriteError> {
+        let Some(latest) = self
+            .changes(Some(action))
+            .into_iter()
+            .next()
+            .filter(|change| change.writer == Writer::Mcp)
+        else {
+            return Ok(None);
+        };
+        let change = changes::record(
+            &self.changes_folder(),
+            ConfigChange {
+                id: String::new(),
+                time: String::new(),
+                writer: Writer::Review,
+                before: latest.after.clone(),
+                undoes: None,
+                ..latest
+            },
+        )
+        .map_err(|error| WriteError::Refused(format!("Review not recorded: {error}")))?;
+        Ok(Some(change))
+    }
+
     /// Puts the change's action back to its entry before the change (removing
     /// it for a creation) and records the undo as a new change. Refused when
     /// the action has changed since: a newer change to undo first, or an edit
@@ -323,8 +363,18 @@ impl ConfigStore {
             )));
         };
         let action = change.action.clone();
+        if change.writer == Writer::Review {
+            return Err(WriteError::Refused(format!(
+                "change {change_id} is a review of action \"{action}\"; \
+                 it changed nothing to undo"
+            )));
+        }
+        // A review changes no entry, so it never stands in the way.
         if let Some(newer) = all.iter().find(|other| {
-            other.id > change.id && other.file == change.file && other.action == action
+            other.id > change.id
+                && other.file == change.file
+                && other.action == action
+                && other.writer != Writer::Review
         }) {
             return Err(WriteError::Refused(format!(
                 "action \"{action}\" changed since {}: undo {} first",
@@ -387,10 +437,16 @@ impl ConfigStore {
         let (before, after) = &prepared.value;
         if prepared.before == prepared.after {
             drop(prepared);
+            // Saving in the editor reviews the action even when nothing
+            // changed (spec §32.2).
+            let change = match writer {
+                Writer::Form => self.review(id)?,
+                _ => None,
+            };
             return Ok(Written {
                 action: self.effective(target, id),
                 file,
-                change: None,
+                change,
             });
         }
 

@@ -20,11 +20,22 @@ export class SettingsDialogStore {
   readonly error = signal<string | null>(null);
   readonly loading = signal(false);
   readonly groups = computed(() =>
-    actionGroups(this.config.actions(), this.query(), this.config.aiActions()),
+    actionGroups(
+      this.config.actions(),
+      this.query(),
+      this.config.aiActions(),
+      this.config.unreviewed(),
+    ),
   );
   readonly fields = computed(() => (this.detail() ? actionFields(this.detail()!) : []));
   readonly marks = computed(() =>
-    this.detail() ? actionMarks(this.detail()!, this.config.aiActions()) : [],
+    this.detail()
+      ? actionMarks(
+          this.detail()!,
+          this.config.aiActions(),
+          this.config.unreviewed().has(this.detail()!.id),
+        )
+      : [],
   );
   readonly hasFile = computed(() => this.detail()?.entryLine != null);
 

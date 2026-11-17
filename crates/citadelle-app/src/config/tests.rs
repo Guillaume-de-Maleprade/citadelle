@@ -246,3 +246,29 @@ fn trust_refuses_a_file_changed_on_disk_before_the_watcher_reloads() {
         TrustHistory::default()
     );
 }
+
+#[test]
+fn an_agent_change_marks_the_action_unreviewed_until_the_window_reviews_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = citadelle_core::ConfigStore::new(dir.path());
+    store
+        .add(
+            &citadelle_core::Target::User,
+            citadelle_core::Writer::Mcp,
+            CONTENT,
+        )
+        .unwrap();
+    let config = Config::new(dir.path().join("state.json"));
+
+    assert_eq!(config.view().unreviewed, ["deploy"]);
+    assert!(config.clear_unreviewed("deploy").unwrap());
+    assert!(config.view().unreviewed.is_empty());
+    assert!(
+        !config.clear_unreviewed("deploy").unwrap(),
+        "nothing left to clear"
+    );
+    assert_eq!(
+        store.changes(Some("deploy"))[0].writer,
+        citadelle_core::Writer::Review
+    );
+}

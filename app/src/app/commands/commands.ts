@@ -280,6 +280,8 @@ export interface PlacedAction extends Action {
   resolved: string | null;
   /** Why it can't (spec §6.5), apart from another run going. */
   greyed: string | null;
+  /** Its latest config change came from an agent: the first click asks first (spec §32.2). */
+  unreviewed: boolean;
 }
 
 /** What the backend ran (Rust: `RunStarted`). */
@@ -338,6 +340,8 @@ export interface ConfigView {
   warnings: string[];
   /** The open repo's repo file in effect, when there is one (spec §8). */
   repoFile: RepoFileView | null;
+  /** The ids of the unreviewed actions (spec §32.2). */
+  unreviewed: string[];
 }
 
 /** Where a repo file stands (spec §8; Rust: `citadelle_core::Trust`). */

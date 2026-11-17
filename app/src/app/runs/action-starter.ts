@@ -26,6 +26,8 @@ export interface StartDialog {
   reason: string | null;
   /** The local branches, for `branch` inputs. */
   branches: string[];
+  /** The action was last changed by an agent: this run reviews it (spec §32.2). */
+  unreviewed: boolean;
 }
 
 interface Pending {
@@ -55,7 +57,8 @@ export function initialValues(inputs: readonly Input[]): InputValues {
 /**
  * Starting a run (spec §9.1): a greyed-out action never starts; one with
  * inputs asks for them in one dialog whose Run is also the confirmation;
- * otherwise a `confirm` action asks in the confirm dialog first.
+ * otherwise a `confirm` or unreviewed action (spec §32.2) asks in the
+ * confirm dialog first.
  */
 @Service()
 export class ActionStarter {
@@ -71,7 +74,7 @@ export class ActionStarter {
   /** Clicking `action` in `place`, with the selection of the pane it was clicked in. */
   async request(place: LaunchPlace, action: PlacedAction, selection: Selection): Promise<void> {
     if (this.runs.reason(action) !== null) return;
-    if (action.inputs.length === 0 && !action.confirm) {
+    if (action.inputs.length === 0 && !action.confirm && !action.unreviewed) {
       return this.runs.run(action, { place, selection, values: {} });
     }
     this.pending = { place, action, selection };
@@ -85,6 +88,7 @@ export class ActionStarter {
       command: inputs ? null : action.resolved,
       reason: null,
       branches: [],
+      unreviewed: action.unreviewed,
     });
     if (!inputs) return;
     const branches = action.inputs.some((input) => input.type === 'branch')

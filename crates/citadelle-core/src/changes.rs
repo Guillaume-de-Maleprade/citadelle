@@ -20,6 +20,9 @@ pub enum Writer {
     Form,
     Cli,
     Mcp,
+    /// The window cleared an unreviewed mark (spec §32.2); the action's entry
+    /// is the same before and after.
+    Review,
 }
 
 impl Writer {
@@ -28,6 +31,7 @@ impl Writer {
             Writer::Form => "form",
             Writer::Cli => "cli",
             Writer::Mcp => "mcp",
+            Writer::Review => "review",
         }
     }
 }

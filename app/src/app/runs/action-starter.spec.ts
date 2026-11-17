@@ -223,4 +223,46 @@ describe('ActionStarter', () => {
       expect(starter.dialog()).toBeNull();
     });
   });
+
+  describe('an unreviewed action', () => {
+    const UNREVIEWED = { ...REVERT, unreviewed: true };
+
+    it('asks first in the confirm dialog with the resolved command, even without confirm', async () => {
+      await starter.request('commit', UNREVIEWED, COMMIT);
+
+      const dialog = starter.dialog();
+      expect(dialog?.kind).toBe('confirm');
+      expect(dialog?.title).toBe('Revert');
+      expect(dialog?.command).toBe("git revert --no-edit 'abc'");
+      expect(dialog?.unreviewed).toBe(true);
+      expect(mock.started).toEqual([]);
+    });
+
+    it('runs from the dialog', async () => {
+      await starter.request('commit', UNREVIEWED, COMMIT);
+      await starter.confirm();
+
+      expect(mock.started.map((s) => s.id)).toEqual(['revert']);
+    });
+
+    it('keeps its confirm message', async () => {
+      await starter.request('working', { ...DISCARD_ALL, unreviewed: true }, { kind: 'nothing' });
+
+      expect(starter.dialog()?.message).toBe('Every change is lost.');
+      expect(starter.dialog()?.unreviewed).toBe(true);
+    });
+
+    it('with inputs, asks once in the input dialog, which says it is unreviewed', async () => {
+      await starter.request('commit', { ...BRANCH_HERE, unreviewed: true }, COMMIT);
+
+      expect(starter.dialog()?.kind).toBe('inputs');
+      expect(starter.dialog()?.unreviewed).toBe(true);
+    });
+
+    it('a reviewed action says nothing about it', async () => {
+      await starter.request('working', DISCARD_ALL, { kind: 'nothing' });
+
+      expect(starter.dialog()?.unreviewed).toBe(false);
+    });
+  });
 });

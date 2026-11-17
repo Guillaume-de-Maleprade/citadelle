@@ -7,7 +7,12 @@ export const LAYER_LABELS: Record<Action['layer'], string> = {
   repo: 'Repo file',
 };
 
-export function actionGroups(actions: readonly Action[], query: string, aiActions: boolean) {
+export function actionGroups(
+  actions: readonly Action[],
+  query: string,
+  aiActions: boolean,
+  unreviewed: ReadonlySet<string> = new Set(),
+) {
   const q = query.trim().toLowerCase();
   return (['builtIn', 'user', 'repo'] as const)
     .map((layer) => ({
@@ -18,14 +23,18 @@ export function actionGroups(actions: readonly Action[], query: string, aiAction
             action.layer === layer &&
             (!q || span(q, `${action.label} ${action.description ?? ''}`.toLowerCase()) !== null),
         )
-        .map((action) => ({ action, marks: actionMarks(action, aiActions) })),
+        .map((action) => ({
+          action,
+          marks: actionMarks(action, aiActions, unreviewed.has(action.id)),
+        })),
     }))
     .filter((group) => group.rows.length);
 }
 
-export function actionMarks(action: Action, aiActions: boolean): string[] {
+export function actionMarks(action: Action, aiActions: boolean, unreviewed = false): string[] {
   return [
     ...(!action.enabled ? ['off'] : []),
+    ...(unreviewed ? ['unreviewed'] : []),
     ...(action.overriddenBy?.length ? ['override'] : []),
     ...(action.ai && !aiActions ? ['AI actions are off'] : []),
     ...(action.untrusted ? ['not trusted'] : []),
