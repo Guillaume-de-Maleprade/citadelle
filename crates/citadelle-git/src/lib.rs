@@ -4,6 +4,7 @@ mod details;
 mod diff;
 mod error;
 mod log;
+mod patch;
 pub mod process;
 mod repo;
 mod scope;
