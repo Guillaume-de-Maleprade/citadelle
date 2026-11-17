@@ -5,6 +5,7 @@
 mod error;
 mod model;
 mod parse;
+mod resolve;
 mod save;
 mod set;
 mod shortcut;
@@ -15,6 +16,7 @@ pub use model::{
     SettingsEntry, Theme,
 };
 pub use parse::parse_layer;
+pub use resolve::{Context, Greyed, Selection, quote, resolve};
 pub use save::{SaveError, save_theme};
 pub use set::ConfigSet;
 

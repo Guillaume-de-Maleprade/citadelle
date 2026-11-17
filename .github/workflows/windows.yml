@@ -1,14 +1,17 @@
 name: Windows
 
-# Spec §10.4: only the Windows-only tests (the no-hang tests, §10.1 layer 3).
+# Spec §10.4: only the Windows-only tests (the no-hang tests, §10.1 layer 3),
+# plus the action runner's tests through Git for Windows' sh (§9).
 # Runs when the process-launching module or its tests change, or on manual trigger.
-# Add the action runner's paths here when it lands (§9).
 on:
   pull_request:
     paths:
       - crates/citadelle-git/src/process.rs
       - crates/citadelle-git/src/process/**
+      - crates/citadelle-git/src/run.rs
+      - crates/citadelle-git/src/run/**
       - crates/citadelle-git/tests/no_hang.rs
+      - crates/citadelle-git/tests/run.rs
       - crates/citadelle-git/Cargo.toml
       - .github/workflows/windows.yml
   workflow_dispatch:
@@ -31,5 +34,5 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       # The runner's Git for Windows provides git 2.40+ and sh.exe.
-      - name: No-hang tests
-        run: cargo test -p citadelle-git --test no_hang
+      - name: No-hang and runner tests
+        run: cargo test -p citadelle-git --test no_hang --test run

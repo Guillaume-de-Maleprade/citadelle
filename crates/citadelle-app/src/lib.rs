@@ -2,12 +2,14 @@
 //! (spec §2). Each command's TypeScript twin lives in `app/src/app/commands`.
 
 mod config;
+mod runs;
 
 use std::sync::Mutex;
 
-use citadelle_core::Theme;
+use citadelle_core::{Selection, Theme};
 use citadelle_git::{Commit, CommitDetails, HistoryScope, Repo, WorkingDirCounts};
 use config::{Config, ConfigView};
+use runs::{PlacedAction, RunStarted, Runs};
 use tauri::{AppHandle, State};
 
 /// History pages hold 500 commits (spec §3).
@@ -105,6 +107,54 @@ async fn working_dir_counts(open: State<'_, OpenRepo>) -> Result<WorkingDirCount
     blocking(move || repo.working_dir_counts().map_err(|error| error.to_string())).await
 }
 
+/// The toolbar actions, each resolved for `selection` or greyed out with its
+/// reason (spec §6.5, §20).
+#[tauri::command]
+async fn toolbar_actions(
+    selection: Selection,
+    open: State<'_, OpenRepo>,
+    config: State<'_, Config>,
+) -> Result<Vec<PlacedAction>, String> {
+    let repo = open.get().ok();
+    let actions = config.actions_in(runs::PLACE);
+    blocking(move || Ok(runs::placed(actions, repo.as_ref(), &selection))).await
+}
+
+/// Starts the toolbar action `id` on the open repo as run `run_id`; its output
+/// and end arrive as `run-output` and `run-ended` events (spec §9).
+#[tauri::command]
+async fn start_run(
+    run_id: u32,
+    id: String,
+    selection: Selection,
+    app: AppHandle,
+    open: State<'_, OpenRepo>,
+    config: State<'_, Config>,
+    runs: State<'_, Runs>,
+) -> Result<RunStarted, String> {
+    let repo = open.get()?;
+    let action = config
+        .actions_in(runs::PLACE)
+        .into_iter()
+        .find(|action| action.id == id)
+        .ok_or_else(|| format!("No action \"{id}\" in the toolbar"))?;
+    let runs = runs.inner().clone();
+    blocking(move || runs.start(&app, run_id, &action, repo, &selection)).await
+}
+
+/// Kills the run going (spec §9.2, the second Cancel click).
+#[tauri::command]
+fn cancel_run(runs: State<'_, Runs>) {
+    runs.cancel();
+}
+
+/// Removes the open repo's leftover `index.lock` (spec §9.2).
+#[tauri::command]
+async fn remove_index_lock(open: State<'_, OpenRepo>) -> Result<(), String> {
+    let repo = open.get()?;
+    blocking(move || repo.remove_index_lock().map_err(|error| error.to_string())).await
+}
+
 /// One commit of the open repo: its header and its file diffs.
 #[tauri::command]
 async fn commit_details(sha: String, open: State<'_, OpenRepo>) -> Result<CommitDetails, String> {
@@ -117,6 +167,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(OpenRepo::default())
         .manage(Config::new())
+        .manage(Runs::default())
         .invoke_handler(tauri::generate_handler![
             check_git,
             open_repo,
@@ -124,7 +175,11 @@ pub fn run() {
             working_dir_counts,
             commit_details,
             load_config,
-            set_theme
+            set_theme,
+            toolbar_actions,
+            start_run,
+            cancel_run,
+            remove_index_lock
         ])
         .run(tauri::generate_context!())
         .expect("error while running Citadelle");

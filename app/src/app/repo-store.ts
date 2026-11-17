@@ -60,6 +60,8 @@ export class RepoStore {
   private loading: Promise<void> | null = null;
   /** Bumped on every repo switch, so a late page from the old repo is dropped. */
   private generation = 0;
+  /** Bumped on every refresh, so a page read before it is dropped. */
+  private refreshes = 0;
 
   /** Runs the startup git check. */
   async start(): Promise<void> {
@@ -107,6 +109,33 @@ export class RepoStore {
     return this.loading;
   }
 
+  /**
+   * Reloads the history from its first page and the working-directory counts
+   * (after a run, spec §9.3). The selection stays on the same rows.
+   */
+  async refresh(): Promise<void> {
+    if (!this.repo()) return;
+    const generation = this.generation;
+    const refresh = ++this.refreshes;
+    this.loading = null;
+    const current = () => generation === this.generation && refresh === this.refreshes;
+    try {
+      const [page, counts] = await Promise.all([
+        this.commands.historyPage(this.scope(), 0),
+        this.commands.workingDirCounts(),
+      ]);
+      if (!current()) return;
+      this.commits.set(page);
+      this.historyComplete.set(page.length < HISTORY_PAGE_SIZE);
+      this.counts.set(counts);
+    } catch (message) {
+      if (current()) this.toast.set(String(message));
+      return;
+    }
+    // The selected rows may hold other commits now.
+    await this.loadDetails();
+  }
+
   /** Selects these rows and reads the commit details when one commit is selected. */
   select(selection: HistorySelection): Promise<void> {
     this.selection.set(selection);
@@ -134,9 +163,10 @@ export class RepoStore {
 
   private async loadPage(): Promise<void> {
     const generation = this.generation;
+    const refresh = this.refreshes;
     try {
       const page = await this.commands.historyPage(this.scope(), this.commits().length);
-      if (generation !== this.generation) return;
+      if (generation !== this.generation || refresh !== this.refreshes) return;
       this.commits.update((commits) => [...commits, ...page]);
       if (page.length < HISTORY_PAGE_SIZE) this.historyComplete.set(true);
     } catch (message) {

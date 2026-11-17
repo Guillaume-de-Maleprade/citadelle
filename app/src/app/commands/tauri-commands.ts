@@ -10,7 +10,12 @@ import type {
   ConfigView,
   GitCheck,
   HistoryScope,
+  PlacedAction,
   Repo,
+  RunEnded,
+  RunOutput,
+  RunStarted,
+  Selection,
   Theme,
   WorkingDirCounts,
 } from './commands';
@@ -51,6 +56,34 @@ export class TauriCommands implements Commands {
 
   setTheme(theme: Theme): Promise<void> {
     return invoke<void>('set_theme', { theme });
+  }
+
+  toolbarActions(selection: Selection): Promise<PlacedAction[]> {
+    return invoke<PlacedAction[]>('toolbar_actions', { selection });
+  }
+
+  startRun(runId: number, id: string, selection: Selection): Promise<RunStarted> {
+    return invoke<RunStarted>('start_run', { runId, id, selection });
+  }
+
+  cancelRun(): Promise<void> {
+    return invoke<void>('cancel_run');
+  }
+
+  removeIndexLock(): Promise<void> {
+    return invoke<void>('remove_index_lock');
+  }
+
+  onRunOutput(listener: (output: RunOutput) => void): Promise<() => void> {
+    return listen<RunOutput>('run-output', (event) => listener(event.payload));
+  }
+
+  onRunEnded(listener: (ended: RunEnded) => void): Promise<() => void> {
+    return listen<RunEnded>('run-ended', (event) => listener(event.payload));
+  }
+
+  copyText(text: string): Promise<void> {
+    return navigator.clipboard.writeText(text);
   }
 
   async pickFolder(): Promise<string | null> {
