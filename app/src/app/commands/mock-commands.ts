@@ -1,4 +1,4 @@
-import { Commands, Commit, GitCheck, Repo } from './commands';
+import { Commands, Commit, GitCheck, HISTORY_PAGE_SIZE, Repo } from './commands';
 
 /**
  * An in-memory `Commands` for tests (spec §10.1): set the fields to shape what
@@ -12,6 +12,8 @@ export class MockCommands implements Commands {
   repos = new Map<string, Repo>();
   /** The open repo's whole history; `historyPage` slices it. */
   history: Commit[] = [];
+  /** When set, `historyPage` fails with this message. */
+  historyError: string | null = null;
   calls: string[] = [];
 
   async checkGit(): Promise<GitCheck> {
@@ -28,7 +30,8 @@ export class MockCommands implements Commands {
 
   async historyPage(skip: number): Promise<Commit[]> {
     this.calls.push(`historyPage ${skip}`);
-    return this.history.slice(skip, skip + 500);
+    if (this.historyError) throw this.historyError;
+    return this.history.slice(skip, skip + HISTORY_PAGE_SIZE);
   }
 
   async pickFolder(): Promise<string | null> {

@@ -14,7 +14,7 @@ import { TitleBar } from './title-bar/title-bar';
         <section class="card message" role="alert">{{ problem }}</section>
       } @else if (store.repo()) {
         <app-history-list class="card" [commits]="store.commits()" />
-      } @else {
+      } @else if (store.gitChecked()) {
         <section class="card empty">
           <button class="primary" type="button" (click)="store.openFolder()">Open a repo</button>
         </section>

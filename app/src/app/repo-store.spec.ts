@@ -38,6 +38,7 @@ describe('RepoStore', () => {
   it('shows a toast and keeps the current repo when the folder is not a repo', async () => {
     mock.pickedFolder = 'C:/code/citadelle';
     mock.repos.set('C:/code/citadelle', REPO);
+    await store.start();
     await store.openFolder();
 
     mock.pickedFolder = 'C:/Users/me/Downloads';
@@ -50,10 +51,34 @@ describe('RepoStore', () => {
   it('does nothing when the picker is cancelled', async () => {
     mock.pickedFolder = null;
 
+    await store.start();
     await store.openFolder();
 
     expect(store.repo()).toBeNull();
-    expect(mock.calls).toEqual(['pickFolder']);
+    expect(mock.calls).toEqual(['checkGit', 'pickFolder']);
+  });
+
+  it('opens nothing before the git check has answered', async () => {
+    mock.pickedFolder = 'C:/code/citadelle';
+    mock.repos.set('C:/code/citadelle', REPO);
+
+    await store.openFolder();
+
+    expect(store.repo()).toBeNull();
+    expect(mock.calls).toEqual([]);
+  });
+
+  it('switches to the new repo even when its history fails to load', async () => {
+    mock.pickedFolder = 'C:/code/citadelle';
+    mock.repos.set('C:/code/citadelle', REPO);
+    mock.historyError = 'fatal: bad object HEAD';
+
+    await store.start();
+    await store.openFolder();
+
+    expect(store.repo()).toEqual(REPO);
+    expect(store.commits()).toEqual([]);
+    expect(store.toast()).toBe('fatal: bad object HEAD');
   });
 
   it('shows the git message and opens no repo when git is too old', async () => {

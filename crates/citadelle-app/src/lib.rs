@@ -35,8 +35,7 @@ async fn blocking<T: Send + 'static>(
 /// The startup git check: the version found, or the message to show.
 #[tauri::command]
 async fn check_git() -> Result<String, String> {
-    blocking(|| citadelle_git::check_git().map(|v| format!("{}.{}.{}", v.major, v.minor, v.patch)))
-        .await
+    blocking(|| citadelle_git::check_git().map(|version| version.to_string())).await
 }
 
 /// Opens the repo holding `path` and makes it the open repo.

@@ -7,6 +7,8 @@ import { Commands, Commit, Repo } from './commands/commands';
 export class RepoStore {
   private readonly commands = inject(Commands);
 
+  /** False until the startup git check has answered; nothing opens before. */
+  readonly gitChecked = signal(false);
   /** Set when git is missing or too old; the window then opens no repo (spec §3). */
   readonly gitProblem = signal<string | null>(null);
   readonly repo = signal<Repo | null>(null);
@@ -23,19 +25,21 @@ export class RepoStore {
   async start(): Promise<void> {
     const check = await this.commands.checkGit();
     this.gitProblem.set(check.ok ? null : check.message);
+    this.gitChecked.set(true);
   }
 
   /** Asks for a folder and opens the repo holding it, with its first history page. */
   async openFolder(): Promise<void> {
-    if (this.gitProblem()) return;
+    if (!this.gitChecked() || this.gitProblem()) return;
     const path = await this.commands.pickFolder();
     if (path === null) return;
     try {
-      const repo = await this.commands.openRepo(path);
-      const commits = await this.commands.historyPage(0);
-      this.repo.set(repo);
-      this.commits.set(commits);
+      // Once opened, the backend has switched repo: the window follows at once
+      // (spec §11, switching replaces everything), even if the history read fails.
+      this.repo.set(await this.commands.openRepo(path));
+      this.commits.set([]);
       this.toast.set(null);
+      this.commits.set(await this.commands.historyPage(0));
     } catch (message) {
       this.toast.set(String(message));
     }

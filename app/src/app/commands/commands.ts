@@ -26,6 +26,9 @@ export interface Commit {
   refs: RefChip[];
 }
 
+/** Commits per history page (spec §3); matches `HISTORY_PAGE_SIZE` in the app crate. */
+export const HISTORY_PAGE_SIZE = 500;
+
 /** The startup git check (spec §3). */
 export type GitCheck = { ok: true; version: string } | { ok: false; message: string };
 
@@ -40,7 +43,7 @@ export abstract class Commands {
   abstract checkGit(): Promise<GitCheck>;
   /** Opens the repo holding `path`; it becomes the open repo. */
   abstract openRepo(path: string): Promise<Repo>;
-  /** One page (500 commits) of the open repo's HEAD history, from commit `skip` on. */
+  /** One page (`HISTORY_PAGE_SIZE` commits) of the open repo's HEAD history, from commit `skip` on. */
   abstract historyPage(skip: number): Promise<Commit[]>;
   /** The folder picker; `null` when the user cancels. */
   abstract pickFolder(): Promise<string | null>;
