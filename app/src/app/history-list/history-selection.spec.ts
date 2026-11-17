@@ -7,6 +7,7 @@ import {
   extendTo,
   isSelected,
   jumpTo,
+  keepBySha,
   moveBy,
   selectedShas,
   toggle,
@@ -99,5 +100,45 @@ describe('history selection', () => {
     expect(picked(extendBy(start, 1, 0))).toEqual([WORKING_DIR]);
     expect(picked(jumpTo('newest', 0))).toEqual([WORKING_DIR]);
     expect(picked(jumpTo('oldest', 0))).toEqual([WORKING_DIR]);
+  });
+});
+
+describe('keeping the selection across a refresh', () => {
+  const commit = (sha: string): Commit => ({
+    sha,
+    subject: sha,
+    authorName: 'Ada',
+    authorTime: 0,
+    refs: [],
+  });
+  const before = ['c', 'b', 'a'].map(commit);
+
+  it('follows the selected commits by SHA when new commits appear above', () => {
+    const after = ['e', 'd', 'c', 'b', 'a'].map(commit);
+    const selection = { anchor: 0, cursor: 1, rows: new Set([0, 1]) };
+
+    const kept = keepBySha(selection, before, after);
+
+    expect(kept).toEqual({ anchor: 2, cursor: 3, rows: new Set([2, 3]) });
+  });
+
+  it('drops commits that are gone and keeps the rest', () => {
+    const after = ['c2', 'b', 'a'].map(commit);
+    const selection = { anchor: 0, cursor: 0, rows: new Set([0, 1]) };
+
+    const kept = keepBySha(selection, before, after);
+
+    expect(kept).toEqual({ anchor: 1, cursor: 1, rows: new Set([1]) });
+  });
+
+  it('falls back to the working-directory row when no selected commit survives', () => {
+    // An amend: the selected tip was rewritten.
+    const after = ['c2', 'b', 'a'].map(commit);
+
+    expect(keepBySha(click(0), before, after)).toEqual(click(WORKING_DIR));
+  });
+
+  it('keeps the working-directory row selected', () => {
+    expect(keepBySha(click(WORKING_DIR), before, [])).toEqual(click(WORKING_DIR));
   });
 });

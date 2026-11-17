@@ -10,6 +10,7 @@ import {
   Layout,
   PlacedAction,
   Repo,
+  RepoChanged,
   RunEnded,
   RunOutput,
   RunStarted,
@@ -96,7 +97,10 @@ export class MockCommands implements Commands {
   removeLockError: string | null = null;
   /** The text `copyText` got last. */
   copied: string | null = null;
+  /** When set, `workingDirChanges` fails with this message. */
+  changesError: string | null = null;
   private configListeners: ((view: ConfigView) => void)[] = [];
+  private repoListeners: ((changed: RepoChanged) => void)[] = [];
   private outputListeners: ((output: RunOutput) => void)[] = [];
   private endedListeners: ((ended: RunEnded) => void)[] = [];
   calls: string[] = [];
@@ -105,6 +109,11 @@ export class MockCommands implements Commands {
   emitConfig(view: ConfigView): void {
     this.config = view;
     for (const listener of this.configListeners) listener(view);
+  }
+
+  /** Acts as the repo watcher: sends a batch of changes. */
+  emitRepoChanged(changed: RepoChanged): void {
+    for (const listener of this.repoListeners) listener(changed);
   }
 
   /** Acts as the runner: sends a batch of output lines. */
@@ -180,6 +189,11 @@ export class MockCommands implements Commands {
     };
   }
 
+  async onRepoChanged(listener: (changed: RepoChanged) => void): Promise<() => void> {
+    this.repoListeners.push(listener);
+    return () => (this.repoListeners = this.repoListeners.filter((l) => l !== listener));
+  }
+
   async setTheme(theme: Theme): Promise<void> {
     this.calls.push(`setTheme ${theme}`);
     if (this.saveError) throw this.saveError;
@@ -217,6 +231,7 @@ export class MockCommands implements Commands {
 
   async workingDirChanges(): Promise<WorkingDirChanges> {
     this.calls.push('workingDirChanges');
+    if (this.changesError) throw this.changesError;
     return this.changes;
   }
 

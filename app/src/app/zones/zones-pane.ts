@@ -29,7 +29,8 @@ interface ZoneView {
   host: {
     tabindex: '-1',
     'aria-label': 'Working-directory changes',
-    '(document:pointerup)': 'dragging = false',
+    '(document:pointerup)': 'endDrag()',
+    '(document:pointercancel)': 'endDrag()',
   },
   template: `
     <header class="pane-head">
@@ -205,6 +206,11 @@ export class ZonesPane {
   protected readonly ZONES_DIVIDER = ZONES_DIVIDER;
   /** True while a gutter drag is picking lines. */
   protected dragging = false;
+
+  protected endDrag(): void {
+    this.dragging = false;
+    this.zones.endDrag();
+  }
 
   protected readonly stacked = computed(() => this.layout.layout().zoneOrientation === 'stacked');
   protected readonly share = computed(() => this.layout.share(ZONES_DIVIDER, ZONES_DEFAULT));

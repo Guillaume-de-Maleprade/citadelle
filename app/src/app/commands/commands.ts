@@ -1,6 +1,9 @@
 import { Service } from '@angular/core';
 
+import type { RepoChanges } from '../refresh/repo-changes';
 import { TauriCommands } from './tauri-commands';
+
+export type { RepoChanges };
 
 /** An open repo, as `git rev-parse` locates it (Rust: `citadelle_git::Repo`). */
 export interface Repo {
@@ -238,6 +241,12 @@ export interface ConfigView {
   warnings: string[];
 }
 
+/** One batch of watcher changes in the repo at `root` (Rust: `RepoChanged`). */
+export interface RepoChanged {
+  root: string;
+  changes: RepoChanges;
+}
+
 /** The startup git check (spec §3). */
 export type GitCheck = { ok: true; version: string } | { ok: false; message: string };
 
@@ -286,6 +295,8 @@ export abstract class Commands {
   abstract loadConfig(): Promise<ConfigView>;
   /** Calls `listener` with the new config after every reload; resolves to an unsubscribe. */
   abstract onConfigChanged(listener: (view: ConfigView) => void): Promise<() => void>;
+  /** Calls `listener` with every batch of changes the open repo's watcher sees (spec §23.1). */
+  abstract onRepoChanged(listener: (changed: RepoChanged) => void): Promise<() => void>;
   /** Saves `[settings] theme`; the change comes back through `onConfigChanged`. */
   abstract setTheme(theme: Theme): Promise<void>;
   /** The toolbar actions, resolved for `selection` or greyed out. */

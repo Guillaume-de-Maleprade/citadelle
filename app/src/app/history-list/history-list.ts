@@ -1,4 +1,13 @@
-import { Component, ElementRef, afterRenderEffect, computed, inject, input, output } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  output,
+  untracked,
+} from '@angular/core';
 
 import { Commit, WorkingDirCounts } from '../commands/commands';
 import { absoluteDate, relativeTime } from '../relative-time';
@@ -51,6 +60,7 @@ const LOAD_MORE_MARGIN = 600;
         class="row"
         role="option"
         [attr.data-row]="row"
+        [attr.data-sha]="commit.sha"
         [attr.aria-selected]="isSelected(selection(), row)"
         [class.selected]="isSelected(selection(), row)"
         (click)="onClick($event, row)"
@@ -186,8 +196,21 @@ export class HistoryList {
   protected readonly countsLabel = computed(() => workingDirLabel(this.counts()));
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /**
+   * The top visible commit and its distance from the top of the view: when
+   * the commits are read again, it stays put and new commits appear above
+   * it without a jump (spec §23.4).
+   */
+  private anchor: { sha: string; offset: number } | null = null;
 
   constructor() {
+    afterRenderEffect(() => {
+      this.commits();
+      untracked(() => {
+        this.restoreAnchor();
+        this.recordAnchor();
+      });
+    });
     // Keep the row the keys move from in view.
     afterRenderEffect(() => {
       const cursor = this.selection().cursor;
@@ -229,7 +252,35 @@ export class HistoryList {
     }
   }
 
+  private restoreAnchor(): void {
+    if (!this.anchor) return;
+    const row = this.host.querySelector<HTMLElement>(`[data-sha="${this.anchor.sha}"]`);
+    if (row) this.host.scrollTop = row.offsetTop - this.anchor.offset;
+  }
+
+  /** Finds the first commit row below the pinned working-directory row. */
+  private recordAnchor(): void {
+    const rows = this.host.querySelectorAll<HTMLElement>('[data-sha]');
+    if (rows.length === 0) {
+      this.anchor = null;
+      return;
+    }
+    const pinned = this.host.querySelector<HTMLElement>('.working')?.offsetHeight ?? 0;
+    const top = this.host.scrollTop + pinned;
+    let low = 0;
+    let high = rows.length - 1;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      const row = rows[mid];
+      if (row.offsetTop + row.offsetHeight <= top) low = mid + 1;
+      else high = mid;
+    }
+    const row = rows[low];
+    this.anchor = { sha: row.dataset['sha']!, offset: row.offsetTop - this.host.scrollTop };
+  }
+
   protected onScroll(): void {
+    this.recordAnchor();
     const { scrollTop, clientHeight, scrollHeight } = this.host;
     if (!this.complete() && scrollTop + clientHeight >= scrollHeight - LOAD_MORE_MARGIN) {
       this.loadMore.emit();

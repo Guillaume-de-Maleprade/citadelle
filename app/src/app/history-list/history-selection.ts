@@ -42,12 +42,20 @@ export function extendTo(selection: HistorySelection, row: Row): HistorySelectio
 }
 
 /** ↑/↓: move one row and select it alone. */
-export function moveBy(selection: HistorySelection, delta: number, count: number): HistorySelection {
+export function moveBy(
+  selection: HistorySelection,
+  delta: number,
+  count: number,
+): HistorySelection {
   return click(clamp(selection.cursor + delta, WORKING_DIR, count - 1));
 }
 
 /** Shift+↑/↓: move the cursor and select the range from the anchor, commits only. */
-export function extendBy(selection: HistorySelection, delta: number, count: number): HistorySelection {
+export function extendBy(
+  selection: HistorySelection,
+  delta: number,
+  count: number,
+): HistorySelection {
   if (count === 0) return selection;
   if (selection.anchor === WORKING_DIR) return delta > 0 ? click(0) : selection;
   return extendTo(selection, clamp(selection.cursor + delta, 0, count - 1));
@@ -69,6 +77,31 @@ export function selectedShas(selection: HistorySelection, commits: readonly Comm
     .filter((row) => row !== WORKING_DIR && row < commits.length)
     .sort((a, b) => b - a)
     .map((row) => commits[row].sha);
+}
+
+/**
+ * The same selection after the commits were read again (spec §23.4): each
+ * selected commit followed by SHA to its new row. When none survives (amend,
+ * rebase, reset), the working-directory row.
+ */
+export function keepBySha(
+  selection: HistorySelection,
+  before: readonly Commit[],
+  after: readonly Commit[],
+): HistorySelection {
+  if (selection.rows.has(WORKING_DIR)) return selection;
+  const rows = new Map(after.map((commit, row) => [commit.sha, row]));
+  const follow = (row: Row) => rows.get(before[row]?.sha ?? '') ?? null;
+  const kept = [...selection.rows]
+    .map(follow)
+    .filter((row): row is Row => row !== null)
+    .sort((a, b) => a - b);
+  if (kept.length === 0) return click(WORKING_DIR);
+  return {
+    anchor: follow(selection.anchor) ?? kept[0],
+    cursor: follow(selection.cursor) ?? kept[0],
+    rows: new Set(kept),
+  };
 }
 
 function range(from: Row, to: Row): Set<Row> {

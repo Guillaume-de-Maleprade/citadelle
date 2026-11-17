@@ -12,6 +12,7 @@ mod scope;
 mod status;
 mod trash;
 mod version;
+pub mod watch;
 mod zones;
 
 pub use details::{CommitDetails, Signature};
