@@ -165,6 +165,8 @@ export interface Action {
   icon: string | null;
   shortcut: string | null;
   enabled: boolean;
+  /** `"message"`: stdout replaces the commit box text (spec §17.3). */
+  output: 'log' | 'message';
   timeout: number | null;
   ai: boolean;
 }
@@ -218,6 +220,8 @@ export interface RunEnded {
   hint: SignInHint | null;
   /** After a cancel, `index.lock` was left behind: offer Remove lock. */
   indexLockLeft: boolean;
+  /** An `output = "message"` action's stdout, untrimmed; `null` for the others. */
+  message: string | null;
 }
 
 /** A config file that fails to load, with the shared error text (spec §5.5). */
@@ -266,6 +270,8 @@ export abstract class Commands {
   abstract stageHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void>;
   /** Unstages hunks or lines of one Staged file. */
   abstract unstageHunks(path: string, oldPath: string | null, picks: HunkPick[]): Promise<void>;
+  /** Commits the Staged zone with `message` through `git commit -F` (spec §17.1). */
+  abstract commit(message: string): Promise<void>;
   /** The window layout from app state. */
   abstract loadLayout(): Promise<Layout>;
   abstract saveLayout(layout: Layout): Promise<void>;
@@ -277,8 +283,10 @@ export abstract class Commands {
   abstract setTheme(theme: Theme): Promise<void>;
   /** The toolbar actions, resolved for `selection` or greyed out. */
   abstract toolbarActions(selection: Selection): Promise<PlacedAction[]>;
+  /** The `commit-box` actions, resolved or greyed out (the window adds "Nothing staged"). */
+  abstract commitBoxActions(): Promise<PlacedAction[]>;
   /**
-   * Starts the toolbar action `id` as run `runId`; its output and end arrive
+   * Starts the toolbar or commit box action `id` as run `runId`; its output and end arrive
    * through `onRunOutput` and `onRunEnded`. Rejects when it can't start.
    */
   abstract startRun(runId: number, id: string, selection: Selection): Promise<RunStarted>;

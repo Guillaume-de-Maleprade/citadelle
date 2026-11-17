@@ -85,6 +85,7 @@ describe('RunStore', () => {
       stderrTail: [],
       hint: null,
       indexLockLeft: false,
+      message: null,
     });
 
     expect(store.active()).toBeNull();
@@ -114,6 +115,7 @@ describe('RunStore', () => {
       ],
       hint,
       indexLockLeft: false,
+      message: null,
     });
     vi.advanceTimersByTime(60_000);
 
@@ -146,6 +148,7 @@ describe('RunStore', () => {
       stderrTail: [],
       hint: null,
       indexLockLeft: false,
+      message: null,
     });
 
     const toast = store.toasts()[0];
@@ -188,6 +191,7 @@ describe('RunStore', () => {
       stderrTail: [],
       hint: null,
       indexLockLeft: true,
+      message: null,
     });
     const lock = store.toasts().find((t) => t.kind === 'lock')!;
     expect(lock).toBeDefined();
@@ -207,6 +211,7 @@ describe('RunStore', () => {
         stderrTail: [],
         hint: null,
         indexLockLeft: false,
+        message: null,
       });
 
     await store.run(FETCH);
@@ -247,6 +252,7 @@ describe('RunStore', () => {
         stderrTail: [],
         hint: null,
         indexLockLeft: false,
+        message: null,
       });
       await store.run(FETCH);
     }
