@@ -79,6 +79,7 @@ fn quoted_values_reach_the_command_unchanged() {
         repo: "unused",
         head: None,
         selection: &selection,
+        inputs: &[],
     };
     let command = resolve("printf '%s\\n' ${shas}", true, &context).unwrap();
 

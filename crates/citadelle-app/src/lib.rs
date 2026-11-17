@@ -6,12 +6,12 @@ mod runs;
 
 use std::sync::{Arc, Mutex};
 
-use citadelle_core::{Layout, Selection, Theme};
+use citadelle_core::{Action, Layout, Place, Selection, Theme};
 use citadelle_git::{
     Commit, CommitDetails, HistoryScope, HunkPick, Repo, WorkingDirChanges, WorkingDirCounts,
 };
 use config::{Config, ConfigView};
-use runs::{PlacedAction, RunStarted, Runs};
+use runs::{InputValues, PlacedAction, RunStarted, Runs};
 use tauri::{AppHandle, State};
 
 /// History pages hold 500 commits (spec §3).
@@ -137,39 +137,76 @@ async fn working_dir_counts(open: State<'_, OpenRepo>) -> Result<WorkingDirCount
     blocking(move || repo.working_dir_counts().map_err(|error| error.to_string())).await
 }
 
-/// The toolbar actions, each resolved for `selection` or greyed out with its
-/// reason (spec §6.5, §20).
+/// The `place` actions in place order, each resolved for `selection` or
+/// greyed out with its reason (spec §6.5, §20).
 #[tauri::command]
-async fn toolbar_actions(
+async fn place_actions(
+    place: Place,
     selection: Selection,
     open: State<'_, OpenRepo>,
     config: State<'_, Config>,
 ) -> Result<Vec<PlacedAction>, String> {
     let repo = open.get().ok();
-    let actions = config.actions_in(runs::PLACE);
+    let actions = config.actions_in(place);
     blocking(move || Ok(runs::placed(actions, repo.as_ref(), &selection))).await
 }
 
-/// Starts the toolbar action `id` on the open repo as run `run_id`; its output
-/// and end arrive as `run-output` and `run-ended` events (spec §9).
+/// The action `id` of `place`, or the error to show.
+fn find_action(config: &Config, place: Place, id: &str) -> Result<Action, String> {
+    config
+        .actions_in(place)
+        .into_iter()
+        .find(|action| action.id == id)
+        .ok_or_else(|| format!("No action \"{id}\" in this place"))
+}
+
+/// The command the action `id` of `place` would run for `selection` with
+/// these input values: the input dialog's live command (spec §6.4).
 #[tauri::command]
-async fn start_run(
-    run_id: u32,
+async fn resolve_command(
+    place: Place,
     id: String,
     selection: Selection,
+    values: InputValues,
+    open: State<'_, OpenRepo>,
+    config: State<'_, Config>,
+) -> Result<String, String> {
+    let repo = open.get()?;
+    let action = find_action(&config, place, &id)?;
+    blocking(move || {
+        let head = repo.head().map_err(|error| error.to_string())?;
+        runs::resolve_action(&action, &repo, head.as_deref(), &selection, &values)
+    })
+    .await
+}
+
+/// Starts the action `id` of `place` on the open repo as run `run_id`, its
+/// inputs filled from `values`; its output and end arrive as `run-output`
+/// and `run-ended` events (spec §9).
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn start_run(
+    run_id: u32,
+    place: Place,
+    id: String,
+    selection: Selection,
+    values: InputValues,
     app: AppHandle,
     open: State<'_, OpenRepo>,
     config: State<'_, Config>,
     runs: State<'_, Runs>,
 ) -> Result<RunStarted, String> {
     let repo = open.get()?;
-    let action = config
-        .actions_in(runs::PLACE)
-        .into_iter()
-        .find(|action| action.id == id)
-        .ok_or_else(|| format!("No action \"{id}\" in the toolbar"))?;
+    let action = find_action(&config, place, &id)?;
     let runs = runs.inner().clone();
-    blocking(move || runs.start(&app, run_id, &action, repo, &selection)).await
+    blocking(move || runs.start(&app, run_id, &action, repo, &selection, &values)).await
+}
+
+/// The open repo's local branches, for a `branch` input (spec §6.4).
+#[tauri::command]
+async fn local_branches(open: State<'_, OpenRepo>) -> Result<Vec<String>, String> {
+    let repo = open.get()?;
+    blocking(move || repo.local_branches().map_err(|error| error.to_string())).await
 }
 
 /// Kills the run going (spec §9.2, the second Cancel click).
@@ -306,8 +343,10 @@ pub fn run() {
             save_layout,
             load_config,
             set_theme,
-            toolbar_actions,
+            place_actions,
+            resolve_command,
             start_run,
+            local_branches,
             cancel_run,
             remove_index_lock
         ])

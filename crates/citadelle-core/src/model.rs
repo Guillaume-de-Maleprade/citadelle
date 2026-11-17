@@ -1,7 +1,7 @@
 //! The config model (spec §5, §6): what each file holds and the effective
 //! actions after combining the layers.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// A config layer, bottom-up (spec §5.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -53,7 +53,7 @@ pub struct SettingsEntry {
 }
 
 /// Where an action shows (spec §6.2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Place {
     Toolbar,

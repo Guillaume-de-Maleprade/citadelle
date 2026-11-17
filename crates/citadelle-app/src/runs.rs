@@ -1,12 +1,13 @@
 //! Runs in the window (spec §9): one at a time, their output sent to the
 //! frontend as it comes, their end with what the toast and Run log need.
 
+use std::collections::BTreeMap;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use citadelle_core::{Action, Context, Greyed, Place, Selection, resolve};
+use citadelle_core::{Action, Context, InputValue, Selection, fill_inputs, resolve};
 use citadelle_git::Repo;
 use citadelle_git::run::{self, Canceller, OutputLine, RunOutcome, RunSpec, SignInHint};
 use serde::Serialize;
@@ -31,7 +32,34 @@ pub struct PlacedAction {
     pub greyed: Option<String>,
 }
 
-/// The `place` actions with their resolved command or greyed-out reason.
+/// What the input dialog gave, by input name (spec §6.4).
+pub type InputValues = BTreeMap<String, InputValue>;
+
+/// `action`'s command for `selection` on `repo`, its inputs filled from
+/// `values` (defaults for the rest), or why it can't run (spec §6.5).
+pub fn resolve_action(
+    action: &Action,
+    repo: &Repo,
+    head: Option<&str>,
+    selection: &Selection,
+    values: &InputValues,
+) -> Result<String, String> {
+    let inputs = fill_inputs(&action.inputs, values);
+    resolve(
+        &action.command,
+        action.multi,
+        &Context {
+            repo: &repo.root,
+            head,
+            selection,
+            inputs: &inputs,
+        },
+    )
+    .map_err(|greyed| greyed.to_string())
+}
+
+/// A place's actions with their resolved command (inputs at their
+/// defaults) or greyed-out reason.
 pub fn placed(
     actions: Vec<Action>,
     repo: Option<&Repo>,
@@ -42,16 +70,13 @@ pub fn placed(
         .into_iter()
         .map(|action| {
             let result = match repo {
-                Some(repo) => resolve(
-                    &action.command,
-                    action.multi,
-                    &Context {
-                        repo: &repo.root,
-                        head: head.as_deref(),
-                        selection,
-                    },
-                )
-                .map_err(|greyed| greyed.to_string()),
+                Some(repo) => resolve_action(
+                    &action,
+                    repo,
+                    head.as_deref(),
+                    selection,
+                    &InputValues::new(),
+                ),
                 None => Err("No repo is open".to_owned()),
             };
             let (resolved, greyed) = match result {
@@ -66,9 +91,6 @@ pub fn placed(
         })
         .collect()
 }
-
-/// The place a run starts from in this slice.
-pub const PLACE: Place = Place::Toolbar;
 
 /// What the frontend records when a run starts.
 #[derive(Debug, Clone, Serialize)]
@@ -109,7 +131,8 @@ struct Active {
 pub struct Runs(Arc<Mutex<Option<Active>>>);
 
 impl Runs {
-    /// Starts `action` on `repo` for `selection` as run `run_id`.
+    /// Starts `action` on `repo` for `selection`, its inputs filled from
+    /// `values`, as run `run_id`.
     pub fn start(
         &self,
         app: &AppHandle,
@@ -117,22 +140,14 @@ impl Runs {
         action: &Action,
         repo: Repo,
         selection: &Selection,
+        values: &InputValues,
     ) -> Result<RunStarted, String> {
         let mut active = self.0.lock().unwrap();
         if let Some(active) = active.as_ref() {
             return Err(format!("{} is running", active.label));
         }
         let head = repo.head().map_err(|error| error.to_string())?;
-        let command = resolve(
-            &action.command,
-            action.multi,
-            &Context {
-                repo: &repo.root,
-                head: head.as_deref(),
-                selection,
-            },
-        )
-        .map_err(|greyed: Greyed| greyed.to_string())?;
+        let command = resolve_action(action, &repo, head.as_deref(), selection, values)?;
 
         let (sender, lines) = mpsc::channel::<OutputLine>();
         let spec = RunSpec {
