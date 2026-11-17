@@ -13,6 +13,17 @@ export interface Repo {
   commonDir: string;
 }
 
+/** A repo on the recent repos list (spec §11; Rust: `citadelle_core::RecentRepo`). */
+export interface RecentRepo {
+  /** The working tree root, with forward slashes. */
+  path: string;
+  /** The folder no longer exists: greyed with "Missing" and a Remove entry. */
+  missing: boolean;
+}
+
+/** Where HEAD points, as the branch switcher shows it (spec §18.1; Rust: `citadelle_git::HeadState`). */
+export type HeadState = { kind: 'branch'; name: string } | { kind: 'detached'; sha: string };
+
 /** A ref shown as a chip on a history row (Rust: `citadelle_git::RefChip`). */
 export type RefChip =
   | { kind: 'local'; name: string; head: boolean }
@@ -324,6 +335,14 @@ export abstract class Commands {
   abstract checkGit(): Promise<GitCheck>;
   /** Opens the repo holding `path`; it becomes the open repo. */
   abstract openRepo(path: string): Promise<Repo>;
+  /** The recent repos from app state, most recent first, missing ones marked (spec §11). */
+  abstract recentRepos(): Promise<RecentRepo[]>;
+  /** Takes a repo off the recent repos list. */
+  abstract forgetRepo(path: string): Promise<void>;
+  /** The open repo's current branch, or the commit a detached HEAD is at. */
+  abstract headState(): Promise<HeadState>;
+  /** Checks out a local branch with `git switch` (spec §18.1); rejects with git's message. */
+  abstract switchBranch(branch: string): Promise<void>;
   /** One page (`HISTORY_PAGE_SIZE` commits) of the open repo's history in `scope`, from commit `skip` on. */
   abstract historyPage(scope: HistoryScope, skip: number): Promise<Commit[]>;
   /** How many files sit in each zone of the open repo. */

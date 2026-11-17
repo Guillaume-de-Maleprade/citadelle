@@ -7,9 +7,9 @@ mod watcher;
 
 use std::sync::{Arc, Mutex};
 
-use citadelle_core::{Action, Layout, Place, Selection, Theme};
+use citadelle_core::{Action, Layout, Place, RecentRepo, Selection, Theme};
 use citadelle_git::{
-    Commit, CommitDetails, HistoryScope, HunkPick, Operation, OperationStep, Repo,
+    Commit, CommitDetails, HeadState, HistoryScope, HunkPick, Operation, OperationStep, Repo,
     WorkingDirChanges, WorkingDirCounts,
 };
 use config::{Config, ConfigView};
@@ -89,6 +89,14 @@ async fn open_repo(
     let repo =
         blocking(move || Repo::open(path.as_ref()).map_err(|error| error.to_string())).await?;
     *open.0.lock().unwrap() = Some(repo.clone());
+    // The opened repo goes first on the recent repos list (spec §11); a
+    // failed save only costs the list its update.
+    let root = repo.root.clone();
+    blocking(move || {
+        let _ = citadelle_core::remember_repo(&state_path(), &root);
+        Ok(())
+    })
+    .await?;
     // A fresh watch set on every repo switch (spec §23.1).
     watch.switch(&app, &repo);
     // Switching repo replaces the repo file and its watch (spec §11, §25).
@@ -100,6 +108,40 @@ async fn open_repo(
     })
     .await?;
     Ok(repo)
+}
+
+/// The recent repos from app state, most recent first, missing ones marked (spec §11).
+#[tauri::command]
+async fn recent_repos() -> Result<Vec<RecentRepo>, String> {
+    blocking(|| Ok(citadelle_core::load_recent_repos(&state_path()))).await
+}
+
+/// Takes a repo off the recent repos list (a missing repo's Remove entry).
+#[tauri::command]
+async fn forget_repo(path: String) -> Result<(), String> {
+    blocking(move || {
+        citadelle_core::forget_repo(&state_path(), &path).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+/// The open repo's current branch, or the commit a detached HEAD is at (spec §18.1).
+#[tauri::command]
+async fn head_state(open: State<'_, OpenRepo>) -> Result<HeadState, String> {
+    let repo = open.get()?;
+    blocking(move || repo.head_state().map_err(|error| error.to_string())).await
+}
+
+/// Checks out a local branch with `git switch` (spec §18.1), an app write.
+#[tauri::command]
+async fn switch_branch(
+    branch: String,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| repo.switch_branch(&branch))
+        .await
 }
 
 /// Loads the config at startup and starts watching the user file's folder.
@@ -451,6 +493,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             check_git,
             open_repo,
+            recent_repos,
+            forget_repo,
+            head_state,
+            switch_branch,
             history_page,
             working_dir_counts,
             commit_details,

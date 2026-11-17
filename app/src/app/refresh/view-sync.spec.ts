@@ -80,13 +80,14 @@ describe('ViewSync', () => {
     expect(mock.calls.sort()).toEqual(['workingDirChanges', 'workingDirCounts']);
   });
 
-  it('reloads the history and both zones for a ref change', async () => {
+  it('reloads the history, the head and both zones for a ref change', async () => {
     mock.history = [commit('c'), commit('b'), commit('a')];
 
     changed({ refs: true });
     await vi.advanceTimersByTimeAsync(QUIET_MS);
 
     expect(mock.calls.sort()).toEqual([
+      'headState',
       'historyPage head 0',
       'workingDirChanges',
       'workingDirCounts',
@@ -106,6 +107,7 @@ describe('ViewSync', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(mock.calls.sort()).toEqual([
+      'headState',
       'historyPage head 0',
       'workingDirChanges',
       'workingDirCounts',
@@ -213,6 +215,11 @@ describe('ViewSync', () => {
     const reads = mock.calls.filter(
       (call) => !call.startsWith('startRun') && !call.startsWith('placeActions'),
     );
-    expect(reads.sort()).toEqual(['historyPage head 0', 'workingDirChanges', 'workingDirCounts']);
+    expect(reads.sort()).toEqual([
+      'headState',
+      'historyPage head 0',
+      'workingDirChanges',
+      'workingDirCounts',
+    ]);
   });
 });

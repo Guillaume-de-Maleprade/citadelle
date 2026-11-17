@@ -2,23 +2,24 @@ import { Component, inject, input, output } from '@angular/core';
 
 import { Commands } from '../commands/commands';
 import { Icon } from '../icon/icon';
+import { BranchSwitcher } from '../switchers/branch-switcher';
+import { RepoSwitcher } from '../switchers/repo-switcher';
 import { Theme } from '../theme';
 
 /**
  * The top bar, which is the custom title bar (spec §12): the app icon, the
- * repo name, the toolbar actions (projected), the theme toggle and the window
- * buttons. Empty space drags the window.
+ * repo and branch switchers, the toolbar actions (projected), the theme
+ * toggle and the window buttons. Empty space drags the window.
  */
 @Component({
   selector: 'app-title-bar',
-  imports: [Icon],
+  imports: [Icon, RepoSwitcher, BranchSwitcher],
   template: `
     <header class="bar" data-tauri-drag-region>
       <img class="icon" src="icon.svg" width="16" height="16" alt="" />
-      @if (repoName(); as name) {
-        <button class="repo" type="button" title="Open a repo" (click)="openFolder.emit()">
-          {{ name }}
-        </button>
+      @if (switchers()) {
+        <app-repo-switcher />
+        <app-branch-switcher />
       } @else {
         <span class="title" data-tauri-drag-region>Citadelle</span>
       }
@@ -60,21 +61,9 @@ import { Theme } from '../theme';
     .icon {
       flex: none;
     }
-    .title,
-    .repo {
+    .title {
       font-family: var(--head);
       font-size: 14px;
-    }
-    .repo {
-      border: 0;
-      border-radius: var(--radius);
-      padding: 3px 8px;
-      background: transparent;
-      color: var(--text);
-      cursor: pointer;
-    }
-    .repo:hover {
-      background: var(--panel2);
     }
     .fill {
       flex: 1;
@@ -123,8 +112,8 @@ import { Theme } from '../theme';
 })
 export class TitleBar {
   protected readonly commands = inject(Commands);
-  readonly repoName = input<string | null>(null);
+  /** The switchers show once git checks out (spec §3, §18). */
+  readonly switchers = input(false);
   readonly theme = input<Theme>('dark');
-  readonly openFolder = output();
   readonly toggleTheme = output();
 }

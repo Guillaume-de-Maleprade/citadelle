@@ -9,6 +9,7 @@ import type {
   CommitDetails,
   ConfigView,
   GitCheck,
+  HeadState,
   HistoryScope,
   HunkPick,
   InputValues,
@@ -17,6 +18,7 @@ import type {
   OperationStep,
   Place,
   PlacedAction,
+  RecentRepo,
   Repo,
   RepoChanged,
   RunEnded,
@@ -40,6 +42,22 @@ export class TauriCommands implements Commands {
 
   openRepo(path: string): Promise<Repo> {
     return invoke<Repo>('open_repo', { path });
+  }
+
+  recentRepos(): Promise<RecentRepo[]> {
+    return invoke<RecentRepo[]>('recent_repos');
+  }
+
+  forgetRepo(path: string): Promise<void> {
+    return invoke<void>('forget_repo', { path });
+  }
+
+  headState(): Promise<HeadState> {
+    return invoke<HeadState>('head_state');
+  }
+
+  switchBranch(branch: string): Promise<void> {
+    return invoke<void>('switch_branch', { branch });
   }
 
   historyPage(scope: HistoryScope, skip: number): Promise<Commit[]> {

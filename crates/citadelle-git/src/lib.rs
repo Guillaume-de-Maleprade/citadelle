@@ -23,7 +23,7 @@ pub use log::{Commit, RefChip};
 pub use operation::{
     Markers, Operation, OperationKind, OperationRun, OperationStep, Step, StoppedAt,
 };
-pub use repo::Repo;
+pub use repo::{HeadState, Repo};
 pub use scope::HistoryScope;
 pub use status::WorkingDirCounts;
 pub use trash::{Trash, recycle};
