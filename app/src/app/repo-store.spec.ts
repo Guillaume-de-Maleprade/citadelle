@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { Commit } from './commands/commands';
 import { MockCommands, provideMockCommands } from './commands/mock-commands';
+import { WORKING_DIR, click, toggle } from './history-list/history-selection';
 import { RepoStore } from './repo-store';
 
 const REPO = { root: 'C:/code/citadelle', gitDir: 'C:/code/citadelle/.git', commonDir: 'C:/code/citadelle/.git' };
@@ -32,7 +33,13 @@ describe('RepoStore', () => {
     expect(store.repoName()).toBe('citadelle');
     expect(store.commits()).toHaveLength(500);
     expect(store.commits()[0].subject).toBe('commit 0');
-    expect(mock.calls).toEqual(['checkGit', 'pickFolder', 'openRepo C:/code/citadelle/src', 'historyPage head 0']);
+    expect(mock.calls).toEqual([
+      'checkGit',
+      'pickFolder',
+      'openRepo C:/code/citadelle/src',
+      'historyPage head 0',
+      'workingDirCounts',
+    ]);
   });
 
   it('shows a toast and keeps the current repo when the folder is not a repo', async () => {
@@ -79,6 +86,64 @@ describe('RepoStore', () => {
     expect(store.repo()).toEqual(REPO);
     expect(store.commits()).toEqual([]);
     expect(store.toast()).toBe('fatal: bad object HEAD');
+  });
+
+  describe('with a repo open', () => {
+    beforeEach(async () => {
+      mock.pickedFolder = 'C:/code/citadelle';
+      mock.repos.set('C:/code/citadelle', REPO);
+      mock.history = Array.from({ length: 1200 }, (_, i) => commit(i));
+      mock.counts = { unstaged: 3, staged: 1 };
+      await store.start();
+      await store.openFolder();
+      mock.calls = [];
+    });
+
+    it('shows the working-directory counts, selected', () => {
+      expect(store.counts()).toEqual({ unstaged: 3, staged: 1 });
+      expect(store.selectedShas()).toEqual([]);
+      expect(store.selection().rows).toEqual(new Set([WORKING_DIR]));
+    });
+
+    it('loads the next page of the history scope on demand, until a short page', async () => {
+      await store.loadMore();
+      expect(store.commits()).toHaveLength(1000);
+      await store.loadMore();
+      expect(store.commits()).toHaveLength(1200);
+      expect(store.commits()[1199].subject).toBe('commit 1199');
+      await store.loadMore();
+
+      expect(mock.calls).toEqual(['historyPage head 500', 'historyPage head 1000']);
+      expect(store.historyComplete()).toBe(true);
+    });
+
+    it('asks for one page at a time while scrolling', async () => {
+      await Promise.all([store.loadMore(), store.loadMore()]);
+
+      expect(mock.calls).toEqual(['historyPage head 500']);
+      expect(store.commits()).toHaveLength(1000);
+    });
+
+    it('fills the selected shas oldest first', () => {
+      store.selection.set(toggle(click(2), 0));
+
+      expect(store.selectedShas()).toEqual([commit(2).sha, commit(0).sha]);
+    });
+
+    it('a switch to another repo starts again on its working-directory row', async () => {
+      store.selection.set(click(4));
+      mock.pickedFolder = 'C:/code/other';
+      mock.repos.set('C:/code/other', { ...REPO, root: 'C:/code/other' });
+      mock.history = [commit(1)];
+      mock.counts = { unstaged: 0, staged: 0 };
+
+      await store.openFolder();
+
+      expect(store.commits()).toHaveLength(1);
+      expect(store.historyComplete()).toBe(true);
+      expect(store.counts()).toEqual({ unstaged: 0, staged: 0 });
+      expect(store.selection().rows).toEqual(new Set([WORKING_DIR]));
+    });
   });
 
   it('shows the git message and opens no repo when git is too old', async () => {

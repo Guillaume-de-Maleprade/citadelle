@@ -26,6 +26,12 @@ export interface Commit {
   refs: RefChip[];
 }
 
+/** Files per zone, for the working-directory row (Rust: `citadelle_git::WorkingDirCounts`). */
+export interface WorkingDirCounts {
+  unstaged: number;
+  staged: number;
+}
+
 /**
  * Which commits the history list shows (spec §14; Rust: `citadelle_git::HistoryScope`).
  * One value the history view is built from; new scopes are new variants.
@@ -54,6 +60,8 @@ export abstract class Commands {
   abstract openRepo(path: string): Promise<Repo>;
   /** One page (`HISTORY_PAGE_SIZE` commits) of the open repo's history in `scope`, from commit `skip` on. */
   abstract historyPage(scope: HistoryScope, skip: number): Promise<Commit[]>;
+  /** How many files sit in each zone of the open repo. */
+  abstract workingDirCounts(): Promise<WorkingDirCounts>;
   /** The folder picker; `null` when the user cancels. */
   abstract pickFolder(): Promise<string | null>;
   abstract minimizeWindow(): Promise<void>;
