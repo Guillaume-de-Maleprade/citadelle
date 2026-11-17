@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use crate::GitError;
 use crate::log::{self, Commit};
-use crate::process::{git, run};
+use crate::process::{git, output, run};
 
 /// An open repo, as `git rev-parse` locates it (spec §11).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -67,10 +67,8 @@ impl Repo {
     }
 
     fn has_commits(&self) -> Result<bool, GitError> {
-        let status = git(self.root.as_ref())
-            .args(["rev-parse", "--verify", "--quiet", "HEAD"])
-            .stdout(std::process::Stdio::null())
-            .status()?;
-        Ok(status.success())
+        let output =
+            output(git(self.root.as_ref()).args(["rev-parse", "--verify", "--quiet", "HEAD"]))?;
+        Ok(output.status.success())
     }
 }

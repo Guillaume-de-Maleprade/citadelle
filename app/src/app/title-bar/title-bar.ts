@@ -1,6 +1,8 @@
 import { Component, inject, input, output } from '@angular/core';
 
-import { Commands, Theme } from '../commands/commands';
+import { Commands } from '../commands/commands';
+import { Icon } from '../icon/icon';
+import { Theme } from '../theme';
 
 /**
  * The top bar, which is the custom title bar (spec §12): the app icon, the
@@ -8,6 +10,7 @@ import { Commands, Theme } from '../commands/commands';
  */
 @Component({
   selector: 'app-title-bar',
+  imports: [Icon],
   template: `
     <header class="bar" data-tauri-drag-region>
       <img class="icon" src="icon.svg" width="16" height="16" alt="" />
@@ -26,18 +29,7 @@ import { Commands, Theme } from '../commands/commands';
         [title]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
         (click)="toggleTheme.emit()"
       >
-        @if (theme() === 'dark') {
-          <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
-          </svg>
-        } @else {
-          <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="4" />
-            <path
-              d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
-            />
-          </svg>
-        }
+        <app-icon [name]="theme() === 'dark' ? 'moon' : 'sun'" />
       </button>
       <div class="window-buttons">
         <button type="button" aria-label="Minimize" (click)="commands.minimizeWindow()">
@@ -73,7 +65,7 @@ import { Commands, Theme } from '../commands/commands';
     }
     .repo {
       border: 0;
-      border-radius: 6px;
+      border-radius: var(--radius);
       padding: 3px 8px;
       background: transparent;
       color: var(--text);
@@ -110,22 +102,13 @@ import { Commands, Theme } from '../commands/commands';
       width: 28px;
       height: 28px;
       border: 0;
-      border-radius: 6px;
+      border-radius: var(--radius);
       background: transparent;
       color: var(--text);
       cursor: pointer;
     }
     .theme:hover {
       background: var(--panel2);
-    }
-    svg.glyph {
-      width: 16px;
-      height: 16px;
-      fill: var(--accent-soft);
-      stroke: currentColor;
-      stroke-width: 1.6;
-      stroke-linecap: round;
-      stroke-linejoin: round;
     }
     .window-buttons svg {
       width: 10px;

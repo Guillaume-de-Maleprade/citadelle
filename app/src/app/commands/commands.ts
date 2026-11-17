@@ -29,7 +29,9 @@ export interface Commit {
 /** Commits per history page (spec §3); matches `HISTORY_PAGE_SIZE` in the app crate. */
 export const HISTORY_PAGE_SIZE = 500;
 
-export type Theme = 'dark' | 'light';
+import type { Theme } from '../theme';
+
+export type { Theme };
 
 /** The effective `[settings]` (Rust: `citadelle_core::Settings`). */
 export interface Settings {
