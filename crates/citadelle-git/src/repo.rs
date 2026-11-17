@@ -2,9 +2,10 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::GitError;
 use crate::log::{self, Commit};
 use crate::process::{git, output, run};
+use crate::status::{self, WorkingDirCounts};
+use crate::{GitError, HistoryScope};
 
 /// An open repo, as `git rev-parse` locates it (spec §11).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -45,25 +46,37 @@ impl Repo {
         })
     }
 
-    /// One page of HEAD's history, newest first (spec §14).
-    pub fn history_page(&self, skip: usize, limit: usize) -> Result<Vec<Commit>, GitError> {
-        let output = run(git(self.root.as_ref()).args([
-            "log",
-            "-z",
-            "--decorate=full",
-            "--no-show-signature",
-            log::FORMAT,
-            &format!("--skip={skip}"),
-            &format!("--max-count={limit}"),
-            "HEAD",
-            "--",
-        ]));
+    /// One page of the scope's history, in git's default order (spec §14).
+    pub fn history_page(
+        &self,
+        scope: &HistoryScope,
+        skip: usize,
+        limit: usize,
+    ) -> Result<Vec<Commit>, GitError> {
+        let output = run(git(self.root.as_ref())
+            .args([
+                "log",
+                "-z",
+                "--decorate=full",
+                "--no-show-signature",
+                log::FORMAT,
+                &format!("--skip={skip}"),
+                &format!("--max-count={limit}"),
+            ])
+            .args(scope.revisions())
+            .arg("--"));
         match output {
             Ok(output) => Ok(log::parse_log(&output)),
             // An unborn HEAD (no commit yet) has an empty history, not an error.
             Err(_) if !self.has_commits()? => Ok(Vec::new()),
             Err(error) => Err(error),
         }
+    }
+
+    /// How many files sit in each zone, for the working-directory row (spec §14).
+    pub fn working_dir_counts(&self) -> Result<WorkingDirCounts, GitError> {
+        let output = run(git(self.root.as_ref()).args(status::ARGS))?;
+        Ok(status::parse_status(&output))
     }
 
     fn has_commits(&self) -> Result<bool, GitError> {

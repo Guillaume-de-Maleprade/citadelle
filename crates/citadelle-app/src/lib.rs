@@ -3,7 +3,7 @@
 
 use std::sync::Mutex;
 
-use citadelle_git::{Commit, Repo};
+use citadelle_git::{Commit, HistoryScope, Repo, WorkingDirCounts};
 use tauri::State;
 
 /// History pages hold 500 commits (spec §3).
@@ -47,22 +47,38 @@ async fn open_repo(path: String, open: State<'_, OpenRepo>) -> Result<Repo, Stri
     Ok(repo)
 }
 
-/// One page of the open repo's HEAD history, from commit `skip` on.
+/// One page of the open repo's history in `scope`, from commit `skip` on.
 #[tauri::command]
-async fn history_page(skip: usize, open: State<'_, OpenRepo>) -> Result<Vec<Commit>, String> {
+async fn history_page(
+    scope: HistoryScope,
+    skip: usize,
+    open: State<'_, OpenRepo>,
+) -> Result<Vec<Commit>, String> {
     let repo = open.get()?;
     blocking(move || {
-        repo.history_page(skip, HISTORY_PAGE_SIZE)
+        repo.history_page(&scope, skip, HISTORY_PAGE_SIZE)
             .map_err(|error| error.to_string())
     })
     .await
+}
+
+/// The counts on the open repo's working-directory row.
+#[tauri::command]
+async fn working_dir_counts(open: State<'_, OpenRepo>) -> Result<WorkingDirCounts, String> {
+    let repo = open.get()?;
+    blocking(move || repo.working_dir_counts().map_err(|error| error.to_string())).await
 }
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(OpenRepo::default())
-        .invoke_handler(tauri::generate_handler![check_git, open_repo, history_page])
+        .invoke_handler(tauri::generate_handler![
+            check_git,
+            open_repo,
+            history_page,
+            working_dir_counts
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Citadelle");
 }
