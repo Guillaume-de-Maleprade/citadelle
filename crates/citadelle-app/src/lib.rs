@@ -1,6 +1,7 @@
 //! The Citadelle window: the Tauri commands the Angular frontend calls
 //! (spec §2). Each command's TypeScript twin lives in `app/src/app/commands`.
 
+mod command_line;
 mod config;
 mod editor;
 mod files;
@@ -726,7 +727,10 @@ pub fn run() {
             editor::disable_action,
             editor::reset_action,
             editor::action_history,
-            editor::undo_change
+            editor::undo_change,
+            command_line::command_line_state,
+            command_line::set_on_path,
+            command_line::set_cit_alias
         ])
         .run(tauri::generate_context!())
         .expect("error while running Citadelle");

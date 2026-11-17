@@ -175,3 +175,9 @@ pre {
 .switch-line {
   margin-bottom: 6px;
 }
+.command-line .muted {
+  margin-bottom: 8px;
+}
+.command-line .folder {
+  overflow-wrap: anywhere;
+}

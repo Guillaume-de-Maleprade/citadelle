@@ -8,6 +8,7 @@ import type {
   FormView,
   HistoryEntry,
   Commands,
+  CommandLineState,
   BranchTreeSnapshot,
   BranchTreeState,
   TreeWrite,
@@ -161,6 +162,18 @@ export class TauriCommands implements Commands {
 
   openConfigFile(id: string | null): Promise<void> {
     return invoke('open_config_file', { id });
+  }
+
+  commandLineState(): Promise<CommandLineState> {
+    return invoke<CommandLineState>('command_line_state');
+  }
+
+  setOnPath(on: boolean): Promise<CommandLineState> {
+    return invoke<CommandLineState>('set_on_path', { on });
+  }
+
+  setCitAlias(on: boolean): Promise<CommandLineState> {
+    return invoke<CommandLineState>('set_cit_alias', { on });
   }
 
   repoFileReview(): Promise<TrustReviewView | null> {

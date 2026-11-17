@@ -3,6 +3,7 @@ import {
   FormView,
   HistoryEntry,
   Commands,
+  CommandLineState,
   BranchTreeSnapshot,
   BranchTreeState,
   TreeWrite,
@@ -230,6 +231,30 @@ export class MockCommands implements Commands {
 
   async openConfigFile(id: string | null): Promise<void> {
     this.calls.push(`openConfigFile ${id}`);
+  }
+
+  /** What `commandLineState` answers; `setOnPath` and `setCitAlias` change it. */
+  commandLine: CommandLineState = { folder: 'C:/Citadelle', onPath: false, alias: false };
+  /** When set, `setOnPath` and `setCitAlias` fail with this message. */
+  commandLineError: string | null = null;
+
+  async commandLineState(): Promise<CommandLineState> {
+    this.calls.push('commandLineState');
+    return { ...this.commandLine };
+  }
+
+  async setOnPath(on: boolean): Promise<CommandLineState> {
+    this.calls.push(`setOnPath ${on}`);
+    if (this.commandLineError) throw this.commandLineError;
+    this.commandLine = { ...this.commandLine, onPath: on };
+    return { ...this.commandLine };
+  }
+
+  async setCitAlias(on: boolean): Promise<CommandLineState> {
+    this.calls.push(`setCitAlias ${on}`);
+    if (this.commandLineError) throw this.commandLineError;
+    this.commandLine = { ...this.commandLine, alias: on };
+    return { ...this.commandLine };
   }
 
   async placeActions(place: LaunchPlace, selection: Selection): Promise<PlacedAction[]> {

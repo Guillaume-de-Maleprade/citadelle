@@ -57,6 +57,77 @@ describe('SettingsDialogStore', () => {
     expect(hooks.dialog()).toBe('actions');
   });
 
+  describe('Command line (§28.3)', () => {
+    const FOLDER = 'C:\\Program Files\\Citadelle';
+
+    async function openSettings(mock: MockCommands) {
+      TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
+      const hooks = TestBed.inject(UiCommandHooks);
+      const store = TestBed.inject(SettingsDialogStore);
+      hooks.dialog.set('settings');
+      TestBed.tick();
+      await new Promise((resolve) => setTimeout(resolve));
+      return store;
+    }
+
+    it('shows the folder and whether it is on PATH when Settings opens', async () => {
+      const mock = new MockCommands();
+      mock.commandLine = { folder: FOLDER, onPath: true, alias: false };
+
+      const store = await openSettings(mock);
+
+      expect(store.commandLine()).toEqual({ folder: FOLDER, onPath: true, alias: false });
+    });
+
+    it('does not read the command line for the actions list', async () => {
+      const mock = new MockCommands();
+      TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
+      TestBed.inject(SettingsDialogStore);
+      TestBed.inject(UiCommandHooks).dialog.set('actions');
+      TestBed.tick();
+      await Promise.resolve();
+
+      expect(mock.calls).not.toContain('commandLineState');
+    });
+
+    it('adds the folder to PATH, then removes it, showing the new state each time', async () => {
+      const mock = new MockCommands();
+      mock.commandLine = { folder: FOLDER, onPath: false, alias: false };
+      const store = await openSettings(mock);
+
+      await store.setOnPath(true);
+      expect(store.commandLine()?.onPath).toBe(true);
+
+      await store.setOnPath(false);
+      expect(store.commandLine()?.onPath).toBe(false);
+      expect(mock.calls).toEqual(expect.arrayContaining(['setOnPath true', 'setOnPath false']));
+    });
+
+    it('adds and removes the cit alias', async () => {
+      const mock = new MockCommands();
+      mock.commandLine = { folder: FOLDER, onPath: true, alias: false };
+      const store = await openSettings(mock);
+
+      await store.setCitAlias(true);
+      expect(store.commandLine()?.alias).toBe(true);
+
+      await store.setCitAlias(false);
+      expect(store.commandLine()?.alias).toBe(false);
+    });
+
+    it('shows a failed PATH write and keeps the last known state', async () => {
+      const mock = new MockCommands();
+      mock.commandLine = { folder: FOLDER, onPath: false, alias: false };
+      const store = await openSettings(mock);
+      mock.commandLineError = 'Access is denied. (os error 5)';
+
+      await store.setOnPath(true);
+
+      expect(store.error()).toBe('Access is denied. (os error 5)');
+      expect(store.commandLine()?.onPath).toBe(false);
+    });
+  });
+
   it('opens a blank editor from New action', () => {
     TestBed.configureTestingModule({ providers: provideMockCommands() });
     const store = TestBed.inject(SettingsDialogStore);

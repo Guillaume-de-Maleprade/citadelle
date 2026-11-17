@@ -175,6 +175,15 @@ export interface HunkPick {
 /** How the zones sit in the changes pane (Rust: `citadelle_core::ZoneOrientation`). */
 export type ZoneOrientation = 'sideBySide' | 'stacked';
 
+/** The command line on PATH (spec §28.3): the folder holding `citadelle.exe`. */
+export interface CommandLineState {
+  folder: string;
+  /** Whether the folder is on the user PATH. */
+  onPath: boolean;
+  /** Whether `cit.cmd` is next to `citadelle.exe`. */
+  alias: boolean;
+}
+
 /** The window layout kept in app state (spec §12; Rust: `citadelle_core::Layout`). */
 export interface Layout {
   /** Divider positions by name, each the share before the divider (0 to 1). */
@@ -536,6 +545,12 @@ export abstract class Commands {
   abstract actionDetail(id: string, selection: Selection): Promise<PlacedAction>;
   /** Null opens the user file; an id opens its latest applied file entry. */
   abstract openConfigFile(id: string | null): Promise<void>;
+  /** The Command line section of Settings (spec §28.3). */
+  abstract commandLineState(): Promise<CommandLineState>;
+  /** Add to PATH (`true`) or Remove from PATH on the user PATH; answers the new state. */
+  abstract setOnPath(on: boolean): Promise<CommandLineState>;
+  /** Writes (`true`) or deletes `cit.cmd` next to `citadelle.exe`; answers the new state. */
+  abstract setCitAlias(on: boolean): Promise<CommandLineState>;
   /** The trust review of the open repo's repo file; `null` when there is nothing to review. */
   abstract repoFileReview(): Promise<TrustReviewView | null>;
   /** Trusts the repo file version `hash`; rejects when the file changed since the review. */

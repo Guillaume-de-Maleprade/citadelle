@@ -108,6 +108,41 @@ import { SettingsDialogStore } from './settings-dialog-store';
             <button type="button" (click)="store.openFile(null)">
               <app-icon name="external" /> Open user file
             </button>
+            <div class="command-line">
+              <div class="switch-line">
+                <h3 id="path-label">Command line</h3>
+                @if (store.commandLine(); as line) {
+                  <button
+                    type="button"
+                    aria-describedby="path-help"
+                    (click)="store.setOnPath(!line.onPath)"
+                  >
+                    <app-icon name="terminal" />
+                    {{ line.onPath ? 'Remove from PATH' : 'Add to PATH' }}
+                  </button>
+                }
+              </div>
+              @if (store.commandLine(); as line) {
+                <p id="path-help" class="muted">
+                  <code>citadelle</code> is {{ line.onPath ? 'on' : 'not on' }} your PATH (<code
+                    class="folder"
+                    >{{ line.folder }}</code
+                  >). New terminals only.
+                </p>
+                <div class="switch-line">
+                  <span id="cit-label">Also add <code>cit</code></span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-labelledby="cit-label"
+                    [attr.aria-checked]="line.alias"
+                    (click)="store.setCitAlias(!line.alias)"
+                  >
+                    {{ line.alias ? 'On' : 'Off' }}
+                  </button>
+                </div>
+              }
+            </div>
           </section>
         }
         @if (store.error(); as error) {

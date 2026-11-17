@@ -1,5 +1,5 @@
 import { Service, computed, effect, inject, signal } from '@angular/core';
-import { Commands } from '../commands/commands';
+import { CommandLineState, Commands } from '../commands/commands';
 import { ConfigStore } from '../config-store';
 import { CurrentSelection } from '../current-selection';
 import { ActionEditorStore } from '../editor/action-editor-store';
@@ -26,10 +26,43 @@ export class SettingsDialogStore {
     ),
   );
 
+  /** The Command line section (spec §28.3), read each time Settings opens. */
+  readonly commandLine = signal<CommandLineState | null>(null);
+
   constructor() {
     effect((onCleanup) => {
       if (this.hooks.dialog()) onCleanup(this.sync.hold());
     });
+    effect(() => {
+      if (this.hooks.dialog() === 'settings') void this.readCommandLine();
+    });
+  }
+
+  /** Add to PATH (`true`) or Remove from PATH. */
+  setOnPath(on: boolean): Promise<void> {
+    return this.writeCommandLine(() => this.commands.setOnPath(on));
+  }
+
+  /** Also add `cit` (`true`), or remove it. */
+  setCitAlias(on: boolean): Promise<void> {
+    return this.writeCommandLine(() => this.commands.setCitAlias(on));
+  }
+
+  private async readCommandLine(): Promise<void> {
+    try {
+      this.commandLine.set(await this.commands.commandLineState());
+    } catch (error) {
+      this.error.set(String(error));
+    }
+  }
+
+  private async writeCommandLine(write: () => Promise<CommandLineState>): Promise<void> {
+    this.error.set(null);
+    try {
+      this.commandLine.set(await write());
+    } catch (error) {
+      this.error.set(String(error));
+    }
   }
 
   /** Picking an action opens the action editor on it (spec §26, §33.1). */
