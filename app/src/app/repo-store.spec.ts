@@ -1,13 +1,25 @@
 import { TestBed } from '@angular/core/testing';
 
-import { Commit } from './commands/commands';
+import { Commit, CommitDetails } from './commands/commands';
 import { MockCommands, provideMockCommands } from './commands/mock-commands';
+import { WORKING_DIR, click, toggle } from './history-list/history-selection';
 import { RepoStore } from './repo-store';
+import { CurrentSelection } from './current-selection';
 
-const REPO = { root: 'C:/code/citadelle', gitDir: 'C:/code/citadelle/.git', commonDir: 'C:/code/citadelle/.git' };
+const REPO = {
+  root: 'C:/code/citadelle',
+  gitDir: 'C:/code/citadelle/.git',
+  commonDir: 'C:/code/citadelle/.git',
+};
 
 function commit(n: number): Commit {
-  return { sha: `${n}`.padStart(40, '0'), subject: `commit ${n}`, authorName: 'Ada', authorTime: n, refs: [] };
+  return {
+    sha: `${n}`.padStart(40, '0'),
+    subject: `commit ${n}`,
+    authorName: 'Ada',
+    authorTime: n,
+    refs: [],
+  };
 }
 
 describe('RepoStore', () => {
@@ -18,6 +30,22 @@ describe('RepoStore', () => {
     mock = new MockCommands();
     TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
     store = TestBed.inject(RepoStore);
+  });
+
+  it('drops current history selection after its commit leaves, preserving a later branch selection', async () => {
+    mock.repos.set('C:/code/citadelle', REPO);
+    mock.recent = [{ path: 'C:/code/citadelle', missing: false }];
+    mock.history = [commit(1)];
+    await store.start();
+    await store.select(click(0));
+    const current = TestBed.inject(CurrentSelection);
+    expect(current.snapshot()).toEqual({ kind: 'commits', shas: [commit(1).sha] });
+    mock.history = [];
+    await store.refresh();
+    expect(current.snapshot()).toEqual({ kind: 'nothing' });
+    current.set({ kind: 'branch', branch: 'feature/x' });
+    await store.refresh();
+    expect(current.snapshot()).toEqual({ kind: 'branch', branch: 'feature/x' });
   });
 
   it('opens the picked folder and shows the first page of its history', async () => {
@@ -32,7 +60,107 @@ describe('RepoStore', () => {
     expect(store.repoName()).toBe('citadelle');
     expect(store.commits()).toHaveLength(500);
     expect(store.commits()[0].subject).toBe('commit 0');
-    expect(mock.calls).toEqual(['checkGit', 'pickFolder', 'openRepo C:/code/citadelle/src', 'historyPage 0']);
+    expect(mock.calls).toEqual([
+      'checkGit',
+      'recentRepos',
+      'pickFolder',
+      'openRepo C:/code/citadelle/src',
+      'historyPage head 0',
+      'workingDirCounts',
+      'headState',
+      'recentRepos',
+    ]);
+    expect(store.recent()).toEqual([{ path: 'C:/code/citadelle', missing: false }]);
+  });
+
+  describe('at start', () => {
+    it('reopens the most recent repo', async () => {
+      mock.repos.set('C:/code/citadelle', REPO);
+      mock.recent = [
+        { path: 'C:/code/citadelle', missing: false },
+        { path: 'C:/code/other', missing: false },
+      ];
+      mock.history = [commit(1)];
+
+      await store.start();
+
+      expect(store.repo()).toEqual(REPO);
+      expect(store.commits()).toHaveLength(1);
+      expect(mock.calls).not.toContain('pickFolder');
+    });
+
+    it('shows the empty state with the recent list when the most recent repo is missing', async () => {
+      mock.repos.set('C:/code/other', REPO);
+      mock.recent = [
+        { path: 'C:/code/gone', missing: true },
+        { path: 'C:/code/other', missing: false },
+      ];
+
+      await store.start();
+
+      expect(store.repo()).toBeNull();
+      expect(mock.calls).not.toContain('openRepo C:/code/gone');
+      expect(store.recent().map((r) => r.path)).toEqual(['C:/code/gone', 'C:/code/other']);
+    });
+
+    it('stays on the empty state with a toast when the most recent folder is no longer a repo', async () => {
+      mock.recent = [{ path: 'C:/code/unrepo', missing: false }];
+
+      await store.start();
+
+      expect(store.repo()).toBeNull();
+      expect(store.toast()).toBe('Not a Git repo: C:/code/unrepo');
+    });
+
+    it('opens nothing when git is missing', async () => {
+      mock.gitCheck = { ok: false, message: 'Git was not found' };
+      mock.repos.set('C:/code/citadelle', REPO);
+      mock.recent = [{ path: 'C:/code/citadelle', missing: false }];
+
+      await store.start();
+
+      expect(store.repo()).toBeNull();
+      expect(mock.calls).toEqual(['checkGit']);
+    });
+  });
+
+  it('opens a recent repo by its path and moves it to the top of the list', async () => {
+    mock.repos.set('C:/code/a', { ...REPO, root: 'C:/code/a' });
+    mock.repos.set('C:/code/b', { ...REPO, root: 'C:/code/b' });
+    mock.recent = [
+      { path: 'C:/code/a', missing: false },
+      { path: 'C:/code/b', missing: false },
+    ];
+    await store.start();
+
+    await store.openPath('C:/code/b');
+
+    expect(store.repoName()).toBe('b');
+    expect(store.recent().map((r) => r.path)).toEqual(['C:/code/b', 'C:/code/a']);
+  });
+
+  it('removes a missing repo from the recent list', async () => {
+    mock.recent = [
+      { path: 'C:/code/gone', missing: true },
+      { path: 'C:/code/a', missing: false },
+    ];
+    mock.repos.set('C:/code/a', { ...REPO, root: 'C:/code/a' });
+    await store.start();
+
+    await store.forgetRepo('C:/code/gone');
+
+    expect(store.recent().map((r) => r.path)).toEqual(['C:/code/a']);
+  });
+
+  it('reads where HEAD points when a repo opens, detached included', async () => {
+    mock.pickedFolder = 'C:/code/citadelle';
+    mock.repos.set('C:/code/citadelle', REPO);
+    mock.head = { kind: 'detached', sha: 'a1b2c3d' };
+
+    await store.start();
+    await store.openFolder();
+
+    expect(store.head()).toEqual({ kind: 'detached', sha: 'a1b2c3d' });
   });
 
   it('shows a toast and keeps the current repo when the folder is not a repo', async () => {
@@ -55,7 +183,7 @@ describe('RepoStore', () => {
     await store.openFolder();
 
     expect(store.repo()).toBeNull();
-    expect(mock.calls).toEqual(['checkGit', 'pickFolder']);
+    expect(mock.calls).toEqual(['checkGit', 'recentRepos', 'pickFolder']);
   });
 
   it('opens nothing before the git check has answered', async () => {
@@ -79,6 +207,167 @@ describe('RepoStore', () => {
     expect(store.repo()).toEqual(REPO);
     expect(store.commits()).toEqual([]);
     expect(store.toast()).toBe('fatal: bad object HEAD');
+  });
+
+  describe('with a repo open', () => {
+    beforeEach(async () => {
+      mock.pickedFolder = 'C:/code/citadelle';
+      mock.repos.set('C:/code/citadelle', REPO);
+      mock.history = Array.from({ length: 1200 }, (_, i) => commit(i));
+      mock.counts = { unstaged: 3, staged: 1 };
+      await store.start();
+      await store.openFolder();
+      mock.calls = [];
+    });
+
+    it('shows the working-directory counts, selected', () => {
+      expect(store.counts()).toEqual({ unstaged: 3, staged: 1 });
+      expect(store.selectedShas()).toEqual([]);
+      expect(store.selection().rows).toEqual(new Set([WORKING_DIR]));
+    });
+
+    it('loads the next page of the history scope on demand, until a short page', async () => {
+      await store.loadMore();
+      expect(store.commits()).toHaveLength(1000);
+      await store.loadMore();
+      expect(store.commits()).toHaveLength(1200);
+      expect(store.commits()[1199].subject).toBe('commit 1199');
+      await store.loadMore();
+
+      expect(mock.calls).toEqual(['historyPage head 500', 'historyPage head 1000']);
+      expect(store.historyComplete()).toBe(true);
+    });
+
+    it('asks for one page at a time while scrolling', async () => {
+      await Promise.all([store.loadMore(), store.loadMore()]);
+
+      expect(mock.calls).toEqual(['historyPage head 500']);
+      expect(store.commits()).toHaveLength(1000);
+    });
+
+    it('fills the selected shas oldest first', () => {
+      store.selection.set(toggle(click(2), 0));
+
+      expect(store.selectedShas()).toEqual([commit(2).sha, commit(0).sha]);
+    });
+
+    describe('commit details', () => {
+      const detailsOf = (n: number, parents: number[] = []): CommitDetails => ({
+        sha: commit(n).sha,
+        parents: parents.map((p) => commit(p).sha),
+        subject: `commit ${n}`,
+        message: `commit ${n}`,
+        author: { name: 'Ada', email: 'ada@example.com', time: n },
+        committer: { name: 'Ada', email: 'ada@example.com', time: n },
+        refs: [],
+        files: [],
+      });
+
+      it('reads the details of the one selected commit', async () => {
+        mock.details.set(commit(3).sha, detailsOf(3));
+
+        await store.select(click(3));
+
+        expect(store.details()).toEqual(detailsOf(3));
+        expect(mock.calls).toEqual([`commitDetails ${commit(3).sha}`]);
+      });
+
+      it('reads nothing for the working-directory row or several commits', async () => {
+        await store.select(toggle(click(1), 2));
+        await store.select(click(WORKING_DIR));
+
+        expect(store.details()).toBeNull();
+        expect(store.detailsSha()).toBeNull();
+        expect(mock.calls).toEqual([]);
+      });
+
+      it('reads a commit once: its details never change', async () => {
+        mock.details.set(commit(3).sha, detailsOf(3));
+        mock.details.set(commit(4).sha, detailsOf(4));
+
+        await store.select(click(3));
+        await store.select(click(4));
+        await store.select(click(3));
+
+        expect(store.details()?.sha).toBe(commit(3).sha);
+        expect(mock.calls).toEqual([
+          `commitDetails ${commit(3).sha}`,
+          `commitDetails ${commit(4).sha}`,
+        ]);
+      });
+
+      it('drops a late answer once the selection moved on', async () => {
+        mock.details.set(commit(3).sha, detailsOf(3));
+        mock.details.set(commit(4).sha, detailsOf(4));
+
+        const first = store.select(click(3));
+        await store.select(click(4));
+        await first;
+
+        expect(store.details()?.sha).toBe(commit(4).sha);
+      });
+
+      it('shows a failed read as a toast', async () => {
+        await store.select(click(7));
+
+        expect(store.details()).toBeNull();
+        expect(store.toast()).toBe(`Not a commit: ${commit(7).sha}`);
+      });
+
+      it('selects a clicked parent, reading history pages until it is loaded', async () => {
+        mock.details.set(commit(1100).sha, detailsOf(1100));
+
+        await store.selectSha(commit(1100).sha);
+
+        expect(store.selection().rows).toEqual(new Set([1100]));
+        expect(store.details()?.sha).toBe(commit(1100).sha);
+        expect(mock.calls).toEqual([
+          'historyPage head 500',
+          'historyPage head 1000',
+          `commitDetails ${commit(1100).sha}`,
+        ]);
+      });
+
+      it('leaves the selection alone for a parent outside the scope', async () => {
+        await store.select(click(2));
+        await store.selectSha('f'.repeat(40));
+
+        expect(store.selection().rows).toEqual(new Set([2]));
+        expect(store.historyComplete()).toBe(true);
+      });
+    });
+
+    it('a switch to another repo starts again on its working-directory row', async () => {
+      store.selection.set(click(4));
+      mock.pickedFolder = 'C:/code/other';
+      mock.repos.set('C:/code/other', { ...REPO, root: 'C:/code/other' });
+      mock.history = [commit(1)];
+      mock.counts = { unstaged: 0, staged: 0 };
+
+      await store.openFolder();
+
+      expect(store.commits()).toHaveLength(1);
+      expect(store.historyComplete()).toBe(true);
+      expect(store.counts()).toEqual({ unstaged: 0, staged: 0 });
+      expect(store.selection().rows).toEqual(new Set([WORKING_DIR]));
+    });
+  });
+
+  it('refreshes the history from its first page and the counts after a run', async () => {
+    mock.pickedFolder = 'C:/code/citadelle';
+    mock.repos.set('C:/code/citadelle', REPO);
+    mock.history = [commit(1)];
+    await store.start();
+    await store.openFolder();
+    mock.history = [commit(2), commit(1)];
+    mock.counts = { unstaged: 0, staged: 1 };
+    mock.calls = [];
+
+    await store.refresh();
+
+    expect(mock.calls).toEqual(['historyPage head 0', 'workingDirCounts']);
+    expect(store.commits().map((c) => c.subject)).toEqual(['commit 2', 'commit 1']);
+    expect(store.counts()).toEqual({ unstaged: 0, staged: 1 });
   });
 
   it('shows the git message and opens no repo when git is too old', async () => {

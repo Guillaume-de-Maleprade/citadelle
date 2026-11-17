@@ -1,24 +1,48 @@
 import { Component, inject, input, output } from '@angular/core';
 
 import { Commands } from '../commands/commands';
+import { Icon } from '../icon/icon';
+import { BranchSwitcher } from '../switchers/branch-switcher';
+import { RepoSwitcher } from '../switchers/repo-switcher';
+import { Theme } from '../theme';
 
 /**
  * The top bar, which is the custom title bar (spec §12): the app icon, the
- * repo name and the window buttons. Empty space drags the window.
+ * repo and branch switchers, the toolbar actions (projected), the theme
+ * toggle and the window buttons. Empty space drags the window.
  */
 @Component({
   selector: 'app-title-bar',
+  imports: [Icon, RepoSwitcher, BranchSwitcher],
   template: `
     <header class="bar" data-tauri-drag-region>
       <img class="icon" src="icon.svg" width="16" height="16" alt="" />
-      @if (repoName(); as name) {
-        <button class="repo" type="button" title="Open a repo" (click)="openFolder.emit()">
-          {{ name }}
-        </button>
+      @if (switchers()) {
+        <app-repo-switcher />
+        <app-branch-switcher />
       } @else {
         <span class="title" data-tauri-drag-region>Citadelle</span>
       }
+      <ng-content />
       <span class="fill" data-tauri-drag-region></span>
+      <button
+        class="palette-trigger"
+        type="button"
+        title="Command palette (Ctrl+P)"
+        aria-label="Command palette"
+        (click)="openPalette.emit()"
+      >
+        ⌘ <span>palette</span>
+      </button>
+      <button
+        class="theme"
+        type="button"
+        [attr.aria-label]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+        [title]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+        (click)="toggleTheme.emit()"
+      >
+        <app-icon [name]="theme() === 'dark' ? 'moon' : 'sun'" />
+      </button>
       <div class="window-buttons">
         <button type="button" aria-label="Minimize" (click)="commands.minimizeWindow()">
           <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h8" /></svg>
@@ -46,21 +70,9 @@ import { Commands } from '../commands/commands';
     .icon {
       flex: none;
     }
-    .title,
-    .repo {
+    .title {
       font-family: var(--head);
       font-size: 14px;
-    }
-    .repo {
-      border: 0;
-      border-radius: 6px;
-      padding: 3px 8px;
-      background: transparent;
-      color: var(--text);
-      cursor: pointer;
-    }
-    .repo:hover {
-      background: var(--panel2);
     }
     .fill {
       flex: 1;
@@ -84,7 +96,33 @@ import { Commands } from '../commands/commands';
       background: #c42b1c;
       color: #fff;
     }
-    svg {
+    .theme {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .palette-trigger {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border: 0;
+      border-radius: 999px;
+      padding: 4px 10px;
+      background: var(--panel2);
+      color: var(--muted);
+      font: inherit;
+      cursor: pointer;
+    }
+    .theme:hover {
+      background: var(--panel2);
+    }
+    .window-buttons svg {
       width: 10px;
       height: 10px;
       fill: none;
@@ -95,6 +133,9 @@ import { Commands } from '../commands/commands';
 })
 export class TitleBar {
   protected readonly commands = inject(Commands);
-  readonly repoName = input<string | null>(null);
-  readonly openFolder = output();
+  /** The switchers show once git checks out (spec §3, §18). */
+  readonly switchers = input(false);
+  readonly theme = input<Theme>('dark');
+  readonly toggleTheme = output();
+  readonly openPalette = output();
 }

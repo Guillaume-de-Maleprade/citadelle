@@ -1,0 +1,189 @@
+//! App state (spec §5.1): `state.json`, a file the app owns, never a config
+//! file. This module reads and writes its window layout (spec §12) and the
+//! recent repos (spec §11); every other key in the file is kept as is, for
+//! the parts that add their own.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+/// The key the layout lives under in `state.json`.
+const LAYOUT_KEY: &str = "layout";
+/// The key the recent repos live under: their roots, most recent first.
+const RECENT_KEY: &str = "recentRepos";
+/// How many recent repos are kept (spec §11).
+const RECENT_LIMIT: usize = 20;
+/// App commands save different parts of state from worker threads. Keep
+/// each read-modify-write together, including the shared temporary file.
+static STATE_WRITES: Mutex<()> = Mutex::new(());
+
+/// The window layout, shared by all repos and restored at launch (spec §12).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Layout {
+    /// Divider positions by divider name, each the share of its container
+    /// before the divider (0 to 1). A divider not in the map is at its default.
+    pub dividers: BTreeMap<String, f64>,
+    pub zone_orientation: ZoneOrientation,
+}
+
+/// Native window bounds in physical pixels: outer position and inner size.
+/// Separate from the frontend's pane layout so saving either preserves both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowGeometry {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+pub fn load_window_geometry(path: &Path) -> Option<WindowGeometry> {
+    read_key(path, "windowGeometry").and_then(|value| serde_json::from_value(value).ok())
+}
+
+pub fn save_window_geometry(path: &Path, geometry: &WindowGeometry) -> io::Result<()> {
+    write_key(
+        path,
+        "windowGeometry",
+        serde_json::to_value(geometry).map_err(io::Error::other)?,
+    )
+}
+
+/// How the Unstaged and Staged zones sit in the changes pane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ZoneOrientation {
+    #[default]
+    SideBySide,
+    Stacked,
+}
+
+/// The saved layout, or the default when the file is missing or unreadable.
+pub fn load_layout(path: &Path) -> Layout {
+    read_key(path, LAYOUT_KEY)
+        .and_then(|layout| serde_json::from_value(layout).ok())
+        .unwrap_or_default()
+}
+
+/// Saves the layout, keeping every other key of the file.
+pub fn save_layout(path: &Path, layout: &Layout) -> io::Result<()> {
+    let layout = serde_json::to_value(layout).map_err(io::Error::other)?;
+    write_key(path, LAYOUT_KEY, layout)
+}
+
+/// The value under `key`, if the file has it.
+pub(crate) fn read_key(path: &Path, key: &str) -> Option<Value> {
+    read(path).remove(key)
+}
+
+/// Sets `key` to `value`, keeping every other key of the file: a temp file
+/// next to it, then renamed over it.
+pub(crate) fn write_key(path: &Path, key: &str, value: Value) -> io::Result<()> {
+    update_key(path, key, |_| Ok(value))
+}
+
+pub(crate) fn update_key(
+    path: &Path,
+    key: &str,
+    update: impl FnOnce(Option<Value>) -> io::Result<Value>,
+) -> io::Result<()> {
+    let _write = STATE_WRITES
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let mut state = read(path);
+    let value = update(state.remove(key))?;
+    state.insert(key.to_owned(), value);
+    write(path, state)
+}
+
+/// A repo on the recent repos list (spec §11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentRepo {
+    /// The working tree root, as `git rev-parse --show-toplevel` prints it.
+    pub path: String,
+    /// The folder no longer exists: shown greyed with "Missing" and Remove.
+    pub missing: bool,
+}
+
+/// The recent repos, most recent first, each checked for still existing.
+pub fn load_recent_repos(path: &Path) -> Vec<RecentRepo> {
+    recent_roots(&read(path))
+        .into_iter()
+        .map(|root| RecentRepo {
+            missing: !Path::new(&root).is_dir(),
+            path: root,
+        })
+        .collect()
+}
+
+/// Puts `root` first on the recent repos list, once, keeping the 20 most recent.
+pub fn remember_repo(path: &Path, root: &str) -> io::Result<()> {
+    update_recent(path, |roots| {
+        roots.retain(|known| known != root);
+        roots.insert(0, root.to_owned());
+        roots.truncate(RECENT_LIMIT);
+    })
+}
+
+/// Takes `root` off the recent repos list (a missing repo's Remove entry).
+pub fn forget_repo(path: &Path, root: &str) -> io::Result<()> {
+    update_recent(path, |roots| roots.retain(|known| known != root))
+}
+
+fn update_recent(path: &Path, change: impl FnOnce(&mut Vec<String>)) -> io::Result<()> {
+    let _turn = STATE_WRITES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut state = read(path);
+    let mut roots = recent_roots(&state);
+    change(&mut roots);
+    state.insert(
+        RECENT_KEY.to_owned(),
+        Value::Array(roots.into_iter().map(Value::String).collect()),
+    );
+    write(path, state)
+}
+
+/// The recent roots as saved; a malformed entry is skipped.
+fn recent_roots(state: &Map<String, Value>) -> Vec<String> {
+    state
+        .get(RECENT_KEY)
+        .and_then(Value::as_array)
+        .map(|roots| {
+            roots
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Writes the whole file: a temp file next to it, then renamed over it.
+fn write(path: &Path, state: Map<String, Value>) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let text = serde_json::to_string_pretty(&Value::Object(state)).map_err(io::Error::other)?;
+    let temp = path.with_extension("json.tmp");
+    fs::write(&temp, text)?;
+    fs::rename(&temp, path)
+}
+
+/// The file's top-level keys; empty when it is missing or not a JSON object.
+fn read(path: &Path) -> Map<String, Value> {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|value| match value {
+            Value::Object(map) => Some(map),
+            _ => None,
+        })
+        .unwrap_or_default()
+}

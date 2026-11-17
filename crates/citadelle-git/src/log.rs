@@ -56,7 +56,7 @@ pub(crate) fn parse_log(output: &[u8]) -> Vec<Commit> {
 
 /// Parses `%D` printed with `--decorate=full`, e.g.
 /// `HEAD -> refs/heads/main, refs/remotes/origin/main, tag: refs/tags/v1`.
-fn parse_refs(decorations: &str) -> Vec<RefChip> {
+pub(crate) fn parse_refs(decorations: &str) -> Vec<RefChip> {
     decorations
         .split(", ")
         .filter_map(|decoration| {

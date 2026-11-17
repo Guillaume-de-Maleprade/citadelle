@@ -1,10 +1,58 @@
 //! The Citadelle window: the Tauri commands the Angular frontend calls
 //! (spec §2). Each command's TypeScript twin lives in `app/src/app/commands`.
 
-use std::sync::Mutex;
+mod config;
+mod files;
+mod runs;
+mod watcher;
+mod window;
 
-use citadelle_git::{Commit, Repo};
-use tauri::State;
+use std::sync::{Arc, Mutex};
+
+use citadelle_core::{Action, Layout, Place, RecentRepo, Selection, Theme, Trust};
+use citadelle_git::{
+    Commit, CommitDetails, HeadState, HistoryScope, HunkPick, Operation, OperationStep, Repo,
+    WorkingDirChanges, WorkingDirCounts,
+};
+use config::{Config, ConfigView, ReviewView};
+use runs::{InputValues, PlacedAction, RunStarted, Runs};
+use tauri::{AppHandle, State};
+use watcher::RepoWatch;
+
+#[tauri::command]
+async fn branch_tree(open: State<'_, OpenRepo>) -> Result<citadelle_git::BranchTree, String> {
+    let repo = open.get()?;
+    blocking(move || repo.branch_tree().map_err(|e| e.to_string())).await
+}
+
+#[tauri::command]
+async fn tree_write(
+    action: citadelle_git::TreeWrite,
+    name: String,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| repo.tree_write(action, &name))
+        .await
+}
+
+#[tauri::command]
+async fn load_branch_tree_state(root: String) -> Result<citadelle_core::BranchTreeState, String> {
+    blocking(move || Ok(citadelle_core::load_branch_tree_state(&state_path(), &root))).await
+}
+
+#[tauri::command]
+async fn save_branch_tree_state(
+    root: String,
+    value: citadelle_core::BranchTreeState,
+) -> Result<(), String> {
+    blocking(move || {
+        citadelle_core::save_branch_tree_state(&state_path(), &root, &value)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
 
 /// History pages hold 500 commits (spec §3).
 const HISTORY_PAGE_SIZE: usize = 500;
@@ -21,6 +69,34 @@ impl OpenRepo {
             .clone()
             .ok_or_else(|| "No repo is open".to_owned())
     }
+}
+
+/// The app's own repo writes run one at a time, in the order they arrive
+/// (spec §3); reads don't wait for them.
+#[derive(Default, Clone)]
+struct Writes(Arc<Mutex<()>>);
+
+impl Writes {
+    /// Runs `write` on the open repo off the main thread, after any write
+    /// already running.
+    async fn run(
+        &self,
+        open: &OpenRepo,
+        write: impl FnOnce(&Repo) -> Result<(), citadelle_git::GitError> + Send + 'static,
+    ) -> Result<(), String> {
+        let repo = open.get()?;
+        let lock = self.0.clone();
+        blocking(move || {
+            let _turn = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            write(&repo).map_err(|error| error.to_string())
+        })
+        .await
+    }
+}
+
+/// `state.json`, the app state file (spec §5.1).
+fn state_path() -> std::path::PathBuf {
+    config::user_folder().join("state.json")
 }
 
 /// Runs blocking git work off the main thread.
@@ -40,29 +116,535 @@ async fn check_git() -> Result<String, String> {
 
 /// Opens the repo holding `path` and makes it the open repo.
 #[tauri::command]
-async fn open_repo(path: String, open: State<'_, OpenRepo>) -> Result<Repo, String> {
+async fn open_repo(
+    path: String,
+    app: AppHandle,
+    open: State<'_, OpenRepo>,
+    config: State<'_, Config>,
+    watch: State<'_, RepoWatch>,
+) -> Result<Repo, String> {
     let repo =
         blocking(move || Repo::open(path.as_ref()).map_err(|error| error.to_string())).await?;
     *open.0.lock().unwrap() = Some(repo.clone());
+    // The opened repo goes first on the recent repos list (spec §11); a
+    // failed save only costs the list its update.
+    let root = repo.root.clone();
+    blocking(move || {
+        let _ = citadelle_core::remember_repo(&state_path(), &root);
+        Ok(())
+    })
+    .await?;
+    // A fresh watch set on every repo switch (spec §23.1).
+    watch.switch(&app, &repo);
+    // Switching repo replaces the repo file and its watch (spec §11, §25).
+    let config = config.inner().clone();
+    let root = repo.root.clone();
+    let common_dir = repo.common_dir.clone();
+    blocking(move || {
+        config.open_repo(&app, root.as_ref(), &common_dir);
+        Ok(())
+    })
+    .await?;
     Ok(repo)
 }
 
-/// One page of the open repo's HEAD history, from commit `skip` on.
+/// The recent repos from app state, most recent first, missing ones marked (spec §11).
 #[tauri::command]
-async fn history_page(skip: usize, open: State<'_, OpenRepo>) -> Result<Vec<Commit>, String> {
+async fn recent_repos() -> Result<Vec<RecentRepo>, String> {
+    blocking(|| Ok(citadelle_core::load_recent_repos(&state_path()))).await
+}
+
+/// Takes a repo off the recent repos list (a missing repo's Remove entry).
+#[tauri::command]
+async fn forget_repo(path: String) -> Result<(), String> {
+    blocking(move || {
+        citadelle_core::forget_repo(&state_path(), &path).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+/// The open repo's current branch, or the commit a detached HEAD is at (spec §18.1).
+#[tauri::command]
+async fn head_state(open: State<'_, OpenRepo>) -> Result<HeadState, String> {
+    let repo = open.get()?;
+    blocking(move || repo.head_state().map_err(|error| error.to_string())).await
+}
+
+/// Checks out a local branch with `git switch` (spec §18.1), an app write.
+#[tauri::command]
+async fn switch_branch(
+    branch: String,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| repo.switch_branch(&branch))
+        .await
+}
+
+/// Loads the config at startup and starts watching the user file's folder.
+#[tauri::command]
+async fn load_config(app: AppHandle, config: State<'_, Config>) -> Result<ConfigView, String> {
+    let config = config.inner().clone();
+    blocking(move || Ok(config.start(&app))).await
+}
+
+/// Saves `[settings] theme` (spec §13.5, §27); the watcher brings the change back.
+#[tauri::command]
+async fn set_theme(theme: String, config: State<'_, Config>) -> Result<(), String> {
+    let theme = match theme.as_str() {
+        "dark" => Theme::Dark,
+        "light" => Theme::Light,
+        other => return Err(format!("Unknown theme \"{other}\"")),
+    };
+    let config = config.inner().clone();
+    blocking(move || config.save_theme(theme)).await
+}
+
+#[tauri::command]
+async fn set_ai_actions(enabled: bool, config: State<'_, Config>) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.save_ai_actions(enabled)).await
+}
+
+/// Read-only details include actions unavailable from every run entry point.
+#[tauri::command]
+async fn action_detail(
+    id: String,
+    selection: Selection,
+    open: State<'_, OpenRepo>,
+    config: State<'_, Config>,
+) -> Result<PlacedAction, String> {
+    let action = config
+        .view()
+        .actions
+        .into_iter()
+        .find(|action| action.id == id)
+        .ok_or_else(|| format!("No action \"{id}\""))?;
+    let repo = open.get().ok();
+    blocking(move || Ok(runs::inspect(action, repo.as_ref(), &selection))).await
+}
+
+#[tauri::command]
+async fn open_config_file(
+    id: Option<String>,
+    config: State<'_, Config>,
+    files: State<'_, Arc<files::OpenFiles>>,
+) -> Result<(), String> {
+    let (path, line) = config.file_target(id.as_deref())?;
+    let files = files.inner().clone();
+    blocking(move || files.open(&path, line)).await
+}
+
+/// One page of the open repo's history in `scope`, from commit `skip` on.
+#[tauri::command]
+async fn history_page(
+    scope: HistoryScope,
+    skip: usize,
+    open: State<'_, OpenRepo>,
+) -> Result<Vec<Commit>, String> {
     let repo = open.get()?;
     blocking(move || {
-        repo.history_page(skip, HISTORY_PAGE_SIZE)
+        repo.history_page(&scope, skip, HISTORY_PAGE_SIZE)
             .map_err(|error| error.to_string())
+    })
+    .await
+}
+
+/// The counts on the open repo's working-directory row.
+#[tauri::command]
+async fn working_dir_counts(open: State<'_, OpenRepo>) -> Result<WorkingDirCounts, String> {
+    let repo = open.get()?;
+    blocking(move || repo.working_dir_counts().map_err(|error| error.to_string())).await
+}
+
+/// The `place` actions in place order, each resolved for `selection` or
+/// greyed out with its reason (spec §6.5, §20).
+#[tauri::command]
+async fn place_actions(
+    place: Option<Place>,
+    selection: Selection,
+    open: State<'_, OpenRepo>,
+    config: State<'_, Config>,
+) -> Result<Vec<PlacedAction>, String> {
+    let repo = open.get().ok();
+    let actions = config.actions_for(place);
+    blocking(move || Ok(runs::placed(actions, repo.as_ref(), &selection))).await
+}
+
+/// The `commit-box` actions, each resolved or greyed out with its reason; the
+/// window adds "Nothing staged" (spec §17.2).
+#[tauri::command]
+async fn commit_box_actions(
+    open: State<'_, OpenRepo>,
+    config: State<'_, Config>,
+) -> Result<Vec<PlacedAction>, String> {
+    let repo = open.get().ok();
+    let actions = config.actions_in(Place::CommitBox);
+    blocking(move || Ok(runs::placed(actions, repo.as_ref(), &Selection::Nothing))).await
+}
+
+/// The action `id` of `place`, or the error to show. Untrusted repo actions never run.
+fn find_action(config: &Config, place: Option<Place>, id: &str) -> Result<Action, String> {
+    let action = config
+        .actions_for(place)
+        .into_iter()
+        .find(|action| action.id == id)
+        .ok_or_else(|| format!("No action \"{id}\" in this place"))?;
+    if action.untrusted {
+        return Err(runs::NOT_TRUSTED.to_owned());
+    }
+    Ok(action)
+}
+
+/// The trust review of the open repo's repo file, or `None` when there is
+/// nothing to review (spec §8).
+#[tauri::command]
+async fn repo_file_review(config: State<'_, Config>) -> Result<Option<ReviewView>, String> {
+    let config = config.inner().clone();
+    blocking(move || Ok(config.review())).await
+}
+
+/// Trusts the repo file version `hash`, from the trust review.
+#[tauri::command]
+async fn trust_repo_file(
+    hash: String,
+    app: AppHandle,
+    config: State<'_, Config>,
+) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.decide_trust(&app, &hash, Trust::Trusted)).await
+}
+
+/// Ignores the repo file version `hash`, from the trust review.
+#[tauri::command]
+async fn ignore_repo_file(
+    hash: String,
+    app: AppHandle,
+    config: State<'_, Config>,
+) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.decide_trust(&app, &hash, Trust::Ignored)).await
+}
+
+/// The command the action `id` of `place` would run for `selection` with
+/// these input values: the input dialog's live command (spec §6.4).
+#[tauri::command]
+async fn resolve_command(
+    place: Option<Place>,
+    id: String,
+    selection: Selection,
+    values: InputValues,
+    open: State<'_, OpenRepo>,
+    config: State<'_, Config>,
+) -> Result<String, String> {
+    let repo = open.get()?;
+    let action = find_action(&config, place, &id)?;
+    blocking(move || {
+        let head = repo.head().map_err(|error| error.to_string())?;
+        runs::resolve_action(&action, &repo, head.as_deref(), &selection, &values)
+    })
+    .await
+}
+
+/// Starts the action `id` of `place` on the open repo as run `run_id`, its
+/// inputs filled from `values`; its output and end arrive as `run-output`
+/// and `run-ended` events (spec §9).
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn start_run(
+    run_id: u32,
+    place: Option<Place>,
+    id: String,
+    selection: Selection,
+    values: InputValues,
+    app: AppHandle,
+    open: State<'_, OpenRepo>,
+    config: State<'_, Config>,
+    runs: State<'_, Runs>,
+) -> Result<RunStarted, String> {
+    let repo = open.get()?;
+    let action = find_action(&config, place, &id)?;
+    let runs = runs.inner().clone();
+    blocking(move || runs.start(&app, run_id, &action, repo, &selection, &values)).await
+}
+
+/// The open repo's local branches, for a `branch` input (spec §6.4).
+#[tauri::command]
+async fn local_branches(open: State<'_, OpenRepo>) -> Result<Vec<String>, String> {
+    let repo = open.get()?;
+    blocking(move || repo.local_branches().map_err(|error| error.to_string())).await
+}
+
+/// The open repo's operation in progress, if any (spec §24.1).
+#[tauri::command]
+async fn operation(open: State<'_, OpenRepo>) -> Result<Option<Operation>, String> {
+    let repo = open.get()?;
+    blocking(move || repo.operation().map_err(|error| error.to_string())).await
+}
+
+/// Starts Continue, Abort or Skip of the operation in progress as run
+/// `run_id` (spec §24.3); Continue commits with `message` when a commit is pending.
+#[tauri::command]
+async fn start_operation_run(
+    run_id: u32,
+    step: OperationStep,
+    message: String,
+    app: AppHandle,
+    open: State<'_, OpenRepo>,
+    runs: State<'_, Runs>,
+) -> Result<RunStarted, String> {
+    let repo = open.get()?;
+    let runs = runs.inner().clone();
+    blocking(move || runs.start_operation(&app, run_id, step, &message, repo)).await
+}
+
+/// Mark resolved on a conflicted file (spec §24.4).
+#[tauri::command]
+async fn mark_resolved(
+    path: String,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| repo.mark_resolved(&path))
+        .await
+}
+
+/// Opens a working-tree file in its default app, as `builtin.open-file`
+/// does (spec §24.4).
+#[tauri::command]
+async fn open_file(path: String, open: State<'_, OpenRepo>) -> Result<(), String> {
+    let repo = open.get()?;
+    blocking(move || {
+        let root = std::path::Path::new(&repo.root);
+        let full = root.join(&path);
+        #[cfg(windows)]
+        let mut command = {
+            // Explorer opens the file's registered app without interpreting
+            // shell metacharacters in its path.
+            let mut command = citadelle_git::process::command("explorer.exe", root);
+            command.arg(&full);
+            command
+        };
+        #[cfg(not(windows))]
+        let mut command = {
+            let mut command = citadelle_git::process::command("xdg-open", root);
+            command.arg(&full);
+            command
+        };
+        command.spawn().map(drop).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+/// Kills the run going (spec §9.2, the second Cancel click).
+#[tauri::command]
+fn cancel_run(runs: State<'_, Runs>) {
+    runs.cancel();
+}
+
+/// Removes the open repo's leftover `index.lock` (spec §9.2).
+#[tauri::command]
+async fn remove_index_lock(open: State<'_, OpenRepo>) -> Result<(), String> {
+    let repo = open.get()?;
+    blocking(move || repo.remove_index_lock().map_err(|error| error.to_string())).await
+}
+
+/// One commit of the open repo: its header and its file diffs.
+#[tauri::command]
+async fn commit_details(sha: String, open: State<'_, OpenRepo>) -> Result<CommitDetails, String> {
+    let repo = open.get()?;
+    blocking(move || repo.commit_details(&sha).map_err(|error| error.to_string())).await
+}
+
+/// Both zones of the open repo's changes pane (spec §16.1).
+#[tauri::command]
+async fn working_dir_changes(open: State<'_, OpenRepo>) -> Result<WorkingDirChanges, String> {
+    let repo = open.get()?;
+    blocking(move || {
+        repo.working_dir_changes()
+            .map_err(|error| error.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn stage_files(
+    paths: Vec<String>,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| repo.stage_files(&paths))
+        .await
+}
+
+#[tauri::command]
+async fn unstage_files(
+    paths: Vec<String>,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| repo.unstage_files(&paths))
+        .await
+}
+
+#[tauri::command]
+async fn stage_all(open: State<'_, OpenRepo>, writes: State<'_, Writes>) -> Result<(), String> {
+    writes.run(&open, Repo::stage_all).await
+}
+
+#[tauri::command]
+async fn unstage_all(open: State<'_, OpenRepo>, writes: State<'_, Writes>) -> Result<(), String> {
+    writes.run(&open, Repo::unstage_all).await
+}
+
+/// Stages hunks or lines of one Unstaged file.
+#[tauri::command]
+async fn stage_hunks(
+    path: String,
+    untracked: bool,
+    picks: Vec<HunkPick>,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| {
+            repo.stage_hunks(&path, untracked, &picks)
+        })
+        .await
+}
+
+/// Unstages hunks or lines of one Staged file.
+#[tauri::command]
+async fn unstage_hunks(
+    path: String,
+    old_path: Option<String>,
+    picks: Vec<HunkPick>,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| {
+            repo.unstage_hunks(&path, old_path.as_deref(), &picks)
+        })
+        .await
+}
+
+/// Commits the Staged zone with the commit box text (spec §17.1).
+#[tauri::command]
+async fn commit(
+    message: String,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes.run(&open, move |repo| repo.commit(&message)).await
+}
+
+/// Discards whole Unstaged files (spec §16.4): untracked ones to the
+/// Recycle Bin, tracked ones back to their index copy.
+#[tauri::command]
+async fn discard_files(
+    paths: Vec<String>,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| {
+            repo.discard_files(&paths, &citadelle_git::recycle)
+        })
+        .await
+}
+
+/// Discards hunks or lines of one Unstaged file.
+#[tauri::command]
+async fn discard_hunks(
+    path: String,
+    untracked: bool,
+    picks: Vec<HunkPick>,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes
+        .run(&open, move |repo| {
+            repo.discard_hunks(&path, untracked, &picks, &citadelle_git::recycle)
+        })
+        .await
+}
+
+/// The window layout from app state (spec §12).
+#[tauri::command]
+async fn load_layout() -> Result<Layout, String> {
+    blocking(|| Ok(citadelle_core::load_layout(&state_path()))).await
+}
+
+/// Saves the window layout to app state.
+#[tauri::command]
+async fn save_layout(layout: Layout) -> Result<(), String> {
+    blocking(move || {
+        citadelle_core::save_layout(&state_path(), &layout).map_err(|error| error.to_string())
     })
     .await
 }
 
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| Ok(window::setup(app)?))
         .plugin(tauri_plugin_dialog::init())
         .manage(OpenRepo::default())
-        .invoke_handler(tauri::generate_handler![check_git, open_repo, history_page])
+        .manage(Arc::new(files::OpenFiles::default()))
+        .manage(Config::new(state_path()))
+        .manage(Writes::default())
+        .manage(Runs::default())
+        .manage(RepoWatch::default())
+        .invoke_handler(tauri::generate_handler![
+            check_git,
+            open_repo,
+            recent_repos,
+            forget_repo,
+            head_state,
+            switch_branch,
+            branch_tree,
+            tree_write,
+            load_branch_tree_state,
+            save_branch_tree_state,
+            history_page,
+            working_dir_counts,
+            commit_details,
+            working_dir_changes,
+            stage_files,
+            unstage_files,
+            stage_all,
+            unstage_all,
+            stage_hunks,
+            unstage_hunks,
+            commit,
+            discard_files,
+            discard_hunks,
+            load_layout,
+            save_layout,
+            load_config,
+            set_theme,
+            set_ai_actions,
+            action_detail,
+            open_config_file,
+            place_actions,
+            commit_box_actions,
+            resolve_command,
+            start_run,
+            local_branches,
+            cancel_run,
+            remove_index_lock,
+            repo_file_review,
+            trust_repo_file,
+            ignore_repo_file,
+            operation,
+            start_operation_run,
+            mark_resolved,
+            open_file
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Citadelle");
 }

@@ -1,0 +1,494 @@
+import { Component, computed, inject, input, output } from '@angular/core';
+
+import { DiffLine, FileDiff, Zone } from '../commands/commands';
+import { ConfirmButton } from '../confirm/confirm-button';
+import { Icon } from '../icon/icon';
+import { ConflictTint, conflictTints } from '../operation/conflict-lines';
+import { LinePoint, lineKey } from '../zones/line-selection';
+import { binaryLabel } from './binary-label';
+import { DiffCollapse } from './collapse';
+import { Token, highlight } from './syntax';
+
+interface Row {
+  line: DiffLine;
+  tokens: Token[];
+  tint: ConflictTint;
+}
+
+const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−' };
+
+/**
+ * One file card (spec §15, shared with the zones in §16): a header with the
+ * status letter, path and `+N −M`, then the unified diff, or the binary sizes,
+ * or "Show diff" while a large diff is collapsed.
+ *
+ * In a zone (spec §16) it also carries the Stage/Unstage buttons on its file
+ * and hunk headers, header clicks for file selection, and the gutter for
+ * picking lines. In Unstaged, Discard file and Discard hunk / lines sit
+ * beside them behind a two-click confirm (spec §16.4).
+ */
+@Component({
+  selector: 'app-file-diff',
+  imports: [ConfirmButton, Icon],
+  host: {
+    '[class.picked]': 'selected()',
+    '[attr.data-focused-hunk]':
+      'focusedHunk() === 0 && (collapsed() || file().binary || !file().hunks.length) ? true : null',
+  },
+  template: `
+    <header
+      class="head"
+      (pointerdown)="hunkFocus.emit(0)"
+      [class.conflicted]="conflicts() !== null"
+      [class.clickable]="!!zone()"
+      (click)="headerClick.emit($event)"
+      (contextmenu)="$event.preventDefault(); $event.stopPropagation(); headerMenu.emit($event)"
+    >
+      <button
+        class="fold"
+        type="button"
+        [attr.aria-expanded]="!collapsed()"
+        [attr.aria-label]="collapsed() ? 'Show diff' : 'Hide diff'"
+        [disabled]="!!file().binary"
+        (click)="$event.stopPropagation(); toggle()"
+      >
+        <app-icon name="chevron" [class.closed]="collapsed()" />
+      </button>
+      @if (conflicts() !== null) {
+        <app-icon name="warning" />
+      }
+      <span class="status s-{{ file().status }}" [title]="statusName()">{{ file().status }}</span>
+      <span class="path" [title]="file().path">
+        @if (file().oldPath; as oldPath) {
+          <span class="old">{{ oldPath }}</span>
+          <span class="arrow">→</span>
+          <span class="new">{{ file().path }}</span>
+        } @else {
+          {{ file().path }}
+        }
+      </span>
+      @if (conflicts() !== null) {
+        <span class="conflict-count" [class.ready]="conflicts() === 0">{{
+          conflicts() === 0
+            ? 'markers gone'
+            : conflicts() + (conflicts() === 1 ? ' conflict' : ' conflicts')
+        }}</span>
+        <button class="act" type="button" (click)="$event.stopPropagation(); openFile.emit()">
+          Open file
+        </button>
+        <button class="act" type="button" (click)="$event.stopPropagation(); markResolved.emit()">
+          Mark resolved
+        </button>
+      }
+      @if (untracked()) {
+        <span class="tag">untracked</span>
+      }
+      @if (file().binary; as sizes) {
+        <span class="stat">{{ binaryLabel(sizes) }}</span>
+      } @else {
+        <span class="stat">
+          <span class="plus">+{{ file().added }}</span>
+          <span class="minus">−{{ file().removed }}</span>
+        </span>
+      }
+      @if (zone() === 'unstaged') {
+        <app-confirm-button label="Discard file" (confirmed)="fileDiscard.emit()" />
+      }
+      @if (zone(); as zone) {
+        <button class="act" type="button" (click)="$event.stopPropagation(); fileAction.emit()">
+          <app-icon [name]="zone === 'unstaged' ? 'stage' : 'unstage'" />
+          {{ zone === 'unstaged' ? 'Stage file' : 'Unstage file' }}
+        </button>
+      }
+    </header>
+    @if (!file().binary) {
+      @if (collapsed()) {
+        <button class="show" type="button" (click)="toggle()">
+          Show diff · {{ file().added + file().removed }} changed lines
+        </button>
+      } @else if (file().hunks.length === 0) {
+        <div class="note">No content changes</div>
+      } @else {
+        <div class="diff" role="table">
+          @for (hunk of hunks(); track $index; let h = $index) {
+            <div
+              class="hunk-head"
+              role="row"
+              [class.focused]="focusedHunk() === h"
+              [attr.data-focused-hunk]="focusedHunk() === h ? true : null"
+              (pointerdown)="hunkFocus.emit(h)"
+            >
+              <span class="hunk-text">{{ hunk.header }}</span>
+              @if (zone(); as zone) {
+                <span class="hunk-acts">
+                  @if (zone === 'unstaged') {
+                    <app-confirm-button
+                      [label]="'Discard ' + hunkWhat(h)"
+                      (confirmed)="hunkDiscard.emit(h)"
+                    />
+                  }
+                  <button class="act" type="button" (click)="hunkAction.emit(h)">
+                    {{ hunkLabel(zone, h) }}
+                  </button>
+                </span>
+              }
+            </div>
+            @for (row of hunk.rows; track $index; let l = $index) {
+              <div
+                class="line {{ row.line.kind }}"
+                [class.sel]="isPicked(h, l)"
+                role="row"
+                (pointerdown)="hunkFocus.emit(h)"
+                [class.marker]="row.tint === 'marker'"
+                [class.ours]="row.tint === 'ours'"
+                [class.theirs]="row.tint === 'theirs'"
+                role="row"
+              >
+                <span
+                  class="gutter"
+                  [class.pickable]="!!zone() && row.line.kind !== 'context'"
+                  (pointerdown)="press($event, h, l)"
+                  (pointerenter)="zone() && lineDrag.emit({ hunk: h, line: l })"
+                >
+                  <span class="num">{{ row.line.oldLine }}</span>
+                  <span class="num">{{ row.line.newLine }}</span>
+                </span>
+                <span class="sign">{{ SIGN[row.line.kind] }}</span>
+                <span class="code">
+                  @for (token of row.tokens; track $index) {
+                    <span class="t-{{ token.kind }}">{{ token.text }}</span>
+                  }
+                </span>
+              </div>
+            }
+          }
+        </div>
+      }
+    }
+  `,
+  styles: `
+    :host {
+      display: block;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    :host(.picked) {
+      border-color: var(--accent);
+    }
+    .head.conflicted {
+      background: var(--warn-soft);
+      color: var(--warn);
+      flex-wrap: wrap;
+    }
+    .conflict-count {
+      color: var(--warn);
+      font-size: 12px;
+    }
+    .conflict-count.ready {
+      color: var(--add-text);
+    }
+    .line.marker {
+      background: var(--warn-soft);
+      color: var(--warn);
+      font-weight: 700;
+    }
+    .line.marker .code span {
+      color: var(--warn);
+    }
+    .line.ours {
+      background: var(--accent-soft);
+    }
+    .line.theirs {
+      background: var(--warn-soft);
+    }
+    .head.clickable {
+      cursor: pointer;
+    }
+    .tag {
+      flex: none;
+      padding: 0 6px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .act {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 8px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--panel);
+      color: var(--text);
+      font: 12px var(--font);
+      cursor: pointer;
+    }
+    .act:hover {
+      border-color: var(--accent);
+    }
+    app-confirm-button {
+      flex: none;
+    }
+    .hunk-acts {
+      display: inline-flex;
+      gap: 6px;
+      white-space: normal;
+    }
+    .hunk-head.focused {
+      box-shadow: inset 3px 0 var(--accent);
+    }
+    .head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      background: var(--panel2);
+      white-space: nowrap;
+    }
+    .fold {
+      display: inline-flex;
+      padding: 2px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .fold:disabled {
+      visibility: hidden;
+    }
+    .closed {
+      transform: rotate(-90deg);
+    }
+    .status {
+      flex: none;
+      width: 18px;
+      text-align: center;
+      font-family: var(--mono);
+      font-weight: 700;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .s-A {
+      background: var(--add);
+      color: var(--add-text);
+    }
+    .s-D {
+      background: var(--del);
+      color: var(--del-text);
+    }
+    .s-R,
+    .s-C {
+      background: var(--warn-soft);
+      color: var(--warn);
+    }
+    .path {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .old {
+      color: var(--del-text);
+    }
+    .new {
+      color: var(--add-text);
+    }
+    .arrow {
+      margin: 0 4px;
+      color: var(--muted);
+    }
+    .stat {
+      flex: none;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .plus {
+      color: var(--add-text);
+      margin-right: 6px;
+    }
+    .minus {
+      color: var(--del-text);
+    }
+    .show {
+      display: block;
+      width: 100%;
+      padding: 10px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--accent);
+      cursor: pointer;
+    }
+    .show:hover {
+      background: var(--panel2);
+    }
+    .note {
+      padding: 8px 12px;
+      color: var(--muted);
+    }
+    .diff {
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 18px;
+    }
+    .hunk-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 10px;
+      background: var(--accent-soft);
+      color: var(--muted);
+      white-space: pre;
+    }
+    .line {
+      display: flex;
+      min-width: max-content;
+      white-space: pre;
+    }
+    .line.added {
+      background: var(--add);
+    }
+    .line.removed {
+      background: var(--del);
+    }
+    .line.sel {
+      background: var(--sel);
+    }
+    .gutter {
+      display: flex;
+      flex: none;
+    }
+    .gutter.pickable {
+      cursor: pointer;
+    }
+    .num {
+      flex: none;
+      width: 44px;
+      padding-right: 6px;
+      text-align: right;
+      color: var(--muted);
+      user-select: none;
+    }
+    .sign {
+      flex: none;
+      width: 16px;
+      text-align: center;
+      user-select: none;
+    }
+    .added .sign {
+      color: var(--add-text);
+    }
+    .removed .sign {
+      color: var(--del-text);
+    }
+    .code {
+      padding-right: 12px;
+    }
+    .t-keyword {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .t-string {
+      color: var(--add-text);
+    }
+    .t-number {
+      color: var(--warn);
+    }
+    .t-comment {
+      color: var(--muted);
+      font-style: italic;
+    }
+  `,
+})
+export class FileDiffCard {
+  readonly file = input.required<FileDiff>();
+  /** Set in the changes pane: the zone the card sits in. */
+  readonly zone = input<Zone | null>(null);
+  readonly untracked = input(false);
+  /** Conflict cards have no zone, so file/hunk/line staging stays off. */
+  readonly conflicts = input<number | null>(null);
+  readonly openFile = output<void>();
+  readonly markResolved = output<void>();
+  /** Picked by a header click (spec §16.3). */
+  readonly selected = input(false);
+  /** The gutter's picked lines in this file, as `lineKey` values. */
+  readonly pickedLines = input<ReadonlySet<string> | null>(null);
+  readonly focusedHunk = input<number | null>(null);
+  readonly hunkFocus = output<number>();
+  readonly fileAction = output<void>();
+  readonly hunkAction = output<number>();
+  /** Discard file, confirmed (Unstaged only). */
+  readonly fileDiscard = output<void>();
+  /** Discard hunk / lines, confirmed (Unstaged only). */
+  readonly hunkDiscard = output<number>();
+  readonly headerClick = output<MouseEvent>();
+  /** Right-click on the header: the file's context menu (spec §6.2 `file`). */
+  readonly headerMenu = output<MouseEvent>();
+  readonly linePress = output<{ at: LinePoint; shift: boolean }>();
+  readonly lineDrag = output<LinePoint>();
+
+  private readonly collapse = inject(DiffCollapse);
+
+  protected readonly SIGN = SIGN;
+  protected readonly binaryLabel = binaryLabel;
+  protected readonly collapsed = computed(
+    () => !this.file().binary && this.collapse.isCollapsed(this.file()),
+  );
+  /** Tokens only for an open diff: a collapsed one is never highlighted. */
+  protected readonly hunks = computed(() => {
+    if (this.collapsed()) return [];
+    const { path, hunks } = this.file();
+    return hunks.map((hunk) => {
+      const tints = this.conflicts() !== null ? conflictTints(hunk.lines) : [];
+      return {
+        header: hunk.header,
+        rows: hunk.lines.map((line, index): Row => ({
+          line,
+          tokens: highlight(line.text, path),
+          tint: tints[index] ?? '',
+        })),
+      };
+    });
+  });
+  protected readonly statusName = computed(
+    () =>
+      ({ A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed' })[
+        this.file().status
+      ],
+  );
+
+  protected isPicked(hunk: number, line: number): boolean {
+    return this.pickedLines()?.has(lineKey({ hunk, line })) ?? false;
+  }
+
+  /** "Stage hunk", or "Stage lines" when the gutter picked lines in it. */
+  protected hunkLabel(zone: Zone, hunk: number): string {
+    return `${zone === 'unstaged' ? 'Stage' : 'Unstage'} ${this.hunkWhat(hunk)}`;
+  }
+
+  /** "lines" when the gutter picked lines in this hunk, else "hunk". */
+  protected hunkWhat(hunk: number): 'lines' | 'hunk' {
+    const lines = [...(this.pickedLines() ?? [])].some((key) => key.startsWith(`${hunk}:`));
+    return lines ? 'lines' : 'hunk';
+  }
+
+  protected press(event: PointerEvent, hunk: number, line: number): void {
+    if (!this.zone() || event.button !== 0) return;
+    // Keep the drag from selecting text.
+    event.preventDefault();
+    this.linePress.emit({ at: { hunk, line }, shift: event.shiftKey });
+  }
+
+  protected toggle(): void {
+    this.collapse.setCollapsed(this.file().path, !this.collapsed());
+  }
+}

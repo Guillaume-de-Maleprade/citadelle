@@ -1,20 +1,355 @@
-import { Commands, Commit, GitCheck, HISTORY_PAGE_SIZE, Repo } from './commands';
+import {
+  Commands,
+  BranchTreeSnapshot,
+  BranchTreeState,
+  TreeWrite,
+  Commit,
+  CommitDetails,
+  ConfigView,
+  GitCheck,
+  HeadState,
+  HISTORY_PAGE_SIZE,
+  HistoryScope,
+  HunkPick,
+  InputValues,
+  Layout,
+  LaunchPlace,
+  Operation,
+  OperationStep,
+  Place,
+  PlacedAction,
+  RecentRepo,
+  Repo,
+  RepoChanged,
+  RunEnded,
+  RunOutput,
+  RunStarted,
+  Selection,
+  Theme,
+  TrustReviewView,
+  WorkingDirChanges,
+  WorkingDirCounts,
+} from './commands';
+
+/** A runnable toolbar action; pass `changes` to shape it. */
+export function placedAction(changes: Partial<PlacedAction> = {}): PlacedAction {
+  return {
+    id: 'fetch',
+    layer: 'builtIn',
+    overriddenBy: [],
+    fieldSources: {},
+    entryLine: null,
+    label: 'Fetch',
+    description: null,
+    command: 'git fetch --all --prune',
+    places: ['toolbar'],
+    multi: false,
+    inputs: [],
+    confirm: null,
+    icon: null,
+    shortcut: null,
+    enabled: true,
+    output: 'log',
+    timeout: null,
+    ai: false,
+    untrusted: false,
+    resolved: 'git fetch --all --prune',
+    greyed: null,
+    ...changes,
+  };
+}
+
+/** A config view with defaults and no actions or errors. */
+export function configView(changes: Partial<ConfigView> = {}): ConfigView {
+  return {
+    settings: { theme: 'dark', aiActions: false },
+    actions: [],
+    errors: [],
+    warnings: [],
+    repoFile: null,
+    ...changes,
+  };
+}
 
 /**
  * An in-memory `Commands` for tests (spec §10.1): set the fields to shape what
  * the "backend" answers, then read `calls` to see what was asked.
  */
 export class MockCommands implements Commands {
+  tree: BranchTreeSnapshot = { refs: [], stashes: [] };
+  treeState: BranchTreeState = { pinned: false, width: 260, pins: [] };
+  treeStates = new Map<string, BranchTreeState>();
+  treeWrites: { action: TreeWrite; name: string }[] = [];
+  async branchTree(): Promise<BranchTreeSnapshot> { this.calls.push('branchTree'); return this.tree; }
+  async treeWrite(action: TreeWrite, name: string): Promise<void> {
+    this.treeWrites.push({ action, name });
+    if (this.writeError) { const error = this.writeError; this.writeError = null; throw error; }
+  }
+  async loadBranchTreeState(root: string): Promise<BranchTreeState> { return this.treeStates.get(root) ?? this.treeState; }
+  async saveBranchTreeState(root: string, value: BranchTreeState): Promise<void> {
+    this.treeState = { ...value, pins: [] };
+    this.treeStates.set(root, structuredClone(value));
+  }
   gitCheck: GitCheck = { ok: true, version: '2.49.0' };
   /** The folder the picker returns; `null` acts as a cancelled picker. */
   pickedFolder: string | null = null;
   /** Repos by the path they open from; any other path is not a repo. */
   repos = new Map<string, Repo>();
+  /** The recent repos list; a successful `openRepo` puts the repo first, as the backend does. */
+  recent: RecentRepo[] = [];
+  /** What `headState` answers; a successful `switchBranch` moves it. */
+  head: HeadState = { kind: 'branch', name: 'main' };
+  /** When set, the next `switchBranch` fails with this message (once). */
+  switchError: string | null = null;
   /** The open repo's whole history; `historyPage` slices it. */
   history: Commit[] = [];
   /** When set, `historyPage` fails with this message. */
   historyError: string | null = null;
+  /** What `workingDirCounts` answers. */
+  counts: WorkingDirCounts = { unstaged: 0, staged: 0 };
+  /** Commit details by SHA; any other SHA is not a commit. */
+  details = new Map<string, CommitDetails>();
+  /** What `workingDirChanges` answers. */
+  changes: WorkingDirChanges = { unstaged: [], staged: [], conflicted: [] };
+  /** When set, the next staging write fails with this message (once). */
+  writeError: string | null = null;
+  /** What `loadLayout` answers; `saveLayout` replaces it. */
+  layout: Layout = { dividers: {}, zoneOrientation: 'sideBySide' };
+  /** The picks of every `stageHunks` / `unstageHunks` / `discardHunks` call, in order. */
+  picks: HunkPick[][] = [];
+  /** What `loadConfig` answers. */
+  config: ConfigView = configView();
+  /** When set, `setTheme` fails with this message. */
+  saveError: string | null = null;
+  /** What `placeActions` answers, by place. */
+  placed: Partial<Record<Place, PlacedAction[]>> = {};
+  shortcuts: PlacedAction[] = [];
+  /** What `repoFileReview` answers. */
+  review: TrustReviewView | null = null;
+  /** When set, `trustRepoFile` and `ignoreRepoFile` fail with this message. */
+  trustError: string | null = null;
+  /** What `localBranches` answers. */
+  branches: string[] = [];
+  /** What `resolveCommand` answers; a thrown string acts as a greyed-out reason. */
+  resolver: (id: string, values: InputValues) => string = (id, values) =>
+    `${id} ${JSON.stringify(values)}`;
+  /** Every `startRun` call's arguments, in order. */
+  started: { place: LaunchPlace; id: string; selection: Selection; values: InputValues }[] = [];
+  /** Every message `commit` got, in order. */
+  commits: string[] = [];
+  /** When set, the next `commit` fails with this message (once). */
+  commitError: string | null = null;
+  /** When set, `startRun` fails with this message. */
+  startError: string | null = null;
+  /** When set, `removeIndexLock` fails with this message. */
+  removeLockError: string | null = null;
+  /** The text `copyText` got last. */
+  copied: string | null = null;
+  /** What `operation` answers. */
+  operationInProgress: Operation | null = null;
+  /** Every `startOperationRun` message, in order. */
+  operationMessages: string[] = [];
+  /** When set, the next `markResolved` fails with this message (once). */
+  markResolvedError: string | null = null;
+  /** When set, `workingDirChanges` fails with this message. */
+  changesError: string | null = null;
+  private configListeners: ((view: ConfigView) => void)[] = [];
+  private repoListeners: ((changed: RepoChanged) => void)[] = [];
+  private outputListeners: ((output: RunOutput) => void)[] = [];
+  private endedListeners: ((ended: RunEnded) => void)[] = [];
   calls: string[] = [];
+
+  /** Acts as the watcher: sends every listener a reloaded config. */
+  emitConfig(view: ConfigView): void {
+    this.config = view;
+    for (const listener of this.configListeners) listener(view);
+  }
+
+  /** Acts as the repo watcher: sends a batch of changes. */
+  emitRepoChanged(changed: RepoChanged): void {
+    for (const listener of this.repoListeners) listener(changed);
+  }
+
+  /** Acts as the runner: sends a batch of output lines. */
+  emitRunOutput(output: RunOutput): void {
+    for (const listener of this.outputListeners) listener(output);
+  }
+
+  /** Acts as the runner: ends a run. */
+  emitRunEnded(ended: RunEnded): void {
+    for (const listener of this.endedListeners) listener(ended);
+  }
+
+  /** The toolbar's actions (`placed.toolbar`). */
+  get toolbar(): PlacedAction[] {
+    return this.placed.toolbar ?? [];
+  }
+
+  set toolbar(actions: PlacedAction[]) {
+    this.placed.toolbar = actions;
+  }
+
+  async setAiActions(enabled: boolean): Promise<void> {
+    this.calls.push(`setAiActions ${enabled}`);
+    if (this.saveError) throw this.saveError;
+  }
+
+  async actionDetail(id: string, selection: Selection): Promise<PlacedAction> {
+    this.calls.push(`actionDetail ${id} ${describe(selection)}`);
+    const action = this.config.actions.find((action) => action.id === id);
+    if (!action) throw `No action "${id}"`;
+    return { ...action, resolved: this.resolver(id, {}), greyed: null };
+  }
+
+  async openConfigFile(id: string | null): Promise<void> {
+    this.calls.push(`openConfigFile ${id}`);
+  }
+
+  async placeActions(place: LaunchPlace, selection: Selection): Promise<PlacedAction[]> {
+    this.calls.push(`placeActions ${place} ${describe(selection)}`);
+    return place === null ? this.shortcuts : (this.placed[place] ?? []);
+  }
+
+  async resolveCommand(
+    place: LaunchPlace,
+    id: string,
+    selection: Selection,
+    values: InputValues,
+  ): Promise<string> {
+    this.calls.push(`resolveCommand ${place} ${id}`);
+    return this.resolver(id, values);
+  }
+
+  /** The commit box's actions (`placed['commit-box']`). */
+  get commitBox(): PlacedAction[] {
+    return this.placed['commit-box'] ?? [];
+  }
+
+  set commitBox(actions: PlacedAction[]) {
+    this.placed['commit-box'] = actions;
+  }
+
+  async commitBoxActions(): Promise<PlacedAction[]> {
+    this.calls.push('commitBoxActions');
+    return this.commitBox;
+  }
+
+  async commit(message: string): Promise<void> {
+    this.calls.push('commit');
+    this.commits.push(message);
+    const error = this.commitError;
+    this.commitError = null;
+    if (error) throw error;
+  }
+
+  async startRun(
+    runId: number,
+    place: LaunchPlace,
+    id: string,
+    selection: Selection,
+    values: InputValues,
+  ): Promise<RunStarted> {
+    this.calls.push(`startRun ${runId} ${id}`);
+    this.started.push({ place, id, selection, values });
+    if (this.startError) throw this.startError;
+    const action = Object.values(this.placed)
+      .flat()
+      .find((a) => a?.id === id);
+    return { command: action?.resolved ?? '', repo: 'C:/code/app' };
+  }
+
+  async localBranches(): Promise<string[]> {
+    this.calls.push('localBranches');
+    return this.branches;
+  }
+
+  async cancelRun(): Promise<void> {
+    this.calls.push('cancelRun');
+  }
+
+  async operation(): Promise<Operation | null> {
+    this.calls.push('operation');
+    return this.operationInProgress;
+  }
+
+  async startOperationRun(
+    runId: number,
+    step: OperationStep,
+    message: string,
+  ): Promise<RunStarted> {
+    this.calls.push(`startOperationRun ${runId} ${step}`);
+    this.operationMessages.push(message);
+    if (this.startError) throw this.startError;
+    return { command: `git ${step}`, repo: 'C:/code/app' };
+  }
+
+  async markResolved(path: string): Promise<void> {
+    this.calls.push(`markResolved ${path}`);
+    const error = this.markResolvedError;
+    this.markResolvedError = null;
+    if (error) throw error;
+  }
+
+  async openFile(path: string): Promise<void> {
+    this.calls.push(`openFile ${path}`);
+  }
+
+  async removeIndexLock(): Promise<void> {
+    this.calls.push('removeIndexLock');
+    if (this.removeLockError) throw this.removeLockError;
+  }
+
+  async onRunOutput(listener: (output: RunOutput) => void): Promise<() => void> {
+    this.outputListeners.push(listener);
+    return () => (this.outputListeners = this.outputListeners.filter((l) => l !== listener));
+  }
+
+  async onRunEnded(listener: (ended: RunEnded) => void): Promise<() => void> {
+    this.endedListeners.push(listener);
+    return () => (this.endedListeners = this.endedListeners.filter((l) => l !== listener));
+  }
+
+  async copyText(text: string): Promise<void> {
+    this.calls.push('copyText');
+    this.copied = text;
+  }
+
+  async loadConfig(): Promise<ConfigView> {
+    this.calls.push('loadConfig');
+    return this.config;
+  }
+
+  async onConfigChanged(listener: (view: ConfigView) => void): Promise<() => void> {
+    this.configListeners.push(listener);
+    return () => {
+      this.configListeners = this.configListeners.filter((l) => l !== listener);
+    };
+  }
+
+  async onRepoChanged(listener: (changed: RepoChanged) => void): Promise<() => void> {
+    this.repoListeners.push(listener);
+    return () => (this.repoListeners = this.repoListeners.filter((l) => l !== listener));
+  }
+
+  async repoFileReview(): Promise<TrustReviewView | null> {
+    this.calls.push('repoFileReview');
+    return this.review;
+  }
+
+  async trustRepoFile(hash: string): Promise<void> {
+    this.calls.push(`trustRepoFile ${hash}`);
+    if (this.trustError) throw this.trustError;
+  }
+
+  async ignoreRepoFile(hash: string): Promise<void> {
+    this.calls.push(`ignoreRepoFile ${hash}`);
+    if (this.trustError) throw this.trustError;
+  }
+
+  async setTheme(theme: Theme): Promise<void> {
+    this.calls.push(`setTheme ${theme}`);
+    if (this.saveError) throw this.saveError;
+  }
 
   async checkGit(): Promise<GitCheck> {
     this.calls.push('checkGit');
@@ -25,13 +360,110 @@ export class MockCommands implements Commands {
     this.calls.push(`openRepo ${path}`);
     const repo = this.repos.get(path);
     if (!repo) throw `Not a Git repo: ${path}`;
+    this.recent = [
+      { path: repo.root, missing: false },
+      ...this.recent.filter((r) => r.path !== repo.root),
+    ];
     return repo;
   }
 
-  async historyPage(skip: number): Promise<Commit[]> {
-    this.calls.push(`historyPage ${skip}`);
+  async recentRepos(): Promise<RecentRepo[]> {
+    this.calls.push('recentRepos');
+    return this.recent;
+  }
+
+  async forgetRepo(path: string): Promise<void> {
+    this.calls.push(`forgetRepo ${path}`);
+    this.recent = this.recent.filter((r) => r.path !== path);
+  }
+
+  async headState(): Promise<HeadState> {
+    this.calls.push('headState');
+    return this.head;
+  }
+
+  async switchBranch(branch: string): Promise<void> {
+    this.calls.push(`switchBranch ${branch}`);
+    const error = this.switchError;
+    this.switchError = null;
+    if (error) throw error;
+    this.head = { kind: 'branch', name: branch };
+  }
+
+  async historyPage(scope: HistoryScope, skip: number): Promise<Commit[]> {
+    this.calls.push(`historyPage ${scope.kind} ${skip}`);
     if (this.historyError) throw this.historyError;
     return this.history.slice(skip, skip + HISTORY_PAGE_SIZE);
+  }
+
+  async workingDirCounts(): Promise<WorkingDirCounts> {
+    this.calls.push('workingDirCounts');
+    return this.counts;
+  }
+
+  async commitDetails(sha: string): Promise<CommitDetails> {
+    this.calls.push(`commitDetails ${sha}`);
+    const details = this.details.get(sha);
+    if (!details) throw `Not a commit: ${sha}`;
+    return details;
+  }
+
+  async workingDirChanges(): Promise<WorkingDirChanges> {
+    this.calls.push('workingDirChanges');
+    if (this.changesError) throw this.changesError;
+    return this.changes;
+  }
+
+  async stageFiles(paths: string[]): Promise<void> {
+    this.write(`stageFiles ${paths.join(',')}`);
+  }
+
+  async unstageFiles(paths: string[]): Promise<void> {
+    this.write(`unstageFiles ${paths.join(',')}`);
+  }
+
+  async stageAll(): Promise<void> {
+    this.write('stageAll');
+  }
+
+  async unstageAll(): Promise<void> {
+    this.write('unstageAll');
+  }
+
+  async stageHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void> {
+    this.picks.push(picks);
+    this.write(`stageHunks ${path}${untracked ? ' untracked' : ''}`);
+  }
+
+  async unstageHunks(path: string, oldPath: string | null, picks: HunkPick[]): Promise<void> {
+    this.picks.push(picks);
+    this.write(`unstageHunks ${oldPath ? `${oldPath}->` : ''}${path}`);
+  }
+
+  async discardFiles(paths: string[]): Promise<void> {
+    this.write(`discardFiles ${paths.join(',')}`);
+  }
+
+  async discardHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void> {
+    this.picks.push(picks);
+    this.write(`discardHunks ${path}${untracked ? ' untracked' : ''}`);
+  }
+
+  async loadLayout(): Promise<Layout> {
+    this.calls.push('loadLayout');
+    return this.layout;
+  }
+
+  async saveLayout(layout: Layout): Promise<void> {
+    this.calls.push('saveLayout');
+    this.layout = layout;
+  }
+
+  private write(call: string): void {
+    this.calls.push(call);
+    const error = this.writeError;
+    this.writeError = null;
+    if (error) throw error;
   }
 
   async pickFolder(): Promise<string | null> {
@@ -49,6 +481,20 @@ export class MockCommands implements Commands {
 
   async closeWindow(): Promise<void> {
     this.calls.push('closeWindow');
+  }
+}
+
+/** A selection as the call log writes it: `nothing`, `a,b`, `files x,y@sha`, `branch main`. */
+function describe(selection: Selection): string {
+  switch (selection.kind) {
+    case 'nothing':
+      return 'nothing';
+    case 'commits':
+      return selection.shas.join(',');
+    case 'files':
+      return `files ${selection.files.join(',')}${selection.sha ? `@${selection.sha}` : ''}`;
+    case 'branch':
+      return `branch ${selection.branch}`;
   }
 }
 

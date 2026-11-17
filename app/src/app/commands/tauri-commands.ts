@@ -1,11 +1,45 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-dialog';
 
-import type { Commands, Commit, GitCheck, Repo } from './commands';
+import type {
+  Commands,
+  BranchTreeSnapshot,
+  BranchTreeState,
+  TreeWrite,
+  Commit,
+  CommitDetails,
+  ConfigView,
+  GitCheck,
+  HeadState,
+  HistoryScope,
+  HunkPick,
+  InputValues,
+  Layout,
+  LaunchPlace,
+  Operation,
+  OperationStep,
+  PlacedAction,
+  RecentRepo,
+  Repo,
+  RepoChanged,
+  RunEnded,
+  RunOutput,
+  RunStarted,
+  Selection,
+  Theme,
+  TrustReviewView,
+  WorkingDirChanges,
+  WorkingDirCounts,
+} from './commands';
 
 /** `Commands` over Tauri's `invoke`; command names match `crates/citadelle-app/src/lib.rs`. */
 export class TauriCommands implements Commands {
+  branchTree(): Promise<BranchTreeSnapshot> { return invoke('branch_tree'); }
+  treeWrite(action: TreeWrite, name: string): Promise<void> { return invoke('tree_write', { action, name }); }
+  loadBranchTreeState(root: string): Promise<BranchTreeState> { return invoke('load_branch_tree_state', { root }); }
+  saveBranchTreeState(root: string, value: BranchTreeState): Promise<void> { return invoke('save_branch_tree_state', { root, value }); }
   async checkGit(): Promise<GitCheck> {
     try {
       return { ok: true, version: await invoke<string>('check_git') };
@@ -18,8 +52,187 @@ export class TauriCommands implements Commands {
     return invoke<Repo>('open_repo', { path });
   }
 
-  historyPage(skip: number): Promise<Commit[]> {
-    return invoke<Commit[]>('history_page', { skip });
+  recentRepos(): Promise<RecentRepo[]> {
+    return invoke<RecentRepo[]>('recent_repos');
+  }
+
+  forgetRepo(path: string): Promise<void> {
+    return invoke<void>('forget_repo', { path });
+  }
+
+  headState(): Promise<HeadState> {
+    return invoke<HeadState>('head_state');
+  }
+
+  switchBranch(branch: string): Promise<void> {
+    return invoke<void>('switch_branch', { branch });
+  }
+
+  historyPage(scope: HistoryScope, skip: number): Promise<Commit[]> {
+    return invoke<Commit[]>('history_page', { scope, skip });
+  }
+
+  workingDirCounts(): Promise<WorkingDirCounts> {
+    return invoke<WorkingDirCounts>('working_dir_counts');
+  }
+
+  commitDetails(sha: string): Promise<CommitDetails> {
+    return invoke<CommitDetails>('commit_details', { sha });
+  }
+
+  workingDirChanges(): Promise<WorkingDirChanges> {
+    return invoke<WorkingDirChanges>('working_dir_changes');
+  }
+
+  stageFiles(paths: string[]): Promise<void> {
+    return invoke<void>('stage_files', { paths });
+  }
+
+  unstageFiles(paths: string[]): Promise<void> {
+    return invoke<void>('unstage_files', { paths });
+  }
+
+  stageAll(): Promise<void> {
+    return invoke<void>('stage_all');
+  }
+
+  unstageAll(): Promise<void> {
+    return invoke<void>('unstage_all');
+  }
+
+  stageHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void> {
+    return invoke<void>('stage_hunks', { path, untracked, picks });
+  }
+
+  unstageHunks(path: string, oldPath: string | null, picks: HunkPick[]): Promise<void> {
+    return invoke<void>('unstage_hunks', { path, oldPath, picks });
+  }
+
+  discardFiles(paths: string[]): Promise<void> {
+    return invoke<void>('discard_files', { paths });
+  }
+
+  discardHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void> {
+    return invoke<void>('discard_hunks', { path, untracked, picks });
+  }
+
+  loadLayout(): Promise<Layout> {
+    return invoke<Layout>('load_layout');
+  }
+
+  saveLayout(layout: Layout): Promise<void> {
+    return invoke<void>('save_layout', { layout });
+  }
+
+  loadConfig(): Promise<ConfigView> {
+    return invoke<ConfigView>('load_config');
+  }
+
+  onConfigChanged(listener: (view: ConfigView) => void): Promise<() => void> {
+    return listen<ConfigView>('config-changed', (event) => listener(event.payload));
+  }
+
+  onRepoChanged(listener: (changed: RepoChanged) => void): Promise<() => void> {
+    return listen<RepoChanged>('repo-changed', (event) => listener(event.payload));
+  }
+
+  setTheme(theme: Theme): Promise<void> {
+    return invoke<void>('set_theme', { theme });
+  }
+
+  setAiActions(enabled: boolean): Promise<void> {
+    return invoke<void>('set_ai_actions', { enabled });
+  }
+
+  actionDetail(id: string, selection: Selection): Promise<PlacedAction> {
+    return invoke('action_detail', { id, selection });
+  }
+
+  openConfigFile(id: string | null): Promise<void> {
+    return invoke('open_config_file', { id });
+  }
+
+  repoFileReview(): Promise<TrustReviewView | null> {
+    return invoke<TrustReviewView | null>('repo_file_review');
+  }
+
+  trustRepoFile(hash: string): Promise<void> {
+    return invoke<void>('trust_repo_file', { hash });
+  }
+
+  ignoreRepoFile(hash: string): Promise<void> {
+    return invoke<void>('ignore_repo_file', { hash });
+  }
+
+  placeActions(place: LaunchPlace, selection: Selection): Promise<PlacedAction[]> {
+    return invoke<PlacedAction[]>('place_actions', { place, selection });
+  }
+
+  commitBoxActions(): Promise<PlacedAction[]> {
+    return invoke<PlacedAction[]>('commit_box_actions');
+  }
+
+  commit(message: string): Promise<void> {
+    return invoke<void>('commit', { message });
+  }
+
+  resolveCommand(
+    place: LaunchPlace,
+    id: string,
+    selection: Selection,
+    values: InputValues,
+  ): Promise<string> {
+    return invoke<string>('resolve_command', { place, id, selection, values });
+  }
+
+  startRun(
+    runId: number,
+    place: LaunchPlace,
+    id: string,
+    selection: Selection,
+    values: InputValues,
+  ): Promise<RunStarted> {
+    return invoke<RunStarted>('start_run', { runId, place, id, selection, values });
+  }
+
+  localBranches(): Promise<string[]> {
+    return invoke<string[]>('local_branches');
+  }
+
+  cancelRun(): Promise<void> {
+    return invoke<void>('cancel_run');
+  }
+
+  operation(): Promise<Operation | null> {
+    return invoke<Operation | null>('operation');
+  }
+
+  startOperationRun(runId: number, step: OperationStep, message: string): Promise<RunStarted> {
+    return invoke<RunStarted>('start_operation_run', { runId, step, message });
+  }
+
+  markResolved(path: string): Promise<void> {
+    return invoke<void>('mark_resolved', { path });
+  }
+
+  openFile(path: string): Promise<void> {
+    return invoke<void>('open_file', { path });
+  }
+
+  removeIndexLock(): Promise<void> {
+    return invoke<void>('remove_index_lock');
+  }
+
+  onRunOutput(listener: (output: RunOutput) => void): Promise<() => void> {
+    return listen<RunOutput>('run-output', (event) => listener(event.payload));
+  }
+
+  onRunEnded(listener: (ended: RunEnded) => void): Promise<() => void> {
+    return listen<RunEnded>('run-ended', (event) => listener(event.payload));
+  }
+
+  copyText(text: string): Promise<void> {
+    return navigator.clipboard.writeText(text);
   }
 
   async pickFolder(): Promise<string | null> {

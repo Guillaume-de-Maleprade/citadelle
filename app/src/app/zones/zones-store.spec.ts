@@ -1,0 +1,258 @@
+import { TestBed } from '@angular/core/testing';
+
+import { DiffLine, ZoneFile } from '../commands/commands';
+import { MockCommands, provideMockCommands } from '../commands/mock-commands';
+import { RepoStore } from '../repo-store';
+import { RunStore } from '../runs/run-store';
+import { ZonesStore } from './zones-store';
+import { DiffCollapse } from '../diff/collapse';
+import { CurrentSelection } from '../current-selection';
+
+const REPO = { root: 'C:/code/r', gitDir: 'C:/code/r/.git', commonDir: 'C:/code/r/.git' };
+
+function line(kind: DiffLine['kind'], text: string): DiffLine {
+  return { kind, oldLine: null, newLine: null, text };
+}
+
+function zoneFile(path: string, changes: Partial<ZoneFile> = {}): ZoneFile {
+  return {
+    status: 'M',
+    path,
+    oldPath: null,
+    added: 1,
+    removed: 1,
+    binary: null,
+    untracked: false,
+    hunks: [
+      { header: '@@ -1,2 +1,2 @@', lines: [line('removed', 'a'), line('added', 'A')] },
+      { header: '@@ -9,2 +9,2 @@', lines: [line('removed', 'z'), line('added', 'Z')] },
+    ],
+    ...changes,
+  };
+}
+
+describe('ZonesStore', () => {
+  let mock: MockCommands;
+  let zones: ZonesStore;
+
+  beforeEach(async () => {
+    mock = new MockCommands();
+    mock.pickedFolder = 'C:/code/r';
+    mock.repos.set('C:/code/r', REPO);
+    mock.changes = {
+      unstaged: [zoneFile('a.txt'), zoneFile('b.txt'), zoneFile('c.txt', { untracked: true })],
+      staged: [zoneFile('new.txt', { status: 'R', oldPath: 'old.txt' })],
+      conflicted: [],
+    };
+    TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
+    zones = TestBed.inject(ZonesStore);
+    const repos = TestBed.inject(RepoStore);
+    await repos.start();
+    await repos.openFolder();
+    TestBed.tick();
+    await zones.load();
+    mock.calls = [];
+  });
+
+  it('reads both zones when a repo opens', () => {
+    expect(zones.changes()?.unstaged.map((f) => f.path)).toEqual(['a.txt', 'b.txt', 'c.txt']);
+  });
+
+  it('keeps a focused hunk per zone, navigates with arrows/J/K, and collapses its file', () => {
+    zones.key('ArrowDown');
+    expect(zones.focused().unstaged).toEqual({ path: 'a.txt', hunk: 0 });
+    zones.key('j');
+    expect(zones.focused().unstaged).toEqual({ path: 'a.txt', hunk: 1 });
+    zones.key('Tab');
+    zones.key('ArrowDown');
+    expect(zones.activeZone()).toBe('staged');
+    expect(zones.focused().staged).toEqual({ path: 'new.txt', hunk: 1 });
+    zones.key('Tab');
+    expect(zones.focused().unstaged).toEqual({ path: 'a.txt', hunk: 1 });
+    zones.key('k');
+    zones.key('ArrowLeft');
+    expect(TestBed.inject(DiffCollapse).isCollapsed(zones.changes()!.unstaged[0])).toBe(true);
+    zones.key('ArrowRight');
+    expect(TestBed.inject(DiffCollapse).isCollapsed(zones.changes()!.unstaged[0])).toBe(false);
+  });
+
+  it('extends changed lines across hunks inside one file, Escape clears, and Space stages the selection', async () => {
+    zones.key('ArrowDown');
+    zones.key('ArrowDown', true);
+    zones.key('ArrowDown', true);
+    zones.key('ArrowDown', true);
+    expect([...zones.lines()!.lines]).toEqual(['0:0', '0:1', '1:0']);
+    await zones.moveFocused();
+    expect(mock.picks[0].map((pick) => [pick.index, pick.lines])).toEqual([
+      [0, [0, 1]],
+      [1, [0]],
+    ]);
+    zones.key('ArrowDown', true);
+    zones.key('Escape');
+    expect(zones.lines()).toBeNull();
+    expect(zones.key('Delete')).toBe(false);
+  });
+
+  it('publishes the last file/line selection for toolbar, palette and shortcuts', () => {
+    zones.clickFile('unstaged', 'b.txt', { ctrl: false, shift: false });
+    zones.clickFile('unstaged', 'a.txt', { ctrl: true, shift: false });
+    expect(TestBed.inject(CurrentSelection).snapshot()).toEqual({
+      kind: 'files',
+      files: ['a.txt', 'b.txt'],
+      sha: null,
+    });
+    zones.pressLine('staged', zones.changes()!.staged[0], { hunk: 0, line: 1 }, false);
+    expect(TestBed.inject(CurrentSelection).snapshot()).toEqual({
+      kind: 'files',
+      files: ['new.txt'],
+      sha: null,
+    });
+    zones.endDrag();
+  });
+
+  it('drops current selected files that leave their zone and keeps each focused hunk valid', async () => {
+    zones.clickFile('unstaged', 'a.txt', { ctrl: false, shift: false });
+    mock.changes = { unstaged: [zoneFile('b.txt')], staged: [], conflicted: [] };
+    await zones.load();
+    expect(TestBed.inject(CurrentSelection).snapshot()).toEqual({ kind: 'nothing' });
+    expect(zones.focused().unstaged).toEqual({ path: 'b.txt', hunk: 0 });
+  });
+
+  it('stages a whole hunk, then reloads the zones and the row counts', async () => {
+    await zones.moveHunk('unstaged', zones.changes()!.unstaged[0], 1);
+
+    expect(mock.calls).toEqual(['stageHunks a.txt', 'workingDirChanges', 'workingDirCounts']);
+    expect(mock.picks[0]).toEqual([
+      { index: 1, hunk: zones.changes()!.unstaged[0].hunks[1], lines: null },
+    ]);
+  });
+
+  it('stages the picked lines when the hunk holds some, then clears them', async () => {
+    const file = zones.changes()!.unstaged[2];
+    zones.pressLine('unstaged', file, { hunk: 0, line: 1 }, false);
+    zones.dragLine('unstaged', file, { hunk: 1, line: 0 });
+    expect(zones.hunkHasLines('unstaged', 'c.txt', 0)).toBe(true);
+
+    await zones.moveHunk('unstaged', file, 0);
+
+    expect(mock.calls[0]).toBe('stageHunks c.txt untracked');
+    expect(mock.picks[0].map((p) => [p.index, p.lines])).toEqual([
+      [0, [1]],
+      [1, [0]],
+    ]);
+    expect(zones.lines()).toBeNull();
+  });
+
+  it('unstages a renamed file from both its paths', async () => {
+    await zones.moveFile('staged', zones.changes()!.staged[0]);
+
+    expect(mock.calls[0]).toBe('unstageFiles old.txt,new.txt');
+  });
+
+  it("fills a file menu from the zone's selected files, in list order, when it opens on one of them", () => {
+    zones.clickFile('unstaged', 'c.txt', { ctrl: false, shift: false });
+    zones.clickFile('unstaged', 'a.txt', { ctrl: true, shift: false });
+
+    expect(zones.menuFiles('unstaged', 'c.txt')).toEqual(['a.txt', 'c.txt']);
+  });
+
+  it('selects a file opened a menu on outside the selection, alone', () => {
+    zones.clickFile('unstaged', 'a.txt', { ctrl: false, shift: false });
+
+    expect(zones.menuFiles('unstaged', 'b.txt')).toEqual(['b.txt']);
+    expect([...zones.files().paths]).toEqual(['b.txt']);
+
+    expect(zones.menuFiles('staged', 'new.txt')).toEqual(['new.txt']);
+    expect(zones.files().zone).toBe('staged');
+  });
+
+  it('acts on every selected file when the clicked one is among them', async () => {
+    zones.clickFile('unstaged', 'a.txt', { ctrl: false, shift: false });
+    zones.clickFile('unstaged', 'c.txt', { ctrl: false, shift: true });
+
+    await zones.moveFile('unstaged', zones.changes()!.unstaged[1]);
+    await zones.moveFile('unstaged', zones.changes()!.unstaged[0]);
+
+    expect(mock.calls.filter((c) => c.startsWith('stage'))).toEqual([
+      'stageFiles a.txt,b.txt,c.txt',
+      'stageFiles a.txt,b.txt,c.txt',
+    ]);
+    zones.clickFile('unstaged', 'b.txt', { ctrl: true, shift: false });
+    expect([...zones.files().paths]).toEqual(['a.txt', 'c.txt']);
+  });
+
+  it('runs writes one at a time, in order', async () => {
+    const first = zones.stageAll();
+    const second = zones.unstageAll();
+    await Promise.all([first, second]);
+
+    expect(mock.calls).toEqual([
+      'stageAll',
+      'workingDirChanges',
+      'workingDirCounts',
+      'unstageAll',
+      'workingDirChanges',
+      'workingDirCounts',
+    ]);
+  });
+
+  it('reloads from disk and shows a sticky toast with git output in the Run log', async () => {
+    mock.writeError = 'error: patch failed: a.txt:1\nerror: a.txt: patch does not apply';
+    mock.changes = { unstaged: [zoneFile('a.txt', { added: 7 })], staged: [], conflicted: [] };
+
+    await zones.moveHunk('unstaged', zones.changes()!.unstaged[0], 0);
+
+    expect(zones.changes()!.unstaged[0].added).toBe(7);
+    const runs = TestBed.inject(RunStore);
+    const [toast] = runs.toasts();
+    expect(toast.kind).toBe('failure');
+    expect(toast.kind === 'failure' && toast.title).toBe('Stage hunk failed');
+    expect(runs.log()[0].lines.map((line) => line.text)).toEqual([
+      'error: patch failed: a.txt:1',
+      'error: a.txt: patch does not apply',
+    ]);
+  });
+  it('discards the selected Unstaged files, then reloads the zones and the row counts', async () => {
+    zones.clickFile('unstaged', 'a.txt', { ctrl: false, shift: false });
+    zones.clickFile('unstaged', 'c.txt', { ctrl: true, shift: false });
+
+    await zones.discardFile(zones.changes()!.unstaged[2]);
+    await zones.discardFile(zones.changes()!.unstaged[1]);
+
+    expect(mock.calls).toEqual([
+      'discardFiles a.txt,c.txt',
+      'workingDirChanges',
+      'workingDirCounts',
+      'discardFiles b.txt',
+      'workingDirChanges',
+      'workingDirCounts',
+    ]);
+  });
+
+  it('discards a whole hunk, or the picked lines when the hunk holds some', async () => {
+    const file = zones.changes()!.unstaged[2];
+
+    await zones.discardHunk(file, 1);
+    zones.pressLine('unstaged', file, { hunk: 0, line: 0 }, false);
+    await zones.discardHunk(file, 0);
+
+    expect(mock.calls.filter((c) => c.startsWith('discard'))).toEqual([
+      'discardHunks c.txt untracked',
+      'discardHunks c.txt untracked',
+    ]);
+    expect(mock.picks.map((picks) => picks.map((p) => [p.index, p.lines]))).toEqual([
+      [[1, null]],
+      [[0, [0]]],
+    ]);
+    expect(zones.lines()).toBeNull();
+  });
+
+  it('a refused discard names itself in the failure toast', async () => {
+    mock.writeError = 'error: patch does not apply';
+
+    await zones.discardHunk(zones.changes()!.unstaged[0], 0);
+
+    const [toast] = TestBed.inject(RunStore).toasts();
+    expect(toast.kind === 'failure' && toast.title).toBe('Discard hunk failed');
+  });
+});

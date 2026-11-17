@@ -1,10 +1,10 @@
 mod support;
 
-use citadelle_git::{RefChip, Repo};
+use citadelle_git::{HistoryScope, RefChip, Repo};
 use support::TestRepo;
 
 fn subjects(repo: &Repo, skip: usize, limit: usize) -> Vec<String> {
-    repo.history_page(skip, limit)
+    repo.history_page(&HistoryScope::Head, skip, limit)
         .unwrap()
         .into_iter()
         .map(|c| c.subject)
@@ -18,7 +18,7 @@ fn lists_head_history_newest_first_with_its_branch() {
     fixture.commit("second: with ünïcode, \"quotes\" and $dollar");
     let repo = Repo::open(fixture.path()).unwrap();
 
-    let page = repo.history_page(0, 500).unwrap();
+    let page = repo.history_page(&HistoryScope::Head, 0, 500).unwrap();
 
     assert_eq!(page.len(), 2);
     assert_eq!(
@@ -56,5 +56,21 @@ fn a_repo_without_commits_has_an_empty_history() {
     let fixture = TestRepo::new();
     let repo = Repo::open(fixture.path()).unwrap();
 
-    assert!(repo.history_page(0, 500).unwrap().is_empty());
+    assert!(
+        repo.history_page(&HistoryScope::Head, 0, 500)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn the_head_scope_follows_head_not_other_branches() {
+    let fixture = TestRepo::new();
+    fixture.commit("on main");
+    fixture.git(&["checkout", "-q", "-b", "feature/x"]);
+    fixture.commit("on feature");
+    fixture.git(&["checkout", "-q", "main"]);
+    let repo = Repo::open(fixture.path()).unwrap();
+
+    assert_eq!(subjects(&repo, 0, 500), ["on main"]);
 }

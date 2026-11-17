@@ -1,6 +1,9 @@
 import { Service } from '@angular/core';
 
+import type { RepoChanges } from '../refresh/repo-changes';
 import { TauriCommands } from './tauri-commands';
+
+export type { RepoChanges };
 
 /** An open repo, as `git rev-parse` locates it (Rust: `citadelle_git::Repo`). */
 export interface Repo {
@@ -9,6 +12,17 @@ export interface Repo {
   gitDir: string;
   commonDir: string;
 }
+
+/** A repo on the recent repos list (spec §11; Rust: `citadelle_core::RecentRepo`). */
+export interface RecentRepo {
+  /** The working tree root, with forward slashes. */
+  path: string;
+  /** The folder no longer exists: greyed with "Missing" and a Remove entry. */
+  missing: boolean;
+}
+
+/** Where HEAD points, as the branch switcher shows it (spec §18.1; Rust: `citadelle_git::HeadState`). */
+export type HeadState = { kind: 'branch'; name: string } | { kind: 'detached'; sha: string };
 
 /** A ref shown as a chip on a history row (Rust: `citadelle_git::RefChip`). */
 export type RefChip =
@@ -26,8 +40,346 @@ export interface Commit {
   refs: RefChip[];
 }
 
+/** Who authored or committed, and when (Rust: `citadelle_git::Signature`). */
+export interface Signature {
+  name: string;
+  email: string;
+  /** Seconds since the Unix epoch. */
+  time: number;
+}
+
+/** A file card's status letter, as git's `--raw` prints it (Rust: `citadelle_git::FileStatus`). */
+export type FileStatus = 'A' | 'M' | 'D' | 'R' | 'C' | 'T';
+
+/** One line of a hunk (Rust: `citadelle_git::DiffLine`). */
+export interface DiffLine {
+  kind: 'context' | 'added' | 'removed';
+  oldLine: number | null;
+  newLine: number | null;
+  /** The line without its prefix and line ending. */
+  text: string;
+}
+
+/** One hunk of a unified diff (Rust: `citadelle_git::Hunk`). */
+export interface Hunk {
+  /** The `@@ -a,b +c,d @@ …` line. */
+  header: string;
+  lines: DiffLine[];
+}
+
+/** A binary file's sizes in bytes; `null` on the side where it doesn't exist. */
+export interface BinarySizes {
+  oldSize: number | null;
+  newSize: number | null;
+}
+
+/** One changed file of a commit (Rust: `citadelle_git::FileDiff`). */
+export interface FileDiff {
+  status: FileStatus;
+  path: string;
+  /** The path before a rename or copy. */
+  oldPath: string | null;
+  added: number;
+  removed: number;
+  /** Set for a binary file, which shows its header only. */
+  binary: BinarySizes | null;
+  hunks: Hunk[];
+}
+
+/** One commit as the commit details pane shows it (Rust: `citadelle_git::CommitDetails`). */
+export interface CommitDetails {
+  sha: string;
+  /** First parent first. */
+  parents: string[];
+  subject: string;
+  /** The full message, subject included. */
+  message: string;
+  author: Signature;
+  committer: Signature;
+  refs: RefChip[];
+  /** Changed files against the first parent. */
+  files: FileDiff[];
+}
+
+/** Files per zone, for the working-directory row (Rust: `citadelle_git::WorkingDirCounts`). */
+export interface WorkingDirCounts {
+  unstaged: number;
+  staged: number;
+}
+
+/** One of the two halves of the changes pane (Rust: `citadelle_git::Zone`). */
+export type Zone = 'unstaged' | 'staged';
+
+/** One file in a zone: its diff there (Rust: `citadelle_git::ZoneFile`). */
+export interface ZoneFile extends FileDiff {
+  /** An untracked file, shown in Unstaged as an all-added diff. */
+  untracked: boolean;
+}
+
+/**
+ * A file with an unresolved conflict (Rust: `citadelle_git::ConflictedFile`):
+ * its working copy against HEAD, markers and all.
+ */
+export interface ConflictedFile extends FileDiff {
+  /** The conflicts left; at least 1 while any marker remains, 0 once all are gone. */
+  conflicts: number;
+}
+
+/**
+ * Both zones, each sorted by path, and the Conflicted group at the top of
+ * Unstaged (Rust: `citadelle_git::WorkingDirChanges`).
+ */
+export interface WorkingDirChanges {
+  unstaged: ZoneFile[];
+  staged: ZoneFile[];
+  conflicted: ConflictedFile[];
+}
+
+/** The five operations the window shows (spec §24.1; Rust: `OperationKind`). */
+export type OperationKind = 'merge' | 'rebase' | 'cherryPick' | 'revert' | 'am';
+
+/** The operation in progress (Rust: `citadelle_git::Operation`). */
+export interface Operation {
+  kind: OperationKind;
+  /** The branch being merged in (merge) or rebased (rebase). */
+  branch: string | null;
+  /** The branch merged into (merge) or rebased onto (rebase). */
+  onto: string | null;
+  /** The commit picked or reverted, 7 characters. */
+  commit: string | null;
+  step: { current: number; total: number } | null;
+  /** Skip is offered: a rebase, or a cherry-pick or revert sequence. */
+  canSkip: boolean;
+  /** `MERGE_MSG` without its `#` lines; `null` without one, and for `git am`. */
+  message: string | null;
+  /** The commit a rebase stopped at. */
+  stoppedAt: { sha: string; subject: string } | null;
+}
+
+/** A banner button (spec §24.3; Rust: `OperationStep`). */
+export type OperationStep = 'continue' | 'abort' | 'skip';
+
+/**
+ * A hunk to stage or unstage, as the zone drew it, with the lines picked in
+ * it (Rust: `citadelle_git::HunkPick`). The backend refuses a hunk that no
+ * longer reads the same.
+ */
+export interface HunkPick {
+  /** The hunk's index in its file. */
+  index: number;
+  hunk: Hunk;
+  /** Indexes into the hunk's lines; `null` takes the whole hunk. */
+  lines: number[] | null;
+}
+
+/** How the zones sit in the changes pane (Rust: `citadelle_core::ZoneOrientation`). */
+export type ZoneOrientation = 'sideBySide' | 'stacked';
+
+/** The window layout kept in app state (spec §12; Rust: `citadelle_core::Layout`). */
+export interface Layout {
+  /** Divider positions by name, each the share before the divider (0 to 1). */
+  dividers: Record<string, number>;
+  zoneOrientation: ZoneOrientation;
+}
+
+/**
+ * Which commits the history list shows (spec §14; Rust: `citadelle_git::HistoryScope`).
+ * One value the history view is built from; new scopes are new variants.
+ */
+export type HistoryScope = { kind: 'head' } | { kind: 'branch'; name: string };
+
+export interface TreeRef {
+  kind: 'local' | 'remote' | 'tag';
+  name: string;
+  fullName: string;
+  sha: string;
+  current: boolean;
+  ahead: number;
+  behind: number;
+}
+export interface Stash { name: string; sha: string; subject: string }
+export interface BranchTreeSnapshot { refs: TreeRef[]; stashes: Stash[] }
+export interface BranchTreeState { pinned: boolean; width: number; pins: string[] }
+export type TreeWrite = 'checkoutRemote' | 'checkoutTag' | 'deleteTag' | 'applyStash' | 'popStash' | 'dropStash';
+
+/** The default history scope: `git log HEAD`. */
+export const HEAD_SCOPE: HistoryScope = { kind: 'head' };
+
 /** Commits per history page (spec §3); matches `HISTORY_PAGE_SIZE` in the app crate. */
 export const HISTORY_PAGE_SIZE = 500;
+
+import type { Theme } from '../theme';
+
+export type { Theme };
+
+/** The effective `[settings]` (Rust: `citadelle_core::Settings`). */
+export interface Settings {
+  theme: Theme;
+  aiActions: boolean;
+}
+
+/** Where an action shows (spec §6.2; Rust: `citadelle_core::Place`). */
+/** null launches an action by its shortcut, independently of places. */
+export type LaunchPlace = Place | null;
+
+export type Place = 'toolbar' | 'palette' | 'commit' | 'working' | 'file' | 'branch' | 'commit-box';
+
+/** One value asked for before a run (spec §6.4; Rust: `citadelle_core::Input`). */
+export type Input = { name: string; title: string | null } & (
+  | { type: 'text'; default: string | null }
+  | { type: 'choice'; options: string[]; default: string | null }
+  | { type: 'checkbox'; value: string; default: boolean }
+  | { type: 'branch'; default: string | null }
+);
+
+/** `confirm = true` or a message (Rust: `citadelle_core::Confirm`). */
+export type Confirm = { kind: 'yes' } | { kind: 'message'; message: string };
+
+/** What the input dialog gives, by input name: a checkbox is ticked or not (Rust: `InputValues`). */
+export type InputValues = Record<string, string | boolean>;
+
+/** An effective action (Rust: `citadelle_core::Action`); later slices use more of it. */
+export interface Action {
+  id: string;
+  layer: 'builtIn' | 'user' | 'repo';
+  overriddenBy: Action['layer'][];
+  fieldSources: Record<string, Action['layer']>;
+  entryLine: number | null;
+  label: string;
+  description: string | null;
+  command: string;
+  places: Place[];
+  multi: boolean;
+  inputs: Input[];
+  confirm: Confirm | null;
+  icon: string | null;
+  shortcut: string | null;
+  shortcutWarning?: string | null;
+  enabled: boolean;
+  /** `"message"`: stdout replaces the commit box text (spec §17.3). */
+  output: 'log' | 'message';
+  timeout: number | null;
+  ai: boolean;
+  /** It comes from an untrusted or ignored repo file: greyed, with a `repo` tag (spec §8). */
+  untrusted: boolean;
+}
+
+/** What fills an action's variables (Rust: `citadelle_core::Selection`). */
+export type Selection =
+  | { kind: 'nothing' }
+  /** Oldest first, the order `${shas}` expands in. */
+  | { kind: 'commits'; shas: string[] }
+  /** In list order; `sha` is the commit they show in, `null` in the working directory. */
+  | { kind: 'files'; files: string[]; sha: string | null }
+  /** The branch right-clicked, not the current one. */
+  | { kind: 'branch'; branch: string };
+
+/** An action as a place shows it for the current selection (Rust: `PlacedAction`). */
+export interface PlacedAction extends Action {
+  /** The resolved command, when it can run for the selection. */
+  resolved: string | null;
+  /** Why it can't (spec §6.5), apart from another run going. */
+  greyed: string | null;
+}
+
+/** What the backend ran (Rust: `RunStarted`). */
+export interface RunStarted {
+  command: string;
+  /** The repo folder. */
+  repo: string;
+}
+
+export interface OutputLine {
+  stream: 'stdout' | 'stderr';
+  text: string;
+}
+
+/** A batch of a run's output (Rust: `RunOutput`). */
+export interface RunOutput {
+  runId: number;
+  lines: OutputLine[];
+}
+
+/** How a run ended (Rust: `citadelle_git::run::RunOutcome`). */
+export type RunOutcome =
+  { kind: 'exited'; code: number } | { kind: 'timedOut'; seconds: number } | { kind: 'cancelled' };
+
+/** A sign-in hint (spec §9.5; Rust: `SignInHint`). */
+export interface SignInHint {
+  kind: 'ssh' | 'https';
+  text: string;
+}
+
+/** A run's end (Rust: `RunEnded`). */
+export interface RunEnded {
+  runId: number;
+  outcome: RunOutcome;
+  durationMs: number;
+  /** The last 3 lines of stderr. */
+  stderrTail: string[];
+  hint: SignInHint | null;
+  /** After a cancel, `index.lock` was left behind: offer Remove lock. */
+  indexLockLeft: boolean;
+  /** An `output = "message"` action's stdout, untrimmed; `null` for the others. */
+  message: string | null;
+}
+
+/** A config file that fails to load, with the shared error text (spec §5.5). */
+export interface ConfigFileError {
+  file: string;
+  message: string;
+}
+
+/** The config as the backend has it after every load (Rust: `ConfigView`). */
+export interface ConfigView {
+  settings: Settings;
+  actions: Action[];
+  errors: ConfigFileError[];
+  warnings: string[];
+  /** The open repo's repo file in effect, when there is one (spec §8). */
+  repoFile: RepoFileView | null;
+}
+
+/** Where a repo file stands (spec §8; Rust: `citadelle_core::Trust`). */
+export type Trust = 'trusted' | 'untrusted' | 'ignored';
+
+/** The repo file in effect (Rust: `RepoFileView`). */
+export interface RepoFileView {
+  trust: Trust;
+  /** The hash of the version in effect; Trust and Ignore name it. */
+  hash: string;
+  /** The actions it defines, overrides included. */
+  actionCount: number;
+}
+
+/** One action of the repo file in the trust review (Rust: `citadelle_core::ReviewAction`). */
+export interface ReviewAction {
+  id: string;
+  label: string;
+  /** The full command, inherited when not overridden; null if its target was removed. */
+  command: string | null;
+  isOverride: boolean;
+}
+
+/** One line of the diff against the latest trusted version (Rust: `citadelle_core::DiffLine`). */
+export interface ReviewDiffLine {
+  kind: 'same' | 'removed' | 'added';
+  text: string;
+}
+
+/** The trust review of the repo file in effect (Rust: `ReviewView`). */
+export interface TrustReviewView {
+  hash: string;
+  actions: ReviewAction[];
+  /** Against the latest trusted version, when there is one. */
+  diff: ReviewDiffLine[] | null;
+}
+
+/** One batch of watcher changes in the repo at `root` (Rust: `RepoChanged`). */
+export interface RepoChanged {
+  root: string;
+  changes: RepoChanges;
+}
 
 /** The startup git check (spec §3). */
 export type GitCheck = { ok: true; version: string } | { ok: false; message: string };
@@ -40,11 +392,116 @@ export type GitCheck = { ok: true; version: string } | { ok: false; message: str
  */
 @Service({ factory: () => new TauriCommands() })
 export abstract class Commands {
+  abstract branchTree(): Promise<BranchTreeSnapshot>;
+  abstract treeWrite(action: TreeWrite, name: string): Promise<void>;
+  abstract loadBranchTreeState(root: string): Promise<BranchTreeState>;
+  abstract saveBranchTreeState(root: string, value: BranchTreeState): Promise<void>;
   abstract checkGit(): Promise<GitCheck>;
   /** Opens the repo holding `path`; it becomes the open repo. */
   abstract openRepo(path: string): Promise<Repo>;
-  /** One page (`HISTORY_PAGE_SIZE` commits) of the open repo's HEAD history, from commit `skip` on. */
-  abstract historyPage(skip: number): Promise<Commit[]>;
+  /** The recent repos from app state, most recent first, missing ones marked (spec §11). */
+  abstract recentRepos(): Promise<RecentRepo[]>;
+  /** Takes a repo off the recent repos list. */
+  abstract forgetRepo(path: string): Promise<void>;
+  /** The open repo's current branch, or the commit a detached HEAD is at. */
+  abstract headState(): Promise<HeadState>;
+  /** Checks out a local branch with `git switch` (spec §18.1); rejects with git's message. */
+  abstract switchBranch(branch: string): Promise<void>;
+  /** One page (`HISTORY_PAGE_SIZE` commits) of the open repo's history in `scope`, from commit `skip` on. */
+  abstract historyPage(scope: HistoryScope, skip: number): Promise<Commit[]>;
+  /** How many files sit in each zone of the open repo. */
+  abstract workingDirCounts(): Promise<WorkingDirCounts>;
+  /** One commit of the open repo: its header and file diffs (spec §15). */
+  abstract commitDetails(sha: string): Promise<CommitDetails>;
+  /** Both zones of the open repo's changes pane (spec §16.1). */
+  abstract workingDirChanges(): Promise<WorkingDirChanges>;
+  /** `git add` of whole files. */
+  abstract stageFiles(paths: string[]): Promise<void>;
+  /** `git restore --staged` of whole files (a rename passes both paths). */
+  abstract unstageFiles(paths: string[]): Promise<void>;
+  abstract stageAll(): Promise<void>;
+  abstract unstageAll(): Promise<void>;
+  /** Stages hunks or lines of one Unstaged file through `git apply --cached`. */
+  abstract stageHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void>;
+  /** Unstages hunks or lines of one Staged file. */
+  abstract unstageHunks(path: string, oldPath: string | null, picks: HunkPick[]): Promise<void>;
+  /** Commits the Staged zone with `message` through `git commit -F` (spec §17.1). */
+  abstract commit(message: string): Promise<void>;
+  /**
+   * Discards whole Unstaged files (spec §16.4): untracked ones to the Recycle
+   * Bin, tracked ones through `git restore`.
+   */
+  abstract discardFiles(paths: string[]): Promise<void>;
+  /** Discards hunks or lines of one Unstaged file: the reverse patch on the working tree. */
+  abstract discardHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void>;
+  /** The window layout from app state. */
+  abstract loadLayout(): Promise<Layout>;
+  abstract saveLayout(layout: Layout): Promise<void>;
+  /** Loads the config files and starts watching them. */
+  abstract loadConfig(): Promise<ConfigView>;
+  /** Calls `listener` with the new config after every reload; resolves to an unsubscribe. */
+  abstract onConfigChanged(listener: (view: ConfigView) => void): Promise<() => void>;
+  /** Calls `listener` with every batch of changes the open repo's watcher sees (spec §23.1). */
+  abstract onRepoChanged(listener: (changed: RepoChanged) => void): Promise<() => void>;
+  /** Saves `[settings] theme`; the change comes back through `onConfigChanged`. */
+  abstract setTheme(theme: Theme): Promise<void>;
+  abstract setAiActions(enabled: boolean): Promise<void>;
+  /** Read-only resolution of any effective action, even off or untrusted. Never a run path. */
+  abstract actionDetail(id: string, selection: Selection): Promise<PlacedAction>;
+  /** Null opens the user file; an id opens its latest applied file entry. */
+  abstract openConfigFile(id: string | null): Promise<void>;
+  /** The trust review of the open repo's repo file; `null` when there is nothing to review. */
+  abstract repoFileReview(): Promise<TrustReviewView | null>;
+  /** Trusts the repo file version `hash`; rejects when the file changed since the review. */
+  abstract trustRepoFile(hash: string): Promise<void>;
+  /** Ignores the repo file version `hash`; rejects when the file changed since the review. */
+  abstract ignoreRepoFile(hash: string): Promise<void>;
+  /** The `place` actions in place order, resolved for `selection` or greyed out. */
+  abstract placeActions(place: LaunchPlace, selection: Selection): Promise<PlacedAction[]>;
+  /** The `commit-box` actions, resolved or greyed out (the window adds "Nothing staged"). */
+  abstract commitBoxActions(): Promise<PlacedAction[]>;
+  /**
+   * The command the action `id` of `place` runs for `selection` with these
+   * input values (the input dialog's live command); rejects with the
+   * greyed-out reason.
+   */
+  abstract resolveCommand(
+    place: LaunchPlace,
+    id: string,
+    selection: Selection,
+    values: InputValues,
+  ): Promise<string>;
+  /**
+   * Starts the action `id` of `place` as run `runId`, its inputs filled from
+   * `values`; its output and end arrive through `onRunOutput` and
+   * `onRunEnded`. Rejects when it can't start.
+   */
+  abstract startRun(
+    runId: number,
+    place: LaunchPlace,
+    id: string,
+    selection: Selection,
+    values: InputValues,
+  ): Promise<RunStarted>;
+  /** The open repo's local branch names, A to Z (a `branch` input's picker). */
+  abstract localBranches(): Promise<string[]>;
+  /** Kills the run going; it ends as cancelled. */
+  abstract cancelRun(): Promise<void>;
+  /** The operation in progress in the open repo (spec ?24). */
+  abstract operation(): Promise<Operation | null>;
+  /** Starts a banner step through the one-run slot and Run log. */
+  abstract startOperationRun(
+    runId: number,
+    step: OperationStep,
+    message: string,
+  ): Promise<RunStarted>;
+  abstract markResolved(path: string): Promise<void>;
+  abstract openFile(path: string): Promise<void>;
+  /** Removes the open repo's leftover `index.lock`. */
+  abstract removeIndexLock(): Promise<void>;
+  abstract onRunOutput(listener: (output: RunOutput) => void): Promise<() => void>;
+  abstract onRunEnded(listener: (ended: RunEnded) => void): Promise<() => void>;
+  abstract copyText(text: string): Promise<void>;
   /** The folder picker; `null` when the user cancels. */
   abstract pickFolder(): Promise<string | null>;
   abstract minimizeWindow(): Promise<void>;
