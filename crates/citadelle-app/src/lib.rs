@@ -3,6 +3,7 @@
 
 mod config;
 mod files;
+mod launch;
 mod runs;
 mod watcher;
 mod window;
@@ -16,7 +17,7 @@ use citadelle_git::{
 };
 use config::{Config, ConfigView, ReviewView};
 use runs::{InputValues, PlacedAction, RunStarted, Runs};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use watcher::RepoWatch;
 
 #[tauri::command]
@@ -146,6 +147,13 @@ async fn open_repo(
     })
     .await?;
     Ok(repo)
+}
+
+/// The path the app was started on (`citadelle-app <path>`, spec §28.2),
+/// once: the frontend opens it instead of the most recent repo.
+#[tauri::command]
+fn launch_path(launch: State<'_, launch::LaunchPath>) -> Option<String> {
+    launch.0.lock().unwrap().take()
 }
 
 /// The recent repos from app state, most recent first, missing ones marked (spec §11).
@@ -590,10 +598,26 @@ async fn save_layout(layout: Layout) -> Result<(), String> {
 }
 
 pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    let started_on = std::env::current_dir()
+        .ok()
+        .and_then(|cwd| launch::requested_path(&args, &cwd));
     tauri::Builder::default()
+        // First, so a second launch hands its path to this one and exits
+        // before anything else starts (spec §28.2).
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            if let Some(path) = launch::requested_path(&args, std::path::Path::new(&cwd)) {
+                let _ = app.emit(launch::OPEN_PATH_EVENT, path);
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .setup(|app| Ok(window::setup(app)?))
         .plugin(tauri_plugin_dialog::init())
         .manage(OpenRepo::default())
+        .manage(launch::LaunchPath(Mutex::new(started_on)))
         .manage(Arc::new(files::OpenFiles::default()))
         .manage(Config::new(state_path()))
         .manage(Writes::default())
@@ -602,6 +626,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             check_git,
             open_repo,
+            launch_path,
             recent_repos,
             forget_repo,
             head_state,

@@ -13,7 +13,7 @@ use crate::model::{
 use crate::shortcut;
 
 /// Icon names `icon =` accepts (spec §13.4).
-const ICONS: &[&str] = &[
+pub(crate) const ICONS: &[&str] = &[
     "fetch", "pull", "push", "branch", "commit", "merge", "rebase", "stash", "tag", "stage",
     "unstage", "discard", "file", "repo", "search", "run", "shield", "warning", "copy", "undo",
     "edit", "ai", "sparkles", "history", "settings", "sun", "moon", "chevron", "check", "close",
@@ -23,7 +23,7 @@ const ICONS: &[&str] = &[
 /// Variables every command may use, whatever its place (spec §6.2, §6.3).
 const BUILT_IN_VARIABLES: &[&str] = &["repo", "head", "sha", "shas", "file", "files", "branch"];
 
-const ACTION_KEYS: &[&str] = &[
+pub(crate) const ACTION_KEYS: &[&str] = &[
     "id",
     "label",
     "description",

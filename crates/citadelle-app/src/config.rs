@@ -384,13 +384,4 @@ fn read(path: &Path) -> Option<Option<Vec<u8>>> {
     None
 }
 
-/// `%APPDATA%\Citadelle` (spec §5.1); elsewhere, the XDG config folder. The
-/// user file and app state live here.
-pub(crate) fn user_folder() -> PathBuf {
-    let base = std::env::var_os("APPDATA")
-        .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
-        .unwrap_or_default();
-    base.join("Citadelle")
-}
+pub(crate) use citadelle_core::user_folder;

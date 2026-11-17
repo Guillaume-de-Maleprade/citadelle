@@ -52,6 +52,14 @@ export class TauriCommands implements Commands {
     return invoke<Repo>('open_repo', { path });
   }
 
+  launchPath(): Promise<string | null> {
+    return invoke<string | null>('launch_path');
+  }
+
+  onOpenPath(listener: (path: string) => void): Promise<() => void> {
+    return listen<string>('open-path', (event) => listener(event.payload));
+  }
+
   recentRepos(): Promise<RecentRepo[]> {
     return invoke<RecentRepo[]>('recent_repos');
   }

@@ -63,6 +63,7 @@ describe('RepoStore', () => {
     expect(mock.calls).toEqual([
       'checkGit',
       'recentRepos',
+      'launchPath',
       'pickFolder',
       'openRepo C:/code/citadelle/src',
       'historyPage head 0',
@@ -112,6 +113,29 @@ describe('RepoStore', () => {
       expect(store.toast()).toBe('Not a Git repo: C:/code/unrepo');
     });
 
+    it('opens the path the app was started on instead of the most recent repo (spec §28.2)', async () => {
+      mock.repos.set('C:/code/citadelle', REPO);
+      mock.repos.set('C:\\code\\other', { ...REPO, root: 'C:/code/other' });
+      mock.recent = [{ path: 'C:/code/citadelle', missing: false }];
+      mock.launch = 'C:\\code\\other';
+
+      await store.start();
+
+      expect(store.repo()?.root).toBe('C:/code/other');
+      expect(mock.calls).not.toContain('openRepo C:/code/citadelle');
+    });
+
+    it('shows the toast and opens nothing else when the path it was started on is not a repo', async () => {
+      mock.repos.set('C:/code/citadelle', REPO);
+      mock.recent = [{ path: 'C:/code/citadelle', missing: false }];
+      mock.launch = 'C:/code/unrepo';
+
+      await store.start();
+
+      expect(store.repo()).toBeNull();
+      expect(store.toast()).toBe('Not a Git repo: C:/code/unrepo');
+    });
+
     it('opens nothing when git is missing', async () => {
       mock.gitCheck = { ok: false, message: 'Git was not found' };
       mock.repos.set('C:/code/citadelle', REPO);
@@ -122,6 +146,20 @@ describe('RepoStore', () => {
       expect(store.repo()).toBeNull();
       expect(mock.calls).toEqual(['checkGit']);
     });
+  });
+
+  it('switches to the repo a later `citadelle <path>` forwards (spec §28.2)', async () => {
+    mock.repos.set('C:/code/citadelle', REPO);
+    mock.repos.set('C:/code/other', { ...REPO, root: 'C:/code/other' });
+    mock.recent = [{ path: 'C:/code/citadelle', missing: false }];
+    await store.start();
+    expect(store.repo()?.root).toBe('C:/code/citadelle');
+
+    mock.emitOpenPath('C:/code/other');
+    // The mock answers on microtasks: one macrotask lets the switch finish.
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(store.repo()?.root).toBe('C:/code/other');
   });
 
   it('opens a recent repo by its path and moves it to the top of the list', async () => {
@@ -183,7 +221,7 @@ describe('RepoStore', () => {
     await store.openFolder();
 
     expect(store.repo()).toBeNull();
-    expect(mock.calls).toEqual(['checkGit', 'recentRepos', 'pickFolder']);
+    expect(mock.calls).toEqual(['checkGit', 'recentRepos', 'launchPath', 'pickFolder']);
   });
 
   it('opens nothing before the git check has answered', async () => {

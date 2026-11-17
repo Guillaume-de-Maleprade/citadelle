@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/citadelle-core", "crates/citadelle-git", "crates/citadelle-app"]
+members = ["crates/citadelle-core", "crates/citadelle-git", "crates/citadelle-app", "crates/citadelle-cli"]
 
 [workspace.package]
 edition = "2024"

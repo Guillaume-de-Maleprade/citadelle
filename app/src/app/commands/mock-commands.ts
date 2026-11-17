@@ -153,11 +153,19 @@ export class MockCommands implements Commands {
   markResolvedError: string | null = null;
   /** When set, `workingDirChanges` fails with this message. */
   changesError: string | null = null;
+  /** What `launchPath` answers, once. */
+  launch: string | null = null;
+  private openPathListeners: ((path: string) => void)[] = [];
   private configListeners: ((view: ConfigView) => void)[] = [];
   private repoListeners: ((changed: RepoChanged) => void)[] = [];
   private outputListeners: ((output: RunOutput) => void)[] = [];
   private endedListeners: ((ended: RunEnded) => void)[] = [];
   calls: string[] = [];
+
+  /** Acts as a second launch: forwards a path to the running app. */
+  emitOpenPath(path: string): void {
+    for (const listener of this.openPathListeners) listener(path);
+  }
 
   /** Acts as the watcher: sends every listener a reloaded config. */
   emitConfig(view: ConfigView): void {
@@ -365,6 +373,18 @@ export class MockCommands implements Commands {
       ...this.recent.filter((r) => r.path !== repo.root),
     ];
     return repo;
+  }
+
+  async launchPath(): Promise<string | null> {
+    this.calls.push('launchPath');
+    const path = this.launch;
+    this.launch = null;
+    return path;
+  }
+
+  async onOpenPath(listener: (path: string) => void): Promise<() => void> {
+    this.openPathListeners.push(listener);
+    return () => (this.openPathListeners = this.openPathListeners.filter((l) => l !== listener));
   }
 
   async recentRepos(): Promise<RecentRepo[]> {

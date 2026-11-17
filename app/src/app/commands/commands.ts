@@ -399,6 +399,10 @@ export abstract class Commands {
   abstract checkGit(): Promise<GitCheck>;
   /** Opens the repo holding `path`; it becomes the open repo. */
   abstract openRepo(path: string): Promise<Repo>;
+  /** The path the app was started on (`citadelle <path>`, spec §28.2), once; `null` without one. */
+  abstract launchPath(): Promise<string | null>;
+  /** Calls `listener` with the path a later `citadelle <path>` forwards to the running app. */
+  abstract onOpenPath(listener: (path: string) => void): Promise<() => void>;
   /** The recent repos from app state, most recent first, missing ones marked (spec §11). */
   abstract recentRepos(): Promise<RecentRepo[]>;
   /** Takes a repo off the recent repos list. */

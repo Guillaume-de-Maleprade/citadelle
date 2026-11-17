@@ -92,15 +92,23 @@ export class RepoStore {
   }
 
   /**
-   * Startup (spec §11): the git check, then the most recent repo reopens if
-   * it still exists; otherwise the empty state shows the recent repos.
+   * Startup (spec §11, §28.2): the git check, then the path the app was
+   * started on, or else the most recent repo if it still exists; otherwise
+   * the empty state shows the recent repos. A path a later launch forwards
+   * switches the window to that repo.
    */
   async start(): Promise<void> {
+    void this.commands.onOpenPath((path) => void this.openPath(path));
     const check = await this.commands.checkGit();
     this.gitProblem.set(check.ok ? null : check.message);
     this.gitChecked.set(true);
     if (!check.ok) return;
     await this.loadRecent();
+    const launch = await this.commands.launchPath().catch(() => null);
+    if (launch !== null) {
+      if (!this.repo()) await this.openPath(launch);
+      return;
+    }
     const last = this.recent()[0];
     if (last && !last.missing && !this.repo()) await this.openPath(last.path);
   }
