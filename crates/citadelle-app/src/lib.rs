@@ -3,7 +3,7 @@
 
 use std::sync::Mutex;
 
-use citadelle_git::{Commit, Repo};
+use citadelle_git::{Commit, HistoryScope, Repo};
 use tauri::State;
 
 /// History pages hold 500 commits (spec §3).
@@ -47,12 +47,16 @@ async fn open_repo(path: String, open: State<'_, OpenRepo>) -> Result<Repo, Stri
     Ok(repo)
 }
 
-/// One page of the open repo's HEAD history, from commit `skip` on.
+/// One page of the open repo's history in `scope`, from commit `skip` on.
 #[tauri::command]
-async fn history_page(skip: usize, open: State<'_, OpenRepo>) -> Result<Vec<Commit>, String> {
+async fn history_page(
+    scope: HistoryScope,
+    skip: usize,
+    open: State<'_, OpenRepo>,
+) -> Result<Vec<Commit>, String> {
     let repo = open.get()?;
     blocking(move || {
-        repo.history_page(skip, HISTORY_PAGE_SIZE)
+        repo.history_page(&scope, skip, HISTORY_PAGE_SIZE)
             .map_err(|error| error.to_string())
     })
     .await

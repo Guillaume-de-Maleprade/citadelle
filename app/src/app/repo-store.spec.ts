@@ -32,7 +32,7 @@ describe('RepoStore', () => {
     expect(store.repoName()).toBe('citadelle');
     expect(store.commits()).toHaveLength(500);
     expect(store.commits()[0].subject).toBe('commit 0');
-    expect(mock.calls).toEqual(['checkGit', 'pickFolder', 'openRepo C:/code/citadelle/src', 'historyPage 0']);
+    expect(mock.calls).toEqual(['checkGit', 'pickFolder', 'openRepo C:/code/citadelle/src', 'historyPage head 0']);
   });
 
   it('shows a toast and keeps the current repo when the folder is not a repo', async () => {

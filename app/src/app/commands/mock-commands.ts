@@ -1,4 +1,4 @@
-import { Commands, Commit, GitCheck, HISTORY_PAGE_SIZE, Repo } from './commands';
+import { Commands, Commit, GitCheck, HISTORY_PAGE_SIZE, HistoryScope, Repo } from './commands';
 
 /**
  * An in-memory `Commands` for tests (spec §10.1): set the fields to shape what
@@ -28,8 +28,8 @@ export class MockCommands implements Commands {
     return repo;
   }
 
-  async historyPage(skip: number): Promise<Commit[]> {
-    this.calls.push(`historyPage ${skip}`);
+  async historyPage(scope: HistoryScope, skip: number): Promise<Commit[]> {
+    this.calls.push(`historyPage ${scope.kind} ${skip}`);
     if (this.historyError) throw this.historyError;
     return this.history.slice(skip, skip + HISTORY_PAGE_SIZE);
   }

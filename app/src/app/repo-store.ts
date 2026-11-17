@@ -1,6 +1,6 @@
 import { Service, computed, inject, signal } from '@angular/core';
 
-import { Commands, Commit, Repo } from './commands/commands';
+import { Commands, Commit, HEAD_SCOPE, HistoryScope, Repo } from './commands/commands';
 
 /** The window's state: the git check, the open repo and its history (spec §11). */
 @Service()
@@ -12,6 +12,8 @@ export class RepoStore {
   /** Set when git is missing or too old; the window then opens no repo (spec §3). */
   readonly gitProblem = signal<string | null>(null);
   readonly repo = signal<Repo | null>(null);
+  /** The one value the history list is built from (spec §14); `HEAD` for now. */
+  readonly scope = signal<HistoryScope>(HEAD_SCOPE);
   readonly commits = signal<Commit[]>([]);
   /** The latest failure, shown as a toast. */
   readonly toast = signal<string | null>(null);
@@ -39,7 +41,7 @@ export class RepoStore {
       this.repo.set(await this.commands.openRepo(path));
       this.commits.set([]);
       this.toast.set(null);
-      this.commits.set(await this.commands.historyPage(0));
+      this.commits.set(await this.commands.historyPage(this.scope(), 0));
     } catch (message) {
       this.toast.set(String(message));
     }
