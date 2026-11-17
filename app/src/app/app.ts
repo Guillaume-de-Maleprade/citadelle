@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject } from '@angular/core';
 
 import { CommitDetailsPane } from './commit-details/commit-details';
+import { ConfigStore } from './config-store';
 import { HistoryList } from './history-list/history-list';
 import { Icon } from './icon/icon';
 import { RepoStore } from './repo-store';
@@ -11,7 +12,12 @@ import { TitleBar } from './title-bar/title-bar';
   selector: 'app-root',
   imports: [TitleBar, HistoryList, CommitDetailsPane, Icon],
   template: `
-    <app-title-bar [repoName]="store.repoName()" (openFolder)="store.openFolder()" />
+    <app-title-bar
+      [repoName]="store.repoName()"
+      [theme]="config.theme()"
+      (openFolder)="store.openFolder()"
+      (toggleTheme)="config.toggleTheme()"
+    />
     <main class="body">
       @if (store.gitProblem(); as problem) {
         <section class="card message" role="alert">{{ problem }}</section>
@@ -39,14 +45,32 @@ import { TitleBar } from './title-bar/title-bar';
         </section>
       }
     </main>
-    @if (store.toast(); as toast) {
-      <div class="toast" role="status">
-        <span>{{ toast }}</span>
-        <button type="button" aria-label="Dismiss" (click)="store.dismissToast()">
-          <app-icon name="close" />
-        </button>
-      </div>
-    }
+    <div class="toasts">
+      @for (error of config.errors(); track error.file) {
+        <div class="toast" role="alert">
+          <div class="toast-body">
+            <strong>Config error</strong>
+            <pre>{{ error.message }}</pre>
+          </div>
+        </div>
+      }
+      @if (config.saveError(); as message) {
+        <div class="toast" role="alert">
+          <pre class="toast-body">{{ message }}</pre>
+          <button type="button" aria-label="Dismiss" (click)="config.dismissSaveError()">
+            <app-icon name="close" />
+          </button>
+        </div>
+      }
+      @if (store.toast(); as toast) {
+        <div class="toast" role="status">
+          <span class="toast-body">{{ toast }}</span>
+          <button type="button" aria-label="Dismiss" (click)="store.dismissToast()">
+            <app-icon name="close" />
+          </button>
+        </div>
+      }
+    </div>
   `,
   styles: `
     :host {
@@ -78,19 +102,38 @@ import { TitleBar } from './title-bar/title-bar';
       color: var(--warn);
       font-size: 15px;
     }
-    .toast {
+    .toasts {
       position: fixed;
       right: 16px;
       bottom: 16px;
       display: flex;
-      align-items: center;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .toast {
+      display: flex;
+      align-items: flex-start;
       gap: 12px;
-      max-width: 420px;
+      max-width: 520px;
       padding: 10px 14px;
       border-radius: var(--radius-lg);
       border-left: 4px solid var(--del-text);
       background: var(--panel);
       box-shadow: var(--shadow);
+    }
+    .toast-body {
+      min-width: 0;
+    }
+    pre {
+      margin: 4px 0 0;
+      font: 12px var(--mono);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    pre.toast-body {
+      margin: 0;
+      font-family: var(--font);
     }
     .toast button {
       display: inline-flex;
@@ -104,8 +147,10 @@ import { TitleBar } from './title-bar/title-bar';
 })
 export class App implements OnInit {
   protected readonly store = inject(RepoStore);
-  // Applies the app default theme to the document from the first frame on.
+  // Applies the app default theme to the document from the first frame on;
+  // ConfigStore then sets the one from [settings].
   protected readonly theme = inject(ThemeStore);
+  protected readonly config = inject(ConfigStore);
 
   /** What the right side says when no single commit is selected. */
   protected readonly detailsPlaceholder = computed(() => {
@@ -120,5 +165,6 @@ export class App implements OnInit {
 
   ngOnInit(): void {
     void this.store.start();
+    void this.config.start();
   }
 }

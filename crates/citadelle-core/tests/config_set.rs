@@ -1,0 +1,347 @@
+//! The three layers through `ConfigSet` (spec §5.3, §5.5).
+
+use citadelle_core::{Action, ConfigErrorKind, ConfigSet, Layer, Place, Settings, Theme};
+
+const USER: &str = "C:/Users/me/AppData/Roaming/Citadelle/config.toml";
+const REPO: &str = "C:/code/app/.citadelle.toml";
+
+/// A small built-in layer standing in for §7's.
+fn builtins() -> Vec<Action> {
+    let mut set = ConfigSet::with_builtins(Vec::new());
+    set.load_user(
+        "builtins",
+        Some(
+            r#"
+[[action]]
+id = "push"
+label = "Push"
+command = "git push"
+places = ["toolbar"]
+
+[[action]]
+id = "fetch"
+label = "Fetch"
+command = "git fetch"
+"#,
+        ),
+    )
+    .unwrap();
+    set.actions()
+        .into_iter()
+        .map(|mut action| {
+            action.id = format!("builtin.{}", action.id);
+            action.layer = Layer::BuiltIn;
+            action
+        })
+        .collect()
+}
+
+fn ids(set: &ConfigSet) -> Vec<String> {
+    set.actions().into_iter().map(|a| a.id).collect()
+}
+
+#[test]
+fn missing_files_leave_the_built_ins_and_default_settings() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    set.load_user(USER, None).unwrap();
+    set.load_repo(REPO, None).unwrap();
+
+    assert_eq!(ids(&set), ["builtin.push", "builtin.fetch"]);
+    assert_eq!(
+        set.settings(),
+        Settings {
+            theme: Theme::Dark,
+            ai_actions: false
+        }
+    );
+}
+
+#[test]
+fn reads_settings_from_the_user_file() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    set.load_user(
+        USER,
+        Some("[settings]\ntheme = \"light\"\nai_actions = true\n"),
+    )
+    .unwrap();
+
+    assert_eq!(
+        set.settings(),
+        Settings {
+            theme: Theme::Light,
+            ai_actions: true
+        }
+    );
+}
+
+#[test]
+fn combines_overrides_and_new_actions_in_place_order() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    set.load_user(
+        USER,
+        Some(
+            r#"
+[[action]]
+id = "open-in-code"
+label = "Open in VS Code"
+command = "code ${repo}"
+places = ["toolbar", "palette"]
+
+[[action]]
+id = "builtin.push"
+shortcut = "ctrl+shift+u"
+"#,
+        ),
+    )
+    .unwrap();
+    set.load_repo(
+        REPO,
+        Some(
+            r#"
+[[action]]
+id = "deploy"
+label = "Deploy"
+command = "make deploy"
+
+[[action]]
+id = "open-in-code"
+places = ["palette"]
+"#,
+        ),
+    )
+    .unwrap();
+
+    let actions = set.actions();
+    assert_eq!(
+        ids(&set),
+        ["builtin.push", "builtin.fetch", "open-in-code", "deploy"]
+    );
+    let push = &actions[0];
+    assert_eq!(push.command, "git push");
+    assert_eq!(push.shortcut.as_deref(), Some("ctrl+shift+u"));
+    assert_eq!(push.overridden_by, [Layer::User]);
+    let code = &actions[2];
+    assert_eq!(code.layer, Layer::User);
+    assert_eq!(code.command, "code ${repo}");
+    // A list field is replaced whole, never merged.
+    assert_eq!(code.places, [Place::Palette]);
+    assert_eq!(actions[3].layer, Layer::Repo);
+}
+
+#[test]
+fn a_disabled_built_in_stays_listed_but_off() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    set.load_user(
+        USER,
+        Some("[[action]]\nid = \"builtin.fetch\"\nenabled = false\n"),
+    )
+    .unwrap();
+
+    let fetch = &set.actions()[1];
+    assert_eq!(fetch.id, "builtin.fetch");
+    assert!(!fetch.enabled);
+}
+
+#[test]
+fn a_parse_error_shows_position_line_and_caret() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    let error = set
+        .load_user(USER, Some("[settings]\ntheme = dark\n"))
+        .unwrap_err();
+
+    assert_eq!(error.kind, ConfigErrorKind::Parse);
+    let text = error.to_string();
+    let mut lines = text.lines();
+    assert_eq!(
+        lines.next(),
+        Some("C:/Users/me/AppData/Roaming/Citadelle/config.toml:2:9")
+    );
+    assert_eq!(lines.next(), Some("2 | theme = dark"));
+    assert_eq!(lines.next(), Some("  |         ^"));
+    assert!(lines.next().is_some_and(|message| !message.is_empty()));
+}
+
+#[test]
+fn a_config_error_names_file_line_action_and_field() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    let error = set
+        .load_user(
+            USER,
+            Some("[[action]]\nid = \"push\"\nlabel = \"Push\"\ncommand = \"git push\"\nplaces = [\"sidebar\"]\n"),
+        )
+        .unwrap_err();
+
+    assert_eq!(error.kind, ConfigErrorKind::Config);
+    assert_eq!(
+        error.to_string(),
+        "C:/Users/me/AppData/Roaming/Citadelle/config.toml:5: action \"push\": places: unknown place \"sidebar\""
+    );
+}
+
+#[test]
+fn rejects_the_rules_of_spec_5_and_6() {
+    let cases: &[(&str, &str)] = &[
+        ("tema = 1\n", "1: unknown key \"tema\""),
+        (
+            "[settings]\ncolour = 1\n",
+            "2: settings: unknown key \"colour\"",
+        ),
+        (
+            "[settings]\ntheme = \"blue\"\n",
+            "2: settings: theme: unknown theme \"blue\", expected \"dark\" or \"light\"",
+        ),
+        (
+            "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nlable = \"typo\"\n",
+            "5: action \"a\": lable: unknown field",
+        ),
+        (
+            "[[action]]\nid = \"a\"\nlabel = \"A\"\n",
+            "1: action \"a\": command: a new action needs a command",
+        ),
+        (
+            "[[action]]\nid = \"Bad_Id\"\nlabel = \"A\"\ncommand = \"x\"\n",
+            "2: action \"Bad_Id\": id: ids are lowercase letters, digits and dashes",
+        ),
+        (
+            "[[action]]\nid = \"builtin.nope\"\nenabled = false\n",
+            "2: action \"builtin.nope\": id: no built-in action has this id",
+        ),
+        (
+            "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"echo ${who}\"\n",
+            "4: action \"a\": command: unknown variable \"${who}\"",
+        ),
+        (
+            "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nicon = \"rocket\"\n",
+            "5: action \"a\": icon: unknown icon \"rocket\"",
+        ),
+        (
+            "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\noutput = \"file\"\n",
+            "5: action \"a\": output: expected \"log\" or \"message\"",
+        ),
+        (
+            "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\n\n[[action]]\nid = \"a\"\nlabel = \"B\"\ncommand = \"y\"\n",
+            "7: action \"a\": id: defined twice in this file",
+        ),
+        (
+            "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x ${sha}\"\ninputs = [\n  { name = \"sha\", type = \"text\" },\n]\n",
+            "6: action \"a\": inputs: input \"sha\": the name is a built-in variable",
+        ),
+        (
+            "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\ninputs = [{ name = \"m\", type = \"choice\", options = [\"a\"], default = \"b\" }]\n",
+            "5: action \"a\": inputs: input \"m\": default: \"b\" is not one of the options",
+        ),
+    ];
+    for (text, expected) in cases {
+        let mut set = ConfigSet::with_builtins(builtins());
+        let error = set.load_user(USER, Some(text)).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!("{USER}:{expected}"),
+            "for:\n{text}"
+        );
+    }
+}
+
+#[test]
+fn input_values_are_known_variables() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    set.load_user(
+        USER,
+        Some(
+            r#"
+[[action]]
+id = "reset"
+label = "Reset"
+command = "git reset --${mode} ${sha} ${force}"
+places = ["commit"]
+inputs = [
+  { name = "mode", type = "choice", title = "Reset mode", options = ["soft", "mixed", "hard"], default = "mixed" },
+  { name = "force", type = "checkbox", title = "Force", value = "--force" },
+]
+"#,
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(set.actions()[2].inputs.len(), 2);
+}
+
+#[test]
+fn the_repo_file_cannot_set_settings() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    let error = set
+        .load_repo(REPO, Some("[settings]\ntheme = \"light\"\n"))
+        .unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "C:/code/app/.citadelle.toml:1: settings: the repo file can't set [settings]"
+    );
+}
+
+#[test]
+fn a_broken_file_keeps_its_last_good_version() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    set.load_user(
+        USER,
+        Some("[settings]\ntheme = \"light\"\n\n[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\n"),
+    )
+    .unwrap();
+
+    assert!(set.load_user(USER, Some("[settings\n")).is_err());
+
+    assert_eq!(set.settings().theme, Theme::Light);
+    assert_eq!(ids(&set), ["builtin.push", "builtin.fetch", "a"]);
+    assert!(set.user_error().is_some());
+
+    set.load_user(USER, Some("")).unwrap();
+    assert_eq!(set.user_error(), None);
+    assert_eq!(set.settings().theme, Theme::Dark);
+}
+
+#[test]
+fn a_file_broken_from_the_start_contributes_nothing_while_others_load() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    assert!(set.load_user(USER, Some("[[action]]\nid = 3\n")).is_err());
+    set.load_repo(
+        REPO,
+        Some("[[action]]\nid = \"deploy\"\nlabel = \"Deploy\"\ncommand = \"make\"\n"),
+    )
+    .unwrap();
+
+    assert_eq!(ids(&set), ["builtin.push", "builtin.fetch", "deploy"]);
+}
+
+#[test]
+fn closing_the_repo_forgets_its_file() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    set.load_repo(
+        REPO,
+        Some("[[action]]\nid = \"deploy\"\nlabel = \"Deploy\"\ncommand = \"make\"\n"),
+    )
+    .unwrap();
+    assert!(set.load_repo(REPO, Some("oops")).is_err());
+
+    set.close_repo();
+
+    assert_eq!(ids(&set), ["builtin.push", "builtin.fetch"]);
+    assert_eq!(set.repo_error(), None);
+}
+
+#[test]
+fn a_malformed_shortcut_is_a_warning_and_the_file_still_loads() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    set.load_user(
+        USER,
+        Some("[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nshortcut = \"shift+a\"\n"),
+    )
+    .unwrap();
+
+    assert_eq!(set.actions()[2].shortcut, None);
+    assert_eq!(
+        set.warnings(),
+        [format!(
+            "{USER}:5: action \"a\": shortcut: \"shift+a\" is ignored: needs Ctrl or Alt, or must be F1 to F12"
+        )]
+    );
+}

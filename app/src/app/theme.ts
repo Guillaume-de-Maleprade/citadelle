@@ -2,7 +2,7 @@ import { DOCUMENT, Injectable, effect, inject, signal } from '@angular/core';
 
 export type Theme = 'dark' | 'light';
 
-/** The app default (spec §13.5). Reading `[settings] theme` comes in slice 7. */
+/** The app default (spec §13.5), until `ConfigStore` reads `[settings] theme`. */
 export const DEFAULT_THEME: Theme = 'dark';
 
 /**
