@@ -36,6 +36,13 @@ impl TestRepo {
         self.git(&["commit", "-q", "--allow-empty", "-m", subject]);
     }
 
+    /// Writes a file in the working tree, creating its folders.
+    pub fn write(&self, path: &str, content: &str) {
+        let path = self.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+
     pub fn git(&self, args: &[&str]) -> String {
         let output = Command::new("git")
             .args(args)

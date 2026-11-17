@@ -2,9 +2,10 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::{GitError, HistoryScope};
 use crate::log::{self, Commit};
 use crate::process::{git, run};
+use crate::status::{self, WorkingDirCounts};
+use crate::{GitError, HistoryScope};
 
 /// An open repo, as `git rev-parse` locates it (spec §11).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -70,6 +71,12 @@ impl Repo {
             Err(_) if !self.has_commits()? => Ok(Vec::new()),
             Err(error) => Err(error),
         }
+    }
+
+    /// How many files sit in each zone, for the working-directory row (spec §14).
+    pub fn working_dir_counts(&self) -> Result<WorkingDirCounts, GitError> {
+        let output = run(git(self.root.as_ref()).args(status::ARGS))?;
+        Ok(status::parse_status(&output))
     }
 
     fn has_commits(&self) -> Result<bool, GitError> {

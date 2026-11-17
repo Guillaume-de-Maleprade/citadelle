@@ -3,7 +3,7 @@
 
 use std::sync::Mutex;
 
-use citadelle_git::{Commit, HistoryScope, Repo};
+use citadelle_git::{Commit, HistoryScope, Repo, WorkingDirCounts};
 use tauri::State;
 
 /// History pages hold 500 commits (spec §3).
@@ -62,11 +62,23 @@ async fn history_page(
     .await
 }
 
+/// The counts on the open repo's working-directory row.
+#[tauri::command]
+async fn working_dir_counts(open: State<'_, OpenRepo>) -> Result<WorkingDirCounts, String> {
+    let repo = open.get()?;
+    blocking(move || repo.working_dir_counts().map_err(|error| error.to_string())).await
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(OpenRepo::default())
-        .invoke_handler(tauri::generate_handler![check_git, open_repo, history_page])
+        .invoke_handler(tauri::generate_handler![
+            check_git,
+            open_repo,
+            history_page,
+            working_dir_counts
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Citadelle");
 }
