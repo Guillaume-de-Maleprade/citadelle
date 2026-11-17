@@ -352,6 +352,7 @@ version = "0.1.0"
 dependencies = [
  "citadelle-core",
  "citadelle-git",
+ "notify",
  "notify-debouncer-mini",
  "serde",
  "tauri",

@@ -3,6 +3,7 @@
 
 mod config;
 mod runs;
+mod watcher;
 
 use std::sync::{Arc, Mutex};
 
@@ -13,6 +14,7 @@ use citadelle_git::{
 use config::{Config, ConfigView};
 use runs::{PlacedAction, RunStarted, Runs};
 use tauri::{AppHandle, State};
+use watcher::RepoWatch;
 
 /// History pages hold 500 commits (spec §3).
 const HISTORY_PAGE_SIZE: usize = 500;
@@ -81,10 +83,13 @@ async fn open_repo(
     app: AppHandle,
     open: State<'_, OpenRepo>,
     config: State<'_, Config>,
+    watch: State<'_, RepoWatch>,
 ) -> Result<Repo, String> {
     let repo =
         blocking(move || Repo::open(path.as_ref()).map_err(|error| error.to_string())).await?;
     *open.0.lock().unwrap() = Some(repo.clone());
+    // A fresh watch set on every repo switch (spec §23.1).
+    watch.switch(&app, &repo);
     // Switching repo replaces the repo file and its watch (spec §11, §25).
     let config = config.inner().clone();
     let root = repo.root.clone();
@@ -289,6 +294,7 @@ pub fn run() {
         .manage(Config::new())
         .manage(Writes::default())
         .manage(Runs::default())
+        .manage(RepoWatch::default())
         .invoke_handler(tauri::generate_handler![
             check_git,
             open_repo,
