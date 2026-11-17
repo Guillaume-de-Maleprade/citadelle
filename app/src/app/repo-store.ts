@@ -92,7 +92,7 @@ export class RepoStore {
     this.detailsCache.clear();
     this.select(click(WORKING_DIR));
     this.toast.set(null);
-    await Promise.all([this.loadMore(), this.loadCounts()]);
+    await Promise.all([this.loadMore(), this.refreshCounts()]);
   }
 
   /** Loads the scope's next page, unless one is loading or the history is complete. */
@@ -172,7 +172,8 @@ export class RepoStore {
     }
   }
 
-  private async loadCounts(): Promise<void> {
+  /** Reads the working-directory row's counts again, after a change to the zones. */
+  async refreshCounts(): Promise<void> {
     const generation = this.generation;
     try {
       const counts = await this.commands.workingDirCounts();

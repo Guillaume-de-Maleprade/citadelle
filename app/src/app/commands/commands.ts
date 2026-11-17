@@ -93,6 +93,44 @@ export interface WorkingDirCounts {
   staged: number;
 }
 
+/** One of the two halves of the changes pane (Rust: `citadelle_git::Zone`). */
+export type Zone = 'unstaged' | 'staged';
+
+/** One file in a zone: its diff there (Rust: `citadelle_git::ZoneFile`). */
+export interface ZoneFile extends FileDiff {
+  /** An untracked file, shown in Unstaged as an all-added diff. */
+  untracked: boolean;
+}
+
+/** Both zones, each sorted by path (Rust: `citadelle_git::WorkingDirChanges`). */
+export interface WorkingDirChanges {
+  unstaged: ZoneFile[];
+  staged: ZoneFile[];
+}
+
+/**
+ * A hunk to stage or unstage, as the zone drew it, with the lines picked in
+ * it (Rust: `citadelle_git::HunkPick`). The backend refuses a hunk that no
+ * longer reads the same.
+ */
+export interface HunkPick {
+  /** The hunk's index in its file. */
+  index: number;
+  hunk: Hunk;
+  /** Indexes into the hunk's lines; `null` takes the whole hunk. */
+  lines: number[] | null;
+}
+
+/** How the zones sit in the changes pane (Rust: `citadelle_core::ZoneOrientation`). */
+export type ZoneOrientation = 'sideBySide' | 'stacked';
+
+/** The window layout kept in app state (spec §12; Rust: `citadelle_core::Layout`). */
+export interface Layout {
+  /** Divider positions by name, each the share before the divider (0 to 1). */
+  dividers: Record<string, number>;
+  zoneOrientation: ZoneOrientation;
+}
+
 /**
  * Which commits the history list shows (spec §14; Rust: `citadelle_git::HistoryScope`).
  * One value the history view is built from; new scopes are new variants.
@@ -159,6 +197,21 @@ export abstract class Commands {
   abstract workingDirCounts(): Promise<WorkingDirCounts>;
   /** One commit of the open repo: its header and file diffs (spec §15). */
   abstract commitDetails(sha: string): Promise<CommitDetails>;
+  /** Both zones of the open repo's changes pane (spec §16.1). */
+  abstract workingDirChanges(): Promise<WorkingDirChanges>;
+  /** `git add` of whole files. */
+  abstract stageFiles(paths: string[]): Promise<void>;
+  /** `git restore --staged` of whole files (a rename passes both paths). */
+  abstract unstageFiles(paths: string[]): Promise<void>;
+  abstract stageAll(): Promise<void>;
+  abstract unstageAll(): Promise<void>;
+  /** Stages hunks or lines of one Unstaged file through `git apply --cached`. */
+  abstract stageHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void>;
+  /** Unstages hunks or lines of one Staged file. */
+  abstract unstageHunks(path: string, oldPath: string | null, picks: HunkPick[]): Promise<void>;
+  /** The window layout from app state. */
+  abstract loadLayout(): Promise<Layout>;
+  abstract saveLayout(layout: Layout): Promise<void>;
   /** Loads the config files and starts watching them. */
   abstract loadConfig(): Promise<ConfigView>;
   /** Calls `listener` with the new config after every reload; resolves to an unsubscribe. */

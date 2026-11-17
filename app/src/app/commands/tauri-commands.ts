@@ -10,8 +10,11 @@ import type {
   ConfigView,
   GitCheck,
   HistoryScope,
+  HunkPick,
+  Layout,
   Repo,
   Theme,
+  WorkingDirChanges,
   WorkingDirCounts,
 } from './commands';
 
@@ -39,6 +42,42 @@ export class TauriCommands implements Commands {
 
   commitDetails(sha: string): Promise<CommitDetails> {
     return invoke<CommitDetails>('commit_details', { sha });
+  }
+
+  workingDirChanges(): Promise<WorkingDirChanges> {
+    return invoke<WorkingDirChanges>('working_dir_changes');
+  }
+
+  stageFiles(paths: string[]): Promise<void> {
+    return invoke<void>('stage_files', { paths });
+  }
+
+  unstageFiles(paths: string[]): Promise<void> {
+    return invoke<void>('unstage_files', { paths });
+  }
+
+  stageAll(): Promise<void> {
+    return invoke<void>('stage_all');
+  }
+
+  unstageAll(): Promise<void> {
+    return invoke<void>('unstage_all');
+  }
+
+  stageHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void> {
+    return invoke<void>('stage_hunks', { path, untracked, picks });
+  }
+
+  unstageHunks(path: string, oldPath: string | null, picks: HunkPick[]): Promise<void> {
+    return invoke<void>('unstage_hunks', { path, oldPath, picks });
+  }
+
+  loadLayout(): Promise<Layout> {
+    return invoke<Layout>('load_layout');
+  }
+
+  saveLayout(layout: Layout): Promise<void> {
+    return invoke<void>('save_layout', { layout });
   }
 
   loadConfig(): Promise<ConfigView> {
