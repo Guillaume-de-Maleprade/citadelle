@@ -6,6 +6,8 @@ use crate::builtins;
 use crate::error::ConfigError;
 use crate::model::{Action, Layer, LayerFile, Place, Settings};
 use crate::parse::parse_layer;
+use crate::review::{ReviewAction, TrustReview, line_diff};
+use crate::trust::Trust;
 
 /// One file's slot: its last good version (memory only) and its current error.
 #[derive(Debug, Default)]
@@ -38,6 +40,8 @@ pub struct ConfigSet {
     builtins: Vec<Action>,
     user: Slot,
     repo: Slot,
+    /// The trust of the repo file version in effect; `None` without one.
+    repo_trust: Option<Trust>,
 }
 
 impl Default for ConfigSet {
@@ -57,6 +61,7 @@ impl ConfigSet {
             builtins,
             user: Slot::default(),
             repo: Slot::default(),
+            repo_trust: None,
         }
     }
 
@@ -67,17 +72,77 @@ impl ConfigSet {
         self.user.record(loaded)
     }
 
-    /// Loads the repo file, as `load_user` does.
-    pub fn load_repo(&mut self, file: &str, text: Option<&str>) -> Result<(), ConfigError> {
+    /// Loads the repo file, as `load_user` does, with the trust of this
+    /// version (spec §8). A version that fails keeps the last good one in
+    /// effect with its trust.
+    pub fn load_repo(
+        &mut self,
+        file: &str,
+        text: Option<&str>,
+        trust: Trust,
+    ) -> Result<(), ConfigError> {
         let lower = self.layers_up_to(Layer::User);
         let loaded = parse_layer(file, text.unwrap_or(""), Layer::Repo, &lower);
-        self.repo.record(loaded)
+        self.repo.record(loaded)?;
+        self.repo_trust = text.map(|_| trust);
+        Ok(())
+    }
+
+    /// The trust of the repo file version in effect; `None` when there is none.
+    pub fn repo_trust(&self) -> Option<Trust> {
+        self.repo_trust
+    }
+
+    /// Changes the trust of the repo file version in effect (the user trusted
+    /// or ignored it in the window).
+    pub fn set_repo_trust(&mut self, trust: Trust) {
+        if self.repo_trust.is_some() {
+            self.repo_trust = Some(trust);
+        }
+    }
+
+    /// The trust review of the repo file version in effect, whose text is
+    /// `content`, diffed against `base` (the latest trusted content) when
+    /// there is one. A repo file that fails to load is not offered (spec §8).
+    pub fn repo_review(&self, content: &str, base: Option<&str>) -> Option<TrustReview> {
+        if self.repo.error.is_some() {
+            return None;
+        }
+        let file = self.repo_file()?;
+        let lower = self.layers_up_to(Layer::User);
+        let actions = file
+            .actions
+            .iter()
+            .map(|entry| {
+                let target = lower.iter().find(|action| action.id == entry.id);
+                ReviewAction {
+                    id: entry.id.clone(),
+                    label: entry
+                        .label
+                        .clone()
+                        .or_else(|| target.map(|action| action.label.clone()))
+                        .unwrap_or_default(),
+                    command: entry.command.clone(),
+                    is_override: target.is_some(),
+                }
+            })
+            .collect();
+        Some(TrustReview {
+            actions,
+            diff: base.map(|base| line_diff(base, content)),
+        })
+    }
+
+    /// The repo file version in effect, as it loaded.
+    pub fn repo_file(&self) -> Option<&LayerFile> {
+        self.repo_trust.and(self.repo.good.as_ref())
     }
 
     /// Forgets the repo file, last good version included: switching repo
     /// replaces the repo file (spec §11).
     pub fn close_repo(&mut self) {
         self.repo = Slot::default();
+        self.repo_trust = None;
     }
 
     pub fn user_error(&self) -> Option<&ConfigError> {
@@ -134,7 +199,8 @@ impl ConfigSet {
                 break;
             }
             if let Some(file) = &slot.good {
-                apply(&mut actions, file, layer);
+                let trusted = layer != Layer::Repo || self.repo_trust == Some(Trust::Trusted);
+                apply(&mut actions, file, layer, trusted);
             }
         }
         actions
@@ -143,16 +209,20 @@ impl ConfigSet {
 
 /// Applies one file's entries: an existing id is an override that keeps its
 /// position; a new id is appended. An override whose target has since gone
-/// (the lower file changed) is skipped.
-fn apply(actions: &mut Vec<Action>, file: &LayerFile, layer: Layer) {
+/// (the lower file changed) is skipped. An untrusted file's overrides are
+/// ignored and its new actions marked untrusted (spec §8).
+fn apply(actions: &mut Vec<Action>, file: &LayerFile, layer: Layer, trusted: bool) {
     for entry in &file.actions {
         match actions.iter_mut().find(|action| action.id == entry.id) {
-            Some(action) => {
+            Some(action) if trusted => {
                 action.apply(entry);
                 action.overridden_by.push(layer);
             }
+            Some(_) => {}
             None if entry.label.is_some() && entry.command.is_some() => {
-                actions.push(Action::new(entry, layer));
+                let mut action = Action::new(entry, layer);
+                action.untrusted = !trusted;
+                actions.push(action);
             }
             None => {}
         }

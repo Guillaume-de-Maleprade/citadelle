@@ -21,6 +21,8 @@ import { RunStore, selectionOf } from './runs/run-store';
 import { Toolbar } from './runs/toolbar';
 import { ThemeStore } from './theme';
 import { TitleBar } from './title-bar/title-bar';
+import { TrustBanner } from './trust/trust-banner';
+import { TrustReview } from './trust/trust-review';
 import { ZonesPane } from './zones/zones-pane';
 import { ZonesStore } from './zones/zones-store';
 
@@ -45,6 +47,8 @@ const COMMIT_BOX_DEFAULT = 0.78;
     RunLog,
     ContextMenuView,
     ActionDialog,
+    TrustBanner,
+    TrustReview,
   ],
   host: {
     '(document:keydown.escape)': 'onEscape()',
@@ -62,6 +66,9 @@ const COMMIT_BOX_DEFAULT = 0.78;
         <app-toolbar />
       }
     </app-title-bar>
+    @if (store.repo()) {
+      <app-trust-banner />
+    }
     <main class="body">
       @if (store.gitProblem(); as problem) {
         <section class="card message" role="alert">{{ problem }}</section>
@@ -118,6 +125,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     }
     <app-context-menu />
     <app-action-dialog />
+    <app-trust-review />
     <div class="toasts">
       @for (toast of runs.toasts(); track toast.id) {
         @switch (toast.kind) {

@@ -191,6 +191,8 @@ export interface Action {
   output: 'log' | 'message';
   timeout: number | null;
   ai: boolean;
+  /** It comes from an untrusted or ignored repo file: greyed, with a `repo` tag (spec §8). */
+  untrusted: boolean;
 }
 
 /** What fills an action's variables (Rust: `citadelle_core::Selection`). */
@@ -265,6 +267,43 @@ export interface ConfigView {
   actions: Action[];
   errors: ConfigFileError[];
   warnings: string[];
+  /** The open repo's repo file in effect, when there is one (spec §8). */
+  repoFile: RepoFileView | null;
+}
+
+/** Where a repo file stands (spec §8; Rust: `citadelle_core::Trust`). */
+export type Trust = 'trusted' | 'untrusted' | 'ignored';
+
+/** The repo file in effect (Rust: `RepoFileView`). */
+export interface RepoFileView {
+  trust: Trust;
+  /** The hash of the version in effect; Trust and Ignore name it. */
+  hash: string;
+  /** The actions it defines, overrides included. */
+  actionCount: number;
+}
+
+/** One action of the repo file in the trust review (Rust: `citadelle_core::ReviewAction`). */
+export interface ReviewAction {
+  id: string;
+  label: string;
+  /** The full command it sets; `null` for an override that keeps it. */
+  command: string | null;
+  isOverride: boolean;
+}
+
+/** One line of the diff against the latest trusted version (Rust: `citadelle_core::DiffLine`). */
+export interface ReviewDiffLine {
+  kind: 'same' | 'removed' | 'added';
+  text: string;
+}
+
+/** The trust review of the repo file in effect (Rust: `ReviewView`). */
+export interface TrustReviewView {
+  hash: string;
+  actions: ReviewAction[];
+  /** Against the latest trusted version, when there is one. */
+  diff: ReviewDiffLine[] | null;
 }
 
 /** One batch of watcher changes in the repo at `root` (Rust: `RepoChanged`). */
@@ -325,6 +364,12 @@ export abstract class Commands {
   abstract onRepoChanged(listener: (changed: RepoChanged) => void): Promise<() => void>;
   /** Saves `[settings] theme`; the change comes back through `onConfigChanged`. */
   abstract setTheme(theme: Theme): Promise<void>;
+  /** The trust review of the open repo's repo file; `null` when there is nothing to review. */
+  abstract repoFileReview(): Promise<TrustReviewView | null>;
+  /** Trusts the repo file version `hash`; rejects when the file changed since the review. */
+  abstract trustRepoFile(hash: string): Promise<void>;
+  /** Ignores the repo file version `hash`; rejects when the file changed since the review. */
+  abstract ignoreRepoFile(hash: string): Promise<void>;
   /** The `place` actions in place order, resolved for `selection` or greyed out. */
   abstract placeActions(place: Place, selection: Selection): Promise<PlacedAction[]>;
   /** The `commit-box` actions, resolved or greyed out (the window adds "Nothing staged"). */
