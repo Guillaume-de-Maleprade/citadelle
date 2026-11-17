@@ -6,7 +6,7 @@ use std::fmt;
 use serde::Deserialize;
 
 /// What the user has picked in the window, as far as it fills variables
-/// (spec §6.2). Slice 9 adds files and branches.
+/// (spec §6.2).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum Selection {
@@ -14,6 +14,25 @@ pub enum Selection {
     Nothing,
     /// One or more commits, oldest first (the order `${shas}` expands in).
     Commits { shas: Vec<String> },
+    /// One or more files in list order (`${files}`), with the commit they
+    /// show in; `sha` is `None` in the working directory.
+    Files {
+        files: Vec<String>,
+        sha: Option<String>,
+    },
+    /// The branch right-clicked (`${branch}`), not the current one.
+    Branch { branch: String },
+}
+
+impl Selection {
+    /// Whether several items are selected, and which variables take them.
+    fn plural(&self) -> Option<[&'static str; 2]> {
+        match self {
+            Selection::Commits { shas } if shas.len() > 1 => Some(["sha", "shas"]),
+            Selection::Files { files, .. } if files.len() > 1 => Some(["file", "files"]),
+            _ => None,
+        }
+    }
 }
 
 /// Everything a command can be filled from.
@@ -44,21 +63,18 @@ impl fmt::Display for Greyed {
     }
 }
 
-/// Variables filled from the selection, as opposed to `${repo}` and `${head}`.
-const SELECTION_VARIABLES: [&str; 5] = ["sha", "shas", "file", "files", "branch"];
-
 /// `command` with every `${name}` replaced by its quoted value; plural
 /// variables expand to every value, quoted, separated by spaces. The text
 /// around variables is left as written.
 pub fn resolve(command: &str, multi: bool, context: &Context) -> Result<String, Greyed> {
-    let several = matches!(context.selection, Selection::Commits { shas } if shas.len() > 1);
+    let plural = context.selection.plural();
     let mut resolved = String::with_capacity(command.len());
     let mut rest = command;
     while let Some(start) = rest.find("${") {
         let after = &rest[start + 2..];
         let Some(end) = after.find('}') else { break };
         let name = &after[..end];
-        if several && !multi && SELECTION_VARIABLES.contains(&name) {
+        if !multi && plural.is_some_and(|names| names.contains(&name)) {
             return Err(Greyed::OneItemOnly);
         }
         let values = values(name, context).ok_or_else(|| Greyed::Needs(name.to_owned()))?;
@@ -73,18 +89,21 @@ pub fn resolve(command: &str, multi: bool, context: &Context) -> Result<String, 
 
 /// The values `${name}` takes, or `None` when it can't be filled.
 fn values<'a>(name: &str, context: &Context<'a>) -> Option<Vec<&'a str>> {
-    let shas = match context.selection {
-        Selection::Commits { shas } => shas.as_slice(),
-        Selection::Nothing => &[],
-    };
-    match name {
-        "repo" => Some(vec![context.repo]),
-        "head" => context
+    let all = |values: &'a [String]| values.iter().map(String::as_str).collect::<Vec<_>>();
+    let one = |values: &'a [String]| (values.len() == 1).then(|| all(values));
+    let some = |values: &'a [String]| (!values.is_empty()).then(|| all(values));
+    match (name, context.selection) {
+        ("repo", _) => Some(vec![context.repo]),
+        ("head", _) => context
             .head
             .filter(|head| !head.is_empty())
             .map(|head| vec![head]),
-        "sha" if shas.len() == 1 => Some(vec![shas[0].as_str()]),
-        "shas" if !shas.is_empty() => Some(shas.iter().map(String::as_str).collect()),
+        ("sha", Selection::Commits { shas }) => one(shas),
+        ("shas", Selection::Commits { shas }) => some(shas),
+        ("sha", Selection::Files { sha, .. }) => sha.as_deref().map(|sha| vec![sha]),
+        ("file", Selection::Files { files, .. }) => one(files),
+        ("files", Selection::Files { files, .. }) => some(files),
+        ("branch", Selection::Branch { branch }) => Some(vec![branch.as_str()]),
         _ => None,
     }
 }
@@ -187,6 +206,100 @@ mod tests {
             &ctx(Some("main"), &selection),
         );
         assert_eq!(resolved, Err(Greyed::Needs("name".to_owned())));
+    }
+
+    fn files(files: &[&str], sha: Option<&str>) -> Selection {
+        Selection::Files {
+            files: files.iter().map(|file| file.to_string()).collect(),
+            sha: sha.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn file_takes_the_one_selected_file() {
+        let selection = files(&["src/app.ts"], None);
+        let resolved = resolve("code ${file}", false, &ctx(Some("main"), &selection));
+        assert_eq!(resolved, Ok("code 'src/app.ts'".to_owned()));
+    }
+
+    #[test]
+    fn files_expand_in_list_order() {
+        let selection = files(&["b.ts", "a.ts", "c.ts"], None);
+        let resolved = resolve("git add ${files}", true, &ctx(Some("main"), &selection));
+        assert_eq!(resolved, Ok("git add 'b.ts' 'a.ts' 'c.ts'".to_owned()));
+    }
+
+    #[test]
+    fn several_files_on_an_action_that_is_not_multi_work_on_one_item_only() {
+        let selection = files(&["a.ts", "b.ts"], None);
+        let resolved = resolve("code ${file}", false, &ctx(Some("main"), &selection));
+        assert_eq!(resolved, Err(Greyed::OneItemOnly));
+    }
+
+    #[test]
+    fn a_file_inside_a_commit_fills_sha() {
+        let selection = files(&["a.ts"], Some("abc123"));
+        let resolved = resolve(
+            "git show ${sha}:${file}",
+            false,
+            &ctx(Some("main"), &selection),
+        );
+        assert_eq!(resolved, Ok("git show 'abc123':'a.ts'".to_owned()));
+    }
+
+    #[test]
+    fn a_file_in_the_working_directory_leaves_sha_unfilled() {
+        let selection = files(&["a.ts"], None);
+        let resolved = resolve(
+            "git show ${sha}:${file}",
+            false,
+            &ctx(Some("main"), &selection),
+        );
+        assert_eq!(resolved, Err(Greyed::Needs("sha".to_owned())));
+    }
+
+    #[test]
+    fn a_file_selection_leaves_shas_and_branch_unfilled() {
+        let selection = files(&["a.ts"], Some("abc123"));
+        let context = ctx(Some("main"), &selection);
+        assert_eq!(
+            resolve("x ${shas}", true, &context),
+            Err(Greyed::Needs("shas".to_owned()))
+        );
+        assert_eq!(
+            resolve("x ${branch}", false, &context),
+            Err(Greyed::Needs("branch".to_owned()))
+        );
+    }
+
+    #[test]
+    fn branch_takes_the_branch_right_clicked_not_the_current_one() {
+        let selection = Selection::Branch {
+            branch: "origin/feature/x".to_owned(),
+        };
+        let resolved = resolve(
+            "git merge ${branch} # on ${head}",
+            false,
+            &ctx(Some("main"), &selection),
+        );
+        assert_eq!(
+            resolved,
+            Ok("git merge 'origin/feature/x' # on 'main'".to_owned())
+        );
+    }
+
+    #[test]
+    fn commits_leave_file_and_branch_unfilled() {
+        let selection = commits(&["abc"]);
+        let context = ctx(Some("main"), &selection);
+        assert_eq!(
+            resolve("x ${file}", false, &context),
+            Err(Greyed::Needs("file".to_owned()))
+        );
+        assert_eq!(
+            resolve("x ${branch}", false, &context),
+            Err(Greyed::Needs("branch".to_owned()))
+        );
     }
 
     #[test]
