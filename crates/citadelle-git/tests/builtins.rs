@@ -84,13 +84,22 @@ fn install_stand_ins(repo: &Path) {
     std::fs::create_dir_all(&bin).unwrap();
     let record_args = "#!/bin/sh\nfor arg in \"$@\"; do printf '%s\\n' \"$arg\"; done > \"$PWD/.git/{name}.args\"\n";
     for name in ["wt", "cmd"] {
-        std::fs::write(bin.join(name), record_args.replace("{name}", name)).unwrap();
+        write_stand_in(&bin.join(name), &record_args.replace("{name}", name));
     }
-    std::fs::write(
-        bin.join("clip"),
+    write_stand_in(
+        &bin.join("clip"),
         "#!/bin/sh\ncat > \"$PWD/.git/clipboard\"\n",
-    )
-    .unwrap();
+    );
+}
+
+fn write_stand_in(path: &Path, script: &str) {
+    std::fs::write(path, script).unwrap();
+    // Git for Windows runs these scripts without a mode bit; Unix sh requires it.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
 }
 
 fn recorded(repo: &TestRepo, file: &str) -> String {
