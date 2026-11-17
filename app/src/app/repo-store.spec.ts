@@ -146,6 +146,23 @@ describe('RepoStore', () => {
     });
   });
 
+  it('refreshes the history from its first page and the counts after a run', async () => {
+    mock.pickedFolder = 'C:/code/citadelle';
+    mock.repos.set('C:/code/citadelle', REPO);
+    mock.history = [commit(1)];
+    await store.start();
+    await store.openFolder();
+    mock.history = [commit(2), commit(1)];
+    mock.counts = { unstaged: 0, staged: 1 };
+    mock.calls = [];
+
+    await store.refresh();
+
+    expect(mock.calls).toEqual(['historyPage head 0', 'workingDirCounts']);
+    expect(store.commits().map((c) => c.subject)).toEqual(['commit 2', 'commit 1']);
+    expect(store.counts()).toEqual({ unstaged: 0, staged: 1 });
+  });
+
   it('shows the git message and opens no repo when git is too old', async () => {
     const message = 'Citadelle needs Git 2.40 or newer on PATH. Found: git version 2.39.0';
     mock.gitCheck = { ok: false, message };

@@ -90,6 +90,29 @@ export class RepoStore {
     return this.loading;
   }
 
+  /**
+   * Reloads the history from its first page and the working-directory counts
+   * (after a run, spec §9.3). The selection stays on the same rows.
+   */
+  async refresh(): Promise<void> {
+    if (!this.repo()) return;
+    this.generation++;
+    this.loading = null;
+    const generation = this.generation;
+    try {
+      const [page, counts] = await Promise.all([
+        this.commands.historyPage(this.scope(), 0),
+        this.commands.workingDirCounts(),
+      ]);
+      if (generation !== this.generation) return;
+      this.commits.set(page);
+      this.historyComplete.set(page.length < HISTORY_PAGE_SIZE);
+      this.counts.set(counts);
+    } catch (message) {
+      if (generation === this.generation) this.toast.set(String(message));
+    }
+  }
+
   dismissToast(): void {
     this.toast.set(null);
   }
