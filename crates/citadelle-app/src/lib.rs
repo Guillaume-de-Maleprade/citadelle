@@ -151,6 +151,18 @@ async fn place_actions(
     blocking(move || Ok(runs::placed(actions, repo.as_ref(), &selection))).await
 }
 
+/// The `commit-box` actions, each resolved or greyed out with its reason; the
+/// window adds "Nothing staged" (spec §17.2).
+#[tauri::command]
+async fn commit_box_actions(
+    open: State<'_, OpenRepo>,
+    config: State<'_, Config>,
+) -> Result<Vec<PlacedAction>, String> {
+    let repo = open.get().ok();
+    let actions = config.actions_in(Place::CommitBox);
+    blocking(move || Ok(runs::placed(actions, repo.as_ref(), &Selection::Nothing))).await
+}
+
 /// The action `id` of `place`, or the error to show.
 fn find_action(config: &Config, place: Place, id: &str) -> Result<Action, String> {
     config
@@ -304,6 +316,16 @@ async fn unstage_hunks(
         .await
 }
 
+/// Commits the Staged zone with the commit box text (spec §17.1).
+#[tauri::command]
+async fn commit(
+    message: String,
+    open: State<'_, OpenRepo>,
+    writes: State<'_, Writes>,
+) -> Result<(), String> {
+    writes.run(&open, move |repo| repo.commit(&message)).await
+}
+
 /// The window layout from app state (spec §12).
 #[tauri::command]
 async fn load_layout() -> Result<Layout, String> {
@@ -339,11 +361,13 @@ pub fn run() {
             unstage_all,
             stage_hunks,
             unstage_hunks,
+            commit,
             load_layout,
             save_layout,
             load_config,
             set_theme,
             place_actions,
+            commit_box_actions,
             resolve_command,
             start_run,
             local_branches,

@@ -220,6 +220,40 @@ impl Repo {
         self.apply_picks(path, &diff, picks, Direction::Unstage)
     }
 
+    /// Commits the Staged zone with `message` as written (spec §17.1): the
+    /// text goes through a temp file to `git commit -F`, since stdin is
+    /// always null (§4).
+    pub fn commit(&self, message: &str) -> Result<(), GitError> {
+        let mut file = tempfile::Builder::new()
+            .prefix("citadelle-commit-")
+            .suffix(".txt")
+            .tempfile()?;
+        std::io::Write::write_all(&mut file, message.as_bytes())?;
+        // Closed before git reads it; deleted when `path` drops.
+        let path = file.into_temp_path();
+        let result = output(
+            git(self.root.as_ref())
+                .args(["commit", "--quiet", "-F"])
+                .arg(&*path),
+        )?;
+        if result.status.success() {
+            return Ok(());
+        }
+        // A refusal ("nothing added to commit") and hook output can come on
+        // either stream; the failure toast shows both.
+        let text = [&result.stderr, &result.stdout]
+            .iter()
+            .map(|bytes| String::from_utf8_lossy(bytes).trim().to_owned())
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+        Err(GitError::Failed(if text.is_empty() {
+            "git commit failed".to_owned()
+        } else {
+            text
+        }))
+    }
+
     /// Checks each picked hunk still reads as drawn, then applies the patch.
     fn apply_picks(
         &self,

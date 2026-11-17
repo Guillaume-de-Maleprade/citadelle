@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use citadelle_core::{Action, Context, InputValue, Selection, fill_inputs, resolve};
+use citadelle_core::{Action, Context, InputValue, Output, Selection, fill_inputs, resolve};
 use citadelle_git::Repo;
 use citadelle_git::run::{self, Canceller, OutputLine, RunOutcome, RunSpec, SignInHint};
 use serde::Serialize;
@@ -119,6 +119,8 @@ struct RunEnded {
     /// After a cancel: `index.lock` was left and none of the app's own git
     /// calls is running, so Remove lock is offered (spec §9.2).
     index_lock_left: bool,
+    /// An `output = "message"` action's stdout, for the commit box (spec §17.3).
+    message: Option<String>,
 }
 
 struct Active {
@@ -154,6 +156,7 @@ impl Runs {
             command: command.clone(),
             dir: repo.root.clone().into(),
             timeout: action.timeout.map(Duration::from_secs),
+            keep_stdout: action.output == Output::Message,
         };
         let handle = run::start(spec, move |line| {
             let _ = sender.send(line);
@@ -212,6 +215,7 @@ impl Runs {
                     stderr_tail: end.stderr[tail..].to_vec(),
                     hint,
                     index_lock_left,
+                    message: end.stdout,
                 },
             );
         });

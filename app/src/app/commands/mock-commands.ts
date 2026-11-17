@@ -36,6 +36,7 @@ export function placedAction(changes: Partial<PlacedAction> = {}): PlacedAction 
     icon: null,
     shortcut: null,
     enabled: true,
+    output: 'log',
     timeout: null,
     ai: false,
     resolved: 'git fetch --all --prune',
@@ -94,6 +95,10 @@ export class MockCommands implements Commands {
     `${id} ${JSON.stringify(values)}`;
   /** Every `startRun` call's arguments, in order. */
   started: { place: Place; id: string; selection: Selection; values: InputValues }[] = [];
+  /** Every message `commit` got, in order. */
+  commits: string[] = [];
+  /** When set, the next `commit` fails with this message (once). */
+  commitError: string | null = null;
   /** When set, `startRun` fails with this message. */
   startError: string | null = null;
   /** When set, `removeIndexLock` fails with this message. */
@@ -145,6 +150,28 @@ export class MockCommands implements Commands {
     return this.resolver(id, values);
   }
 
+  /** The commit box's actions (`placed['commit-box']`). */
+  get commitBox(): PlacedAction[] {
+    return this.placed['commit-box'] ?? [];
+  }
+
+  set commitBox(actions: PlacedAction[]) {
+    this.placed['commit-box'] = actions;
+  }
+
+  async commitBoxActions(): Promise<PlacedAction[]> {
+    this.calls.push('commitBoxActions');
+    return this.commitBox;
+  }
+
+  async commit(message: string): Promise<void> {
+    this.calls.push('commit');
+    this.commits.push(message);
+    const error = this.commitError;
+    this.commitError = null;
+    if (error) throw error;
+  }
+
   async startRun(
     runId: number,
     place: Place,
@@ -155,7 +182,9 @@ export class MockCommands implements Commands {
     this.calls.push(`startRun ${runId} ${id}`);
     this.started.push({ place, id, selection, values });
     if (this.startError) throw this.startError;
-    const action = this.placed[place]?.find((a) => a.id === id);
+    const action = Object.values(this.placed)
+      .flat()
+      .find((a) => a?.id === id);
     return { command: action?.resolved ?? '', repo: 'C:/code/app' };
   }
 

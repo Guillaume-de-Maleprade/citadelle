@@ -103,6 +103,14 @@ export class TauriCommands implements Commands {
     return invoke<PlacedAction[]>('place_actions', { place, selection });
   }
 
+  commitBoxActions(): Promise<PlacedAction[]> {
+    return invoke<PlacedAction[]>('commit_box_actions');
+  }
+
+  commit(message: string): Promise<void> {
+    return invoke<void>('commit', { message });
+  }
+
   resolveCommand(
     place: Place,
     id: string,

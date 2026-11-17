@@ -40,6 +40,9 @@ pub struct RunSpec {
     pub dir: PathBuf,
     /// Kill the run after this long; `None`: no limit.
     pub timeout: Option<Duration>,
+    /// Keep stdout whole for the end, as an `output = "message"` action
+    /// needs it (spec §17.3).
+    pub keep_stdout: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -83,6 +86,8 @@ pub struct RunEnd {
     pub duration: Duration,
     /// The last stderr lines, oldest first.
     pub stderr: Vec<String>,
+    /// Every stdout line, joined with newlines, when the spec asked to keep it.
+    pub stdout: Option<String>,
 }
 
 /// Stops a run from any thread.
@@ -113,6 +118,7 @@ impl RunHandle {
             outcome: RunOutcome::Exited { code: -1 },
             duration: Duration::ZERO,
             stderr: vec!["The runner stopped unexpectedly".to_owned()],
+            stdout: None,
         })
     }
 }
@@ -202,9 +208,13 @@ fn supervise(
     mut on_line: impl FnMut(OutputLine),
 ) -> RunEnd {
     let mut stderr = VecDeque::new();
+    let mut stdout = spec.keep_stdout.then(Vec::new);
     let mut open_pipes = 2;
     let mut handle = |event: Event, open_pipes: &mut i32| match event {
         Event::Line(line) => {
+            if let (Stream::Stdout, Some(kept)) = (line.stream, stdout.as_mut()) {
+                kept.push(line.text.clone());
+            }
             if line.stream == Stream::Stderr {
                 if stderr.len() == STDERR_KEPT {
                     stderr.pop_front();
@@ -268,5 +278,6 @@ fn supervise(
         outcome,
         duration: started.elapsed(),
         stderr: stderr.into(),
+        stdout: stdout.map(|lines| lines.join("\n")),
     }
 }

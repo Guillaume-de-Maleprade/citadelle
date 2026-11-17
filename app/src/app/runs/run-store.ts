@@ -11,6 +11,8 @@ import {
   Selection,
   SignInHint,
 } from '../commands/commands';
+import { CommitText } from '../commit-box/commit-text';
+import { WORKING_DIR, click } from '../history-list/history-selection';
 import { RepoStore } from '../repo-store';
 
 /** The Run log keeps the last 50 runs (spec §9.4). */
@@ -63,6 +65,8 @@ export type Toast =
 /** The run going (spec §9.2). */
 export interface ActiveRun {
   runId: number;
+  /** The action's id, so its own button can show the spinner (spec §17.3). */
+  actionId: string;
   label: string;
   startedAt: number;
 }
@@ -120,6 +124,7 @@ export function outcomeText(outcome: RunEnd['outcome']): string {
 export class RunStore {
   private readonly commands = inject(Commands);
   private readonly repos = inject(RepoStore);
+  private readonly commitText = inject(CommitText);
 
   /** The toolbar actions for the current selection, in place order. */
   readonly toolbar = signal<PlacedAction[]>([]);
@@ -182,7 +187,12 @@ export class RunStore {
     const shown = command ?? action.resolved ?? '';
     const runId = this.nextRunId++;
     const startedAt = Date.now();
-    this.active.set({ runId, label: action.label, startedAt });
+    this.active.set({ runId, actionId: action.id, label: action.label, startedAt });
+    if (action.output === 'message') {
+      // Wherever it starts from, it fills the box: the window shows it (spec §17.3).
+      this.commitText.started(runId, action.label);
+      if (!this.repos.selection().rows.has(WORKING_DIR)) void this.repos.select(click(WORKING_DIR));
+    }
     this.addEntry({
       runId,
       label: action.label,
@@ -203,6 +213,7 @@ export class RunStore {
     } catch (message) {
       // It never ran: nothing to refresh.
       this.finish(runId);
+      this.commitText.ended(runId, null, null);
       const end: RunEnd = {
         outcome: { kind: 'notStarted', message: String(message) },
         durationMs: 0,
@@ -275,16 +286,21 @@ export class RunStore {
   }
 
   /**
-   * An app write git refused (spec §16.5, a stage or unstage): git's output
+   * An app write git refused (spec §16.5, §9.3: a stage, unstage or commit): git's output
    * goes to the Run log, under a sticky failure toast.
    */
-  reportWriteFailure(label: string, command: string, message: string): void {
+  reportWriteFailure(
+    label: string,
+    command: string,
+    message: string,
+    detail = 'Nothing changed; the zones were reloaded from disk.',
+  ): void {
     const runId = this.nextRunId++;
     const lines = message
       .split(/\r?\n/)
       .filter((text) => text.length > 0)
       .map((text): OutputLine => ({ stream: 'stderr', text }));
-    const reloaded = 'Nothing changed; the zones were reloaded from disk.';
+    const reloaded = detail;
     this.addEntry({
       runId,
       label,
@@ -317,7 +333,20 @@ export class RunStore {
     this.updateEntry(ended.runId, (e) => ({ ...e, end }));
     this.finish(ended.runId);
     const outcome = ended.outcome;
-    if (outcome.kind === 'exited' && outcome.code === 0) {
+    const fill = this.commitText.ended(ended.runId, outcome, ended.message);
+    if (fill === 'replaced') {
+      // The new box text is the feedback: no success toast (spec §17.3).
+    } else if (fill === 'noText') {
+      this.addToast({
+        kind: 'failure',
+        runId: ended.runId,
+        title: `${entry.label} returned no text`,
+        detail: 'the commit box is unchanged',
+        stderrTail: ended.stderrTail,
+        hint: null,
+        command: entry.command,
+      });
+    } else if (outcome.kind === 'exited' && outcome.code === 0) {
       this.addToast({ kind: 'success', text: `${entry.label} done` });
     } else if (outcome.kind === 'cancelled') {
       this.addToast({ kind: 'success', text: `${entry.label} cancelled` });
