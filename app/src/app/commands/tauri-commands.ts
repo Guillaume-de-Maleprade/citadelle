@@ -6,6 +6,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import type {
   Commands,
   Commit,
+  CommitDetails,
   ConfigView,
   GitCheck,
   HistoryScope,
@@ -39,6 +40,10 @@ export class TauriCommands implements Commands {
 
   workingDirCounts(): Promise<WorkingDirCounts> {
     return invoke<WorkingDirCounts>('working_dir_counts');
+  }
+
+  commitDetails(sha: string): Promise<CommitDetails> {
+    return invoke<CommitDetails>('commit_details', { sha });
   }
 
   loadConfig(): Promise<ConfigView> {

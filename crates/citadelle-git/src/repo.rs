@@ -2,8 +2,10 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::details::{self, CommitDetails};
+use crate::diff;
 use crate::log::{self, Commit};
-use crate::process::{git, output, run};
+use crate::process::{git, output, run, run_with_input};
 use crate::status::{self, WorkingDirCounts};
 use crate::{GitError, HistoryScope};
 
@@ -121,6 +123,63 @@ impl Repo {
         let output = output(git(self.root.as_ref()).args(["config", "--get", key])).ok()?;
         let value = String::from_utf8_lossy(&output.stdout).trim().to_owned();
         (output.status.success() && !value.is_empty()).then_some(value)
+    }
+
+    /// One commit's header and its changed files against the first parent (spec §15).
+    /// Three git calls (header, raw entries, patch), plus one for binary sizes
+    /// when the commit has binary files.
+    pub fn commit_details(&self, sha: &str) -> Result<CommitDetails, GitError> {
+        let is_sha = (4..=64).contains(&sha.len()) && sha.bytes().all(|b| b.is_ascii_hexdigit());
+        if !is_sha {
+            return Err(GitError::Failed(format!("Not a commit: {sha}")));
+        }
+        let commit = format!("{sha}^{{commit}}");
+        let header = run(git(self.root.as_ref()).args([
+            "show",
+            "-s",
+            "-z",
+            "--decorate=full",
+            "--no-show-signature",
+            details::FORMAT,
+            &commit,
+        ]))?;
+        let mut details = details::parse_header(&header)
+            .ok_or_else(|| GitError::Failed(format!("Not a commit: {sha}")))?;
+        let raw = run(self.show_diff(&commit).args(["--raw", "-z", "--no-abbrev"]))?;
+        let patch = run(self
+            .show_diff(&commit)
+            .args(["-p", "--unified=3", "--submodule=short"]))?;
+        let entries = diff::parse_raw(&raw);
+        details.files = diff::pair(entries.clone(), diff::parse_patch(&patch));
+        let blobs = diff::binary_blobs(&details.files, &entries);
+        if !blobs.is_empty() {
+            let input: String = blobs.iter().map(|blob| format!("{blob}\n")).collect();
+            let sizes = diff::parse_sizes(&run_with_input(
+                git(self.root.as_ref()).args(["cat-file", "--batch-check"]),
+                input.into_bytes(),
+            )?);
+            diff::fill_sizes(&mut details.files, &entries, &sizes);
+        }
+        Ok(details)
+    }
+
+    /// `git show` of one commit's diff against its first parent, with every
+    /// user setting that would change the output turned off.
+    fn show_diff(&self, commit: &str) -> std::process::Command {
+        let mut command = git(self.root.as_ref());
+        command.args([
+            "show",
+            "--format=",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-relative",
+            "--find-renames",
+            "--root",
+            "--diff-merges=first-parent",
+            commit,
+        ]);
+        command
     }
 
     fn has_commits(&self) -> Result<bool, GitError> {

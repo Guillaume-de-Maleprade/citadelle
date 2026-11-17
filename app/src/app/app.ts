@@ -1,5 +1,6 @@
-import { Component, OnInit, effect, inject, untracked } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, untracked } from '@angular/core';
 
+import { CommitDetailsPane } from './commit-details/commit-details';
 import { ConfigStore } from './config-store';
 import { HistoryList } from './history-list/history-list';
 import { Icon } from './icon/icon';
@@ -12,7 +13,7 @@ import { TitleBar } from './title-bar/title-bar';
 
 @Component({
   selector: 'app-root',
-  imports: [TitleBar, HistoryList, Icon, Toolbar, RunLog],
+  imports: [TitleBar, HistoryList, CommitDetailsPane, Icon, Toolbar, RunLog],
   host: { '(document:keydown.escape)': 'onEscape()' },
   template: `
     <app-title-bar
@@ -30,13 +31,21 @@ import { TitleBar } from './title-bar/title-bar';
         <section class="card message" role="alert">{{ problem }}</section>
       } @else if (store.repo()) {
         <app-history-list
-          class="card"
+          class="card history"
           [commits]="store.commits()"
           [counts]="store.counts()"
           [selection]="store.selection()"
           [complete]="store.historyComplete()"
-          (selectionChange)="store.selection.set($event)"
+          (selectionChange)="store.select($event)"
           (loadMore)="store.loadMore()"
+          (openDetails)="focusDetails()"
+        />
+        <app-commit-details
+          class="card"
+          [details]="store.details()"
+          [loading]="store.detailsSha() !== null"
+          [placeholder]="detailsPlaceholder()"
+          (selectParent)="store.selectSha($event)"
         />
       } @else if (store.gitChecked()) {
         <section class="card empty">
@@ -154,6 +163,9 @@ import { TitleBar } from './title-bar/title-bar';
       flex: 1;
       min-width: 0;
     }
+    .history {
+      flex: 0 0 42%;
+    }
     .empty,
     .message {
       display: grid;
@@ -244,6 +256,17 @@ export class App implements OnInit {
       this.config.actions();
       untracked(() => void this.runs.refreshToolbar());
     });
+  }
+
+  /** What the right side says when no single commit is selected. */
+  protected readonly detailsPlaceholder = computed(() => {
+    const count = this.store.selectedShas().length;
+    return count > 1 ? `${count} commits selected` : 'Select a commit to see its details';
+  });
+
+  /** Enter in the history moves focus into the commit details (spec §14). */
+  protected focusDetails(): void {
+    document.querySelector<HTMLElement>('app-commit-details')?.focus();
   }
 
   ngOnInit(): void {

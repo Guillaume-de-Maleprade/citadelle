@@ -1,14 +1,24 @@
 import { TestBed } from '@angular/core/testing';
 
-import { Commit } from './commands/commands';
+import { Commit, CommitDetails } from './commands/commands';
 import { MockCommands, provideMockCommands } from './commands/mock-commands';
 import { WORKING_DIR, click, toggle } from './history-list/history-selection';
 import { RepoStore } from './repo-store';
 
-const REPO = { root: 'C:/code/citadelle', gitDir: 'C:/code/citadelle/.git', commonDir: 'C:/code/citadelle/.git' };
+const REPO = {
+  root: 'C:/code/citadelle',
+  gitDir: 'C:/code/citadelle/.git',
+  commonDir: 'C:/code/citadelle/.git',
+};
 
 function commit(n: number): Commit {
-  return { sha: `${n}`.padStart(40, '0'), subject: `commit ${n}`, authorName: 'Ada', authorTime: n, refs: [] };
+  return {
+    sha: `${n}`.padStart(40, '0'),
+    subject: `commit ${n}`,
+    authorName: 'Ada',
+    authorTime: n,
+    refs: [],
+  };
 }
 
 describe('RepoStore', () => {
@@ -128,6 +138,92 @@ describe('RepoStore', () => {
       store.selection.set(toggle(click(2), 0));
 
       expect(store.selectedShas()).toEqual([commit(2).sha, commit(0).sha]);
+    });
+
+    describe('commit details', () => {
+      const detailsOf = (n: number, parents: number[] = []): CommitDetails => ({
+        sha: commit(n).sha,
+        parents: parents.map((p) => commit(p).sha),
+        subject: `commit ${n}`,
+        message: `commit ${n}`,
+        author: { name: 'Ada', email: 'ada@example.com', time: n },
+        committer: { name: 'Ada', email: 'ada@example.com', time: n },
+        refs: [],
+        files: [],
+      });
+
+      it('reads the details of the one selected commit', async () => {
+        mock.details.set(commit(3).sha, detailsOf(3));
+
+        await store.select(click(3));
+
+        expect(store.details()).toEqual(detailsOf(3));
+        expect(mock.calls).toEqual([`commitDetails ${commit(3).sha}`]);
+      });
+
+      it('reads nothing for the working-directory row or several commits', async () => {
+        await store.select(toggle(click(1), 2));
+        await store.select(click(WORKING_DIR));
+
+        expect(store.details()).toBeNull();
+        expect(store.detailsSha()).toBeNull();
+        expect(mock.calls).toEqual([]);
+      });
+
+      it('reads a commit once: its details never change', async () => {
+        mock.details.set(commit(3).sha, detailsOf(3));
+        mock.details.set(commit(4).sha, detailsOf(4));
+
+        await store.select(click(3));
+        await store.select(click(4));
+        await store.select(click(3));
+
+        expect(store.details()?.sha).toBe(commit(3).sha);
+        expect(mock.calls).toEqual([
+          `commitDetails ${commit(3).sha}`,
+          `commitDetails ${commit(4).sha}`,
+        ]);
+      });
+
+      it('drops a late answer once the selection moved on', async () => {
+        mock.details.set(commit(3).sha, detailsOf(3));
+        mock.details.set(commit(4).sha, detailsOf(4));
+
+        const first = store.select(click(3));
+        await store.select(click(4));
+        await first;
+
+        expect(store.details()?.sha).toBe(commit(4).sha);
+      });
+
+      it('shows a failed read as a toast', async () => {
+        await store.select(click(7));
+
+        expect(store.details()).toBeNull();
+        expect(store.toast()).toBe(`Not a commit: ${commit(7).sha}`);
+      });
+
+      it('selects a clicked parent, reading history pages until it is loaded', async () => {
+        mock.details.set(commit(1100).sha, detailsOf(1100));
+
+        await store.selectSha(commit(1100).sha);
+
+        expect(store.selection().rows).toEqual(new Set([1100]));
+        expect(store.details()?.sha).toBe(commit(1100).sha);
+        expect(mock.calls).toEqual([
+          'historyPage head 500',
+          'historyPage head 1000',
+          `commitDetails ${commit(1100).sha}`,
+        ]);
+      });
+
+      it('leaves the selection alone for a parent outside the scope', async () => {
+        await store.select(click(2));
+        await store.selectSha('f'.repeat(40));
+
+        expect(store.selection().rows).toEqual(new Set([2]));
+        expect(store.historyComplete()).toBe(true);
+      });
     });
 
     it('a switch to another repo starts again on its working-directory row', async () => {

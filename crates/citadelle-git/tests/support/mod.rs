@@ -43,6 +43,20 @@ impl TestRepo {
         std::fs::write(path, content).unwrap();
     }
 
+    /// Writes raw bytes to a file in the working tree, creating its folders.
+    pub fn write_bytes(&self, path: &str, content: &[u8]) {
+        let path = self.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+
+    /// Stages everything and commits it; returns the new commit's SHA.
+    pub fn commit_all(&self, subject: &str) -> String {
+        self.git(&["add", "-A"]);
+        self.git(&["commit", "-q", "--allow-empty", "-m", subject]);
+        self.git(&["rev-parse", "HEAD"]).trim().to_owned()
+    }
+
     pub fn git(&self, args: &[&str]) -> String {
         let output = Command::new("git")
             .args(args)

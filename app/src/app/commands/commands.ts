@@ -26,6 +26,67 @@ export interface Commit {
   refs: RefChip[];
 }
 
+/** Who authored or committed, and when (Rust: `citadelle_git::Signature`). */
+export interface Signature {
+  name: string;
+  email: string;
+  /** Seconds since the Unix epoch. */
+  time: number;
+}
+
+/** A file card's status letter, as git's `--raw` prints it (Rust: `citadelle_git::FileStatus`). */
+export type FileStatus = 'A' | 'M' | 'D' | 'R' | 'C' | 'T';
+
+/** One line of a hunk (Rust: `citadelle_git::DiffLine`). */
+export interface DiffLine {
+  kind: 'context' | 'added' | 'removed';
+  oldLine: number | null;
+  newLine: number | null;
+  /** The line without its prefix and line ending. */
+  text: string;
+}
+
+/** One hunk of a unified diff (Rust: `citadelle_git::Hunk`). */
+export interface Hunk {
+  /** The `@@ -a,b +c,d @@ …` line. */
+  header: string;
+  lines: DiffLine[];
+}
+
+/** A binary file's sizes in bytes; `null` on the side where it doesn't exist. */
+export interface BinarySizes {
+  oldSize: number | null;
+  newSize: number | null;
+}
+
+/** One changed file of a commit (Rust: `citadelle_git::FileDiff`). */
+export interface FileDiff {
+  status: FileStatus;
+  path: string;
+  /** The path before a rename or copy. */
+  oldPath: string | null;
+  added: number;
+  removed: number;
+  /** Set for a binary file, which shows its header only. */
+  binary: BinarySizes | null;
+  hunks: Hunk[];
+}
+
+/** One commit as the commit details pane shows it (Rust: `citadelle_git::CommitDetails`). */
+export interface CommitDetails {
+  sha: string;
+  /** First parent first. */
+  parents: string[];
+  subject: string;
+  /** The full message, subject included. */
+  message: string;
+  author: Signature;
+  committer: Signature;
+  refs: RefChip[];
+  /** Changed files against the first parent. */
+  files: FileDiff[];
+}
+
 /** Files per zone, for the working-directory row (Rust: `citadelle_git::WorkingDirCounts`). */
 export interface WorkingDirCounts {
   unstaged: number;
@@ -153,6 +214,8 @@ export abstract class Commands {
   abstract historyPage(scope: HistoryScope, skip: number): Promise<Commit[]>;
   /** How many files sit in each zone of the open repo. */
   abstract workingDirCounts(): Promise<WorkingDirCounts>;
+  /** One commit of the open repo: its header and file diffs (spec §15). */
+  abstract commitDetails(sha: string): Promise<CommitDetails>;
   /** Loads the config files and starts watching them. */
   abstract loadConfig(): Promise<ConfigView>;
   /** Calls `listener` with the new config after every reload; resolves to an unsubscribe. */
