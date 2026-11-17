@@ -42,7 +42,7 @@ import { BranchSwitcherStore } from './branch-switcher-store';
           (keydown.arrowdown)="$event.preventDefault(); store.move(1)"
           (keydown.arrowup)="$event.preventDefault(); store.move(-1)"
           (keydown.enter)="store.enter()"
-          (keydown.escape)="$event.stopPropagation(); store.close()"
+          (keydown.escape)="$event.preventDefault(); store.close()"
         />
         <div class="list" role="listbox" aria-label="Local branches">
           @for (branch of store.items(); track branch; let i = $index) {

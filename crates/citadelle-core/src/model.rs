@@ -139,6 +139,7 @@ pub struct ActionEntry {
     pub confirm: Option<Confirm>,
     pub icon: Option<String>,
     pub shortcut: Option<String>,
+    pub shortcut_warning: Option<String>,
     pub enabled: Option<bool>,
     pub output: Option<Output>,
     pub timeout: Option<u64>,
@@ -172,6 +173,8 @@ pub struct Action {
     pub confirm: Option<Confirm>,
     pub icon: Option<String>,
     pub shortcut: Option<String>,
+    /// Why the configured shortcut is ignored; exposed in the actions list.
+    pub shortcut_warning: Option<String>,
     pub enabled: bool,
     pub output: Output,
     pub timeout: Option<u64>,
@@ -194,6 +197,7 @@ impl Action {
             confirm: None,
             icon: None,
             shortcut: None,
+            shortcut_warning: None,
             enabled: true,
             output: Output::Log,
             timeout: None,
@@ -231,6 +235,11 @@ impl Action {
         }
         if let Some(v) = &entry.shortcut {
             self.shortcut = Some(v.clone());
+            self.shortcut_warning = None;
+        }
+        if let Some(warning) = &entry.shortcut_warning {
+            self.shortcut = None;
+            self.shortcut_warning = Some(warning.clone());
         }
         if let Some(v) = entry.enabled {
             self.enabled = v;

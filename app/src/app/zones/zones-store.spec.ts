@@ -5,6 +5,8 @@ import { MockCommands, provideMockCommands } from '../commands/mock-commands';
 import { RepoStore } from '../repo-store';
 import { RunStore } from '../runs/run-store';
 import { ZonesStore } from './zones-store';
+import { DiffCollapse } from '../diff/collapse';
+import { CurrentSelection } from '../current-selection';
 
 const REPO = { root: 'C:/code/r', gitDir: 'C:/code/r/.git', commonDir: 'C:/code/r/.git' };
 
@@ -53,6 +55,66 @@ describe('ZonesStore', () => {
 
   it('reads both zones when a repo opens', () => {
     expect(zones.changes()?.unstaged.map((f) => f.path)).toEqual(['a.txt', 'b.txt', 'c.txt']);
+  });
+
+  it('keeps a focused hunk per zone, navigates with arrows/J/K, and collapses its file', () => {
+    zones.key('ArrowDown');
+    expect(zones.focused().unstaged).toEqual({ path: 'a.txt', hunk: 0 });
+    zones.key('j');
+    expect(zones.focused().unstaged).toEqual({ path: 'a.txt', hunk: 1 });
+    zones.key('Tab');
+    zones.key('ArrowDown');
+    expect(zones.activeZone()).toBe('staged');
+    expect(zones.focused().staged).toEqual({ path: 'new.txt', hunk: 1 });
+    zones.key('Tab');
+    expect(zones.focused().unstaged).toEqual({ path: 'a.txt', hunk: 1 });
+    zones.key('k');
+    zones.key('ArrowLeft');
+    expect(TestBed.inject(DiffCollapse).isCollapsed(zones.changes()!.unstaged[0])).toBe(true);
+    zones.key('ArrowRight');
+    expect(TestBed.inject(DiffCollapse).isCollapsed(zones.changes()!.unstaged[0])).toBe(false);
+  });
+
+  it('extends changed lines across hunks inside one file, Escape clears, and Space stages the selection', async () => {
+    zones.key('ArrowDown');
+    zones.key('ArrowDown', true);
+    zones.key('ArrowDown', true);
+    zones.key('ArrowDown', true);
+    expect([...zones.lines()!.lines]).toEqual(['0:0', '0:1', '1:0']);
+    await zones.moveFocused();
+    expect(mock.picks[0].map((pick) => [pick.index, pick.lines])).toEqual([
+      [0, [0, 1]],
+      [1, [0]],
+    ]);
+    zones.key('ArrowDown', true);
+    zones.key('Escape');
+    expect(zones.lines()).toBeNull();
+    expect(zones.key('Delete')).toBe(false);
+  });
+
+  it('publishes the last file/line selection for toolbar, palette and shortcuts', () => {
+    zones.clickFile('unstaged', 'b.txt', { ctrl: false, shift: false });
+    zones.clickFile('unstaged', 'a.txt', { ctrl: true, shift: false });
+    expect(TestBed.inject(CurrentSelection).snapshot()).toEqual({
+      kind: 'files',
+      files: ['a.txt', 'b.txt'],
+      sha: null,
+    });
+    zones.pressLine('staged', zones.changes()!.staged[0], { hunk: 0, line: 1 }, false);
+    expect(TestBed.inject(CurrentSelection).snapshot()).toEqual({
+      kind: 'files',
+      files: ['new.txt'],
+      sha: null,
+    });
+    zones.endDrag();
+  });
+
+  it('drops current selected files that leave their zone and keeps each focused hunk valid', async () => {
+    zones.clickFile('unstaged', 'a.txt', { ctrl: false, shift: false });
+    mock.changes = { unstaged: [zoneFile('b.txt')], staged: [] };
+    await zones.load();
+    expect(TestBed.inject(CurrentSelection).snapshot()).toEqual({ kind: 'nothing' });
+    expect(zones.focused().unstaged).toEqual({ path: 'b.txt', hunk: 0 });
   });
 
   it('stages a whole hunk, then reloads the zones and the row counts', async () => {

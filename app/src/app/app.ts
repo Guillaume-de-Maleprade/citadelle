@@ -7,7 +7,7 @@ import { CommitDetailsPane } from './commit-details/commit-details';
 import { ConfigStore } from './config-store';
 import { Divider } from './divider/divider';
 import { HistoryList } from './history-list/history-list';
-import { Row, WORKING_DIR, rightClick } from './history-list/history-selection';
+import { Row, WORKING_DIR, click, rightClick } from './history-list/history-selection';
 import { Icon } from './icon/icon';
 import { LayoutStore } from './layout-store';
 import { ContextMenuView } from './menus/context-menu';
@@ -15,10 +15,8 @@ import { MenuStore } from './menus/menu-store';
 import { ViewSync } from './refresh/view-sync';
 import { RepoStore } from './repo-store';
 import { ActionDialog } from './runs/action-dialog';
-import { ActionStarter } from './runs/action-starter';
 import { BranchSwitcherStore } from './switchers/branch-switcher-store';
 import { folderName } from './switchers/repo-switcher';
-import { RepoSwitcherStore } from './switchers/repo-switcher-store';
 import { RunLog } from './runs/run-log';
 import { RunStore, selectionOf } from './runs/run-store';
 import { Toolbar } from './runs/toolbar';
@@ -26,6 +24,11 @@ import { ThemeStore } from './theme';
 import { TitleBar } from './title-bar/title-bar';
 import { ZonesPane } from './zones/zones-pane';
 import { ZonesStore } from './zones/zones-store';
+import { CurrentSelection } from './current-selection';
+import { KeyboardStore } from './keyboard/keyboard-store';
+import { PaneFocus } from './keyboard/pane-focus';
+import { CommandPalette } from './palette/command-palette';
+import { PaletteStore } from './palette/palette-store';
 
 /** The history | right side divider's name in app state, and its default share. */
 const HISTORY_DIVIDER = 'history';
@@ -48,12 +51,10 @@ const COMMIT_BOX_DEFAULT = 0.78;
     RunLog,
     ContextMenuView,
     ActionDialog,
+    CommandPalette,
   ],
   host: {
-    '(document:keydown.escape)': 'onEscape()',
-    '(document:keydown.f5)': 'onRefreshKey($event)',
-    '(document:keydown.control.b)': 'onSwitcherKey($event, branchSwitcher)',
-    '(document:keydown.control.o)': 'onSwitcherKey($event, repoSwitcher)',
+    '(document:keydown)': 'keyboard.handle($event)',
     '(window:focus)': 'sync.refreshAll()',
   },
   template: `
@@ -61,6 +62,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
       [switchers]="store.gitChecked() && !store.gitProblem()"
       [theme]="config.theme()"
       (toggleTheme)="config.toggleTheme()"
+      (openPalette)="palette.show()"
     >
       @if (store.repo()) {
         <app-toolbar />
@@ -149,6 +151,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
       <app-run-log />
     }
     <app-context-menu />
+    <app-command-palette />
     <app-action-dialog />
     <div class="toasts">
       @for (toast of runs.toasts(); track toast.id) {
@@ -455,15 +458,17 @@ export class App implements OnInit {
   protected readonly runs = inject(RunStore);
   protected readonly sync = inject(ViewSync);
   private readonly menus = inject(MenuStore);
-  private readonly starter = inject(ActionStarter);
+  protected readonly keyboard = inject(KeyboardStore);
+  protected readonly palette = inject(PaletteStore);
+  private readonly currentSelection = inject(CurrentSelection);
+  private readonly paneFocus = inject(PaneFocus);
   protected readonly branchSwitcher = inject(BranchSwitcherStore);
-  protected readonly repoSwitcher = inject(RepoSwitcherStore);
   protected readonly folderName = folderName;
 
   constructor() {
     // The toolbar follows the selection, the config and the open repo.
     effect(() => {
-      this.store.selectedShas();
+      this.currentSelection.value();
       this.store.repo();
       this.config.actions();
       untracked(() => void this.runs.refreshToolbar());
@@ -473,6 +478,24 @@ export class App implements OnInit {
       this.store.repo();
       this.config.actions();
       untracked(() => void this.commitBox.refreshActions());
+    });
+    effect(() => {
+      const request = this.paneFocus.requested();
+      if (!request) return;
+      untracked(() => {
+        if (request.pane === 'commit') void this.store.select(click(WORKING_DIR));
+        requestAnimationFrame(() => {
+          const selector = {
+            branches: 'app-branch-tree, [data-pane="branches"]',
+            history: 'app-history-list',
+            details: this.workingDirSelected() ? 'app-zones-pane' : 'app-commit-details',
+            commit: 'app-commit-box textarea',
+          }[request.pane];
+          const pane = document.querySelector<HTMLElement>(selector);
+          if (pane) pane.focus();
+          else if (request.pane === 'branches') void this.branchSwitcher.show();
+        });
+      });
     });
   }
 
@@ -484,7 +507,7 @@ export class App implements OnInit {
 
   /** Enter in the history moves focus into the commit details (spec §14). */
   protected focusDetails(): void {
-    document.querySelector<HTMLElement>('app-commit-details')?.focus();
+    this.paneFocus.focus('details');
   }
 
   ngOnInit(): void {
@@ -493,34 +516,6 @@ export class App implements OnInit {
     void this.config.start();
     void this.layout.start();
     void this.runs.start();
-  }
-
-  /** F5 refreshes everything (spec §23.6) instead of reloading the page. */
-  protected onRefreshKey(event: Event): void {
-    event.preventDefault();
-    this.sync.refreshAll();
-  }
-
-  /** Ctrl+B and Ctrl+O open the branch and repo switchers (spec §18), one at a time. */
-  protected onSwitcherKey(event: Event, switcher: BranchSwitcherStore | RepoSwitcherStore): void {
-    event.preventDefault();
-    const other = switcher === this.branchSwitcher ? this.repoSwitcher : this.branchSwitcher;
-    other.close();
-    this.menus.close();
-    void switcher.toggle();
-  }
-
-  /**
-   * Esc closes a menu, a dialog or the Run log and disarms Cancel; it never
-   * cancels a run (spec §9.2, §22.1).
-   */
-  protected onEscape(): void {
-    if (this.menus.menu()) return this.menus.close();
-    if (this.branchSwitcher.isOpen()) return this.branchSwitcher.close();
-    if (this.repoSwitcher.isOpen()) return this.repoSwitcher.close();
-    if (this.starter.dialog()) return this.starter.cancel();
-    this.runs.closeLog();
-    this.runs.disarmCancel();
   }
 
   /**

@@ -1,10 +1,11 @@
 import { Service, computed, inject, signal } from '@angular/core';
+import { Subject } from 'rxjs';
 
 import {
   Commands,
   InputValues,
   OutputLine,
-  Place,
+  LaunchPlace,
   PlacedAction,
   RunEnded,
   RunOutcome,
@@ -16,6 +17,7 @@ import { WORKING_DIR, click } from '../history-list/history-selection';
 import { EVERYTHING, RepoChanges } from '../refresh/repo-changes';
 import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
+import { CurrentSelection } from '../current-selection';
 
 /** The Run log keeps the last 50 runs (spec §9.4). */
 export const RUN_LOG_SIZE = 50;
@@ -75,7 +77,7 @@ export interface ActiveRun {
 
 /** Where a run starts from: its place, the selection it fills from, its input values. */
 export interface Launch {
-  place: Place;
+  place: LaunchPlace;
   selection: Selection;
   values: InputValues;
 }
@@ -124,6 +126,7 @@ export function outcomeText(outcome: RunEnd['outcome']): string {
  */
 @Service()
 export class RunStore {
+  private readonly currentSelection = inject(CurrentSelection);
   private readonly commands = inject(Commands);
   private readonly repos = inject(RepoStore);
   private readonly commitText = inject(CommitText);
@@ -132,6 +135,8 @@ export class RunStore {
   /** The toolbar actions for the current selection, in place order. */
   readonly toolbar = signal<PlacedAction[]>([]);
   readonly active = signal<ActiveRun | null>(null);
+  /** Accepted action starts, including after an input/confirm dialog. */
+  readonly actionStarted = new Subject<{ id: string; place: LaunchPlace }>();
   /** True between Cancel's first and second click. */
   readonly cancelArmed = signal(false);
   readonly log = signal<RunLogEntry[]>([]);
@@ -162,10 +167,7 @@ export class RunStore {
   async refreshToolbar(): Promise<void> {
     const generation = ++this.toolbarGeneration;
     try {
-      const actions = await this.commands.placeActions(
-        'toolbar',
-        selectionOf(this.repos.selectedShas()),
-      );
+      const actions = await this.commands.placeActions('toolbar', this.currentSelection.snapshot());
       if (generation === this.toolbarGeneration) this.toolbar.set(actions);
     } catch {
       if (generation === this.toolbarGeneration) this.toolbar.set([]);
@@ -186,7 +188,7 @@ export class RunStore {
     if (this.reason(action) !== null) return;
     const { place, selection, values } = launch ?? {
       place: 'toolbar',
-      selection: selectionOf(this.repos.selectedShas()),
+      selection: this.currentSelection.snapshot(),
       values: {},
     };
     const shown = command ?? action.resolved ?? '';
@@ -212,6 +214,7 @@ export class RunStore {
     });
     try {
       const started = await this.commands.startRun(runId, place, action.id, selection, values);
+      this.actionStarted.next({ id: action.id, place });
       this.updateEntry(runId, (entry) => ({
         ...entry,
         command: started.command,

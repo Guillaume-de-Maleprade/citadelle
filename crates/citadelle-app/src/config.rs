@@ -120,6 +120,32 @@ impl Config {
         self.inner.lock().unwrap().set.actions_in(place)
     }
 
+    /// `None` is the shortcut launch path, including actions with no place.
+    pub fn actions_for(&self, place: Option<Place>) -> Vec<Action> {
+        if let Some(place) = place {
+            return self.actions_in(place);
+        }
+        let inner = self.inner.lock().unwrap();
+        inner
+            .set
+            .actions()
+            .into_iter()
+            .filter(|action| action.enabled && (!action.ai || inner.set.settings().ai_actions))
+            .filter(|action| action.shortcut.is_some())
+            .collect()
+    }
+
+    pub fn save_ai_actions(&self, enabled: bool) -> Result<(), String> {
+        let inner = self.inner.lock().unwrap();
+        if let Some(error) = inner.set.user_error() {
+            return Err(format!(
+                "Settings not saved: the user file has an error.\n{error}"
+            ));
+        }
+        citadelle_core::save_ai_actions(&inner.user_path, enabled)
+            .map_err(|error| error.to_string())
+    }
+
     /// Saves `theme` to the user file (spec §27). A user file that fails to
     /// load is never written over. The watcher reloads the result.
     pub fn save_theme(&self, theme: Theme) -> Result<(), String> {

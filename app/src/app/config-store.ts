@@ -19,6 +19,8 @@ export class ConfigStore {
 
   readonly theme = this.themes.theme;
   readonly actions = computed(() => this.view()?.actions ?? []);
+  readonly aiActions = computed(() => this.view()?.settings.aiActions ?? false);
+  readonly warnings = computed(() => this.view()?.warnings ?? []);
   /**
    * One sticky toast per file that fails to load; it goes away by itself on
    * that file's next successful load.
@@ -44,6 +46,15 @@ export class ConfigStore {
 
   dismissSaveError(): void {
     this.saveError.set(null);
+  }
+
+  async toggleAiActions(): Promise<void> {
+    try {
+      await this.commands.setAiActions(!this.aiActions());
+      this.saveError.set(null);
+    } catch (message) {
+      this.saveError.set(String(message));
+    }
   }
 
   private apply(view: ConfigView): void {

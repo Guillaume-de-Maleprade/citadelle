@@ -26,6 +26,15 @@ import { Theme } from '../theme';
       <ng-content />
       <span class="fill" data-tauri-drag-region></span>
       <button
+        class="palette-trigger"
+        type="button"
+        title="Command palette (Ctrl+P)"
+        aria-label="Command palette"
+        (click)="openPalette.emit()"
+      >
+        ⌘ <span>palette</span>
+      </button>
+      <button
         class="theme"
         type="button"
         [attr.aria-label]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
@@ -98,6 +107,18 @@ import { Theme } from '../theme';
       color: var(--text);
       cursor: pointer;
     }
+    .palette-trigger {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border: 0;
+      border-radius: 999px;
+      padding: 4px 10px;
+      background: var(--panel2);
+      color: var(--muted);
+      font: inherit;
+      cursor: pointer;
+    }
     .theme:hover {
       background: var(--panel2);
     }
@@ -116,4 +137,5 @@ export class TitleBar {
   readonly switchers = input(false);
   readonly theme = input<Theme>('dark');
   readonly toggleTheme = output();
+  readonly openPalette = output();
 }

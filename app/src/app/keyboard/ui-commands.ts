@@ -1,0 +1,114 @@
+import { Service, computed, inject } from '@angular/core';
+import { UiCommandHooks } from './ui-command-hooks';
+import { CommitBoxStore } from '../commit-box/commit-box-store';
+import { ConfigStore } from '../config-store';
+import { LayoutStore } from '../layout-store';
+import { ViewSync } from '../refresh/view-sync';
+import { RepoStore } from '../repo-store';
+import { RunStore } from '../runs/run-store';
+import { BranchSwitcherStore } from '../switchers/branch-switcher-store';
+import { RepoSwitcherStore } from '../switchers/repo-switcher-store';
+import { ZonesStore } from '../zones/zones-store';
+import { PaneFocus } from './pane-focus';
+
+export interface UiCommand {
+  id: string;
+  label: string;
+  description: string | null;
+  shortcut: string | null;
+  greyed: string | null;
+  run: () => void | Promise<void>;
+}
+
+/** All UI command entry points. #57 consumes `dialog` and closes it with
+ * closeDialog(). #56 supplies live Continue/Abort/Skip descriptors (including
+ * their greying and confirmation callbacks) through operationCommands. */
+@Service()
+export class UiCommands {
+  private readonly hooks = inject(UiCommandHooks);
+  private readonly repos = inject(RepoStore);
+  private readonly config = inject(ConfigStore);
+  private readonly runs = inject(RunStore);
+  private readonly zones = inject(ZonesStore);
+  private readonly box = inject(CommitBoxStore);
+  private readonly layout = inject(LayoutStore);
+  private readonly sync = inject(ViewSync);
+  private readonly branches = inject(BranchSwitcherStore);
+  private readonly recent = inject(RepoSwitcherStore);
+  private readonly focus = inject(PaneFocus);
+
+  readonly dialog = this.hooks.dialog;
+  readonly operationCommands = this.hooks.operationCommands;
+  closeDialog(): void {
+    this.hooks.closeDialog();
+  }
+
+  readonly entries = computed((): UiCommand[] => {
+    const noRepo = this.repos.repo() ? null : 'No repo is open';
+    const running = this.runs.active();
+    const busy = running ? `${running.label} is running` : noRepo;
+    const entry = (
+      id: string,
+      label: string,
+      shortcut: string | null,
+      run: UiCommand['run'],
+      greyed: string | null = null,
+    ): UiCommand => ({ id, label, shortcut, run, greyed, description: null });
+    return [
+      entry('refresh', 'Refresh', 'f5', () => this.sync.refreshAll()),
+      entry('switch-branch', 'Switch branch', 'ctrl+b', () => this.branches.show(), noRepo),
+      entry('switch-repo', 'Switch repo', 'ctrl+o', () => this.recent.show()),
+      entry('actions-list', 'Open actions list', 'ctrl+,', () => this.dialog.set('actions')),
+      entry('run-log', 'Open Run log', null, () => this.runs.openLog()),
+      entry('settings', 'Open settings', null, () => this.dialog.set('settings')),
+      entry('theme', 'Toggle theme', null, () => this.config.toggleTheme()),
+      entry('ai', `Turn AI actions ${this.config.aiActions() ? 'off' : 'on'}`, null, () =>
+        this.config.toggleAiActions(),
+      ),
+      entry(
+        'stage-all',
+        'Stage all',
+        null,
+        () => this.zones.stageAll(),
+        busy ?? (this.repos.counts()?.unstaged ? null : 'Nothing to stage'),
+      ),
+      entry(
+        'unstage-all',
+        'Unstage all',
+        null,
+        () => this.zones.unstageAll(),
+        busy ?? (this.repos.counts()?.staged ? null : 'Nothing staged'),
+      ),
+      entry(
+        'commit',
+        'Commit',
+        'ctrl+enter',
+        () => this.box.commit(),
+        noRepo ?? this.box.commitReason(),
+      ),
+      entry(
+        'orientation',
+        'Toggle zone orientation',
+        null,
+        () => this.layout.toggleZoneOrientation(),
+        noRepo,
+      ),
+      entry(
+        'focus-branches',
+        'Focus branch tree',
+        'ctrl+1',
+        () => this.focus.focus('branches'),
+        noRepo,
+      ),
+      entry('focus-history', 'Focus history', 'ctrl+2', () => this.focus.focus('history'), noRepo),
+      entry('focus-details', 'Focus details', 'ctrl+3', () => this.focus.focus('details'), noRepo),
+      entry('focus-commit', 'Focus commit box', 'ctrl+4', () => this.focus.focus('commit'), noRepo),
+      ...this.operationCommands(),
+    ];
+  });
+
+  async run(id: string): Promise<void> {
+    const entry = this.entries().find((entry) => entry.id === id);
+    if (entry && entry.greyed === null) await entry.run();
+  }
+}

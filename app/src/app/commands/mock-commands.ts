@@ -10,6 +10,7 @@ import {
   HunkPick,
   InputValues,
   Layout,
+  LaunchPlace,
   Place,
   PlacedAction,
   RecentRepo,
@@ -97,13 +98,14 @@ export class MockCommands implements Commands {
   saveError: string | null = null;
   /** What `placeActions` answers, by place. */
   placed: Partial<Record<Place, PlacedAction[]>> = {};
+  shortcuts: PlacedAction[] = [];
   /** What `localBranches` answers. */
   branches: string[] = [];
   /** What `resolveCommand` answers; a thrown string acts as a greyed-out reason. */
   resolver: (id: string, values: InputValues) => string = (id, values) =>
     `${id} ${JSON.stringify(values)}`;
   /** Every `startRun` call's arguments, in order. */
-  started: { place: Place; id: string; selection: Selection; values: InputValues }[] = [];
+  started: { place: LaunchPlace; id: string; selection: Selection; values: InputValues }[] = [];
   /** Every message `commit` got, in order. */
   commits: string[] = [];
   /** When set, the next `commit` fails with this message (once). */
@@ -152,13 +154,18 @@ export class MockCommands implements Commands {
     this.placed.toolbar = actions;
   }
 
-  async placeActions(place: Place, selection: Selection): Promise<PlacedAction[]> {
+  async setAiActions(enabled: boolean): Promise<void> {
+    if (this.saveError) throw this.saveError;
+    this.emitConfig({ ...this.config, settings: { ...this.config.settings, aiActions: enabled } });
+  }
+
+  async placeActions(place: LaunchPlace, selection: Selection): Promise<PlacedAction[]> {
     this.calls.push(`placeActions ${place} ${describe(selection)}`);
-    return this.placed[place] ?? [];
+    return place === null ? this.shortcuts : (this.placed[place] ?? []);
   }
 
   async resolveCommand(
-    place: Place,
+    place: LaunchPlace,
     id: string,
     selection: Selection,
     values: InputValues,
@@ -191,7 +198,7 @@ export class MockCommands implements Commands {
 
   async startRun(
     runId: number,
-    place: Place,
+    place: LaunchPlace,
     id: string,
     selection: Selection,
     values: InputValues,

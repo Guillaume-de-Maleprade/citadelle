@@ -2,6 +2,7 @@ import { Service, inject, signal } from '@angular/core';
 
 import { Commands, Place, PlacedAction, Selection } from '../commands/commands';
 import { ActionStarter } from '../runs/action-starter';
+import { CurrentSelection, copySelection } from '../current-selection';
 import { RunStore } from '../runs/run-store';
 
 /** A UI-built menu entry (Stage file, …), listed before the place's actions. */
@@ -29,6 +30,7 @@ export interface ContextMenu {
  */
 @Service()
 export class MenuStore {
+  private readonly currentSelection = inject(CurrentSelection);
   private readonly commands = inject(Commands);
   private readonly runs = inject(RunStore);
   private readonly starter = inject(ActionStarter);
@@ -44,6 +46,16 @@ export class MenuStore {
     selection: Selection,
     entries: MenuEntry[] = [],
   ): Promise<void> {
+    const source = this.currentSelection.source();
+    this.currentSelection.set(
+      selection,
+      selection.kind === 'branch'
+        ? 'branches'
+        : selection.kind === 'files' && selection.sha
+          ? 'details'
+          : source,
+    );
+    selection = copySelection(selection);
     const generation = ++this.generation;
     this.menu.set({ at, place, selection, entries, actions: null });
     let actions: PlacedAction[] = [];

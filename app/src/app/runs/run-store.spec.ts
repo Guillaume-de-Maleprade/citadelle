@@ -48,7 +48,7 @@ describe('RunStore', () => {
   it('lists the toolbar actions for the current selection', async () => {
     mock.history = [{ sha: 'abc', subject: 's', authorName: 'a', authorTime: 0, refs: [] }];
     await repos.refresh();
-    repos.selection.set({ anchor: 0, cursor: 0, rows: new Set([0]) });
+    await repos.select({ anchor: 0, cursor: 0, rows: new Set([0]) });
     mock.calls = [];
 
     await store.refreshToolbar();

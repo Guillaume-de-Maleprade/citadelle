@@ -5,6 +5,19 @@ use std::fs;
 use citadelle_core::{SaveError, Theme, save_theme};
 
 #[test]
+fn saves_ai_actions_without_changing_actions_comments_or_theme() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let before = "# keep\n[settings]\ntheme = \"light\"\nai_actions = false\n\n[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\n";
+    fs::write(&path, before).unwrap();
+    citadelle_core::save_ai_actions(&path, true).unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        before.replace("ai_actions = false", "ai_actions = true")
+    );
+}
+
+#[test]
 fn sets_the_theme_keeping_comments_and_order() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.toml");

@@ -6,6 +6,7 @@ use crate::builtins;
 use crate::error::ConfigError;
 use crate::model::{Action, Layer, LayerFile, Place, Settings};
 use crate::parse::parse_layer;
+use crate::shortcut::{RESERVED, canonical};
 
 /// One file's slot: its last good version (memory only) and its current error.
 #[derive(Debug, Default)]
@@ -104,7 +105,50 @@ impl ConfigSet {
 
     /// The effective actions in place order (spec §5.3).
     pub fn actions(&self) -> Vec<Action> {
-        self.layers_up_to(Layer::Repo)
+        let mut actions = self.layers_up_to(Layer::Repo);
+        let mut holders: std::collections::HashMap<String, String> = RESERVED
+            .iter()
+            .map(|(key, label)| (canonical(key), (*label).to_owned()))
+            .collect();
+        // A shortcut belongs to the layer/entry that last sets that field,
+        // not the action's original definition or an unrelated override.
+        let source = |action: &Action| {
+            for (layer, slot) in [(Layer::Repo, &self.repo), (Layer::User, &self.user)] {
+                if let Some(index) = slot.good.as_ref().and_then(|file| {
+                    file.actions
+                        .iter()
+                        .position(|entry| entry.id == action.id && entry.shortcut.is_some())
+                }) {
+                    return (layer, index);
+                }
+            }
+            (action.layer, 0)
+        };
+        let mut order: Vec<usize> = (0..actions.len()).collect();
+        order.sort_by_key(|i| {
+            let (layer, index) = source(&actions[*i]);
+            (std::cmp::Reverse(layer), index)
+        });
+        for i in order {
+            let action = &mut actions[i];
+            if !action.enabled || (action.ai && !self.settings().ai_actions) {
+                continue;
+            }
+            let Some(shortcut) = action.shortcut.clone() else {
+                continue;
+            };
+            let key = canonical(&shortcut);
+            if let Some(holder) = holders.get(&key) {
+                action.shortcut_warning = Some(format!(
+                    "Action \"{}\": shortcut \"{shortcut}\" is ignored: held by {holder}",
+                    action.id
+                ));
+                action.shortcut = None;
+            } else {
+                holders.insert(key, format!("{} ({})", action.label, action.id));
+            }
+        }
+        actions
     }
 
     /// The actions that show in `place`, in place order (spec §20): disabled
@@ -120,11 +164,21 @@ impl ConfigSet {
 
     /// Warnings of the files in effect (malformed shortcuts), bottom-up.
     pub fn warnings(&self) -> Vec<String> {
-        [&self.user, &self.repo]
+        let mut warnings: Vec<_> = [&self.user, &self.repo]
             .into_iter()
             .filter_map(|slot| slot.good.as_ref())
             .flat_map(|file| file.warnings.iter().cloned())
-            .collect()
+            .collect();
+        for warning in self
+            .actions()
+            .into_iter()
+            .filter_map(|action| action.shortcut_warning)
+        {
+            if !warnings.contains(&warning) {
+                warnings.push(warning);
+            }
+        }
+        warnings
     }
 
     fn layers_up_to(&self, top: Layer) -> Vec<Action> {

@@ -14,7 +14,7 @@ import type {
   HunkPick,
   InputValues,
   Layout,
-  Place,
+  LaunchPlace,
   PlacedAction,
   RecentRepo,
   Repo,
@@ -130,7 +130,11 @@ export class TauriCommands implements Commands {
     return invoke<void>('set_theme', { theme });
   }
 
-  placeActions(place: Place, selection: Selection): Promise<PlacedAction[]> {
+  setAiActions(enabled: boolean): Promise<void> {
+    return invoke<void>('set_ai_actions', { enabled });
+  }
+
+  placeActions(place: LaunchPlace, selection: Selection): Promise<PlacedAction[]> {
     return invoke<PlacedAction[]>('place_actions', { place, selection });
   }
 
@@ -143,7 +147,7 @@ export class TauriCommands implements Commands {
   }
 
   resolveCommand(
-    place: Place,
+    place: LaunchPlace,
     id: string,
     selection: Selection,
     values: InputValues,
@@ -153,7 +157,7 @@ export class TauriCommands implements Commands {
 
   startRun(
     runId: number,
-    place: Place,
+    place: LaunchPlace,
     id: string,
     selection: Selection,
     values: InputValues,

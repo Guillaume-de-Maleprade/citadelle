@@ -168,6 +168,9 @@ export interface Settings {
 }
 
 /** Where an action shows (spec §6.2; Rust: `citadelle_core::Place`). */
+/** null launches an action by its shortcut, independently of places. */
+export type LaunchPlace = Place | null;
+
 export type Place = 'toolbar' | 'palette' | 'commit' | 'working' | 'file' | 'branch' | 'commit-box';
 
 /** One value asked for before a run (spec §6.4; Rust: `citadelle_core::Input`). */
@@ -197,6 +200,7 @@ export interface Action {
   confirm: Confirm | null;
   icon: string | null;
   shortcut: string | null;
+  shortcutWarning?: string | null;
   enabled: boolean;
   /** `"message"`: stdout replaces the commit box text (spec §17.3). */
   output: 'log' | 'message';
@@ -344,8 +348,9 @@ export abstract class Commands {
   abstract onRepoChanged(listener: (changed: RepoChanged) => void): Promise<() => void>;
   /** Saves `[settings] theme`; the change comes back through `onConfigChanged`. */
   abstract setTheme(theme: Theme): Promise<void>;
+  abstract setAiActions(enabled: boolean): Promise<void>;
   /** The `place` actions in place order, resolved for `selection` or greyed out. */
-  abstract placeActions(place: Place, selection: Selection): Promise<PlacedAction[]>;
+  abstract placeActions(place: LaunchPlace, selection: Selection): Promise<PlacedAction[]>;
   /** The `commit-box` actions, resolved or greyed out (the window adds "Nothing staged"). */
   abstract commitBoxActions(): Promise<PlacedAction[]>;
   /**
@@ -354,7 +359,7 @@ export abstract class Commands {
    * greyed-out reason.
    */
   abstract resolveCommand(
-    place: Place,
+    place: LaunchPlace,
     id: string,
     selection: Selection,
     values: InputValues,
@@ -366,7 +371,7 @@ export abstract class Commands {
    */
   abstract startRun(
     runId: number,
-    place: Place,
+    place: LaunchPlace,
     id: string,
     selection: Selection,
     values: InputValues,

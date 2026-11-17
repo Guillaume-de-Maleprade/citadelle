@@ -1,4 +1,5 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, computed, inject } from '@angular/core';
+import { isTextField } from '../keyboard/keymap';
 
 import { Zone, ZoneFile } from '../commands/commands';
 import { FileDiffCard } from '../diff/file-diff';
@@ -33,6 +34,8 @@ interface ZoneView {
     '(document:pointerup)': 'endDrag()',
     '(document:pointercancel)': 'endDrag()',
     '(contextmenu)': 'onBackgroundMenu($event)',
+    '(keydown)': 'onKey($event)',
+    '(pointerdown)': 'focusPane($event)',
   },
   template: `
     <header class="pane-head">
@@ -60,6 +63,9 @@ interface ZoneView {
         }
         <section
           class="zone"
+          [class.zone-active]="zones.activeZone() === view.zone"
+          [attr.data-zone]="view.zone"
+          (pointerdown)="zones.activeZone.set(view.zone)"
           [attr.aria-label]="view.name"
           [style.flex]="first ? '0 0 ' + share() * 100 + '%' : '1 1 0'"
         >
@@ -84,6 +90,12 @@ interface ZoneView {
                 [untracked]="file.untracked"
                 [selected]="isSelected(view.zone, file.path)"
                 [pickedLines]="pickedLines(view.zone, file.path)"
+                [focusedHunk]="
+                  zones.activeZone() === view.zone && zones.focused()[view.zone]?.path === file.path
+                    ? zones.focused()[view.zone]!.hunk
+                    : null
+                "
+                (hunkFocus)="zones.focusHunk(view.zone, { path: file.path, hunk: $event }, false)"
                 (headerClick)="
                   zones.clickFile(view.zone, file.path, {
                     ctrl: $event.ctrlKey || $event.metaKey,
@@ -164,6 +176,9 @@ interface ZoneView {
       padding: 6px 10px;
       border-bottom: 1px solid var(--line);
     }
+    :host(:focus-within) .zone-active {
+      border-color: var(--accent);
+    }
     .zone-name {
       font-weight: 600;
     }
@@ -204,12 +219,48 @@ interface ZoneView {
   `,
 })
 export class ZonesPane {
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+  private scrollFocus = false;
   protected readonly zones = inject(ZonesStore);
   protected readonly layout = inject(LayoutStore);
   private readonly menus = inject(MenuStore);
   protected readonly ZONES_DIVIDER = ZONES_DIVIDER;
   /** True while a gutter drag is picking lines. */
   protected dragging = false;
+
+  constructor() {
+    afterRenderEffect(() => {
+      const focused = this.zones.focused()[this.zones.activeZone()];
+      if (!focused || !this.scrollFocus) return;
+      this.scrollFocus = false;
+      this.host
+        .querySelector(`[data-zone="${this.zones.activeZone()}"] [data-focused-hunk="true"]`)
+        ?.scrollIntoView({ block: 'nearest' });
+    });
+  }
+  protected focusPane(event: PointerEvent): void {
+    if (
+      event.target instanceof Element &&
+      event.target.closest('button, input, textarea, select, a')
+    )
+      return;
+    this.host.focus({ preventScroll: true });
+  }
+  protected onKey(event: KeyboardEvent): void {
+    if (
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.isComposing ||
+      isTextField(event.target)
+    )
+      return;
+    this.scrollFocus = ['ArrowDown', 'ArrowUp', 'j', 'J', 'k', 'K', 'Tab'].includes(event.key);
+    if (this.zones.key(event.key, event.shiftKey)) {
+      event.preventDefault();
+      this.host.focus({ preventScroll: true });
+    }
+  }
 
   protected endDrag(): void {
     this.dragging = false;
