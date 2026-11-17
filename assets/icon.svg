@@ -1,4 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#d97706"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">SG</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a4fc4"/><stop offset="1" stop-color="#241e63"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5d27a"/><stop offset="1" stop-color="#c4901f"/></linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#plate)"/>
+  <path d="M176.1 113.9L185.3 104.7L235.5 128.0L185.3 151.3L176.1 142.1L142.1 176.1L151.3 185.3L128.0 235.5L104.7 185.3L113.9 176.1L79.9 142.1L70.7 151.3L20.5 128.0L70.7 104.7L79.9 113.9L113.9 79.9L104.7 70.7L128.0 20.5L151.3 70.7L142.1 79.9Z" fill="url(#gold)"/>
+  <path d="M128.0 92.0L164.0 128.0L128.0 164.0L92.0 128.0Z" fill="#2a2370"/>
+  <circle cx="128" cy="128" r="10" fill="#f5d27a"/>
 </svg>
