@@ -1,0 +1,212 @@
+import { Component, computed, inject } from '@angular/core';
+
+import { PlacedAction } from '../commands/commands';
+import { Icon } from '../icon/icon';
+import { IconName, isIconName } from '../icon/icon-set';
+import { RunStore, tooltip } from '../runs/run-store';
+import { CommitBoxStore } from './commit-box-store';
+import { subjectOverflow } from './commit-text';
+
+/**
+ * The commit box pane (spec §17): the message field, the `commit-box`
+ * actions as small icon buttons, and Commit.
+ */
+@Component({
+  selector: 'app-commit-box',
+  imports: [Icon],
+  host: { 'aria-label': 'Commit box' },
+  template: `
+    <textarea
+      class="message"
+      spellcheck="false"
+      aria-label="Commit message"
+      [class.filling]="box.text.filling() !== null"
+      [readOnly]="box.text.filling() !== null"
+      [placeholder]="placeholder()"
+      [value]="box.text.filling() ? '' : box.text.text()"
+      (input)="box.text.set($any($event.target).value)"
+      (keydown.control.enter)="$event.preventDefault(); box.commit()"
+      (keydown.control.z)="undo($event)"
+    ></textarea>
+    <footer class="bar">
+      @if (overflow(); as length) {
+        <span class="counter" title="Subject length; keep it to 72 or fewer">{{ length }}</span>
+      }
+      <span class="spacer"></span>
+      @for (action of box.actions(); track action.id) {
+        @if (runningHere(action)) {
+          <button
+            class="box-action running"
+            type="button"
+            [class.armed]="runs.cancelArmed()"
+            [title]="runs.cancelArmed() ? 'Click again to stop the run' : 'Cancel ' + action.label"
+            (click)="runs.cancel()"
+          >
+            @if (runs.cancelArmed()) {
+              Click again to stop
+            } @else {
+              <span class="spinner" aria-hidden="true"></span>
+              <span class="sr-only">Cancel {{ action.label }}</span>
+            }
+          </button>
+        } @else {
+          <button
+            class="box-action"
+            type="button"
+            [class.greyed]="box.reason(action) !== null"
+            [attr.aria-disabled]="box.reason(action) !== null"
+            [attr.aria-label]="action.label"
+            [title]="tip(action)"
+            (click)="run(action)"
+          >
+            <app-icon [name]="icon(action)" />
+          </button>
+        }
+      }
+      <button
+        class="primary commit"
+        type="button"
+        [class.greyed]="box.commitReason() !== null"
+        [attr.aria-disabled]="box.commitReason() !== null"
+        [title]="commitTip()"
+        (click)="box.commit()"
+      >
+        <app-icon name="commit" />
+        Commit
+      </button>
+    </footer>
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 0;
+      padding: 8px;
+    }
+    .message {
+      flex: 1;
+      min-height: 40px;
+      resize: none;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel2);
+      color: var(--text);
+      font: 13px/1.45 var(--font);
+      outline: none;
+    }
+    .message:focus {
+      border-color: var(--accent);
+    }
+    .message::placeholder {
+      color: var(--muted);
+    }
+    .message.filling {
+      opacity: 0.6;
+      cursor: progress;
+    }
+    .bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .spacer {
+      flex: 1;
+    }
+    .counter {
+      color: var(--muted);
+      font: 12px var(--mono);
+    }
+    .box-action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 6px;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .box-action:hover {
+      background: var(--panel2);
+    }
+    .box-action.armed {
+      padding: 0 10px;
+      border-radius: 999px;
+      background: var(--del-text);
+      color: #fff;
+      white-space: nowrap;
+    }
+    .greyed {
+      opacity: 0.45;
+      cursor: default;
+    }
+    .box-action.greyed:hover {
+      background: transparent;
+    }
+    .commit {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: 4px;
+    }
+    .spinner {
+      width: 12px;
+      height: 12px;
+      border: 2px solid var(--accent);
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+    }
+  `,
+})
+export class CommitBox {
+  protected readonly box = inject(CommitBoxStore);
+  protected readonly runs = inject(RunStore);
+
+  protected readonly placeholder = computed(() => {
+    const filling = this.box.text.filling();
+    return filling ? `Running ${filling.label}…` : 'Commit message';
+  });
+  protected readonly overflow = computed(() => subjectOverflow(this.box.text.text()));
+  protected readonly commitTip = computed(() => {
+    const reason = this.box.commitReason();
+    return reason ? `Commit (Ctrl+Enter)\n${reason}` : 'Commit (Ctrl+Enter)';
+  });
+
+  protected runningHere(action: PlacedAction): boolean {
+    return this.runs.active()?.actionId === action.id;
+  }
+
+  protected run(action: PlacedAction): void {
+    if (this.box.reason(action) === null) void this.runs.run(action);
+  }
+
+  protected tip(action: PlacedAction): string {
+    return tooltip(action, this.box.reason(action));
+  }
+
+  protected icon(action: PlacedAction): IconName {
+    return action.icon && isIconName(action.icon) ? action.icon : 'run';
+  }
+
+  /** Ctrl+Z right after a message run brings back the text it replaced (spec §17.3). */
+  protected undo(event: Event): void {
+    if (this.box.text.undo()) event.preventDefault();
+  }
+}
