@@ -14,8 +14,11 @@ import {
   HistorySelection,
   WORKING_DIR,
   click,
+  keepBySha,
   selectedShas,
 } from './history-list/history-selection';
+import { touchesHistory, touchesZones } from './refresh/repo-changes';
+import { ViewSync } from './refresh/view-sync';
 
 /** How many commits' details stay in memory for quick reselection. */
 const DETAILS_CACHE_SIZE = 50;
@@ -24,6 +27,7 @@ const DETAILS_CACHE_SIZE = 50;
 @Service()
 export class RepoStore {
   private readonly commands = inject(Commands);
+  private readonly sync = inject(ViewSync);
 
   /** False until the startup git check has answered; nothing opens before. */
   readonly gitChecked = signal(false);
@@ -63,6 +67,15 @@ export class RepoStore {
   /** Bumped on every refresh, so a page read before it is dropped. */
   private refreshes = 0;
 
+  constructor() {
+    // The history and the working-directory row follow the repo (spec §23.3).
+    this.sync.addView((changes) => {
+      if (touchesHistory(changes)) return this.readHistory();
+      if (touchesZones(changes)) return this.readCounts();
+      return undefined;
+    });
+  }
+
   /** Runs the startup git check. */
   async start(): Promise<void> {
     const check = await this.commands.checkGit();
@@ -87,6 +100,7 @@ export class RepoStore {
     this.generation++;
     this.loading = null;
     this.repo.set(repo);
+    this.sync.follow(repo.root);
     this.scope.set(HEAD_SCOPE);
     this.commits.set([]);
     this.historyComplete.set(false);
@@ -109,31 +123,50 @@ export class RepoStore {
     return this.loading;
   }
 
-  /**
-   * Reloads the history from its first page and the working-directory counts
-   * (after a run, spec §9.3). The selection stays on the same rows.
-   */
+  /** Reloads the history and the working-directory counts; a failure shows as a toast. */
   async refresh(): Promise<void> {
+    const generation = this.generation;
+    try {
+      await this.readHistory();
+    } catch (message) {
+      if (generation === this.generation) this.toast.set(String(message));
+    }
+  }
+
+  /**
+   * Reads the history again from its first page, as many pages as were
+   * loaded, and the working-directory counts. The selection follows its
+   * commits by SHA (spec §23.4). Rejects when a read fails.
+   */
+  private async readHistory(): Promise<void> {
     if (!this.repo()) return;
     const generation = this.generation;
     const refresh = ++this.refreshes;
     this.loading = null;
     const current = () => generation === this.generation && refresh === this.refreshes;
-    try {
-      const [page, counts] = await Promise.all([
-        this.commands.historyPage(this.scope(), 0),
-        this.commands.workingDirCounts(),
-      ]);
-      if (!current()) return;
-      this.commits.set(page);
-      this.historyComplete.set(page.length < HISTORY_PAGE_SIZE);
-      this.counts.set(counts);
-    } catch (message) {
-      if (current()) this.toast.set(String(message));
-      return;
-    }
-    // The selected rows may hold other commits now.
+    const pages = Math.max(1, Math.ceil(this.commits().length / HISTORY_PAGE_SIZE));
+    const [history, counts] = await Promise.all([
+      this.readPages(pages),
+      this.commands.workingDirCounts(),
+    ]);
+    if (!current()) return;
+    const before = this.commits();
+    this.commits.set(history.commits);
+    this.historyComplete.set(history.complete);
+    this.counts.set(counts);
+    this.selection.set(keepBySha(this.selection(), before, history.commits));
     await this.loadDetails();
+  }
+
+  /** The scope's first `pages` pages, stopping at a short one. */
+  private async readPages(pages: number): Promise<{ commits: Commit[]; complete: boolean }> {
+    const commits: Commit[] = [];
+    for (let i = 0; i < pages; i++) {
+      const page = await this.commands.historyPage(this.scope(), commits.length);
+      commits.push(...page);
+      if (page.length < HISTORY_PAGE_SIZE) return { commits, complete: true };
+    }
+    return { commits, complete: false };
   }
 
   /** Selects these rows and reads the commit details when one commit is selected. */
@@ -206,10 +239,15 @@ export class RepoStore {
   async refreshCounts(): Promise<void> {
     const generation = this.generation;
     try {
-      const counts = await this.commands.workingDirCounts();
-      if (generation === this.generation) this.counts.set(counts);
+      await this.readCounts();
     } catch (message) {
       if (generation === this.generation) this.toast.set(String(message));
     }
+  }
+
+  private async readCounts(): Promise<void> {
+    const generation = this.generation;
+    const counts = await this.commands.workingDirCounts();
+    if (generation === this.generation) this.counts.set(counts);
   }
 }

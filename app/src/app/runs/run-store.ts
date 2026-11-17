@@ -9,6 +9,8 @@ import {
   Selection,
   SignInHint,
 } from '../commands/commands';
+import { EVERYTHING, RepoChanges } from '../refresh/repo-changes';
+import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 
 /** The Run log keeps the last 50 runs (spec §9.4). */
@@ -111,6 +113,7 @@ export function outcomeText(outcome: RunEnd['outcome']): string {
 export class RunStore {
   private readonly commands = inject(Commands);
   private readonly repos = inject(RepoStore);
+  private readonly sync = inject(ViewSync);
 
   /** The toolbar actions for the current selection, in place order. */
   readonly toolbar = signal<PlacedAction[]>([]);
@@ -130,6 +133,8 @@ export class RunStore {
   private nextRunId = 1;
   private nextToastId = 1;
   private disarm: ReturnType<typeof setTimeout> | null = null;
+  /** Ends the refresh suspension of each run going, by run id (spec §23.5). */
+  private readonly suspended = new Map<number, (affected: RepoChanges | null) => void>();
   /** Bumped by every toolbar refresh, so a late answer is dropped. */
   private toolbarGeneration = 0;
 
@@ -160,6 +165,8 @@ export class RunStore {
     const runId = this.nextRunId++;
     const startedAt = Date.now();
     this.active.set({ runId, label: action.label, startedAt });
+    // Its watcher events are dropped; its end refreshes everything once.
+    this.suspended.set(runId, this.sync.suspend());
     this.addEntry({
       runId,
       label: action.label,
@@ -183,6 +190,7 @@ export class RunStore {
       }));
     } catch (message) {
       // It never ran: nothing to refresh.
+      this.endSuspension(runId, null);
       this.finish(runId);
       const end: RunEnd = {
         outcome: { kind: 'notStarted', message: String(message) },
@@ -240,7 +248,7 @@ export class RunStore {
     try {
       await this.commands.removeIndexLock();
       this.dismiss(toastId);
-      void this.repos.refresh();
+      this.sync.refreshAll();
     } catch (message) {
       this.dismiss(toastId);
       this.addToast({
@@ -319,9 +327,14 @@ export class RunStore {
       this.addToast({ kind: 'lock', runId: ended.runId, text });
       this.append(ended.runId, [{ stream: 'stderr', text }]);
     }
-    // The app refreshes after every run (spec §9.3).
-    void this.repos.refresh();
+    // The app refreshes after every run (spec §9.3, §23.5).
+    this.endSuspension(ended.runId, EVERYTHING);
     void this.refreshToolbar();
+  }
+
+  private endSuspension(runId: number, affected: RepoChanges | null): void {
+    this.suspended.get(runId)?.(affected);
+    this.suspended.delete(runId);
   }
 
   private finish(runId: number): void {

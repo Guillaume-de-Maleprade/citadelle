@@ -21,7 +21,7 @@ export type ApplyRefresh = (changes: RepoChanges) => Promise<void>;
 @Service()
 export class RefreshScheduler {
   private apply: ApplyRefresh | null = null;
-  private onStuck: () => void = () => {};
+  private onStuck: (error: unknown) => void = () => {};
 
   /** Changes waiting for the debounce. */
   private pending: RepoChanges | null = null;
@@ -42,8 +42,8 @@ export class RefreshScheduler {
 
   private failures = 0;
 
-  /** Sets what a refresh reads, and what to do after `STUCK_AFTER` failures. */
-  connect(apply: ApplyRefresh, onStuck: () => void): void {
+  /** Sets what a refresh reads, and what to do with the error after `STUCK_AFTER` failures. */
+  connect(apply: ApplyRefresh, onStuck: (error: unknown) => void): void {
     this.apply = apply;
     this.onStuck = onStuck;
   }
@@ -131,10 +131,12 @@ export class RefreshScheduler {
     if (!this.apply) return;
     this.running = true;
     let failed = false;
+    let error: unknown = null;
     try {
       await this.apply(changes);
-    } catch {
+    } catch (thrown) {
       failed = true;
+      error = thrown;
     }
     this.running = false;
     if (failed) {
@@ -142,7 +144,7 @@ export class RefreshScheduler {
       if (this.failures >= STUCK_AFTER) {
         // Reported once; the next change, F5 or focus tries again.
         this.failures = 0;
-        this.onStuck();
+        this.onStuck(error);
         this.pending = mergeChanges(this.pending, changes);
       } else {
         // A held lock: try again on the next debounce.

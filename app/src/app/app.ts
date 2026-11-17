@@ -7,6 +7,7 @@ import { HistoryList } from './history-list/history-list';
 import { WORKING_DIR } from './history-list/history-selection';
 import { Icon } from './icon/icon';
 import { LayoutStore } from './layout-store';
+import { ViewSync } from './refresh/view-sync';
 import { RepoStore } from './repo-store';
 import { RunLog } from './runs/run-log';
 import { RunStore } from './runs/run-store';
@@ -23,7 +24,11 @@ const HISTORY_DEFAULT = 0.42;
 @Component({
   selector: 'app-root',
   imports: [TitleBar, HistoryList, CommitDetailsPane, ZonesPane, Divider, Icon, Toolbar, RunLog],
-  host: { '(document:keydown.escape)': 'onEscape()' },
+  host: {
+    '(document:keydown.escape)': 'onEscape()',
+    '(document:keydown.f5)': 'onRefreshKey($event)',
+    '(window:focus)': 'sync.refreshAll()',
+  },
   template: `
     <app-title-bar
       [repoName]="store.repoName()"
@@ -155,6 +160,14 @@ const HISTORY_DEFAULT = 0.42;
           </button>
         </div>
       }
+      @if (sync.problem(); as problem) {
+        <div class="toast" role="alert">
+          <span class="toast-body">{{ problem }}</span>
+          <button type="button" aria-label="Dismiss" (click)="sync.dismissProblem()">
+            <app-icon name="close" />
+          </button>
+        </div>
+      }
       @if (store.toast(); as toast) {
         <div class="toast" role="status">
           <span class="toast-body">{{ toast }}</span>
@@ -281,6 +294,7 @@ export class App implements OnInit {
   );
 
   protected readonly runs = inject(RunStore);
+  protected readonly sync = inject(ViewSync);
 
   constructor() {
     // The toolbar follows the selection, the config and the open repo.
@@ -304,10 +318,17 @@ export class App implements OnInit {
   }
 
   ngOnInit(): void {
+    void this.sync.start();
     void this.store.start();
     void this.config.start();
     void this.layout.start();
     void this.runs.start();
+  }
+
+  /** F5 refreshes everything (spec §23.6) instead of reloading the page. */
+  protected onRefreshKey(event: Event): void {
+    event.preventDefault();
+    this.sync.refreshAll();
   }
 
   /** Esc closes the Run log and disarms Cancel; it never cancels a run (spec §9.2, §22.1). */

@@ -14,6 +14,7 @@ import type {
   Layout,
   PlacedAction,
   Repo,
+  RepoChanged,
   RunEnded,
   RunOutput,
   RunStarted,
@@ -91,6 +92,10 @@ export class TauriCommands implements Commands {
 
   onConfigChanged(listener: (view: ConfigView) => void): Promise<() => void> {
     return listen<ConfigView>('config-changed', (event) => listener(event.payload));
+  }
+
+  onRepoChanged(listener: (changed: RepoChanged) => void): Promise<() => void> {
+    return listen<RepoChanged>('repo-changed', (event) => listener(event.payload));
   }
 
   setTheme(theme: Theme): Promise<void> {

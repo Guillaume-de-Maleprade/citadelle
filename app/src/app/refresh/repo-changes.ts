@@ -35,3 +35,23 @@ export function mergeChanges(a: RepoChanges | null, b: RepoChanges): RepoChanges
     overflow: a.overflow || b.overflow,
   };
 }
+
+/**
+ * The refresh table (spec §23.3): ref changes reload the history (and later
+ * the branch switcher and tree) and both zones.
+ */
+export function touchesHistory(changes: RepoChanges): boolean {
+  return changes.refs || changes.overflow;
+}
+
+/**
+ * Everything the watcher reports reloads both zones and the working-directory
+ * row's counts: refs, the index, a working-tree file (whose diff is part of
+ * its zone) and an operation marker. The repo file's reload is the config's
+ * own watch (§25).
+ */
+export function touchesZones(changes: RepoChanges): boolean {
+  return (
+    changes.refs || changes.index || changes.workingTree || changes.operation || changes.overflow
+  );
+}

@@ -1,6 +1,8 @@
 import { Service, effect, inject, signal, untracked } from '@angular/core';
 
 import { Commands, HunkPick, WorkingDirChanges, Zone, ZoneFile } from '../commands/commands';
+import { touchesZones } from '../refresh/repo-changes';
+import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { RunStore } from '../runs/run-store';
 import {
@@ -32,6 +34,7 @@ export class ZonesStore {
   private readonly commands = inject(Commands);
   private readonly repos = inject(RepoStore);
   private readonly runs = inject(RunStore);
+  private readonly sync = inject(ViewSync);
 
   /** Both zones; `null` until read. */
   readonly changes = signal<WorkingDirChanges | null>(null);
@@ -42,8 +45,13 @@ export class ZonesStore {
   private queue: Promise<void> = Promise.resolve();
   /** Bumped on every repo switch, so a late read from the old repo is dropped. */
   private generation = 0;
+  /** Closes the refresh hold of the gutter drag going (spec §23.5). */
+  private releaseDrag: (() => void) | null = null;
 
   constructor() {
+    // Both zones follow the repo (spec §23.3); a working-tree file's diff is
+    // part of its zone.
+    this.sync.addView((changes) => (touchesZones(changes) ? this.read() : undefined));
     // Switching repo replaces the zones (spec §11).
     effect(() => {
       const repo = this.repos.repo();
@@ -57,18 +65,24 @@ export class ZonesStore {
     });
   }
 
-  /** Reads both zones from disk. */
+  /** Reads both zones from disk; a failure shows as a toast. */
   async load(): Promise<void> {
     const generation = this.generation;
     try {
-      const changes = await this.commands.workingDirChanges();
-      if (generation !== this.generation) return;
-      const before = this.changes();
-      this.changes.set(changes);
-      this.dropMissing(before, changes);
+      await this.read();
     } catch (message) {
       if (generation === this.generation) this.repos.toast.set(String(message));
     }
+  }
+
+  /** Reads both zones from disk; rejects when the read fails. */
+  private async read(): Promise<void> {
+    const generation = this.generation;
+    const changes = await this.commands.workingDirChanges();
+    if (generation !== this.generation) return;
+    const before = this.changes();
+    this.changes.set(changes);
+    this.dropMissing(before, changes);
   }
 
   /** Click, Ctrl-click or Shift-click on a file header. */
@@ -95,12 +109,20 @@ export class ZonesStore {
 
   /** Mouse down in the gutter: one line, or Shift extends from the anchor. */
   pressLine(zone: Zone, file: ZoneFile, at: LinePoint, shift: boolean): void {
+    // Refreshes wait until the drag ends (spec §23.5).
+    this.releaseDrag ??= this.sync.hold();
     this.lines.set(shift ? extendLines(this.lines(), zone, file, at) : pickLine(zone, file, at));
   }
 
   /** The pointer drags over a line with the button down. */
   dragLine(zone: Zone, file: ZoneFile, at: LinePoint): void {
     if (this.lines()) this.lines.set(extendLines(this.lines(), zone, file, at));
+  }
+
+  /** The pointer came up: the gutter drag is over. */
+  endDrag(): void {
+    this.releaseDrag?.();
+    this.releaseDrag = null;
   }
 
   clearLines(): void {
@@ -168,6 +190,9 @@ export class ZonesStore {
    * as a sticky toast with git's output in the Run log (spec §16.5).
    */
   private write(label: string, command: string, run: () => Promise<void>): Promise<void> {
+    // The watcher events the write causes are dropped; its own reload below
+    // is the one refresh (spec §23.5).
+    const end = this.sync.suspend();
     const next = this.queue.then(async () => {
       try {
         await run();
@@ -176,6 +201,7 @@ export class ZonesStore {
       }
       this.lines.set(null);
       await Promise.all([this.load(), this.repos.refreshCounts()]);
+      end(null);
     });
     this.queue = next;
     return next;
