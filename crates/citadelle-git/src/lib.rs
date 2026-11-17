@@ -10,6 +10,7 @@ mod repo;
 mod scope;
 mod status;
 mod version;
+mod zones;
 
 pub use details::{CommitDetails, Signature};
 pub use diff::{BinarySizes, DiffLine, FileDiff, FileStatus, Hunk, LineKind};
@@ -19,3 +20,4 @@ pub use repo::Repo;
 pub use scope::HistoryScope;
 pub use status::WorkingDirCounts;
 pub use version::{GitVersion, check_git};
+pub use zones::{WorkingDirChanges, Zone, ZoneFile};

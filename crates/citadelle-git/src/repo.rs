@@ -7,6 +7,7 @@ use crate::diff;
 use crate::log::{self, Commit};
 use crate::process::{git, output, run, run_with_input};
 use crate::status::{self, WorkingDirCounts};
+use crate::zones::{self, WorkingDirChanges, ZoneFile};
 use crate::{GitError, HistoryScope};
 
 /// An open repo, as `git rev-parse` locates it (spec §11).
@@ -79,6 +80,82 @@ impl Repo {
     pub fn working_dir_counts(&self) -> Result<WorkingDirCounts, GitError> {
         let output = run(git(self.root.as_ref()).args(status::ARGS))?;
         Ok(status::parse_status(&output))
+    }
+
+    /// Both zones of the changes pane (spec §16.1). Five git calls (raw
+    /// entries and patch per zone, untracked paths), plus one for binary sizes.
+    pub fn working_dir_changes(&self) -> Result<WorkingDirChanges, GitError> {
+        let unstaged_raw = run(self.diff(false).args(["--raw", "-z", "--no-abbrev"]))?;
+        let unstaged_patch = run(self.diff(false).arg("-p"))?;
+        let staged_raw = run(self.diff(true).args(["--raw", "-z", "--no-abbrev"]))?;
+        let staged_patch = run(self.diff(true).arg("-p"))?;
+        let untracked = run(git(self.root.as_ref()).args([
+            "--no-optional-locks",
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "-z",
+        ]))?;
+        let mut unstaged = zones::zone_files(&unstaged_raw, &unstaged_patch);
+        let mut staged = zones::zone_files(&staged_raw, &staged_patch);
+        let blobs: Vec<&str> = zones::binary_blobs(&unstaged)
+            .chain(zones::binary_blobs(&staged))
+            .collect();
+        if !blobs.is_empty() {
+            let input: String = blobs
+                .iter()
+                .map(|blob| {
+                    format!(
+                        "{blob}
+"
+                    )
+                })
+                .collect();
+            let sizes = diff::parse_sizes(&run_with_input(
+                git(self.root.as_ref()).args(["cat-file", "--batch-check"]),
+                input.into_bytes(),
+            )?);
+            let root: &Path = self.root.as_ref();
+            zones::fill_sizes(root, &mut unstaged, &sizes, true);
+            zones::fill_sizes(root, &mut staged, &sizes, false);
+        }
+        let tracked = |files: Vec<(crate::FileDiff, diff::RawEntry)>| -> Vec<ZoneFile> {
+            files
+                .into_iter()
+                .map(|(diff, _)| ZoneFile {
+                    diff,
+                    untracked: false,
+                })
+                .collect()
+        };
+        let mut changes = WorkingDirChanges {
+            unstaged: tracked(unstaged),
+            staged: tracked(staged),
+        };
+        changes.unstaged.extend(
+            zones::parse_paths(&untracked)
+                .iter()
+                .filter(|path| !path.ends_with('/'))
+                .map(|path| zones::untracked_file(self.root.as_ref(), path)),
+        );
+        zones::sort(&mut changes.unstaged);
+        zones::sort(&mut changes.staged);
+        Ok(changes)
+    }
+
+    /// `git diff` of one zone: working tree vs index, or (`cached`) index vs
+    /// HEAD with renames found. A read: it takes no optional lock.
+    fn diff(&self, cached: bool) -> std::process::Command {
+        let mut command = git(self.root.as_ref());
+        command
+            .args(["--no-optional-locks", "--literal-pathspecs", "diff"])
+            .args(zones::DIFF_FLAGS);
+        if cached {
+            command.args(["--cached", "--find-renames"]);
+        } else {
+            command.arg("--no-renames");
+        }
+        command
     }
 
     /// One commit's header and its changed files against the first parent (spec §15).

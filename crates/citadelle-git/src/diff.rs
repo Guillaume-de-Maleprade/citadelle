@@ -82,6 +82,8 @@ pub(crate) struct RawEntry {
     /// Blob ids; `None` on the side where the file doesn't exist.
     pub old_blob: Option<String>,
     pub new_blob: Option<String>,
+    /// A conflicted path (status `U`), which the zones leave to the Conflicted group.
+    pub unmerged: bool,
 }
 
 /// Parses `--raw -z --no-abbrev` output: for each file, the
@@ -101,6 +103,7 @@ pub(crate) fn parse_raw(output: &[u8]) -> Vec<RawEntry> {
         let [_, _, old_blob, new_blob, status] = parts[..] else {
             continue;
         };
+        let unmerged = status.starts_with('U');
         let status = match status.as_bytes().first() {
             Some(b'A') => FileStatus::Added,
             Some(b'D') => FileStatus::Deleted,
@@ -123,6 +126,7 @@ pub(crate) fn parse_raw(output: &[u8]) -> Vec<RawEntry> {
             path,
             old_blob: blob(old_blob),
             new_blob: blob(new_blob),
+            unmerged,
         });
     }
     entries
@@ -210,6 +214,8 @@ pub(crate) fn parse_sizes(output: &[u8]) -> HashMap<String, u64> {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct PatchSection {
     pub binary: bool,
+    /// A combined (`diff --cc`) section, printed for a conflicted file.
+    pub combined: bool,
     pub hunks: Vec<Hunk>,
 }
 
@@ -255,8 +261,11 @@ pub(crate) fn parse_patch(output: &[u8]) -> Vec<PatchSection> {
                 new_line,
                 text: rest.to_owned(),
             });
-        } else if text.starts_with("diff --git ") {
-            sections.push(PatchSection::default());
+        } else if text.starts_with("diff --git ") || text.starts_with("diff --cc ") {
+            sections.push(PatchSection {
+                combined: text.starts_with("diff --cc "),
+                ..PatchSection::default()
+            });
         } else if let Some(section) = sections.last_mut() {
             if let Some((old, new)) = parse_hunk_header(&text) {
                 next = (old.0, new.0);
@@ -317,6 +326,7 @@ mod tests {
             parse_patch(patch.as_bytes()),
             vec![PatchSection {
                 binary: false,
+                combined: false,
                 hunks: vec![Hunk {
                     header: "@@ -10,3 +10,3 @@ fn main() {".into(),
                     lines: vec![
@@ -350,6 +360,7 @@ mod tests {
                     path: "src/ünï code.rs".into(),
                     old_blob: Some(A.into()),
                     new_blob: Some(B.into()),
+                    unmerged: false,
                 },
                 RawEntry {
                     status: FileStatus::Renamed,
@@ -357,6 +368,7 @@ mod tests {
                     path: "new name.txt".into(),
                     old_blob: Some(A.into()),
                     new_blob: Some(B.into()),
+                    unmerged: false,
                 },
                 RawEntry {
                     status: FileStatus::Added,
@@ -364,6 +376,7 @@ mod tests {
                     path: "added.bin".into(),
                     old_blob: None,
                     new_blob: Some(B.into()),
+                    unmerged: false,
                 },
             ]
         );
@@ -376,6 +389,7 @@ mod tests {
             path: path.into(),
             old_blob: Some(A.into()),
             new_blob: Some(B.into()),
+            unmerged: false,
         }
     }
 
@@ -388,6 +402,7 @@ mod tests {
         let sections = vec![
             PatchSection {
                 binary: false,
+                combined: false,
                 hunks: vec![hunk(vec![
                     line(LineKind::Removed, Some(1), None, "a"),
                     line(LineKind::Added, None, Some(1), "b"),
@@ -397,14 +412,17 @@ mod tests {
             // A type change prints as a deletion then a creation.
             PatchSection {
                 binary: false,
+                combined: false,
                 hunks: vec![hunk(vec![line(LineKind::Removed, Some(1), None, "target")])],
             },
             PatchSection {
                 binary: false,
+                combined: false,
                 hunks: vec![hunk(vec![line(LineKind::Added, None, Some(1), "text")])],
             },
             PatchSection {
                 binary: true,
+                combined: false,
                 hunks: vec![],
             },
         ];
