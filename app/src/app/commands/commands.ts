@@ -266,6 +266,13 @@ export abstract class Commands {
   abstract stageHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void>;
   /** Unstages hunks or lines of one Staged file. */
   abstract unstageHunks(path: string, oldPath: string | null, picks: HunkPick[]): Promise<void>;
+  /**
+   * Discards whole Unstaged files (spec §16.4): untracked ones to the Recycle
+   * Bin, tracked ones through `git restore`.
+   */
+  abstract discardFiles(paths: string[]): Promise<void>;
+  /** Discards hunks or lines of one Unstaged file: the reverse patch on the working tree. */
+  abstract discardHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void>;
   /** The window layout from app state. */
   abstract loadLayout(): Promise<Layout>;
   abstract saveLayout(layout: Layout): Promise<void>;
