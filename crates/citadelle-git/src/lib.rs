@@ -4,6 +4,7 @@ mod details;
 mod diff;
 mod error;
 mod log;
+mod operation;
 mod patch;
 pub mod process;
 mod repo;
@@ -19,9 +20,12 @@ pub use details::{CommitDetails, Signature};
 pub use diff::{BinarySizes, DiffLine, FileDiff, FileStatus, Hunk, LineKind};
 pub use error::GitError;
 pub use log::{Commit, RefChip};
+pub use operation::{
+    Markers, Operation, OperationKind, OperationRun, OperationStep, Step, StoppedAt,
+};
 pub use repo::Repo;
 pub use scope::HistoryScope;
 pub use status::WorkingDirCounts;
 pub use trash::{Trash, recycle};
 pub use version::{GitVersion, check_git};
-pub use zones::{HunkPick, WorkingDirChanges, Zone, ZoneFile};
+pub use zones::{ConflictedFile, HunkPick, WorkingDirChanges, Zone, ZoneFile};

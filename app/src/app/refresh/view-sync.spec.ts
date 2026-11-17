@@ -166,7 +166,7 @@ describe('ViewSync', () => {
   });
 
   it('holds a refresh during a gutter drag and applies it on release', async () => {
-    zones.changes.set({ unstaged: [file('a.txt')], staged: [] });
+    zones.changes.set({ unstaged: [file('a.txt')], staged: [], conflicted: [] });
     zones.pressLine('unstaged', file('a.txt'), { hunk: 0, line: 1 }, false);
 
     changed({ workingTree: true });
@@ -179,7 +179,7 @@ describe('ViewSync', () => {
   });
 
   it('drops the events of a stage and keeps only its own reload', async () => {
-    zones.changes.set({ unstaged: [file('a.txt')], staged: [] });
+    zones.changes.set({ unstaged: [file('a.txt')], staged: [], conflicted: [] });
     const write = zones.moveFile('unstaged', file('a.txt'));
     changed({ index: true });
     await write;

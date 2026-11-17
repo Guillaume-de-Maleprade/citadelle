@@ -12,6 +12,9 @@ import { Icon } from './icon/icon';
 import { LayoutStore } from './layout-store';
 import { ContextMenuView } from './menus/context-menu';
 import { MenuStore } from './menus/menu-store';
+import { OperationBanner } from './operation/operation-banner';
+import { OperationBranches } from './operation/operation-branches';
+import { OperationStore } from './operation/operation-store';
 import { ViewSync } from './refresh/view-sync';
 import { RepoStore } from './repo-store';
 import { ActionDialog } from './runs/action-dialog';
@@ -45,6 +48,8 @@ const COMMIT_BOX_DEFAULT = 0.78;
     RunLog,
     ContextMenuView,
     ActionDialog,
+    OperationBanner,
+    OperationBranches,
   ],
   host: {
     '(document:keydown.escape)': 'onEscape()',
@@ -59,13 +64,20 @@ const COMMIT_BOX_DEFAULT = 0.78;
       (toggleTheme)="config.toggleTheme()"
     >
       @if (store.repo()) {
+        @if (operation.operation()) {
+          <app-operation-branches />
+        }
         <app-toolbar />
       }
     </app-title-bar>
+    <app-operation-banner />
     <main class="body">
       @if (store.gitProblem(); as problem) {
         <section class="card message" role="alert">{{ problem }}</section>
       } @else if (store.repo()) {
+        @if (operation.operation()) {
+          <app-operation-branches [rail]="true" />
+        }
         <app-history-list
           class="card history"
           [style.flex-basis.%]="historyShare() * 100"
@@ -327,6 +339,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
 })
 export class App implements OnInit {
   protected readonly store = inject(RepoStore);
+  protected readonly operation = inject(OperationStore);
   // Applies the app default theme to the document from the first frame on;
   // ConfigStore then sets the one from [settings].
   protected readonly theme = inject(ThemeStore);

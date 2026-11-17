@@ -26,12 +26,85 @@ pub struct ZoneFile {
     pub untracked: bool,
 }
 
-/// Both zones, each sorted by path relative to the repo root.
+/// Both zones, each sorted by path relative to the repo root, and the
+/// conflicted files at the top of Unstaged (spec §24.4).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkingDirChanges {
     pub unstaged: Vec<ZoneFile>,
     pub staged: Vec<ZoneFile>,
+    pub conflicted: Vec<ConflictedFile>,
+}
+
+/// A file with an unresolved conflict: its working copy against HEAD, with
+/// the conflict markers in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictedFile {
+    #[serde(flatten)]
+    pub diff: FileDiff,
+    /// The conflicts left; at least 1 while any marker remains, 0 once all are gone.
+    pub conflicts: usize,
+}
+
+/// The unmerged paths of an Unstaged `--raw -z` output, sorted: git prints
+/// each as a combined entry (`::mode mode mode … MM`, then its path) or as a
+/// `U` entry. The Unstaged diff finds no renames, so each entry has one path.
+pub(crate) fn conflicted_paths(raw: &[u8]) -> Vec<String> {
+    let mut fields = raw
+        .split(|&byte| byte == 0)
+        .map(|field| String::from_utf8_lossy(field).into_owned());
+    let mut paths = Vec::new();
+    while let Some(info) = fields.next() {
+        let info = info.trim_start();
+        if !info.starts_with(':') {
+            continue;
+        }
+        let path = fields.next().unwrap_or_default();
+        let unmerged = info.starts_with("::")
+            || info
+                .split(' ')
+                .next_back()
+                .is_some_and(|status| status.starts_with('U'));
+        if unmerged {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
+/// A conflicted file from its `git diff HEAD -p` and its content on disk
+/// (`None` when it was deleted).
+pub(crate) fn conflicted_file(path: &str, patch: &[u8], content: Option<&[u8]>) -> ConflictedFile {
+    let section = diff::parse_patch(patch)
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    let lines = section.hunks.iter().flat_map(|hunk| &hunk.lines);
+    let count_of = |kind| lines.clone().filter(|line| line.kind == kind).count();
+    ConflictedFile {
+        diff: FileDiff {
+            status: if content.is_some() {
+                FileStatus::Modified
+            } else {
+                FileStatus::Deleted
+            },
+            path: path.to_owned(),
+            old_path: None,
+            added: count_of(diff::LineKind::Added),
+            removed: count_of(diff::LineKind::Removed),
+            binary: section.binary.then_some(BinarySizes {
+                old_size: None,
+                new_size: content.map(|bytes| bytes.len() as u64),
+            }),
+            hunks: section.hunks,
+        },
+        conflicts: content.map_or(0, |bytes| {
+            crate::operation::count_conflicts(&String::from_utf8_lossy(bytes))
+        }),
+    }
 }
 
 /// A hunk to stage or unstage, as the zone drew it, with the lines picked in

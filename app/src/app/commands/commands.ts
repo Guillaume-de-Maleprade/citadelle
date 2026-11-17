@@ -105,11 +105,48 @@ export interface ZoneFile extends FileDiff {
   untracked: boolean;
 }
 
-/** Both zones, each sorted by path (Rust: `citadelle_git::WorkingDirChanges`). */
+/**
+ * A file with an unresolved conflict (Rust: `citadelle_git::ConflictedFile`):
+ * its working copy against HEAD, markers and all.
+ */
+export interface ConflictedFile extends FileDiff {
+  /** The conflicts left; at least 1 while any marker remains, 0 once all are gone. */
+  conflicts: number;
+}
+
+/**
+ * Both zones, each sorted by path, and the Conflicted group at the top of
+ * Unstaged (Rust: `citadelle_git::WorkingDirChanges`).
+ */
 export interface WorkingDirChanges {
   unstaged: ZoneFile[];
   staged: ZoneFile[];
+  conflicted: ConflictedFile[];
 }
+
+/** The five operations the window shows (spec §24.1; Rust: `OperationKind`). */
+export type OperationKind = 'merge' | 'rebase' | 'cherryPick' | 'revert' | 'am';
+
+/** The operation in progress (Rust: `citadelle_git::Operation`). */
+export interface Operation {
+  kind: OperationKind;
+  /** The branch being merged in (merge) or rebased (rebase). */
+  branch: string | null;
+  /** The branch merged into (merge) or rebased onto (rebase). */
+  onto: string | null;
+  /** The commit picked or reverted, 7 characters. */
+  commit: string | null;
+  step: { current: number; total: number } | null;
+  /** Skip is offered: a rebase, or a cherry-pick or revert sequence. */
+  canSkip: boolean;
+  /** `MERGE_MSG` without its `#` lines; `null` without one, and for `git am`. */
+  message: string | null;
+  /** The commit a rebase stopped at. */
+  stoppedAt: { sha: string; subject: string } | null;
+}
+
+/** A banner button (spec §24.3; Rust: `OperationStep`). */
+export type OperationStep = 'continue' | 'abort' | 'skip';
 
 /**
  * A hunk to stage or unstage, as the zone drew it, with the lines picked in
@@ -356,6 +393,16 @@ export abstract class Commands {
   abstract localBranches(): Promise<string[]>;
   /** Kills the run going; it ends as cancelled. */
   abstract cancelRun(): Promise<void>;
+  /** The operation in progress in the open repo (spec ?24). */
+  abstract operation(): Promise<Operation | null>;
+  /** Starts a banner step through the one-run slot and Run log. */
+  abstract startOperationRun(
+    runId: number,
+    step: OperationStep,
+    message: string,
+  ): Promise<RunStarted>;
+  abstract markResolved(path: string): Promise<void>;
+  abstract openFile(path: string): Promise<void>;
   /** Removes the open repo's leftover `index.lock`. */
   abstract removeIndexLock(): Promise<void>;
   abstract onRunOutput(listener: (output: RunOutput) => void): Promise<() => void>;
