@@ -211,7 +211,7 @@ describe('ViewSync', () => {
     await vi.advanceTimersByTimeAsync(QUIET_MS * 10);
 
     const reads = mock.calls.filter(
-      (call) => !call.startsWith('startRun') && !call.startsWith('toolbar'),
+      (call) => !call.startsWith('startRun') && !call.startsWith('placeActions'),
     );
     expect(reads.sort()).toEqual(['historyPage head 0', 'workingDirChanges', 'workingDirCounts']);
   });
