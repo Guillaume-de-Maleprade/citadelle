@@ -86,6 +86,23 @@ describe('ZonesStore', () => {
     expect(mock.calls[0]).toBe('unstageFiles old.txt,new.txt');
   });
 
+  it("fills a file menu from the zone's selected files, in list order, when it opens on one of them", () => {
+    zones.clickFile('unstaged', 'c.txt', { ctrl: false, shift: false });
+    zones.clickFile('unstaged', 'a.txt', { ctrl: true, shift: false });
+
+    expect(zones.menuFiles('unstaged', 'c.txt')).toEqual(['a.txt', 'c.txt']);
+  });
+
+  it('selects a file opened a menu on outside the selection, alone', () => {
+    zones.clickFile('unstaged', 'a.txt', { ctrl: false, shift: false });
+
+    expect(zones.menuFiles('unstaged', 'b.txt')).toEqual(['b.txt']);
+    expect([...zones.files().paths]).toEqual(['b.txt']);
+
+    expect(zones.menuFiles('staged', 'new.txt')).toEqual(['new.txt']);
+    expect(zones.files().zone).toBe('staged');
+  });
+
   it('acts on every selected file when the clicked one is among them', async () => {
     zones.clickFile('unstaged', 'a.txt', { ctrl: false, shift: false });
     zones.clickFile('unstaged', 'c.txt', { ctrl: false, shift: true });

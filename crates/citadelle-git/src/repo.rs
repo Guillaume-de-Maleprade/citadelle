@@ -359,6 +359,22 @@ impl Repo {
         Ok((output.status.success() && !name.is_empty()).then_some(name))
     }
 
+    /// The local branch names, sorted A to Z: what a `branch` input picks
+    /// from (spec §6.4).
+    pub fn local_branches(&self) -> Result<Vec<String>, GitError> {
+        let output = run(git(self.root.as_ref()).args([
+            "for-each-ref",
+            "--sort=refname",
+            "--format=%(refname:short)",
+            "refs/heads",
+        ]))?;
+        Ok(String::from_utf8_lossy(&output)
+            .lines()
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect())
+    }
+
     /// The URL sign-in hints read the scheme and host from (spec §9.5): the
     /// current branch's upstream remote, else `origin`.
     pub fn remote_url(&self) -> Option<String> {

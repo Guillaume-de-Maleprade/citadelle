@@ -11,7 +11,9 @@ import type {
   GitCheck,
   HistoryScope,
   HunkPick,
+  InputValues,
   Layout,
+  Place,
   PlacedAction,
   Repo,
   RepoChanged,
@@ -110,8 +112,8 @@ export class TauriCommands implements Commands {
     return invoke<void>('set_theme', { theme });
   }
 
-  toolbarActions(selection: Selection): Promise<PlacedAction[]> {
-    return invoke<PlacedAction[]>('toolbar_actions', { selection });
+  placeActions(place: Place, selection: Selection): Promise<PlacedAction[]> {
+    return invoke<PlacedAction[]>('place_actions', { place, selection });
   }
 
   commitBoxActions(): Promise<PlacedAction[]> {
@@ -122,8 +124,27 @@ export class TauriCommands implements Commands {
     return invoke<void>('commit', { message });
   }
 
-  startRun(runId: number, id: string, selection: Selection): Promise<RunStarted> {
-    return invoke<RunStarted>('start_run', { runId, id, selection });
+  resolveCommand(
+    place: Place,
+    id: string,
+    selection: Selection,
+    values: InputValues,
+  ): Promise<string> {
+    return invoke<string>('resolve_command', { place, id, selection, values });
+  }
+
+  startRun(
+    runId: number,
+    place: Place,
+    id: string,
+    selection: Selection,
+    values: InputValues,
+  ): Promise<RunStarted> {
+    return invoke<RunStarted>('start_run', { runId, place, id, selection, values });
+  }
+
+  localBranches(): Promise<string[]> {
+    return invoke<string[]>('local_branches');
   }
 
   cancelRun(): Promise<void> {

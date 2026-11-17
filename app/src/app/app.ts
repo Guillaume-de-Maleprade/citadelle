@@ -1,18 +1,23 @@
 import { Component, OnInit, computed, effect, inject, untracked } from '@angular/core';
 
+import { RefChip } from './commands/commands';
 import { CommitBox } from './commit-box/commit-box';
 import { CommitBoxStore } from './commit-box/commit-box-store';
 import { CommitDetailsPane } from './commit-details/commit-details';
 import { ConfigStore } from './config-store';
 import { Divider } from './divider/divider';
 import { HistoryList } from './history-list/history-list';
-import { WORKING_DIR } from './history-list/history-selection';
+import { Row, WORKING_DIR, rightClick } from './history-list/history-selection';
 import { Icon } from './icon/icon';
 import { LayoutStore } from './layout-store';
+import { ContextMenuView } from './menus/context-menu';
+import { MenuStore } from './menus/menu-store';
 import { ViewSync } from './refresh/view-sync';
 import { RepoStore } from './repo-store';
+import { ActionDialog } from './runs/action-dialog';
+import { ActionStarter } from './runs/action-starter';
 import { RunLog } from './runs/run-log';
-import { RunStore } from './runs/run-store';
+import { RunStore, selectionOf } from './runs/run-store';
 import { Toolbar } from './runs/toolbar';
 import { ThemeStore } from './theme';
 import { TitleBar } from './title-bar/title-bar';
@@ -38,6 +43,8 @@ const COMMIT_BOX_DEFAULT = 0.78;
     Icon,
     Toolbar,
     RunLog,
+    ContextMenuView,
+    ActionDialog,
   ],
   host: {
     '(document:keydown.escape)': 'onEscape()',
@@ -69,6 +76,8 @@ const COMMIT_BOX_DEFAULT = 0.78;
           (selectionChange)="store.select($event)"
           (loadMore)="store.loadMore()"
           (openDetails)="focusDetails()"
+          (rowMenu)="onRowMenu($event.event, $event.row)"
+          (refMenu)="onRefMenu($event.event, $event.ref, $event.row)"
         />
         <app-divider
           (move)="layout.previewShare(HISTORY_DIVIDER, $event)"
@@ -93,6 +102,9 @@ const COMMIT_BOX_DEFAULT = 0.78;
             [loading]="store.detailsSha() !== null"
             [placeholder]="detailsPlaceholder()"
             (selectParent)="store.selectSha($event)"
+            (commitMenu)="onDetailsMenu($event)"
+            (refMenu)="onRefMenu($event.event, $event.ref, null)"
+            (fileMenu)="onDetailsFileMenu($event.event, $event.file.path)"
           />
         }
       } @else if (store.gitChecked()) {
@@ -104,6 +116,8 @@ const COMMIT_BOX_DEFAULT = 0.78;
     @if (runs.logOpen()) {
       <app-run-log />
     }
+    <app-context-menu />
+    <app-action-dialog />
     <div class="toasts">
       @for (toast of runs.toasts(); track toast.id) {
         @switch (toast.kind) {
@@ -336,6 +350,8 @@ export class App implements OnInit {
 
   protected readonly runs = inject(RunStore);
   protected readonly sync = inject(ViewSync);
+  private readonly menus = inject(MenuStore);
+  private readonly starter = inject(ActionStarter);
 
   constructor() {
     // The toolbar follows the selection, the config and the open repo.
@@ -378,9 +394,57 @@ export class App implements OnInit {
     this.sync.refreshAll();
   }
 
-  /** Esc closes the Run log and disarms Cancel; it never cancels a run (spec §9.2, §22.1). */
+  /**
+   * Esc closes a menu, a dialog or the Run log and disarms Cancel; it never
+   * cancels a run (spec §9.2, §22.1).
+   */
   protected onEscape(): void {
+    if (this.menus.menu()) return this.menus.close();
+    if (this.starter.dialog()) return this.starter.cancel();
     this.runs.closeLog();
     this.runs.disarmCancel();
+  }
+
+  /**
+   * A history row's menu (spec §20): `working` on the working-directory row,
+   * else `commit` for the selected commits (a row outside them is selected
+   * first), `${shas}` oldest first.
+   */
+  protected onRowMenu(event: MouseEvent, row: Row): void {
+    void this.store.select(rightClick(this.store.selection(), row));
+    const at = { x: event.clientX, y: event.clientY };
+    if (row === WORKING_DIR) void this.menus.open(at, 'working', { kind: 'nothing' });
+    else void this.menus.open(at, 'commit', selectionOf(this.store.selectedShas()));
+  }
+
+  /**
+   * A ref chip's menu: a branch (local, or remote by its full name) opens
+   * the `branch` place with `${branch}` the branch right-clicked; a tag opens
+   * the `commit` place for its commit (spec §6.2, §19.4).
+   */
+  protected onRefMenu(event: MouseEvent, ref: RefChip, row: Row | null): void {
+    const sha = row === null ? this.store.details()?.sha : this.store.commits()[row]?.sha;
+    if (row !== null) void this.store.select(rightClick(this.store.selection(), row));
+    const at = { x: event.clientX, y: event.clientY };
+    if (ref.kind === 'tag') {
+      if (sha) void this.menus.open(at, 'commit', { kind: 'commits', shas: [sha] });
+    } else {
+      void this.menus.open(at, 'branch', { kind: 'branch', branch: ref.name });
+    }
+  }
+
+  /** The commit details' `commit` menu, for the commit shown. */
+  protected onDetailsMenu(event: MouseEvent): void {
+    const sha = this.store.details()?.sha;
+    if (!sha) return;
+    const at = { x: event.clientX, y: event.clientY };
+    void this.menus.open(at, 'commit', { kind: 'commits', shas: [sha] });
+  }
+
+  /** A commit file's `file` menu, `${sha}` filled with the commit shown (spec §15). */
+  protected onDetailsFileMenu(event: MouseEvent, path: string): void {
+    const sha = this.store.details()?.sha ?? null;
+    const at = { x: event.clientX, y: event.clientY };
+    void this.menus.open(at, 'file', { kind: 'files', files: [path], sha });
   }
 }

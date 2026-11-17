@@ -7,7 +7,9 @@ import {
   HISTORY_PAGE_SIZE,
   HistoryScope,
   HunkPick,
+  InputValues,
   Layout,
+  Place,
   PlacedAction,
   Repo,
   RepoChanged,
@@ -30,6 +32,8 @@ export function placedAction(changes: Partial<PlacedAction> = {}): PlacedAction 
     command: 'git fetch --all --prune',
     places: ['toolbar'],
     multi: false,
+    inputs: [],
+    confirm: null,
     icon: null,
     shortcut: null,
     enabled: true,
@@ -83,10 +87,15 @@ export class MockCommands implements Commands {
   config: ConfigView = configView();
   /** When set, `setTheme` fails with this message. */
   saveError: string | null = null;
-  /** What `toolbarActions` answers. */
-  toolbar: PlacedAction[] = [];
-  /** What `commitBoxActions` answers. */
-  commitBox: PlacedAction[] = [];
+  /** What `placeActions` answers, by place. */
+  placed: Partial<Record<Place, PlacedAction[]>> = {};
+  /** What `localBranches` answers. */
+  branches: string[] = [];
+  /** What `resolveCommand` answers; a thrown string acts as a greyed-out reason. */
+  resolver: (id: string, values: InputValues) => string = (id, values) =>
+    `${id} ${JSON.stringify(values)}`;
+  /** Every `startRun` call's arguments, in order. */
+  started: { place: Place; id: string; selection: Selection; values: InputValues }[] = [];
   /** Every message `commit` got, in order. */
   commits: string[] = [];
   /** When set, the next `commit` fails with this message (once). */
@@ -126,11 +135,37 @@ export class MockCommands implements Commands {
     for (const listener of this.endedListeners) listener(ended);
   }
 
-  async toolbarActions(selection: Selection): Promise<PlacedAction[]> {
-    this.calls.push(
-      `toolbarActions ${selection.kind === 'commits' ? selection.shas.join(',') : 'nothing'}`,
-    );
-    return this.toolbar;
+  /** The toolbar's actions (`placed.toolbar`). */
+  get toolbar(): PlacedAction[] {
+    return this.placed.toolbar ?? [];
+  }
+
+  set toolbar(actions: PlacedAction[]) {
+    this.placed.toolbar = actions;
+  }
+
+  async placeActions(place: Place, selection: Selection): Promise<PlacedAction[]> {
+    this.calls.push(`placeActions ${place} ${describe(selection)}`);
+    return this.placed[place] ?? [];
+  }
+
+  async resolveCommand(
+    place: Place,
+    id: string,
+    selection: Selection,
+    values: InputValues,
+  ): Promise<string> {
+    this.calls.push(`resolveCommand ${place} ${id}`);
+    return this.resolver(id, values);
+  }
+
+  /** The commit box's actions (`placed['commit-box']`). */
+  get commitBox(): PlacedAction[] {
+    return this.placed['commit-box'] ?? [];
+  }
+
+  set commitBox(actions: PlacedAction[]) {
+    this.placed['commit-box'] = actions;
   }
 
   async commitBoxActions(): Promise<PlacedAction[]> {
@@ -146,11 +181,25 @@ export class MockCommands implements Commands {
     if (error) throw error;
   }
 
-  async startRun(runId: number, id: string, selection: Selection): Promise<RunStarted> {
+  async startRun(
+    runId: number,
+    place: Place,
+    id: string,
+    selection: Selection,
+    values: InputValues,
+  ): Promise<RunStarted> {
     this.calls.push(`startRun ${runId} ${id}`);
+    this.started.push({ place, id, selection, values });
     if (this.startError) throw this.startError;
-    const action = [...this.toolbar, ...this.commitBox].find((a) => a.id === id);
+    const action = Object.values(this.placed)
+      .flat()
+      .find((a) => a?.id === id);
     return { command: action?.resolved ?? '', repo: 'C:/code/app' };
+  }
+
+  async localBranches(): Promise<string[]> {
+    this.calls.push('localBranches');
+    return this.branches;
   }
 
   async cancelRun(): Promise<void> {
@@ -302,6 +351,20 @@ export class MockCommands implements Commands {
 
   async closeWindow(): Promise<void> {
     this.calls.push('closeWindow');
+  }
+}
+
+/** A selection as the call log writes it: `nothing`, `a,b`, `files x,y@sha`, `branch main`. */
+function describe(selection: Selection): string {
+  switch (selection.kind) {
+    case 'nothing':
+      return 'nothing';
+    case 'commits':
+      return selection.shas.join(',');
+    case 'files':
+      return `files ${selection.files.join(',')}${selection.sha ? `@${selection.sha}` : ''}`;
+    case 'branch':
+      return `branch ${selection.branch}`;
   }
 }
 

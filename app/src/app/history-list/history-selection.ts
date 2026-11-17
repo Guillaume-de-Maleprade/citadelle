@@ -41,6 +41,15 @@ export function extendTo(selection: HistorySelection, row: Row): HistorySelectio
   return { anchor: selection.anchor, cursor: row, rows: range(selection.anchor, row) };
 }
 
+/**
+ * Right-click, before a row's context menu opens: a row already selected
+ * keeps the selection (the menu acts on all of it); any other row is
+ * selected alone.
+ */
+export function rightClick(selection: HistorySelection, row: Row): HistorySelection {
+  return selection.rows.has(row) ? selection : click(row);
+}
+
 /** ↑/↓: move one row and select it alone. */
 export function moveBy(
   selection: HistorySelection,

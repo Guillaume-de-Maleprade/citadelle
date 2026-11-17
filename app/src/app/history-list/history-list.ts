@@ -9,7 +9,7 @@ import {
   untracked,
 } from '@angular/core';
 
-import { Commit, WorkingDirCounts } from '../commands/commands';
+import { Commit, RefChip, WorkingDirCounts } from '../commands/commands';
 import { absoluteDate, relativeTime } from '../relative-time';
 import {
   HistorySelection,
@@ -50,6 +50,7 @@ const LOAD_MORE_MARGIN = 600;
       [attr.aria-selected]="isSelected(selection(), WORKING_DIR)"
       [class.selected]="isSelected(selection(), WORKING_DIR)"
       (click)="onClick($event, WORKING_DIR)"
+      (contextmenu)="onMenu($event, WORKING_DIR)"
     >
       <span class="dot" aria-hidden="true">●</span>
       <span class="subject">Working directory</span>
@@ -64,10 +65,15 @@ const LOAD_MORE_MARGIN = 600;
         [attr.aria-selected]="isSelected(selection(), row)"
         [class.selected]="isSelected(selection(), row)"
         (click)="onClick($event, row)"
+        (contextmenu)="onMenu($event, row)"
       >
         <span class="subject">{{ commit.subject }}</span>
         @for (ref of commit.refs; track ref.kind + ref.name) {
-          <span class="chip {{ ref.kind }}" [class.head]="ref.kind === 'local' && ref.head">
+          <span
+            class="chip {{ ref.kind }}"
+            [class.head]="ref.kind === 'local' && ref.head"
+            (contextmenu)="onRefMenu($event, row, ref)"
+          >
             {{ ref.name }}
           </span>
         }
@@ -187,6 +193,10 @@ export class HistoryList {
   readonly loadMore = output<void>();
   /** Enter: focus moves into the commit details (spec §14). */
   readonly openDetails = output<void>();
+  /** Right-click on a row: its `commit` or `working` menu (spec §6.2). */
+  readonly rowMenu = output<{ event: MouseEvent; row: Row }>();
+  /** Right-click on a ref chip of a row. */
+  readonly refMenu = output<{ event: MouseEvent; row: Row; ref: RefChip }>();
 
   protected readonly WORKING_DIR = WORKING_DIR;
   protected readonly isSelected = isSelected;
@@ -223,6 +233,17 @@ export class HistoryList {
     if (event.shiftKey) this.selectionChange.emit(extendTo(selection, row));
     else if (event.ctrlKey || event.metaKey) this.selectionChange.emit(toggle(selection, row));
     else this.selectionChange.emit(click(row));
+  }
+
+  protected onMenu(event: MouseEvent, row: Row): void {
+    event.preventDefault();
+    this.rowMenu.emit({ event, row });
+  }
+
+  protected onRefMenu(event: MouseEvent, row: Row, ref: RefChip): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.refMenu.emit({ event, row, ref });
   }
 
   protected onKey(event: KeyboardEvent): void {

@@ -3,6 +3,7 @@ import { Component, computed, inject } from '@angular/core';
 import { PlacedAction } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { IconName, isIconName } from '../icon/icon-set';
+import { ActionStarter } from '../runs/action-starter';
 import { RunStore, tooltip } from '../runs/run-store';
 import { CommitBoxStore } from './commit-box-store';
 import { subjectOverflow } from './commit-text';
@@ -178,6 +179,7 @@ import { subjectOverflow } from './commit-text';
 export class CommitBox {
   protected readonly box = inject(CommitBoxStore);
   protected readonly runs = inject(RunStore);
+  private readonly starter = inject(ActionStarter);
 
   protected readonly placeholder = computed(() => {
     const filling = this.box.text.filling();
@@ -194,7 +196,8 @@ export class CommitBox {
   }
 
   protected run(action: PlacedAction): void {
-    if (this.box.reason(action) === null) void this.runs.run(action);
+    if (this.box.reason(action) !== null) return;
+    void this.starter.request('commit-box', action, { kind: 'nothing' });
   }
 
   protected tip(action: PlacedAction): string {
