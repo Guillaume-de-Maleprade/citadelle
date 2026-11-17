@@ -255,6 +255,38 @@ export class RunStore {
     }
   }
 
+  /**
+   * An app write git refused (spec §16.5, a stage or unstage): git's output
+   * goes to the Run log, under a sticky failure toast.
+   */
+  reportWriteFailure(label: string, command: string, message: string): void {
+    const runId = this.nextRunId++;
+    const lines = message
+      .split(/\r?\n/)
+      .filter((text) => text.length > 0)
+      .map((text): OutputLine => ({ stream: 'stderr', text }));
+    const reloaded = 'Nothing changed; the zones were reloaded from disk.';
+    this.addEntry({
+      runId,
+      label,
+      command,
+      repo: this.repos.repo()?.root ?? '',
+      startedAt: Date.now(),
+      lines,
+      dropped: 0,
+      end: { outcome: { kind: 'notStarted', message: reloaded }, durationMs: 0, hint: null },
+    });
+    this.addToast({
+      kind: 'failure',
+      runId,
+      title: `${label} failed`,
+      detail: reloaded,
+      stderrTail: lines.slice(-3).map((line) => line.text),
+      hint: null,
+      command,
+    });
+  }
+
   copyCommand(command: string): Promise<void> {
     return this.commands.copyText(command);
   }

@@ -1,7 +1,8 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 
-import { DiffLine, FileDiff } from '../commands/commands';
+import { DiffLine, FileDiff, Zone } from '../commands/commands';
 import { Icon } from '../icon/icon';
+import { LinePoint, lineKey } from '../zones/line-selection';
 import { binaryLabel } from './binary-label';
 import { DiffCollapse } from './collapse';
 import { Token, highlight } from './syntax';
@@ -17,19 +18,24 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
  * One file card (spec §15, shared with the zones in §16): a header with the
  * status letter, path and `+N −M`, then the unified diff, or the binary sizes,
  * or "Show diff" while a large diff is collapsed.
+ *
+ * In a zone (spec §16) it also carries the Stage/Unstage buttons on its file
+ * and hunk headers, header clicks for file selection, and the gutter for
+ * picking lines.
  */
 @Component({
   selector: 'app-file-diff',
   imports: [Icon],
+  host: { '[class.picked]': 'selected()' },
   template: `
-    <header class="head">
+    <header class="head" [class.clickable]="!!zone()" (click)="zone() && headerClick.emit($event)">
       <button
         class="fold"
         type="button"
         [attr.aria-expanded]="!collapsed()"
         [attr.aria-label]="collapsed() ? 'Show diff' : 'Hide diff'"
         [disabled]="!!file().binary"
-        (click)="toggle()"
+        (click)="$event.stopPropagation(); toggle()"
       >
         <app-icon name="chevron" [class.closed]="collapsed()" />
       </button>
@@ -43,6 +49,9 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
           {{ file().path }}
         }
       </span>
+      @if (untracked()) {
+        <span class="tag">untracked</span>
+      }
       @if (file().binary; as sizes) {
         <span class="stat">{{ binaryLabel(sizes) }}</span>
       } @else {
@@ -50,6 +59,12 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
           <span class="plus">+{{ file().added }}</span>
           <span class="minus">−{{ file().removed }}</span>
         </span>
+      }
+      @if (zone(); as zone) {
+        <button class="act" type="button" (click)="$event.stopPropagation(); fileAction.emit()">
+          <app-icon [name]="zone === 'unstaged' ? 'stage' : 'unstage'" />
+          {{ zone === 'unstaged' ? 'Stage file' : 'Unstage file' }}
+        </button>
       }
     </header>
     @if (!file().binary) {
@@ -61,12 +76,26 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
         <div class="note">No content changes</div>
       } @else {
         <div class="diff" role="table">
-          @for (hunk of hunks(); track $index) {
-            <div class="hunk-head" role="row">{{ hunk.header }}</div>
-            @for (row of hunk.rows; track $index) {
-              <div class="line {{ row.line.kind }}" role="row">
-                <span class="num">{{ row.line.oldLine }}</span>
-                <span class="num">{{ row.line.newLine }}</span>
+          @for (hunk of hunks(); track $index; let h = $index) {
+            <div class="hunk-head" role="row">
+              <span class="hunk-text">{{ hunk.header }}</span>
+              @if (zone(); as zone) {
+                <button class="act" type="button" (click)="hunkAction.emit(h)">
+                  {{ hunkLabel(zone, h) }}
+                </button>
+              }
+            </div>
+            @for (row of hunk.rows; track $index; let l = $index) {
+              <div class="line {{ row.line.kind }}" [class.sel]="isPicked(h, l)" role="row">
+                <span
+                  class="gutter"
+                  [class.pickable]="!!zone() && row.line.kind !== 'context'"
+                  (pointerdown)="press($event, h, l)"
+                  (pointerenter)="zone() && lineDrag.emit({ hunk: h, line: l })"
+                >
+                  <span class="num">{{ row.line.oldLine }}</span>
+                  <span class="num">{{ row.line.newLine }}</span>
+                </span>
                 <span class="sign">{{ SIGN[row.line.kind] }}</span>
                 <span class="code">
                   @for (token of row.tokens; track $index) {
@@ -86,6 +115,36 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       border: 1px solid var(--line);
       border-radius: var(--radius);
       overflow: hidden;
+    }
+    :host(.picked) {
+      border-color: var(--accent);
+    }
+    .head.clickable {
+      cursor: pointer;
+    }
+    .tag {
+      flex: none;
+      padding: 0 6px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .act {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 8px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--panel);
+      color: var(--text);
+      font: 12px var(--font);
+      cursor: pointer;
+    }
+    .act:hover {
+      border-color: var(--accent);
     }
     .head {
       display: flex;
@@ -187,6 +246,10 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       line-height: 18px;
     }
     .hunk-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       padding: 2px 10px;
       background: var(--accent-soft);
       color: var(--muted);
@@ -202,6 +265,16 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     }
     .line.removed {
       background: var(--del);
+    }
+    .line.sel {
+      background: var(--sel);
+    }
+    .gutter {
+      display: flex;
+      flex: none;
+    }
+    .gutter.pickable {
+      cursor: pointer;
     }
     .num {
       flex: none;
@@ -244,6 +317,18 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
 })
 export class FileDiffCard {
   readonly file = input.required<FileDiff>();
+  /** Set in the changes pane: the zone the card sits in. */
+  readonly zone = input<Zone | null>(null);
+  readonly untracked = input(false);
+  /** Picked by a header click (spec §16.3). */
+  readonly selected = input(false);
+  /** The gutter's picked lines in this file, as `lineKey` values. */
+  readonly pickedLines = input<ReadonlySet<string> | null>(null);
+  readonly fileAction = output<void>();
+  readonly hunkAction = output<number>();
+  readonly headerClick = output<MouseEvent>();
+  readonly linePress = output<{ at: LinePoint; shift: boolean }>();
+  readonly lineDrag = output<LinePoint>();
 
   private readonly collapse = inject(DiffCollapse);
 
@@ -267,6 +352,24 @@ export class FileDiffCard {
         this.file().status
       ],
   );
+
+  protected isPicked(hunk: number, line: number): boolean {
+    return this.pickedLines()?.has(lineKey({ hunk, line })) ?? false;
+  }
+
+  /** "Stage hunk", or "Stage lines" when the gutter picked lines in it. */
+  protected hunkLabel(zone: Zone, hunk: number): string {
+    const verb = zone === 'unstaged' ? 'Stage' : 'Unstage';
+    const lines = [...(this.pickedLines() ?? [])].some((key) => key.startsWith(`${hunk}:`));
+    return `${verb} ${lines ? 'lines' : 'hunk'}`;
+  }
+
+  protected press(event: PointerEvent, hunk: number, line: number): void {
+    if (!this.zone() || event.button !== 0) return;
+    // Keep the drag from selecting text.
+    event.preventDefault();
+    this.linePress.emit({ at: { hunk, line }, shift: event.shiftKey });
+  }
 
   protected toggle(): void {
     this.collapse.setCollapsed(this.file().path, !this.collapsed());

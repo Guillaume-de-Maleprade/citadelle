@@ -9,6 +9,7 @@ mod resolve;
 mod save;
 mod set;
 mod shortcut;
+mod state;
 
 pub use error::{ConfigError, ConfigErrorKind};
 pub use model::{
@@ -19,6 +20,7 @@ pub use parse::parse_layer;
 pub use resolve::{Context, Greyed, Selection, quote, resolve};
 pub use save::{SaveError, save_theme};
 pub use set::ConfigSet;
+pub use state::{Layout, ZoneOrientation, load_layout, save_layout};
 
 /// The built-in actions (spec §7), in shipped order. Slice 10 fills it.
 pub fn builtins() -> Vec<Action> {

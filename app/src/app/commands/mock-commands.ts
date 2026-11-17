@@ -6,6 +6,8 @@ import {
   GitCheck,
   HISTORY_PAGE_SIZE,
   HistoryScope,
+  HunkPick,
+  Layout,
   PlacedAction,
   Repo,
   RunEnded,
@@ -13,6 +15,7 @@ import {
   RunStarted,
   Selection,
   Theme,
+  WorkingDirChanges,
   WorkingDirCounts,
 } from './commands';
 
@@ -66,6 +69,14 @@ export class MockCommands implements Commands {
   counts: WorkingDirCounts = { unstaged: 0, staged: 0 };
   /** Commit details by SHA; any other SHA is not a commit. */
   details = new Map<string, CommitDetails>();
+  /** What `workingDirChanges` answers. */
+  changes: WorkingDirChanges = { unstaged: [], staged: [] };
+  /** When set, the next staging write fails with this message (once). */
+  writeError: string | null = null;
+  /** What `loadLayout` answers; `saveLayout` replaces it. */
+  layout: Layout = { dividers: {}, zoneOrientation: 'sideBySide' };
+  /** The picks of every `stageHunks` / `unstageHunks` call, in order. */
+  picks: HunkPick[][] = [];
   /** What `loadConfig` answers. */
   config: ConfigView = configView();
   /** When set, `setTheme` fails with this message. */
@@ -182,6 +193,54 @@ export class MockCommands implements Commands {
     const details = this.details.get(sha);
     if (!details) throw `Not a commit: ${sha}`;
     return details;
+  }
+
+  async workingDirChanges(): Promise<WorkingDirChanges> {
+    this.calls.push('workingDirChanges');
+    return this.changes;
+  }
+
+  async stageFiles(paths: string[]): Promise<void> {
+    this.write(`stageFiles ${paths.join(',')}`);
+  }
+
+  async unstageFiles(paths: string[]): Promise<void> {
+    this.write(`unstageFiles ${paths.join(',')}`);
+  }
+
+  async stageAll(): Promise<void> {
+    this.write('stageAll');
+  }
+
+  async unstageAll(): Promise<void> {
+    this.write('unstageAll');
+  }
+
+  async stageHunks(path: string, untracked: boolean, picks: HunkPick[]): Promise<void> {
+    this.picks.push(picks);
+    this.write(`stageHunks ${path}${untracked ? ' untracked' : ''}`);
+  }
+
+  async unstageHunks(path: string, oldPath: string | null, picks: HunkPick[]): Promise<void> {
+    this.picks.push(picks);
+    this.write(`unstageHunks ${oldPath ? `${oldPath}->` : ''}${path}`);
+  }
+
+  async loadLayout(): Promise<Layout> {
+    this.calls.push('loadLayout');
+    return this.layout;
+  }
+
+  async saveLayout(layout: Layout): Promise<void> {
+    this.calls.push('saveLayout');
+    this.layout = layout;
+  }
+
+  private write(call: string): void {
+    this.calls.push(call);
+    const error = this.writeError;
+    this.writeError = null;
+    if (error) throw error;
   }
 
   async pickFolder(): Promise<string | null> {
