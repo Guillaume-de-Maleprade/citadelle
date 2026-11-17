@@ -1,7 +1,7 @@
 //! The shipped built-in layer (spec §7) and how the user file changes it
 //! (spec §5.3).
 
-use citadelle_core::{Action, Confirm, ConfigSet, InputKind, Layer, Place, builtins};
+use citadelle_core::{Action, ConfigSet, Confirm, InputKind, Layer, Place, builtins};
 
 const USER: &str = "C:/Users/me/AppData/Roaming/Citadelle/config.toml";
 
@@ -67,12 +67,37 @@ fn every_built_in_is_built_in_enabled_described_in_the_palette_without_a_shortcu
 fn labels_commands_and_places_match_the_spec_table() {
     use Place::*;
     let table: [(&str, &str, &str, &[Place]); 25] = [
-        ("fetch", "Fetch", "git fetch --all --prune", &[Toolbar, Palette]),
+        (
+            "fetch",
+            "Fetch",
+            "git fetch --all --prune",
+            &[Toolbar, Palette],
+        ),
         ("pull", "Pull", "git pull --ff-only", &[Toolbar, Palette]),
-        ("push", "Push", "git push -u origin ${head}", &[Toolbar, Palette]),
-        ("force-push", "Force push", "git push --force-with-lease", &[Palette]),
-        ("stash", "Stash", "git stash push -u", &[Toolbar, Working, Palette]),
-        ("stash-pop", "Pop stash", "git stash pop", &[Toolbar, Palette]),
+        (
+            "push",
+            "Push",
+            "git push -u origin ${head}",
+            &[Toolbar, Palette],
+        ),
+        (
+            "force-push",
+            "Force push",
+            "git push --force-with-lease",
+            &[Palette],
+        ),
+        (
+            "stash",
+            "Stash",
+            "git stash push -u",
+            &[Toolbar, Working, Palette],
+        ),
+        (
+            "stash-pop",
+            "Pop stash",
+            "git stash pop",
+            &[Toolbar, Palette],
+        ),
         (
             "discard-all",
             "Discard all changes",
@@ -85,10 +110,30 @@ fn labels_commands_and_places_match_the_spec_table() {
             "git commit --amend --no-edit",
             &[Working, Palette],
         ),
-        ("open-terminal", "Open terminal here", "wt -d .", &[Toolbar, Palette]),
-        ("new-branch", "New branch", "git switch -c ${name}", &[Palette]),
-        ("switch-branch", "Switch to branch", "git switch ${branch}", &[Branch, Palette]),
-        ("merge-branch", "Merge into current", "git merge ${branch}", &[Branch, Palette]),
+        (
+            "open-terminal",
+            "Open terminal here",
+            "wt -d .",
+            &[Toolbar, Palette],
+        ),
+        (
+            "new-branch",
+            "New branch",
+            "git switch -c ${name}",
+            &[Palette],
+        ),
+        (
+            "switch-branch",
+            "Switch to branch",
+            "git switch ${branch}",
+            &[Branch, Palette],
+        ),
+        (
+            "merge-branch",
+            "Merge into current",
+            "git merge ${branch}",
+            &[Branch, Palette],
+        ),
         (
             "rebase-onto-branch",
             "Rebase current onto",
@@ -101,7 +146,12 @@ fn labels_commands_and_places_match_the_spec_table() {
             "git branch -m ${branch} ${name}",
             &[Branch, Palette],
         ),
-        ("delete-branch", "Delete", "git branch -d ${branch}", &[Branch, Palette]),
+        (
+            "delete-branch",
+            "Delete",
+            "git branch -d ${branch}",
+            &[Branch, Palette],
+        ),
         (
             "force-delete-branch",
             "Delete (unmerged)",
@@ -120,18 +170,48 @@ fn labels_commands_and_places_match_the_spec_table() {
             "git switch --detach ${sha}",
             &[Commit, Palette],
         ),
-        ("cherry-pick", "Cherry-pick", "git cherry-pick ${shas}", &[Commit, Palette]),
-        ("revert", "Revert", "git revert --no-edit ${sha}", &[Commit, Palette]),
+        (
+            "cherry-pick",
+            "Cherry-pick",
+            "git cherry-pick ${shas}",
+            &[Commit, Palette],
+        ),
+        (
+            "revert",
+            "Revert",
+            "git revert --no-edit ${sha}",
+            &[Commit, Palette],
+        ),
         (
             "reset-to",
             "Reset current branch here",
             "git reset --${mode} ${sha}",
             &[Commit, Palette],
         ),
-        ("tag-here", "Tag", "git tag ${name} ${sha}", &[Commit, Palette]),
-        ("copy-sha", "Copy SHA", "printf %s ${sha} | clip", &[Commit, Palette]),
-        ("copy-path", "Copy path", "printf %s ${file} | clip", &[File, Palette]),
-        ("open-file", "Open file", "cmd //c start \"\" ${file}", &[File, Palette]),
+        (
+            "tag-here",
+            "Tag",
+            "git tag ${name} ${sha}",
+            &[Commit, Palette],
+        ),
+        (
+            "copy-sha",
+            "Copy SHA",
+            "printf %s ${sha} | clip",
+            &[Commit, Palette],
+        ),
+        (
+            "copy-path",
+            "Copy path",
+            "printf %s ${file} | clip",
+            &[File, Palette],
+        ),
+        (
+            "open-file",
+            "Open file",
+            "cmd //c start \"\" ${file}",
+            &[File, Palette],
+        ),
     ];
     for (id, label, command, places) in table {
         let action = builtin(&format!("builtin.{id}"));
@@ -176,7 +256,11 @@ fn name_inputs_are_text_and_reset_mode_is_a_choice_defaulting_to_mixed() {
         let action = builtin(&format!("builtin.{id}"));
         assert_eq!(action.inputs.len(), 1, "{id}");
         assert_eq!(action.inputs[0].name, "name", "{id}");
-        assert_eq!(action.inputs[0].kind, InputKind::Text { default: None }, "{id}");
+        assert_eq!(
+            action.inputs[0].kind,
+            InputKind::Text { default: None },
+            "{id}"
+        );
     }
     let reset = builtin("builtin.reset-to");
     assert_eq!(reset.inputs.len(), 1);
