@@ -79,10 +79,10 @@ const COMMIT_BOX_DEFAULT = 0.78;
         <app-toolbar />
       }
     </app-title-bar>
+    <app-operation-banner />
     @if (store.repo()) {
       <app-trust-banner />
     }
-    <app-operation-banner />
     <main class="body">
       @if (store.gitProblem(); as problem) {
         <section class="card message" role="alert">{{ problem }}</section>
