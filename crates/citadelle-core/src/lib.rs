@@ -17,7 +17,7 @@ pub use model::{
     SettingsEntry, Theme,
 };
 pub use parse::parse_layer;
-pub use resolve::{Context, Greyed, Selection, quote, resolve};
+pub use resolve::{Context, Greyed, InputFill, InputValue, Selection, fill_inputs, quote, resolve};
 pub use save::{SaveError, save_theme};
 pub use set::ConfigSet;
 pub use state::{Layout, ZoneOrientation, load_layout, save_layout};

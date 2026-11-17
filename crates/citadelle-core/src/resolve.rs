@@ -1,9 +1,12 @@
 //! Variable resolution and quoting (spec §6.3): an action's command with every
 //! `${name}` filled from the selection, each value quoted for POSIX `sh`.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::Deserialize;
+
+use crate::{Input, InputKind};
 
 /// What the user has picked in the window, as far as it fills variables
 /// (spec §6.2).
@@ -43,6 +46,61 @@ pub struct Context<'a> {
     /// `${head}`: the current branch; `None` when HEAD is detached.
     pub head: Option<&'a str>,
     pub selection: &'a Selection,
+    /// The action's inputs, filled (spec §6.4).
+    pub inputs: &'a [InputFill],
+}
+
+/// What the user gave an input in the dialog: a checkbox is ticked or not;
+/// every other input takes text.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum InputValue {
+    Ticked(bool),
+    Text(String),
+}
+
+/// An input's value as the command takes it as `${<name>}`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InputFill {
+    pub name: String,
+    /// `None`: an unticked checkbox, which substitutes as nothing.
+    pub value: Option<String>,
+}
+
+/// Each input's value: the one given, else its default. A text or branch
+/// input without either is empty; a choice without either takes its first
+/// option, and a given value that isn't an option counts as not given.
+pub fn fill_inputs(inputs: &[Input], given: &BTreeMap<String, InputValue>) -> Vec<InputFill> {
+    inputs
+        .iter()
+        .map(|input| {
+            let given = given.get(&input.name);
+            let text = match given {
+                Some(InputValue::Text(text)) => Some(text.clone()),
+                _ => None,
+            };
+            let value = match &input.kind {
+                InputKind::Text { default } | InputKind::Branch { default } => {
+                    Some(text.or_else(|| default.clone()).unwrap_or_default())
+                }
+                InputKind::Choice { options, default } => text
+                    .filter(|text| options.contains(text))
+                    .or_else(|| default.clone())
+                    .or_else(|| options.first().cloned()),
+                InputKind::Checkbox { value, default } => {
+                    let ticked = match given {
+                        Some(InputValue::Ticked(ticked)) => *ticked,
+                        _ => *default,
+                    };
+                    ticked.then(|| value.clone())
+                }
+            };
+            InputFill {
+                name: input.name.clone(),
+                value,
+            }
+        })
+        .collect()
 }
 
 /// Why an action can't run for the current selection (spec §6.5).
@@ -104,7 +162,11 @@ fn values<'a>(name: &str, context: &Context<'a>) -> Option<Vec<&'a str>> {
         ("file", Selection::Files { files, .. }) => one(files),
         ("files", Selection::Files { files, .. }) => some(files),
         ("branch", Selection::Branch { branch }) => Some(vec![branch.as_str()]),
-        _ => None,
+        _ => context
+            .inputs
+            .iter()
+            .find(|input| input.name == name)
+            .map(|input| input.value.as_deref().into_iter().collect()),
     }
 }
 
@@ -130,7 +192,166 @@ mod tests {
             repo: REPO,
             head,
             selection,
+            inputs: &[],
         }
+    }
+
+    fn input(name: &str, kind: InputKind) -> Input {
+        Input {
+            name: name.to_owned(),
+            title: None,
+            kind,
+        }
+    }
+
+    fn text(name: &str, default: Option<&str>) -> Input {
+        input(
+            name,
+            InputKind::Text {
+                default: default.map(str::to_owned),
+            },
+        )
+    }
+
+    fn checkbox(name: &str, value: &str, default: bool) -> Input {
+        input(
+            name,
+            InputKind::Checkbox {
+                value: value.to_owned(),
+                default,
+            },
+        )
+    }
+
+    fn choice(name: &str, options: &[&str], default: Option<&str>) -> Input {
+        input(
+            name,
+            InputKind::Choice {
+                options: options.iter().map(|o| o.to_string()).collect(),
+                default: default.map(str::to_owned),
+            },
+        )
+    }
+
+    fn values(pairs: &[(&str, InputValue)]) -> BTreeMap<String, InputValue> {
+        pairs
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.clone()))
+            .collect()
+    }
+
+    /// `command` resolved with `inputs` filled from `given`.
+    fn with_inputs(
+        command: &str,
+        inputs: &[Input],
+        given: &[(&str, InputValue)],
+    ) -> Result<String, Greyed> {
+        let filled = fill_inputs(inputs, &values(given));
+        let selection = Selection::Nothing;
+        let context = Context {
+            inputs: &filled,
+            ..ctx(Some("main"), &selection)
+        };
+        resolve(command, false, &context)
+    }
+
+    fn typed(text: &str) -> InputValue {
+        InputValue::Text(text.to_owned())
+    }
+
+    #[test]
+    fn a_text_input_substitutes_its_value_quoted() {
+        let resolved = with_inputs(
+            "git switch -c ${name}",
+            &[text("name", None)],
+            &[("name", typed("it's new"))],
+        );
+        assert_eq!(resolved, Ok(r"git switch -c 'it'\''s new'".to_owned()));
+    }
+
+    #[test]
+    fn a_text_input_not_yet_typed_takes_its_default_or_stays_empty() {
+        assert_eq!(
+            with_inputs("x ${name}", &[text("name", Some("feat/"))], &[]),
+            Ok("x 'feat/'".to_owned())
+        );
+        assert_eq!(
+            with_inputs("x ${name}", &[text("name", None)], &[]),
+            Ok("x ''".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_ticked_checkbox_substitutes_its_value() {
+        let resolved = with_inputs(
+            "git push ${force}",
+            &[checkbox("force", "--force", false)],
+            &[("force", InputValue::Ticked(true))],
+        );
+        assert_eq!(resolved, Ok("git push '--force'".to_owned()));
+    }
+
+    #[test]
+    fn an_unticked_checkbox_substitutes_as_nothing() {
+        let resolved = with_inputs(
+            "git push ${force}",
+            &[checkbox("force", "--force", true)],
+            &[("force", InputValue::Ticked(false))],
+        );
+        assert_eq!(resolved, Ok("git push ".to_owned()));
+    }
+
+    #[test]
+    fn a_checkbox_not_yet_touched_follows_its_default() {
+        assert_eq!(
+            with_inputs("x ${f}", &[checkbox("f", "-f", true)], &[]),
+            Ok("x '-f'".to_owned())
+        );
+        assert_eq!(
+            with_inputs("x ${f}", &[checkbox("f", "-f", false)], &[]),
+            Ok("x ".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_choice_takes_the_chosen_option() {
+        let resolved = with_inputs(
+            "git reset --${mode} HEAD",
+            &[choice("mode", &["soft", "mixed", "hard"], Some("mixed"))],
+            &[("mode", typed("hard"))],
+        );
+        assert_eq!(resolved, Ok("git reset --'hard' HEAD".to_owned()));
+    }
+
+    #[test]
+    fn a_choice_falls_back_to_its_default_then_its_first_option() {
+        let modes = ["soft", "mixed", "hard"];
+        assert_eq!(
+            with_inputs("x ${m}", &[choice("m", &modes, Some("mixed"))], &[]),
+            Ok("x 'mixed'".to_owned())
+        );
+        assert_eq!(
+            with_inputs("x ${m}", &[choice("m", &modes, None)], &[]),
+            Ok("x 'soft'".to_owned())
+        );
+        assert_eq!(
+            with_inputs(
+                "x ${m}",
+                &[choice("m", &modes, Some("mixed"))],
+                &[("m", typed("not an option"))]
+            ),
+            Ok("x 'mixed'".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_branch_input_takes_the_picked_branch() {
+        let resolved = with_inputs(
+            "git rebase ${onto}",
+            &[input("onto", InputKind::Branch { default: None })],
+            &[("onto", typed("main"))],
+        );
+        assert_eq!(resolved, Ok("git rebase 'main'".to_owned()));
     }
 
     #[test]
