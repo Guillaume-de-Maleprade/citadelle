@@ -5,7 +5,6 @@
 mod branch_tree_state;
 mod builtins;
 mod changes;
-mod command_line;
 mod entry;
 mod error;
 mod form;
@@ -25,7 +24,6 @@ mod trust;
 pub use branch_tree_state::{BranchTreeState, load_branch_tree_state, save_branch_tree_state};
 pub use builtins::builtins;
 pub use changes::{ConfigChange, Writer};
-pub use command_line::{CommandLine, CommandLineState, UserPath};
 pub use error::{ConfigError, ConfigErrorKind};
 pub use form::{
     ActionForm, FieldDiff, FormCheck, FormConfirm, FormInput, FormInputType, PlaceGap, form_block, form_changes,

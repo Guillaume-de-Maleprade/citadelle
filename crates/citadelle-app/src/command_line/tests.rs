@@ -1,11 +1,10 @@
-//! The command line on PATH (spec §28.3): Settings adds or removes the folder
-//! holding `citadelle.exe` on the user PATH, and the optional `cit` alias.
-//! The PATH here is a fake; the real one is the registry's, behind the same
-//! `UserPath` seam.
+//! Settings adds or removes the folder holding `citadelle.exe` on the user
+//! PATH, and the optional `cit` alias. The PATH here is a fake; the real one
+//! is the registry's, behind the same `UserPath` seam.
 
 use std::path::Path;
 
-use citadelle_core::{CommandLine, UserPath};
+use super::{CommandLine, UserPath};
 
 /// A user PATH held in memory, counting writes.
 #[derive(Default)]
