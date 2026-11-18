@@ -51,17 +51,13 @@ fn open_file_targets_the_latest_effective_entry_and_refuses_built_in_only_action
     let dir = tempfile::tempdir().unwrap();
     let config = Config::new(dir.path().join("state.json"));
     let user_path = dir.path().join("config.toml");
-    {
-        let mut inner = config.inner.lock().unwrap();
-        inner.user_path = user_path.clone();
-        inner
-            .set
-            .load_user(
-                "config.toml",
-                Some("\n[[action]]\nid = 'builtin.push'\nlabel = 'Publish'\n"),
-            )
-            .unwrap();
-    }
+    fs::write(
+        &user_path,
+        "\n[[action]]\nid = 'builtin.push'\nlabel = 'Publish'\n",
+    )
+    .unwrap();
+    config.inner.lock().unwrap().user_path = user_path.clone();
+    config.reload();
     assert_eq!(config.file_target(None).unwrap(), (user_path.clone(), 1));
     assert_eq!(
         config.file_target(Some("builtin.push")).unwrap(),
@@ -247,6 +243,16 @@ fn trust_refuses_a_file_changed_on_disk_before_the_watcher_reloads() {
     );
 }
 
+/// Waits until `done` holds, through `changed` events, for at most 5 seconds.
+fn wait_for(changed: &std::sync::mpsc::Receiver<()>, done: impl Fn() -> bool) {
+    let end = std::time::Instant::now() + Duration::from_secs(5);
+    while !done() {
+        changed
+            .recv_timeout(end.saturating_duration_since(std::time::Instant::now()))
+            .expect("the watcher reloads");
+    }
+}
+
 #[test]
 fn an_agent_change_marks_the_action_unreviewed_until_the_window_reviews_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -260,11 +266,17 @@ fn an_agent_change_marks_the_action_unreviewed_until_the_window_reviews_it() {
         .unwrap();
     let config = Config::new(dir.path().join("state.json"));
     config.inner.lock().unwrap().user_path = store.user_file();
-    config.reload_user();
+    let app = tauri::test::mock_app();
+    let (sent, changed) = std::sync::mpsc::channel();
+    app.listen_any(CHANGED_EVENT, move |_| {
+        let _ = sent.send(());
+    });
+    config.start(app.handle());
 
     assert_eq!(config.view().unreviewed, ["deploy"]);
     assert!(config.clear_unreviewed("deploy").unwrap());
-    assert!(config.view().unreviewed.is_empty());
+    // The review comes back through the watcher, like any other write.
+    wait_for(&changed, || config.view().unreviewed.is_empty());
     assert!(
         !config.clear_unreviewed("deploy").unwrap(),
         "nothing left to clear"
@@ -276,53 +288,80 @@ fn an_agent_change_marks_the_action_unreviewed_until_the_window_reviews_it() {
 }
 
 #[test]
-fn a_repo_override_keeps_a_hidden_user_revision_out_of_form_and_run_reviews() {
+fn marks_change_only_when_the_watcher_reloads() {
     let dir = tempfile::tempdir().unwrap();
     let store = citadelle_core::ConfigStore::new(dir.path());
+    let config = Config::new(dir.path().join("state.json"));
+    config.inner.lock().unwrap().user_path = store.user_file();
+    config.reload();
+    assert!(config.view().unreviewed.is_empty());
+
     store
         .add(&Target::User, citadelle_core::Writer::Mcp, CONTENT)
         .unwrap();
+
+    // Nothing reads the history or the files outside the watcher's reload.
+    assert!(config.view().unreviewed.is_empty());
+    assert!(config.pending_reviews().is_empty());
+    config.reload();
+    assert_eq!(config.view().unreviewed, ["deploy"]);
+    assert!(config.view().actions.iter().any(|a| a.id == "deploy"));
+}
+
+#[test]
+fn a_run_reviews_the_change_behind_the_mark_even_after_a_hand_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = citadelle_core::ConfigStore::new(dir.path());
+    let agent = store
+        .add(&Target::User, citadelle_core::Writer::Mcp, CONTENT)
+        .unwrap()
+        .change
+        .unwrap();
+    fs::write(
+        store.user_file(),
+        CONTENT.replace("echo deploy", "echo by hand"),
+    )
+    .unwrap();
     let config = Config::new(dir.path().join("state.json"));
     config.inner.lock().unwrap().user_path = store.user_file();
-    config.reload_user();
-    assert!(config.view().review_revisions.contains_key("deploy"));
+    config.reload();
 
-    let text = "[[action]]\nid = 'deploy'\ncommand = 'echo repo deploy'\n";
-    {
-        let mut inner = config.inner.lock().unwrap();
-        inner
-            .set
-            .load_repo(REPO_FILE, Some(text), Trust::Trusted)
-            .unwrap();
-        inner.repo_version = Some(RepoVersion {
-            content: text.into(),
-            hash: hash_repo_file(text.as_bytes()),
-        });
-    }
     let view = config.view();
+    assert_eq!(view.unreviewed, ["deploy"]);
     assert_eq!(
-        view.actions
-            .iter()
-            .find(|action| action.id == "deploy")
-            .unwrap()
-            .command,
-        "echo repo deploy"
+        view.review_revisions["deploy"],
+        std::slice::from_ref(&agent.id)
     );
-    assert!(!view.review_revisions.contains_key("deploy"));
+    let run = config.run_action(Some(Place::Toolbar), "deploy").unwrap();
+    assert_eq!(run.action.command, "echo by hand");
+    assert_eq!(run.pending, [agent]);
+}
+
+#[test]
+fn a_masked_user_change_is_marked_and_reviewed_by_a_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = citadelle_core::ConfigStore::new(dir.path());
+    let agent = store
+        .add(&Target::User, citadelle_core::Writer::Mcp, CONTENT)
+        .unwrap()
+        .change
+        .unwrap();
+    let config = Config::new(dir.path().join("state.json"));
+    config.inner.lock().unwrap().user_path = store.user_file();
+    config.reload();
+    let text = "[[action]]\nid = 'deploy'\ncommand = 'echo repo deploy'\n";
+    config
+        .inner
+        .lock()
+        .unwrap()
+        .set
+        .load_repo(REPO_FILE, Some(text), Trust::Trusted)
+        .unwrap();
+
+    let view = config.view();
+    assert_eq!(view.unreviewed, ["deploy"]);
+    assert!(view.review_revisions.contains_key("deploy"));
     let run = config.run_action(Some(Place::Toolbar), "deploy").unwrap();
     assert_eq!(run.action.command, "echo repo deploy");
-    assert!(run.reviewable.is_empty());
-    {
-        let mut inner = config.inner.lock().unwrap();
-        inner
-            .set
-            .load_repo(REPO_FILE, None, Trust::Trusted)
-            .unwrap();
-        inner.repo_version = None;
-    }
-    let next = config.run_action(Some(Place::Toolbar), "deploy").unwrap();
-    assert_eq!(next.action.command, "echo deploy");
-    assert_eq!(next.reviewable.len(), 1);
-    assert!(run.reviewable.is_empty());
-    assert_eq!(store.pending_reviews(None).len(), 1);
+    assert_eq!(run.pending, [agent], "the run clears the mark it shows");
 }

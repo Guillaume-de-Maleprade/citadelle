@@ -152,7 +152,8 @@ impl ConfigStore {
         self.folder.join(STATE_FILE_NAME)
     }
 
-    fn changes_folder(&self) -> PathBuf {
+    /// The folder holding the config change history.
+    pub fn changes_folder(&self) -> PathBuf {
         self.folder.join(CHANGES_FOLDER)
     }
 

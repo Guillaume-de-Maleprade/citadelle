@@ -26,7 +26,8 @@ pub use builtins::builtins;
 pub use changes::{ConfigChange, Writer};
 pub use error::{ConfigError, ConfigErrorKind};
 pub use form::{
-    ActionForm, FieldDiff, FormCheck, FormConfirm, FormInput, FormInputType, PlaceGap, form_block, form_changes,
+    ActionForm, FieldDiff, FormCheck, FormConfirm, FormInput, FormInputType, PlaceGap, form_block,
+    form_changes,
 };
 pub use model::{
     Action, ActionEntry, Confirm, Input, InputKind, Layer, LayerFile, Output, Place, Settings,

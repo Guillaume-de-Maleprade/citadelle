@@ -9,7 +9,7 @@ use citadelle_core::{
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
-use tauri::{AppHandle, State};
+use tauri::State;
 
 use crate::config::Config;
 use crate::{OpenRepo, blocking};
@@ -25,9 +25,10 @@ pub struct FormView {
     pub preview: Option<Preview>,
 }
 
-/// The action a Test runs: the form as it would save, or why it can't.
-pub fn draft_action(config: &Config, form: &ActionForm) -> Result<Action, String> {
-    config.store().form_action(&config.target(false)?, form)
+/// The action a Test runs: the form as it would save to the file Save to
+/// picks (the repo file when `to_repo`), or why it can't.
+pub fn draft_action(config: &Config, form: &ActionForm, to_repo: bool) -> Result<Action, String> {
+    config.store().form_action(&config.target(to_repo)?, form)
 }
 
 #[tauri::command]
@@ -79,7 +80,6 @@ pub async fn save_action_form(
     is_new: bool,
     to_repo: bool,
     review_revisions: Vec<String>,
-    app: AppHandle,
     config: State<'_, Config>,
 ) -> Result<(), String> {
     let config = config.inner().clone();
@@ -95,18 +95,13 @@ pub async fn save_action_form(
                 &review_revisions,
             )
             .map_err(|error| error.to_string())?;
-        config.emit_view(&app);
         Ok(())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn disable_action(
-    id: String,
-    app: AppHandle,
-    config: State<'_, Config>,
-) -> Result<(), String> {
+pub async fn disable_action(id: String, config: State<'_, Config>) -> Result<(), String> {
     let config = config.inner().clone();
     blocking(move || {
         let target = config.target_of(&id)?;
@@ -114,25 +109,19 @@ pub async fn disable_action(
             .store()
             .disable(&target, &id)
             .map_err(|error| error.to_string())?;
-        config.emit_view(&app);
         Ok(())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn reset_action(
-    id: String,
-    app: AppHandle,
-    config: State<'_, Config>,
-) -> Result<(), String> {
+pub async fn reset_action(id: String, config: State<'_, Config>) -> Result<(), String> {
     let config = config.inner().clone();
     blocking(move || {
         config
             .store()
             .reset_to_built_in(&id)
             .map_err(|error| error.to_string())?;
-        config.emit_view(&app);
         Ok(())
     })
     .await
@@ -148,18 +137,13 @@ pub async fn action_history(
 }
 
 #[tauri::command]
-pub async fn undo_change(
-    change_id: String,
-    app: AppHandle,
-    config: State<'_, Config>,
-) -> Result<(), String> {
+pub async fn undo_change(change_id: String, config: State<'_, Config>) -> Result<(), String> {
     let config = config.inner().clone();
     blocking(move || {
         config
             .store()
             .undo(&change_id, Writer::Form)
             .map_err(|error| error.to_string())?;
-        config.emit_view(&app);
         Ok(())
     })
     .await

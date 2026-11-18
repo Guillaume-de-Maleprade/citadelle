@@ -1,7 +1,9 @@
-//! Config loading and live reload in the window (spec §25): the user file and
-//! the open repo's repo file, each watched; every change reloads that file and
-//! sends the frontend a fresh `ConfigView`. The app's own saves come back
-//! through the same watcher (spec §2: one reload path).
+//! Config loading and live reload in the window (spec §25): the user file,
+//! the open repo's repo file and the config change history, each watched;
+//! every change reloads the config files and the unreviewed marks together
+//! and sends the frontend a fresh `ConfigView`. The app's own saves and
+//! reviews come back through the same watcher (spec §2: one reload path):
+//! nothing else re-reads them from disk.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -12,8 +14,8 @@ use std::thread;
 use std::time::Duration;
 
 use citadelle_core::{
-    Action, ConfigSet, ConfigStore, Layer, Place, RepoFile, Settings, Target, Theme, Trust,
-    TrustHistory, TrustReview, hash_repo_file, load_trust_history, update_trust_history,
+    Action, ConfigChange, ConfigSet, ConfigStore, Layer, Place, RepoFile, Settings, Target, Theme,
+    Trust, TrustHistory, TrustReview, hash_repo_file, load_trust_history, update_trust_history,
 };
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
@@ -25,6 +27,8 @@ const REPO_FILE: &str = ".citadelle.toml";
 /// The frontend listens for this event.
 const CHANGED_EVENT: &str = "config-changed";
 const DEBOUNCE: Duration = Duration::from_millis(300);
+/// How often a reload re-reads when the history moves under it.
+const SETTLE_TRIES: usize = 5;
 
 /// A file that failed to load, with the shared error text (spec §5.5).
 #[derive(Debug, Clone, Serialize)]
@@ -47,7 +51,8 @@ pub struct ConfigView {
     pub repo_file: Option<RepoFileView>,
     /// The ids of the unreviewed actions, from the change history (spec §32.2).
     pub unreviewed: Vec<String>,
-    /// Reviewable MCP revisions represented by the actions in this view.
+    /// By action, the agent changes that make it unreviewed: what saving it
+    /// in the editor reviews.
     pub review_revisions: std::collections::BTreeMap<String, Vec<String>>,
 }
 
@@ -80,7 +85,6 @@ struct RepoVersion {
 struct Inner {
     set: ConfigSet,
     user_path: PathBuf,
-    user_content: Option<String>,
     repo_path: Option<PathBuf>,
     repo_watcher: Option<Debouncer<RecommendedWatcher>>,
     /// `state.json`, where trust history lives (spec §5.1).
@@ -89,20 +93,24 @@ struct Inner {
     common_dir: String,
     trust: TrustHistory,
     repo_version: Option<RepoVersion>,
+    /// The agent changes behind the unreviewed marks, read with the config
+    /// files they apply to (spec §32.2).
+    pending: Vec<ConfigChange>,
 }
 
+/// An action to run, with the agent changes that make it unreviewed: the
+/// ones a run from the confirm dialog reviews.
 pub struct RunAction {
     pub action: Action,
-    pub pending: Vec<citadelle_core::ConfigChange>,
-    pub reviewable: Vec<citadelle_core::ConfigChange>,
+    pub pending: Vec<ConfigChange>,
 }
 
 /// The config of the window, shared with the watcher threads.
 #[derive(Clone)]
 pub struct Config {
     inner: Arc<Mutex<Inner>>,
-    /// Keeps the user folder watch alive.
-    user_watcher: Arc<Mutex<Option<Debouncer<RecommendedWatcher>>>>,
+    /// Keep the user folder and the change history watches alive.
+    user_watchers: Arc<Mutex<Vec<Debouncer<RecommendedWatcher>>>>,
     /// The user folder holding the config change history.
     store: ConfigStore,
 }
@@ -143,7 +151,6 @@ impl Config {
             store,
             inner: Arc::new(Mutex::new(Inner {
                 set: ConfigSet::new(),
-                user_content: None,
                 user_path,
                 repo_path: None,
                 repo_watcher: None,
@@ -151,28 +158,34 @@ impl Config {
                 common_dir: String::new(),
                 trust: TrustHistory::default(),
                 repo_version: None,
+                pending: Vec::new(),
             })),
-            user_watcher: Arc::default(),
+            user_watchers: Arc::default(),
         }
     }
 
-    /// Loads the user file and starts watching its folder.
+    /// Loads the user file and starts watching its folder and the change
+    /// history.
     pub fn start<R: Runtime>(&self, app: &AppHandle<R>) -> ConfigView {
         let user_path = self.inner.lock().unwrap().user_path.clone();
-        self.reload_user();
+        self.reload();
+        let history = self.store.changes_folder();
+        // A folder must exist to be watched; an empty one is harmless.
+        let _ = fs::create_dir_all(&history);
+        let mut watchers = Vec::new();
         if let Some(folder) = user_path.parent() {
-            // The folder must exist to be watched; an empty one is harmless.
             let _ = fs::create_dir_all(folder);
-            *self.user_watcher.lock().unwrap() =
-                self.watch(app, folder, USER_FILE, Self::reload_user);
+            watchers.extend(self.watch(app, folder, |path| file_named(path, USER_FILE)));
         }
+        watchers.extend(self.watch(app, &history, |_| true));
+        *self.user_watchers.lock().unwrap() = watchers;
         self.view()
     }
 
     /// Switches the repo file to the one at `root`, watching that folder, and
     /// sends the frontend the new view. `common_dir` keys the trust history.
     pub fn open_repo<R: Runtime>(&self, app: &AppHandle<R>, root: &Path, common_dir: &str) {
-        let watcher = self.watch(app, root, REPO_FILE, Self::reload_repo);
+        let watcher = self.watch(app, root, |path| file_named(path, REPO_FILE));
         {
             let mut inner = self.inner.lock().unwrap();
             inner.set.close_repo();
@@ -182,7 +195,7 @@ impl Config {
             inner.common_dir = common_dir.to_owned();
             inner.repo_version = None;
         }
-        self.reload_repo();
+        self.reload();
         let _ = app.emit(CHANGED_EVENT, self.view());
     }
 
@@ -207,12 +220,8 @@ impl Config {
                 hash: version.hash.clone(),
                 action_count: file.actions.len(),
             });
-        let pending = self.pending_reviews_at(inner.repo_path.as_deref());
         let mut review_revisions = std::collections::BTreeMap::<String, Vec<String>>::new();
-        for change in pending
-            .iter()
-            .filter(|change| shown_revision(&inner, change))
-        {
+        for change in &inner.pending {
             review_revisions
                 .entry(change.action.clone())
                 .or_default()
@@ -224,19 +233,15 @@ impl Config {
             errors,
             warnings: inner.set.warnings(),
             repo_file,
-            unreviewed: pending
-                .into_iter()
-                .map(|change| change.action)
+            unreviewed: inner
+                .pending
+                .iter()
+                .map(|change| change.action.clone())
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect(),
             review_revisions,
         }
-    }
-
-    /// Sends the frontend the current view.
-    pub fn emit_view<R: Runtime>(&self, app: &AppHandle<R>) {
-        let _ = app.emit(CHANGED_EVENT, self.view());
     }
 
     /// The config store the action editor writes through (spec §29.1).
@@ -270,12 +275,10 @@ impl Config {
         self.target(layer == Layer::Repo)
     }
 
-    fn pending_reviews_at(&self, repo: Option<&Path>) -> Vec<citadelle_core::ConfigChange> {
-        self.store.pending_reviews(repo)
-    }
-
-    pub fn pending_reviews(&self) -> Vec<citadelle_core::ConfigChange> {
-        self.pending_reviews_at(self.repo_path().as_deref())
+    /// The agent changes behind the unreviewed marks, as the watcher last
+    /// read them.
+    pub fn pending_reviews(&self) -> Vec<ConfigChange> {
+        self.inner.lock().unwrap().pending.clone()
     }
 
     pub fn run_action(&self, place: Option<Place>, id: &str) -> Result<RunAction, String> {
@@ -287,21 +290,13 @@ impl Config {
         if action.untrusted {
             return Err(crate::runs::NOT_TRUSTED.to_owned());
         }
-        let pending: Vec<_> = self
-            .pending_reviews_at(inner.repo_path.as_deref())
-            .into_iter()
-            .filter(|change| change.action == id)
-            .collect();
-        let reviewable = pending
+        let pending = inner
+            .pending
             .iter()
-            .filter(|change| shown_revision(&inner, change))
+            .filter(|change| change.action == id)
             .cloned()
             .collect();
-        Ok(RunAction {
-            action,
-            pending,
-            reviewable,
-        })
+        Ok(RunAction { action, pending })
     }
 
     pub fn repo_path(&self) -> Option<PathBuf> {
@@ -319,7 +314,7 @@ impl Config {
     pub fn clear_unreviewed(&self, id: &str) -> Result<bool, String> {
         let mut cleared = false;
         for revision in self
-            .pending_reviews_at(self.repo_path().as_deref())
+            .pending_reviews()
             .into_iter()
             .filter(|change| change.action == id)
         {
@@ -433,16 +428,34 @@ impl Config {
         if let Some(bytes) = read(&path) {
             let name = path.display().to_string();
             let text = bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-            let mut inner = self.inner.lock().unwrap();
-            if inner.set.load_user(&name, text.as_deref()).is_ok() {
-                inner.user_content = text;
-            }
+            let _ = self
+                .inner
+                .lock()
+                .unwrap()
+                .set
+                .load_user(&name, text.as_deref());
         }
     }
 
-    pub fn reload_actions(&self) {
-        self.reload_user();
-        self.reload_repo();
+    /// Reloads both config files and the unreviewed marks as one snapshot.
+    /// The history is read before and after the files and the read repeats
+    /// until it held still, so every mark's change is in the loaded files and
+    /// every agent write in them has its mark (a store write records its
+    /// change before replacing the file).
+    fn reload(&self) {
+        let repo = self.repo_path();
+        let mut pending = self.store.pending_reviews(repo.as_deref());
+        for _ in 0..SETTLE_TRIES {
+            self.reload_user();
+            self.reload_repo();
+            let after = self.store.pending_reviews(repo.as_deref());
+            let settled = after == pending;
+            pending = after;
+            if settled {
+                break;
+            }
+        }
+        self.inner.lock().unwrap().pending = pending;
     }
 
     fn reload_repo(&self) {
@@ -470,27 +483,24 @@ impl Config {
         }
     }
 
-    /// Watches `folder` (not its subfolders) for changes to `file_name`; each
-    /// debounced burst reloads through `reload` and emits the new view.
+    /// Watches `folder` (not its subfolders) for changes to the files
+    /// `watched` picks; each debounced burst reloads and emits the new view.
     fn watch<R: Runtime>(
         &self,
         app: &AppHandle<R>,
         folder: &Path,
-        file_name: &'static str,
-        reload: fn(&Self),
+        watched: fn(&Path) -> bool,
     ) -> Option<Debouncer<RecommendedWatcher>> {
         let config = self.clone();
         let app = app.clone();
         let mut debouncer = new_debouncer(DEBOUNCE, move |result: DebounceEventResult| {
             let touched = match result {
-                Ok(events) => events
-                    .iter()
-                    .any(|event| event.path.file_name().is_some_and(|name| name == file_name)),
+                Ok(events) => events.iter().any(|event| watched(&event.path)),
                 // An overflow or watch error: reload to be safe.
                 Err(_) => true,
             };
             if touched {
-                reload(&config);
+                config.reload();
                 let _ = app.emit(CHANGED_EVENT, config.view());
             }
         })
@@ -506,8 +516,6 @@ impl Config {
 #[cfg(test)]
 mod tests;
 
-/// The file's raw bytes, `Some(None)` when it doesn't exist, or `None` when
-/// it can't be read right now (held by another program): the reload is skipped.
 fn actions_for(inner: &Inner, place: Option<Place>) -> Vec<Action> {
     if let Some(place) = place {
         return inner.set.actions_in(place);
@@ -525,28 +533,12 @@ fn actions_for(inner: &Inner, place: Option<Place>) -> Vec<Action> {
         .collect()
 }
 
-fn shown_revision(inner: &Inner, change: &citadelle_core::ConfigChange) -> bool {
-    let repo = inner
-        .repo_version
-        .as_ref()
-        .map(|version| version.content.as_str());
-    let repo_trusted = inner.set.repo_trust() == Some(Trust::Trusted);
-    if change.file == "user" {
-        return inner
-            .user_content
-            .as_deref()
-            .is_some_and(|text| change.matches_after(text))
-            && !(repo_trusted && repo.is_some_and(|text| change.masked_by(text)));
-    }
-    let repo_action_is_shown = repo_trusted
-        || inner
-            .set
-            .actions()
-            .iter()
-            .any(|action| action.id == change.action && action.layer == Layer::Repo);
-    repo_action_is_shown && repo.is_some_and(|text| change.matches_after(text))
+fn file_named(path: &Path, name: &str) -> bool {
+    path.file_name().is_some_and(|file| file == name)
 }
 
+/// The file's raw bytes, `Some(None)` when it doesn't exist, or `None` when
+/// it can't be read right now (held by another program): the reload is skipped.
 fn read(path: &Path) -> Option<Option<Vec<u8>>> {
     for attempt in 0..5 {
         match fs::read(path) {

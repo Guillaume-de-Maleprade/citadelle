@@ -72,13 +72,7 @@ fn a_save_reviews_only_the_revisions_captured_with_its_form() {
     let unchanged = form("deploy", "Deploy", "make ship");
 
     let written = store
-        .save_form_with_reviews(
-            &repo,
-            &unchanged,
-            false,
-            Some(&repo_path),
-            &[original.id],
-        )
+        .save_form_with_reviews(&repo, &unchanged, false, Some(&repo_path), &[original.id])
         .unwrap();
     assert!(written.change.is_none());
     assert_eq!(
@@ -590,7 +584,11 @@ fn a_repo_draft_reads_as_a_repo_override_of_the_user_action() {
 
     let (folder, store) = store();
     store
-        .save_form(&Target::User, &form("deploy", "Deploy", "make deploy"), true)
+        .save_form(
+            &Target::User,
+            &form("deploy", "Deploy", "make deploy"),
+            true,
+        )
         .unwrap();
     let repo = Target::Repo(RepoFile {
         path: folder.path().join(".citadelle.toml"),
@@ -598,7 +596,12 @@ fn a_repo_draft_reads_as_a_repo_override_of_the_user_action() {
     });
     let draft = form("deploy", "Deploy", "make ship");
 
-    assert!(store.check_form(&repo, &draft, false, &[]).errors.is_empty());
+    assert!(
+        store
+            .check_form(&repo, &draft, false, &[])
+            .errors
+            .is_empty()
+    );
     let action = store.form_action(&repo, &draft).unwrap();
 
     assert_eq!(action.command, "make ship");

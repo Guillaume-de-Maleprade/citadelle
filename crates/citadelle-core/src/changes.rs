@@ -72,24 +72,12 @@ pub struct ConfigChange {
 }
 
 impl ConfigChange {
-    pub fn matches_after(&self, text: &str) -> bool {
+    /// Whether the config file `text` holds the action's entry as this
+    /// change left it.
+    pub(crate) fn matches_after(&self, text: &str) -> bool {
         text.parse::<DocumentMut>().is_ok_and(|document| {
             entry::same(&entry::text_of(&document, &self.action), &self.after)
         })
-    }
-
-    /// A higher layer can hide fields from this revision in the effective action.
-    pub fn masked_by(&self, text: &str) -> bool {
-        let Ok(document) = text.parse::<DocumentMut>() else {
-            return false;
-        };
-        let block = entry::text_of(&document, &self.action);
-        let Ok(override_entry) = entry::parse_block(&block) else {
-            return false;
-        };
-        crate::form::field_diffs(&self.before, &self.after)
-            .iter()
-            .any(|field| override_entry.contains_key(&field.field))
     }
 }
 

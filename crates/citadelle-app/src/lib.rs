@@ -18,7 +18,7 @@ use citadelle_git::{
     WorkingDirChanges, WorkingDirCounts,
 };
 use config::{Config, ConfigView, ReviewView};
-use runs::{InputValues, PlacedAction, RunStarted, Runs};
+use runs::{InputValues, PlacedAction, RunRequest, RunStarted, Runs};
 use tauri::{AppHandle, Emitter, Manager, State};
 use watcher::RepoWatch;
 
@@ -326,15 +326,17 @@ async fn commit_box_actions(
 }
 
 /// The action `id` of `place`, or the error to show. Untrusted repo actions
-/// never run. A `draft` is the action editor's form, run by its Test (spec §33.2).
+/// never run. A `draft` is the action editor's form, run by its Test as it
+/// would save to the repo file (`to_repo`) or the user file (spec §33.2).
 fn find_action(
     config: &Config,
     place: Option<Place>,
     id: &str,
     draft: Option<&ActionForm>,
+    to_repo: bool,
 ) -> Result<Action, String> {
     if let Some(form) = draft {
-        return editor::draft_action(config, form);
+        return editor::draft_action(config, form, to_repo);
     }
     let action = config
         .actions_for(place)
@@ -379,18 +381,27 @@ async fn ignore_repo_file(
 
 /// The command the action `id` of `place` would run for `selection` with
 /// these input values: the input dialog's live command (spec §6.4).
+/// `to_repo` is the draft's Save to choice; it defaults to the user file.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri takes each argument by name.
 async fn resolve_command(
     place: Option<Place>,
     id: String,
     selection: Selection,
     values: InputValues,
     draft: Option<ActionForm>,
+    to_repo: Option<bool>,
     open: State<'_, OpenRepo>,
     config: State<'_, Config>,
 ) -> Result<String, String> {
     let repo = open.get()?;
-    let action = find_action(&config, place, &id, draft.as_ref())?;
+    let action = find_action(
+        &config,
+        place,
+        &id,
+        draft.as_ref(),
+        to_repo.unwrap_or(false),
+    )?;
     blocking(move || {
         let head = repo.head().map_err(|error| error.to_string())?;
         runs::resolve_action(&action, &repo, head.as_deref(), &selection, &values)
@@ -400,9 +411,10 @@ async fn resolve_command(
 
 /// Starts the action `id` of `place` on the open repo as run `run_id`, its
 /// inputs filled from `values`; its output and end arrive as `run-output`
-/// and `run-ended` events (spec §9).
+/// and `run-ended` events (spec §9). A `draft` is the action editor's Test,
+/// run as it would save (`to_repo`: the repo file; else the user file).
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // Tauri takes each argument by name.
 async fn start_run(
     run_id: u32,
     place: Option<Place>,
@@ -410,6 +422,7 @@ async fn start_run(
     selection: Selection,
     values: InputValues,
     draft: Option<ActionForm>,
+    to_repo: Option<bool>,
     expected_command: String,
     confirmed: bool,
     expected_revision: Option<String>,
@@ -418,48 +431,74 @@ async fn start_run(
     config: State<'_, Config>,
     runs: State<'_, Runs>,
 ) -> Result<RunStarted, String> {
-    let repo = open.get()?;
-    config.reload_actions();
-    let (action, revisions) = if let Some(form) = draft.as_ref() {
-        let action = editor::draft_action(&config, form)?;
-        if !confirmed && action.confirm.is_some() {
-            return Err("This action requires confirmation. Reopen it and try again.".to_owned());
-        }
-        (action, Vec::new())
-    } else {
-        let snapshot = config.run_action(place, &id)?;
-        let revision = runs::action_revision(&snapshot.action, &snapshot.pending);
-        if expected_revision.as_deref() != Some(revision.as_str()) {
-            return Err("The action changed. Reopen it and try again.".to_owned());
-        }
-        if !confirmed && (snapshot.action.confirm.is_some() || !snapshot.pending.is_empty()) {
-            return Err("This action requires confirmation. Reopen it and try again.".to_owned());
-        }
-        (snapshot.action, snapshot.reviewable)
+    let request = RunRequest {
+        run_id,
+        selection,
+        values,
+        expected_command,
     };
+    let checks = RunChecks {
+        place,
+        id,
+        draft,
+        to_repo: to_repo.unwrap_or(false),
+        confirmed,
+        expected_revision,
+    };
+    let repo = open.get()?;
+    let (action, reviews) = run_checks(&config, checks)?;
     let runs = runs.inner().clone();
     let config = config.inner().clone();
     blocking(move || {
-        let started = runs.start(
-            &app,
-            run_id,
-            &action,
-            repo,
-            &selection,
-            &values,
-            &expected_command,
-        )?;
-        if !revisions.is_empty() {
-            for revision in revisions {
-                if let Err(error) = config.store().review_revision(revision) {
-                    eprintln!("Unreviewed mark not cleared: {error}");
-                }
+        let started = runs.start(&app, &action, repo, &request)?;
+        // The watcher brings the cleared mark back (spec §2).
+        for revision in reviews {
+            if let Err(error) = config.store().review_revision(revision) {
+                eprintln!("Unreviewed mark not cleared: {error}");
             }
-            config.emit_view(&app);
         }
         Ok(started)
     })
     .await
+}
+
+/// Which action a run is for and what the window showed of it.
+struct RunChecks {
+    place: Option<Place>,
+    id: String,
+    draft: Option<ActionForm>,
+    to_repo: bool,
+    confirmed: bool,
+    /// The action's revision when its dialog opened; a run of a changed
+    /// action is refused.
+    expected_revision: Option<String>,
+}
+
+/// The action to run and the agent changes the run reviews: every one
+/// behind its unreviewed mark, since a marked action only runs from the
+/// confirm dialog (spec §32.2). Refused when the action changed since the
+/// window showed it, or needs a confirmation it didn't get.
+fn run_checks(
+    config: &Config,
+    checks: RunChecks,
+) -> Result<(Action, Vec<citadelle_core::ConfigChange>), String> {
+    const CONFIRM: &str = "This action requires confirmation. Reopen it and try again.";
+    if let Some(form) = checks.draft.as_ref() {
+        let action = editor::draft_action(config, form, checks.to_repo)?;
+        if !checks.confirmed && action.confirm.is_some() {
+            return Err(CONFIRM.to_owned());
+        }
+        return Ok((action, Vec::new()));
+    }
+    let snapshot = config.run_action(checks.place, &checks.id)?;
+    let revision = runs::action_revision(&snapshot.action, &snapshot.pending);
+    if checks.expected_revision.as_deref() != Some(revision.as_str()) {
+        return Err("The action changed. Reopen it and try again.".to_owned());
+    }
+    if !checks.confirmed && (snapshot.action.confirm.is_some() || !snapshot.pending.is_empty()) {
+        return Err(CONFIRM.to_owned());
+    }
+    Ok((snapshot.action, snapshot.pending))
 }
 
 /// The open repo's local branches, for a `branch` input (spec §6.4).
