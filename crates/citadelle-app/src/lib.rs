@@ -1,22 +1,25 @@
 //! The Citadelle window: the Tauri commands the Angular frontend calls
 //! (spec §2). Each command's TypeScript twin lives in `app/src/app/commands`.
 
+mod command_line;
 mod config;
+mod editor;
 mod files;
+mod launch;
 mod runs;
 mod watcher;
 mod window;
 
 use std::sync::{Arc, Mutex};
 
-use citadelle_core::{Action, Layout, Place, RecentRepo, Selection, Theme, Trust};
+use citadelle_core::{Action, ActionForm, Layout, Place, RecentRepo, Selection, Theme, Trust};
 use citadelle_git::{
     Commit, CommitDetails, HeadState, HistoryScope, HunkPick, Operation, OperationStep, Repo,
     WorkingDirChanges, WorkingDirCounts,
 };
 use config::{Config, ConfigView, ReviewView};
 use runs::{InputValues, PlacedAction, RunStarted, Runs};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use watcher::RepoWatch;
 
 #[tauri::command]
@@ -148,6 +151,13 @@ async fn open_repo(
     Ok(repo)
 }
 
+/// The path the app was started on (`citadelle-app <path>`, spec §28.2),
+/// once: the frontend opens it instead of the most recent repo.
+#[tauri::command]
+fn launch_path(launch: State<'_, launch::LaunchPath>) -> Option<String> {
+    launch.0.lock().unwrap().take()
+}
+
 /// The recent repos from app state, most recent first, missing ones marked (spec §11).
 #[tauri::command]
 async fn recent_repos() -> Result<Vec<RecentRepo>, String> {
@@ -222,7 +232,12 @@ async fn action_detail(
         .find(|action| action.id == id)
         .ok_or_else(|| format!("No action \"{id}\""))?;
     let repo = open.get().ok();
-    blocking(move || Ok(runs::inspect(action, repo.as_ref(), &selection))).await
+    let config = config.inner().clone();
+    blocking(move || {
+        let detail = runs::inspect(action, repo.as_ref(), &selection);
+        Ok(marked(&config, vec![detail]).remove(0))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -269,7 +284,28 @@ async fn place_actions(
 ) -> Result<Vec<PlacedAction>, String> {
     let repo = open.get().ok();
     let actions = config.actions_for(place);
-    blocking(move || Ok(runs::placed(actions, repo.as_ref(), &selection))).await
+    let config = config.inner().clone();
+    blocking(move || {
+        Ok(marked(
+            &config,
+            runs::placed(actions, repo.as_ref(), &selection),
+        ))
+    })
+    .await
+}
+
+/// `actions` with their unreviewed marks (spec §32.2).
+fn marked(config: &Config, mut actions: Vec<PlacedAction>) -> Vec<PlacedAction> {
+    let revisions = config.pending_reviews();
+    let ids = revisions
+        .iter()
+        .map(|change| change.action.clone())
+        .collect();
+    runs::mark_unreviewed(&mut actions, &ids);
+    for placed in &mut actions {
+        placed.revision = runs::action_revision(&placed.action, &revisions);
+    }
+    actions
 }
 
 /// The `commit-box` actions, each resolved or greyed out with its reason; the
@@ -281,11 +317,25 @@ async fn commit_box_actions(
 ) -> Result<Vec<PlacedAction>, String> {
     let repo = open.get().ok();
     let actions = config.actions_in(Place::CommitBox);
-    blocking(move || Ok(runs::placed(actions, repo.as_ref(), &Selection::Nothing))).await
+    let config = config.inner().clone();
+    blocking(move || {
+        let placed = runs::placed(actions, repo.as_ref(), &Selection::Nothing);
+        Ok(marked(&config, placed))
+    })
+    .await
 }
 
-/// The action `id` of `place`, or the error to show. Untrusted repo actions never run.
-fn find_action(config: &Config, place: Option<Place>, id: &str) -> Result<Action, String> {
+/// The action `id` of `place`, or the error to show. Untrusted repo actions
+/// never run. A `draft` is the action editor's form, run by its Test (spec §33.2).
+fn find_action(
+    config: &Config,
+    place: Option<Place>,
+    id: &str,
+    draft: Option<&ActionForm>,
+) -> Result<Action, String> {
+    if let Some(form) = draft {
+        return editor::draft_action(config, form);
+    }
     let action = config
         .actions_for(place)
         .into_iter()
@@ -335,11 +385,12 @@ async fn resolve_command(
     id: String,
     selection: Selection,
     values: InputValues,
+    draft: Option<ActionForm>,
     open: State<'_, OpenRepo>,
     config: State<'_, Config>,
 ) -> Result<String, String> {
     let repo = open.get()?;
-    let action = find_action(&config, place, &id)?;
+    let action = find_action(&config, place, &id, draft.as_ref())?;
     blocking(move || {
         let head = repo.head().map_err(|error| error.to_string())?;
         runs::resolve_action(&action, &repo, head.as_deref(), &selection, &values)
@@ -358,15 +409,57 @@ async fn start_run(
     id: String,
     selection: Selection,
     values: InputValues,
+    draft: Option<ActionForm>,
+    expected_command: String,
+    confirmed: bool,
+    expected_revision: Option<String>,
     app: AppHandle,
     open: State<'_, OpenRepo>,
     config: State<'_, Config>,
     runs: State<'_, Runs>,
 ) -> Result<RunStarted, String> {
     let repo = open.get()?;
-    let action = find_action(&config, place, &id)?;
+    config.reload_actions();
+    let (action, revisions) = if let Some(form) = draft.as_ref() {
+        let action = editor::draft_action(&config, form)?;
+        if !confirmed && action.confirm.is_some() {
+            return Err("This action requires confirmation. Reopen it and try again.".to_owned());
+        }
+        (action, Vec::new())
+    } else {
+        let snapshot = config.run_action(place, &id)?;
+        let revision = runs::action_revision(&snapshot.action, &snapshot.pending);
+        if expected_revision.as_deref() != Some(revision.as_str()) {
+            return Err("The action changed. Reopen it and try again.".to_owned());
+        }
+        if !confirmed && (snapshot.action.confirm.is_some() || !snapshot.pending.is_empty()) {
+            return Err("This action requires confirmation. Reopen it and try again.".to_owned());
+        }
+        (snapshot.action, snapshot.reviewable)
+    };
     let runs = runs.inner().clone();
-    blocking(move || runs.start(&app, run_id, &action, repo, &selection, &values)).await
+    let config = config.inner().clone();
+    blocking(move || {
+        let started = runs.start(
+            &app,
+            run_id,
+            &action,
+            repo,
+            &selection,
+            &values,
+            &expected_command,
+        )?;
+        if !revisions.is_empty() {
+            for revision in revisions {
+                if let Err(error) = config.store().review_revision(revision) {
+                    eprintln!("Unreviewed mark not cleared: {error}");
+                }
+            }
+            config.emit_view(&app);
+        }
+        Ok(started)
+    })
+    .await
 }
 
 /// The open repo's local branches, for a `branch` input (spec §6.4).
@@ -590,10 +683,26 @@ async fn save_layout(layout: Layout) -> Result<(), String> {
 }
 
 pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    let started_on = std::env::current_dir()
+        .ok()
+        .and_then(|cwd| launch::requested_path(&args, &cwd));
     tauri::Builder::default()
+        // First, so a second launch hands its path to this one and exits
+        // before anything else starts (spec §28.2).
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            if let Some(path) = launch::requested_path(&args, std::path::Path::new(&cwd)) {
+                let _ = app.emit(launch::OPEN_PATH_EVENT, path);
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .setup(|app| Ok(window::setup(app)?))
         .plugin(tauri_plugin_dialog::init())
         .manage(OpenRepo::default())
+        .manage(launch::LaunchPath(Mutex::new(started_on)))
         .manage(Arc::new(files::OpenFiles::default()))
         .manage(Config::new(state_path()))
         .manage(Writes::default())
@@ -602,6 +711,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             check_git,
             open_repo,
+            launch_path,
             recent_repos,
             forget_repo,
             head_state,
@@ -643,7 +753,16 @@ pub fn run() {
             operation,
             start_operation_run,
             mark_resolved,
-            open_file
+            open_file,
+            editor::action_form_view,
+            editor::save_action_form,
+            editor::disable_action,
+            editor::reset_action,
+            editor::action_history,
+            editor::undo_change,
+            command_line::command_line_state,
+            command_line::set_on_path,
+            command_line::set_cit_alias
         ])
         .run(tauri::generate_context!())
         .expect("error while running Citadelle");

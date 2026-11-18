@@ -1,7 +1,7 @@
 //! The shipped built-in layer (spec §7) and how the user file changes it
 //! (spec §5.3).
 
-use citadelle_core::{Action, ConfigSet, Confirm, InputKind, Layer, Place, builtins};
+use citadelle_core::{Action, ConfigSet, Confirm, InputKind, Layer, Output, Place, builtins};
 
 const USER: &str = "C:/Users/me/AppData/Roaming/Citadelle/config.toml";
 
@@ -13,7 +13,7 @@ fn builtin(id: &str) -> Action {
 }
 
 #[test]
-fn the_25_built_ins_ship_in_order() {
+fn the_26_built_ins_ship_in_order_with_draft_last() {
     let ids: Vec<String> = builtins().into_iter().map(|a| a.id).collect();
     assert_eq!(
         ids,
@@ -43,6 +43,7 @@ fn the_25_built_ins_ship_in_order() {
             "builtin.copy-sha",
             "builtin.copy-path",
             "builtin.open-file",
+            "builtin.draft-message",
         ]
     );
 }
@@ -59,8 +60,87 @@ fn every_built_in_is_built_in_enabled_described_in_the_palette_without_a_shortcu
             "{}",
             action.id
         );
-        assert!(!action.ai, "{}", action.id);
+        assert_eq!(
+            action.ai,
+            action.id == "builtin.draft-message",
+            "{}",
+            action.id
+        );
     }
+}
+
+#[test]
+fn draft_writes_the_message_from_the_staged_diff_with_claude() {
+    let draft = builtin("builtin.draft-message");
+    assert_eq!(draft.label, "Draft");
+    assert_eq!(
+        draft.description.as_deref(),
+        Some("Write a commit message from the staged changes")
+    );
+    assert_eq!(draft.icon.as_deref(), Some("sparkles"));
+    assert_eq!(draft.places, [Place::CommitBox, Place::Palette]);
+    assert_eq!(draft.output, Output::Message);
+    assert_eq!(draft.timeout, Some(15));
+    assert!(draft.ai);
+    assert!(draft.confirm.is_none());
+    assert!(draft.inputs.is_empty());
+    assert_eq!(
+        draft.command,
+        concat!(
+            "git diff --cached | claude -p \"Write a git commit message for this staged diff. ",
+            "First line: a summary under 72 characters. Then, only if needed, a blank line and a ",
+            "short body. Output only the message.\""
+        )
+    );
+}
+
+#[test]
+fn draft_is_hidden_until_ai_actions_are_on() {
+    let mut set = ConfigSet::new();
+    set.load_user(USER, None).unwrap();
+    assert!(
+        !set.actions_in(Place::CommitBox)
+            .iter()
+            .any(|a| a.id == "builtin.draft-message"),
+        "AI actions are off by default"
+    );
+    set.load_user(
+        USER,
+        Some(
+            "[settings]
+ai_actions = true
+",
+        ),
+    )
+    .unwrap();
+    assert!(
+        set.actions_in(Place::CommitBox)
+            .iter()
+            .any(|a| a.id == "builtin.draft-message")
+    );
+}
+
+#[test]
+fn another_agent_is_an_override_of_draft() {
+    let mut set = ConfigSet::new();
+    set.load_user(
+        USER,
+        Some(
+            "[[action]]
+id = \"builtin.draft-message\"
+command = \"git diff --cached | my-agent\"
+",
+        ),
+    )
+    .unwrap();
+    let draft = set
+        .actions()
+        .into_iter()
+        .find(|a| a.id == "builtin.draft-message")
+        .unwrap();
+    assert_eq!(draft.command, "git diff --cached | my-agent");
+    assert_eq!(draft.output, Output::Message);
+    assert!(draft.ai);
 }
 
 #[test]
@@ -315,7 +395,7 @@ fn the_user_file_can_switch_off_every_built_in() {
     let mut set = ConfigSet::new();
     set.load_user(USER, Some(&text)).unwrap();
 
-    assert_eq!(set.actions().len(), 25, "disabled actions stay listed");
+    assert_eq!(set.actions().len(), 26, "disabled actions stay listed");
     assert!(set.actions().iter().all(|a| !a.enabled));
     for place in [
         Place::Toolbar,

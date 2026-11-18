@@ -3,6 +3,7 @@
 //! sends the frontend a fresh `ConfigView`. The app's own saves come back
 //! through the same watcher (spec §2: one reload path).
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -11,8 +12,8 @@ use std::thread;
 use std::time::Duration;
 
 use citadelle_core::{
-    Action, ConfigSet, Layer, Place, Settings, Theme, Trust, TrustHistory, TrustReview,
-    hash_repo_file, load_trust_history, save_trust_history,
+    Action, ConfigSet, ConfigStore, Layer, Place, RepoFile, Settings, Target, Theme, Trust,
+    TrustHistory, TrustReview, hash_repo_file, load_trust_history, update_trust_history,
 };
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
@@ -44,6 +45,10 @@ pub struct ConfigView {
     pub warnings: Vec<String>,
     /// The open repo's repo file in effect, when there is one (spec §8).
     pub repo_file: Option<RepoFileView>,
+    /// The ids of the unreviewed actions, from the change history (spec §32.2).
+    pub unreviewed: Vec<String>,
+    /// Reviewable MCP revisions represented by the actions in this view.
+    pub review_revisions: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 /// The repo file in effect: its trust, for the banner and the greyed actions.
@@ -75,6 +80,7 @@ struct RepoVersion {
 struct Inner {
     set: ConfigSet,
     user_path: PathBuf,
+    user_content: Option<String>,
     repo_path: Option<PathBuf>,
     repo_watcher: Option<Debouncer<RecommendedWatcher>>,
     /// `state.json`, where trust history lives (spec §5.1).
@@ -85,12 +91,20 @@ struct Inner {
     repo_version: Option<RepoVersion>,
 }
 
+pub struct RunAction {
+    pub action: Action,
+    pub pending: Vec<citadelle_core::ConfigChange>,
+    pub reviewable: Vec<citadelle_core::ConfigChange>,
+}
+
 /// The config of the window, shared with the watcher threads.
 #[derive(Clone)]
 pub struct Config {
     inner: Arc<Mutex<Inner>>,
     /// Keeps the user folder watch alive.
     user_watcher: Arc<Mutex<Option<Debouncer<RecommendedWatcher>>>>,
+    /// The user folder holding the config change history.
+    store: ConfigStore,
 }
 
 impl Config {
@@ -118,9 +132,18 @@ impl Config {
 
     pub fn new(state_path: PathBuf) -> Self {
         let user_path = user_folder().join(USER_FILE);
+        // The change history sits beside app state, in the user folder.
+        let store = ConfigStore::new(
+            state_path
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_default(),
+        );
         Self {
+            store,
             inner: Arc::new(Mutex::new(Inner {
                 set: ConfigSet::new(),
+                user_content: None,
                 user_path,
                 repo_path: None,
                 repo_watcher: None,
@@ -184,13 +207,128 @@ impl Config {
                 hash: version.hash.clone(),
                 action_count: file.actions.len(),
             });
+        let pending = self.pending_reviews_at(inner.repo_path.as_deref());
+        let mut review_revisions = std::collections::BTreeMap::<String, Vec<String>>::new();
+        for change in pending
+            .iter()
+            .filter(|change| shown_revision(&inner, change))
+        {
+            review_revisions
+                .entry(change.action.clone())
+                .or_default()
+                .push(change.id.clone());
+        }
         ConfigView {
             settings: inner.set.settings(),
             actions: inner.set.actions(),
             errors,
             warnings: inner.set.warnings(),
             repo_file,
+            unreviewed: pending
+                .into_iter()
+                .map(|change| change.action)
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect(),
+            review_revisions,
         }
+    }
+
+    /// Sends the frontend the current view.
+    pub fn emit_view<R: Runtime>(&self, app: &AppHandle<R>) {
+        let _ = app.emit(CHANGED_EVENT, self.view());
+    }
+
+    /// The config store the action editor writes through (spec §29.1).
+    pub fn store(&self) -> &ConfigStore {
+        &self.store
+    }
+
+    /// The user file, or the open repo's repo file when `repo` is set.
+    pub fn target(&self, repo: bool) -> Result<Target, String> {
+        if !repo {
+            return Ok(Target::User);
+        }
+        let inner = self.inner.lock().unwrap();
+        let path = inner.repo_path.clone().ok_or("No repo is open")?;
+        Ok(Target::Repo(RepoFile {
+            path,
+            trust_key: inner.common_dir.clone(),
+        }))
+    }
+
+    /// The file holding action `id`: its repo file for a repo action, else
+    /// the user file (an override for a built-in, spec §33.4).
+    pub fn target_of(&self, id: &str) -> Result<Target, String> {
+        let layer = self
+            .view()
+            .actions
+            .into_iter()
+            .find(|action| action.id == id)
+            .ok_or_else(|| format!("No action \"{id}\""))?
+            .layer;
+        self.target(layer == Layer::Repo)
+    }
+
+    fn pending_reviews_at(&self, repo: Option<&Path>) -> Vec<citadelle_core::ConfigChange> {
+        self.store.pending_reviews(repo)
+    }
+
+    pub fn pending_reviews(&self) -> Vec<citadelle_core::ConfigChange> {
+        self.pending_reviews_at(self.repo_path().as_deref())
+    }
+
+    pub fn run_action(&self, place: Option<Place>, id: &str) -> Result<RunAction, String> {
+        let inner = self.inner.lock().unwrap();
+        let action = actions_for(&inner, place)
+            .into_iter()
+            .find(|action| action.id == id)
+            .ok_or_else(|| format!("No action \"{id}\" in this place"))?;
+        if action.untrusted {
+            return Err(crate::runs::NOT_TRUSTED.to_owned());
+        }
+        let pending: Vec<_> = self
+            .pending_reviews_at(inner.repo_path.as_deref())
+            .into_iter()
+            .filter(|change| change.action == id)
+            .collect();
+        let reviewable = pending
+            .iter()
+            .filter(|change| shown_revision(&inner, change))
+            .cloned()
+            .collect();
+        Ok(RunAction {
+            action,
+            pending,
+            reviewable,
+        })
+    }
+
+    pub fn repo_path(&self) -> Option<PathBuf> {
+        self.inner.lock().unwrap().repo_path.clone()
+    }
+
+    pub fn action_history(&self, id: &str) -> Vec<citadelle_core::HistoryEntry> {
+        let path = self.inner.lock().unwrap().repo_path.clone();
+        self.store.history_in(id, path.as_deref())
+    }
+
+    /// Records that the window reviewed action `id`, run from the confirm
+    /// dialog (spec §32.2). `true` when it was unreviewed.
+    #[cfg(test)]
+    pub fn clear_unreviewed(&self, id: &str) -> Result<bool, String> {
+        let mut cleared = false;
+        for revision in self
+            .pending_reviews_at(self.repo_path().as_deref())
+            .into_iter()
+            .filter(|change| change.action == id)
+        {
+            self.store
+                .review_revision(revision)
+                .map_err(|error| error.to_string())?;
+            cleared = true;
+        }
+        Ok(cleared)
     }
 
     /// The trust review of the repo file in effect, diffed against the latest
@@ -233,13 +371,19 @@ impl Config {
             {
                 return Err("The repo file changed since this review; review it again".to_owned());
             }
-            let mut history = inner.trust.clone();
-            match trust {
-                Trust::Trusted => history.trust(&version.hash, &version.content),
-                Trust::Ignored => history.ignore(&version.hash),
-                Trust::Untrusted => return Err("Choose Trust or Ignore".to_owned()),
+            if trust == Trust::Untrusted {
+                return Err("Choose Trust or Ignore".to_owned());
             }
-            save_trust_history(&inner.state_path, &inner.common_dir, &history)
+            // Read fresh: the CLI and the MCP server add hashes too (spec §32.1).
+            let history =
+                update_trust_history(
+                    &inner.state_path,
+                    &inner.common_dir,
+                    |history| match trust {
+                        Trust::Trusted => history.trust(&version.hash, &version.content),
+                        _ => history.ignore(&version.hash),
+                    },
+                )
                 .map_err(|error| format!("Trust not saved: {error}"))?;
             inner.trust = history;
             inner.set.set_repo_trust(trust);
@@ -255,21 +399,7 @@ impl Config {
 
     /// `None` is the shortcut launch path, including actions with no place.
     pub fn actions_for(&self, place: Option<Place>) -> Vec<Action> {
-        if let Some(place) = place {
-            return self.actions_in(place);
-        }
-        let inner = self.inner.lock().unwrap();
-        inner
-            .set
-            .actions()
-            .into_iter()
-            .filter(|action| {
-                !action.untrusted
-                    && action.enabled
-                    && (!action.ai || inner.set.settings().ai_actions)
-            })
-            .filter(|action| action.shortcut.is_some())
-            .collect()
+        actions_for(&self.inner.lock().unwrap(), place)
     }
 
     pub fn save_ai_actions(&self, enabled: bool) -> Result<(), String> {
@@ -303,13 +433,16 @@ impl Config {
         if let Some(bytes) = read(&path) {
             let name = path.display().to_string();
             let text = bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-            let _ = self
-                .inner
-                .lock()
-                .unwrap()
-                .set
-                .load_user(&name, text.as_deref());
+            let mut inner = self.inner.lock().unwrap();
+            if inner.set.load_user(&name, text.as_deref()).is_ok() {
+                inner.user_content = text;
+            }
         }
+    }
+
+    pub fn reload_actions(&self) {
+        self.reload_user();
+        self.reload_repo();
     }
 
     fn reload_repo(&self) {
@@ -323,6 +456,9 @@ impl Config {
                 content: String::from_utf8_lossy(&bytes).into_owned(),
             });
             let mut inner = self.inner.lock().unwrap();
+            // A CLI or MCP write to a trusted repo file trusts its new hash
+            // in app state just before the file changes (spec §32.1).
+            inner.trust = load_trust_history(&inner.state_path, &inner.common_dir);
             // Trust is decided by the raw bytes' hash (spec §8).
             let trust = version.as_ref().map_or(Trust::Untrusted, |version| {
                 inner.trust.trust_of(&version.hash)
@@ -372,6 +508,45 @@ mod tests;
 
 /// The file's raw bytes, `Some(None)` when it doesn't exist, or `None` when
 /// it can't be read right now (held by another program): the reload is skipped.
+fn actions_for(inner: &Inner, place: Option<Place>) -> Vec<Action> {
+    if let Some(place) = place {
+        return inner.set.actions_in(place);
+    }
+    inner
+        .set
+        .actions()
+        .into_iter()
+        .filter(|action| {
+            !action.untrusted
+                && action.enabled
+                && (!action.ai || inner.set.settings().ai_actions)
+                && action.shortcut.is_some()
+        })
+        .collect()
+}
+
+fn shown_revision(inner: &Inner, change: &citadelle_core::ConfigChange) -> bool {
+    let repo = inner
+        .repo_version
+        .as_ref()
+        .map(|version| version.content.as_str());
+    let repo_trusted = inner.set.repo_trust() == Some(Trust::Trusted);
+    if change.file == "user" {
+        return inner
+            .user_content
+            .as_deref()
+            .is_some_and(|text| change.matches_after(text))
+            && !(repo_trusted && repo.is_some_and(|text| change.masked_by(text)));
+    }
+    let repo_action_is_shown = repo_trusted
+        || inner
+            .set
+            .actions()
+            .iter()
+            .any(|action| action.id == change.action && action.layer == Layer::Repo);
+    repo_action_is_shown && repo.is_some_and(|text| change.matches_after(text))
+}
+
 fn read(path: &Path) -> Option<Option<Vec<u8>>> {
     for attempt in 0..5 {
         match fs::read(path) {
@@ -384,13 +559,4 @@ fn read(path: &Path) -> Option<Option<Vec<u8>>> {
     None
 }
 
-/// `%APPDATA%\Citadelle` (spec §5.1); elsewhere, the XDG config folder. The
-/// user file and app state live here.
-pub(crate) fn user_folder() -> PathBuf {
-    let base = std::env::var_os("APPDATA")
-        .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
-        .unwrap_or_default();
-    base.join("Citadelle")
-}
+pub(crate) use citadelle_core::user_folder;

@@ -1,7 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 
 import { Selection } from '../commands/commands';
-import { MockCommands, placedAction, provideMockCommands } from '../commands/mock-commands';
+import {
+  MockCommands,
+  configView,
+  placedAction,
+  provideMockCommands,
+} from '../commands/mock-commands';
+import { ConfigStore } from '../config-store';
+import { ActionEditorStore } from '../editor/action-editor-store';
 import { RepoStore } from '../repo-store';
 import { ActionStarter } from '../runs/action-starter';
 import { MenuStore } from './menu-store';
@@ -41,6 +48,48 @@ describe('MenuStore', () => {
     menus = TestBed.inject(MenuStore);
     starter = TestBed.inject(ActionStarter);
     mock.calls = [];
+  });
+
+  it('ends with New ‹place› action…, which opens the editor with that place ticked', async () => {
+    await menus.open(AT, 'file', FILES);
+
+    const footer = menus.menu()?.footer;
+    expect(footer?.label).toBe('New file action…');
+    menus.chooseEntry(footer!);
+
+    const editor = TestBed.inject(ActionEditorStore);
+    expect(menus.menu()).toBeNull();
+    expect(editor.form()?.places).toEqual(['file']);
+    expect(editor.selection()).toEqual(FILES);
+  });
+
+  it('opens the entry menu of an action: edit, disable, duplicate, new', async () => {
+    await menus.open(AT, 'file', FILES);
+    await menus.openEntry(AT, LINT);
+
+    const menu = menus.menu();
+    expect(menu?.entries.map((entry) => entry.label)).toEqual([
+      'Edit action…',
+      'Disable',
+      'Duplicate…',
+      'New file action…',
+    ]);
+    expect(menu?.actions).toEqual([]);
+    expect(menu?.footer).toBeNull();
+
+    mock.config = configView({ actions: [LINT] });
+    await TestBed.inject(ConfigStore).start();
+    menus.chooseEntry(menu!.entries[0]);
+    expect(TestBed.inject(ActionEditorStore).form()?.id).toBe('lint');
+  });
+
+  it('disables an action from its entry menu', async () => {
+    await menus.openEntry(AT, LINT, 'toolbar', { kind: 'nothing' });
+
+    menus.chooseEntry(menus.menu()!.entries[1]);
+    await Promise.resolve();
+
+    expect(mock.calls).toContain('disableAction lint');
   });
 
   it("lists the place's actions for the selection of the pane it opened in", async () => {

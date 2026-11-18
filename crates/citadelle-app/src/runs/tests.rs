@@ -44,3 +44,21 @@ fn untrusted_and_ignored_repo_actions_are_visible_but_never_resolved_for_a_run()
         }
     }
 }
+
+#[test]
+fn placed_actions_carry_the_unreviewed_mark_of_their_id() {
+    let mut set = ConfigSet::new();
+    set.load_user("config.toml", Some("[[action]]\nid = \"deploy\"\nlabel = \"Deploy\"\ncommand = \"echo deploy\"\nplaces = [\"toolbar\"]\n"))
+        .unwrap();
+    let mut actions = placed(set.actions_in(Place::Toolbar), None, &Selection::Nothing);
+    assert!(actions.iter().all(|a| !a.unreviewed));
+
+    mark_unreviewed(&mut actions, &["deploy".to_owned()].into());
+
+    let marked: Vec<&str> = actions
+        .iter()
+        .filter(|a| a.unreviewed)
+        .map(|a| a.action.id.as_str())
+        .collect();
+    assert_eq!(marked, ["deploy"]);
+}

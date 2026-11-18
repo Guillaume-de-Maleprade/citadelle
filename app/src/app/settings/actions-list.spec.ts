@@ -1,5 +1,5 @@
 import { placedAction } from '../commands/mock-commands';
-import { actionFields, actionGroups } from './actions-list';
+import { actionFields, actionGroups, actionMarks } from './actions-list';
 
 describe('read-only actions list', () => {
   it('filters labels and descriptions as case-insensitive fuzzy subsequences without changing group order', () => {
@@ -87,6 +87,18 @@ describe('read-only actions list', () => {
       ['off', 'override'],
       ['AI actions are off'],
       ['not trusted', 'held by Fetch (fetch)'],
+    ]);
+  });
+
+  it('marks the unreviewed actions, from the ids the config view lists', () => {
+    const actions = [placedAction({ id: 'a' }), placedAction({ id: 'b', layer: 'user' })];
+
+    const groups = actionGroups(actions, '', false, new Set(['b']));
+
+    expect(groups.map((g) => g.rows[0].marks)).toEqual([[], ['unreviewed']]);
+    expect(actionMarks(placedAction({ enabled: false }), false, true)).toEqual([
+      'off',
+      'unreviewed',
     ]);
   });
 });

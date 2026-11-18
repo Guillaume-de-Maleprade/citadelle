@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Selection } from '../commands/commands';
 import { MockCommands, placedAction, provideMockCommands } from '../commands/mock-commands';
 import { RepoStore } from '../repo-store';
+import { formOf } from '../editor/action-form';
 import { ActionStarter } from './action-starter';
 import { RunStore } from './run-store';
 
@@ -78,6 +79,19 @@ describe('ActionStarter', () => {
       { place: 'commit', id: 'revert', selection: COMMIT, values: {} },
     ]);
     expect(runs.active()?.label).toBe('Revert');
+  });
+
+  it("runs the editor's draft through the same dialogs and reports its run id", async () => {
+    const draft = formOf(RESET);
+    const runIds: number[] = [];
+
+    await starter.request(null, RESET, COMMIT, { draft, onRun: (runId) => runIds.push(runId) });
+    expect(starter.dialog()?.kind).toBe('inputs');
+    expect(mock.calls).toContain('resolveCommand null reset-to draft');
+    await starter.confirm();
+
+    expect(mock.calls.some((call) => /^startRun \d+ reset-to draft$/.test(call))).toBe(true);
+    expect(runIds).toEqual([runs.log()[0].runId]);
   });
 
   it('never starts or asks for a greyed-out action', async () => {
@@ -221,6 +235,48 @@ describe('ActionStarter', () => {
       await starter.confirm();
       expect(mock.started.map((s) => s.id)).toEqual(['discard-all']);
       expect(starter.dialog()).toBeNull();
+    });
+  });
+
+  describe('an unreviewed action', () => {
+    const UNREVIEWED = { ...REVERT, unreviewed: true };
+
+    it('asks first in the confirm dialog with the resolved command, even without confirm', async () => {
+      await starter.request('commit', UNREVIEWED, COMMIT);
+
+      const dialog = starter.dialog();
+      expect(dialog?.kind).toBe('confirm');
+      expect(dialog?.title).toBe('Revert');
+      expect(dialog?.command).toBe("git revert --no-edit 'abc'");
+      expect(dialog?.unreviewed).toBe(true);
+      expect(mock.started).toEqual([]);
+    });
+
+    it('runs from the dialog', async () => {
+      await starter.request('commit', UNREVIEWED, COMMIT);
+      await starter.confirm();
+
+      expect(mock.started.map((s) => s.id)).toEqual(['revert']);
+    });
+
+    it('keeps its confirm message', async () => {
+      await starter.request('working', { ...DISCARD_ALL, unreviewed: true }, { kind: 'nothing' });
+
+      expect(starter.dialog()?.message).toBe('Every change is lost.');
+      expect(starter.dialog()?.unreviewed).toBe(true);
+    });
+
+    it('with inputs, asks once in the input dialog, which says it is unreviewed', async () => {
+      await starter.request('commit', { ...BRANCH_HERE, unreviewed: true }, COMMIT);
+
+      expect(starter.dialog()?.kind).toBe('inputs');
+      expect(starter.dialog()?.unreviewed).toBe(true);
+    });
+
+    it('a reviewed action says nothing about it', async () => {
+      await starter.request('working', DISCARD_ALL, { kind: 'nothing' });
+
+      expect(starter.dialog()?.unreviewed).toBe(false);
     });
   });
 });

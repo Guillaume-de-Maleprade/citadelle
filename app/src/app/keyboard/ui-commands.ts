@@ -12,6 +12,8 @@ import { ZonesStore } from '../zones/zones-store';
 import { PaneFocus } from './pane-focus';
 import { OperationStore } from '../operation/operation-store';
 import { continueLabel, stepLabel } from '../operation/operation-text';
+import { ActionEditorStore } from '../editor/action-editor-store';
+import { CurrentSelection } from '../current-selection';
 
 export interface UiCommand {
   id: string;
@@ -39,6 +41,8 @@ export class UiCommands {
   private readonly recent = inject(RepoSwitcherStore);
   private readonly focus = inject(PaneFocus);
   private readonly operations = inject(OperationStore);
+  private readonly editor = inject(ActionEditorStore);
+  private readonly selection = inject(CurrentSelection);
 
   readonly dialog = this.hooks.dialog;
   readonly operationCommands = this.hooks.operationCommands;
@@ -82,6 +86,9 @@ export class UiCommands {
       entry('switch-branch', 'Switch branch', 'ctrl+b', () => this.branches.show(), noRepo),
       entry('switch-repo', 'Switch repo', 'ctrl+o', () => this.recent.show()),
       entry('actions-list', 'Open actions list', 'ctrl+,', () => this.dialog.set('actions')),
+      entry('new-action', 'New action', null, () =>
+        this.editor.openNew(null, this.selection.snapshot()),
+      ),
       entry('run-log', 'Open Run log', null, () => this.runs.openLog()),
       entry('settings', 'Open settings', null, () => this.dialog.set('settings')),
       entry('theme', 'Toggle theme', null, () => this.config.toggleTheme()),

@@ -252,6 +252,12 @@ impl ConfigSet {
         warnings
     }
 
+    /// The layers combined, before shortcut clashes are settled: what a
+    /// write validates the file above against.
+    pub(crate) fn layered(&self) -> Vec<Action> {
+        self.layers_up_to(Layer::Repo)
+    }
+
     fn layers_up_to(&self, top: Layer) -> Vec<Action> {
         let mut actions = self.builtins.clone();
         for (layer, slot) in [(Layer::User, &self.user), (Layer::Repo, &self.repo)] {

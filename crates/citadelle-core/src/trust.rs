@@ -90,6 +90,27 @@ pub fn save_trust_history(path: &Path, common_dir: &str, history: &TrustHistory)
     })
 }
 
+/// Changes one repo's trust history as read fresh from app state, under the
+/// app state lock, so a decision in the window and a CLI or MCP write to the
+/// repo file (spec §32.1) never lose each other's hashes. Returns the result.
+pub fn update_trust_history(
+    path: &Path,
+    common_dir: &str,
+    change: impl FnOnce(&mut TrustHistory),
+) -> io::Result<TrustHistory> {
+    let mut result = TrustHistory::default();
+    update_key(path, TRUST_KEY, |value| {
+        let mut histories: BTreeMap<String, TrustHistory> = value
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default();
+        let history = histories.entry(common_dir.to_owned()).or_default();
+        change(history);
+        result = history.clone();
+        serde_json::to_value(histories).map_err(io::Error::other)
+    })?;
+    Ok(result)
+}
+
 fn all(path: &Path) -> BTreeMap<String, TrustHistory> {
     read_key(path, TRUST_KEY)
         .and_then(|value: Value| serde_json::from_value(value).ok())

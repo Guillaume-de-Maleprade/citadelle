@@ -246,3 +246,83 @@ fn trust_refuses_a_file_changed_on_disk_before_the_watcher_reloads() {
         TrustHistory::default()
     );
 }
+
+#[test]
+fn an_agent_change_marks_the_action_unreviewed_until_the_window_reviews_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = citadelle_core::ConfigStore::new(dir.path());
+    store
+        .add(
+            &citadelle_core::Target::User,
+            citadelle_core::Writer::Mcp,
+            CONTENT,
+        )
+        .unwrap();
+    let config = Config::new(dir.path().join("state.json"));
+    config.inner.lock().unwrap().user_path = store.user_file();
+    config.reload_user();
+
+    assert_eq!(config.view().unreviewed, ["deploy"]);
+    assert!(config.clear_unreviewed("deploy").unwrap());
+    assert!(config.view().unreviewed.is_empty());
+    assert!(
+        !config.clear_unreviewed("deploy").unwrap(),
+        "nothing left to clear"
+    );
+    assert_eq!(
+        store.changes(Some("deploy"))[0].writer,
+        citadelle_core::Writer::Review
+    );
+}
+
+#[test]
+fn a_repo_override_keeps_a_hidden_user_revision_out_of_form_and_run_reviews() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = citadelle_core::ConfigStore::new(dir.path());
+    store
+        .add(&Target::User, citadelle_core::Writer::Mcp, CONTENT)
+        .unwrap();
+    let config = Config::new(dir.path().join("state.json"));
+    config.inner.lock().unwrap().user_path = store.user_file();
+    config.reload_user();
+    assert!(config.view().review_revisions.contains_key("deploy"));
+
+    let text = "[[action]]\nid = 'deploy'\ncommand = 'echo repo deploy'\n";
+    {
+        let mut inner = config.inner.lock().unwrap();
+        inner
+            .set
+            .load_repo(REPO_FILE, Some(text), Trust::Trusted)
+            .unwrap();
+        inner.repo_version = Some(RepoVersion {
+            content: text.into(),
+            hash: hash_repo_file(text.as_bytes()),
+        });
+    }
+    let view = config.view();
+    assert_eq!(
+        view.actions
+            .iter()
+            .find(|action| action.id == "deploy")
+            .unwrap()
+            .command,
+        "echo repo deploy"
+    );
+    assert!(!view.review_revisions.contains_key("deploy"));
+    let run = config.run_action(Some(Place::Toolbar), "deploy").unwrap();
+    assert_eq!(run.action.command, "echo repo deploy");
+    assert!(run.reviewable.is_empty());
+    {
+        let mut inner = config.inner.lock().unwrap();
+        inner
+            .set
+            .load_repo(REPO_FILE, None, Trust::Trusted)
+            .unwrap();
+        inner.repo_version = None;
+    }
+    let next = config.run_action(Some(Place::Toolbar), "deploy").unwrap();
+    assert_eq!(next.action.command, "echo deploy");
+    assert_eq!(next.reviewable.len(), 1);
+    assert!(run.reviewable.is_empty());
+    assert_eq!(store.pending_reviews(None).len(), 1);
+}

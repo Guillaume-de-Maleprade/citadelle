@@ -10,6 +10,7 @@ import { RunStore } from '../runs/run-store';
 import { BranchSwitcherStore } from '../switchers/branch-switcher-store';
 import { RepoSwitcherStore } from '../switchers/repo-switcher-store';
 import { TrustStore } from '../trust/trust-store';
+import { ActionEditorStore } from '../editor/action-editor-store';
 import { isTextField, matchesShortcut, reservedCommand } from './keymap';
 import { UiCommands } from './ui-commands';
 
@@ -29,6 +30,7 @@ export class KeyboardStore {
   private readonly branches = inject(BranchSwitcherStore);
   private readonly recent = inject(RepoSwitcherStore);
   private readonly trust = inject(TrustStore);
+  private readonly editor = inject(ActionEditorStore);
 
   async handle(event: KeyboardEvent): Promise<void> {
     if (event.key === 'Escape') this.runs.disarmCancel();
@@ -42,7 +44,7 @@ export class KeyboardStore {
       }
       // A modal owns its text and selection. Refresh remains available.
       if (
-        (this.starter.dialog() || this.ui.dialog() || this.trust.review()) &&
+        (this.starter.dialog() || this.ui.dialog() || this.trust.review() || this.editor.isOpen()) &&
         reserved !== 'refresh'
       )
         return;
@@ -112,6 +114,7 @@ export class KeyboardStore {
       !!this.starter.dialog() ||
       !!this.ui.dialog() ||
       !!this.trust.review() ||
+      this.editor.isOpen() ||
       this.branches.isOpen() ||
       this.recent.isOpen() ||
       this.runs.logOpen() ||
@@ -126,6 +129,7 @@ export class KeyboardStore {
     if (this.branches.isOpen()) return this.branches.close();
     if (this.recent.isOpen()) return this.recent.close();
     if (this.starter.dialog()) return this.starter.cancel();
+    if (this.editor.isOpen()) return this.editor.cancel();
     if (this.ui.dialog()) return this.ui.closeDialog();
     this.runs.closeLog();
   }

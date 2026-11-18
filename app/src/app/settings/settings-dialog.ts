@@ -2,7 +2,7 @@ import { Component, ElementRef, afterRenderEffect, inject } from '@angular/core'
 import { Icon } from '../icon/icon';
 import { SettingsDialogStore } from './settings-dialog-store';
 
-/** The Stage 1 read-only actions list and minimal Settings dialog (§26–27). */
+/** The actions list (§26, picking opens the action editor §33.1) and the minimal Settings dialog (§27). */
 @Component({
   selector: 'app-settings-dialog',
   imports: [Icon],
@@ -25,105 +25,49 @@ import { SettingsDialogStore } from './settings-dialog-store';
           </button>
         </header>
         @if (kind === 'actions') {
-          <input
-            class="filter"
-            type="search"
-            aria-label="Filter actions"
-            placeholder="Filter by label or description…"
-            [value]="store.query()"
-            (input)="store.query.set($any($event.target).value)"
-          />
-          <div class="actions-body">
-            <nav aria-label="Actions by layer">
-              @for (group of store.groups(); track group.label) {
-                <h3>{{ group.label }}</h3>
-                @for (row of group.rows; track row.action.id) {
-                  <button
-                    type="button"
-                    class="action-row"
-                    [class.selected]="store.selectedId() === row.action.id"
-                    [attr.aria-pressed]="store.selectedId() === row.action.id"
-                    (click)="store.pick(row.action.id)"
-                  >
-                    <strong>{{ row.action.label }}</strong>
-                    @if (row.action.description) {
-                      <span class="muted">{{ row.action.description }}</span>
-                    }
-                    <span class="marks">
-                      @for (mark of row.marks; track mark) {
-                        <span class="mark" [title]="mark">
-                          @if (mark === row.action.shortcutWarning) {
-                            <app-icon name="warning" />
-                          }
-                          {{ mark }}
-                        </span>
-                      }
-                    </span>
-                  </button>
-                }
-              } @empty {
-                <p class="muted">No matching actions</p>
-              }
-            </nav>
-            <section class="detail" aria-label="Action detail" [attr.aria-busy]="store.loading()">
-              @if (store.detail(); as action) {
-                <div class="detail-heading">
-                  <h3>{{ action.label }}</h3>
-                  @if (store.hasFile()) {
-                    <button type="button" (click)="store.openFile(action.id)">
-                      Open file at line {{ action.entryLine }}
-                    </button>
-                  }
-                </div>
-                <p class="muted">
-                  Read-only. Omitted optional fields use defaults from the defining layer.
-                </p>
-                <h4>Resolved command</h4>
-                <p class="muted">For the current selection. Inputs use their defaults.</p>
-                @if (action.resolved !== null) {
-                  <pre class="command">{{ action.resolved }}</pre>
-                }
-                @if (action.greyed) {
-                  <p class="warning">{{ action.greyed }}</p>
-                }
-                @if (store.marks().length) {
-                  <ul class="warnings" aria-label="Action warnings">
-                    @for (mark of store.marks(); track mark) {
-                      <li>{{ mark }}</li>
-                    }
-                  </ul>
-                }
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Field</th>
-                      <th>Effective value</th>
-                      <th>Source</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (field of store.fields(); track field.name) {
-                      <tr>
-                        <th scope="row">{{ field.name }}</th>
-                        <td>
-                          <pre>{{ field.value }}</pre>
-                        </td>
-                        <td>{{ field.source }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              } @else {
-                <p class="muted">
-                  {{
-                    store.loading()
-                      ? 'Loading detail…'
-                      : 'Pick an action to see its fields and command.'
-                  }}
-                </p>
-              }
-            </section>
+          <div class="list-tools">
+            <input
+              class="filter"
+              type="search"
+              aria-label="Filter actions"
+              placeholder="Filter by label or description…"
+              [value]="store.query()"
+              (input)="store.query.set($any($event.target).value)"
+            />
+            <button type="button" class="new-action" (click)="store.newAction()">
+              <app-icon name="edit" /> New action
+            </button>
           </div>
+          <nav class="actions-body" aria-label="Actions by layer">
+            @for (group of store.groups(); track group.label) {
+              <h3>{{ group.label }}</h3>
+              @for (row of group.rows; track row.action.id) {
+                <button
+                  type="button"
+                  class="action-row"
+                  [title]="'Edit ' + row.action.label"
+                  (click)="store.pick(row.action.id)"
+                >
+                  <strong>{{ row.action.label }}</strong>
+                  @if (row.action.description) {
+                    <span class="muted">{{ row.action.description }}</span>
+                  }
+                  <span class="marks">
+                    @for (mark of row.marks; track mark) {
+                      <span class="mark" [title]="mark">
+                        @if (mark === row.action.shortcutWarning) {
+                          <app-icon name="warning" />
+                        }
+                        {{ mark }}
+                      </span>
+                    }
+                  </span>
+                </button>
+              }
+            } @empty {
+              <p class="muted">No matching actions</p>
+            }
+          </nav>
         } @else {
           <section class="settings-fields">
             <div>
@@ -164,6 +108,41 @@ import { SettingsDialogStore } from './settings-dialog-store';
             <button type="button" (click)="store.openFile(null)">
               <app-icon name="external" /> Open user file
             </button>
+            <div class="command-line">
+              <div class="switch-line">
+                <h3 id="path-label">Command line</h3>
+                @if (store.commandLine(); as line) {
+                  <button
+                    type="button"
+                    aria-describedby="path-help"
+                    (click)="store.setOnPath(!line.onPath)"
+                  >
+                    <app-icon name="terminal" />
+                    {{ line.onPath ? 'Remove from PATH' : 'Add to PATH' }}
+                  </button>
+                }
+              </div>
+              @if (store.commandLine(); as line) {
+                <p id="path-help" class="muted">
+                  <code>citadelle</code> is {{ line.onPath ? 'on' : 'not on' }} your PATH (<code
+                    class="folder"
+                    >{{ line.folder }}</code
+                  >). New terminals only.
+                </p>
+                <div class="switch-line">
+                  <span id="cit-label">Also add <code>cit</code></span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-labelledby="cit-label"
+                    [attr.aria-checked]="line.alias"
+                    (click)="store.setCitAlias(!line.alias)"
+                  >
+                    {{ line.alias ? 'On' : 'Off' }}
+                  </button>
+                </div>
+              }
+            </div>
           </section>
         }
         @if (store.error(); as error) {

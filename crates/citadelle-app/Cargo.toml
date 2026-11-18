@@ -6,7 +6,7 @@ version.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "Citadelle"
+name = "citadelle-app"
 path = "src/main.rs"
 
 [build-dependencies]
@@ -18,9 +18,15 @@ citadelle-git.workspace = true
 notify = "8"
 notify-debouncer-mini = "0.6"
 serde.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }

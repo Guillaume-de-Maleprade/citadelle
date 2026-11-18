@@ -4,6 +4,7 @@ import { PlacedAction } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { IconName, isIconName } from '../icon/icon-set';
 import { CurrentSelection } from '../current-selection';
+import { MenuStore } from '../menus/menu-store';
 import { ActionStarter } from './action-starter';
 import { RunStore, tooltip } from './run-store';
 
@@ -24,6 +25,7 @@ import { RunStore, tooltip } from './run-store';
         [attr.aria-disabled]="runs.reason(action) !== null"
         [title]="tip(action)"
         (click)="start(action)"
+        (contextmenu)="openEntry($event, action)"
       >
         <app-icon [name]="icon(action)" />
         <span>{{ action.label }}</span>
@@ -168,6 +170,7 @@ export class Toolbar implements OnDestroy {
   protected readonly runs = inject(RunStore);
   private readonly selection = inject(CurrentSelection);
   private readonly starter = inject(ActionStarter);
+  private readonly menus = inject(MenuStore);
 
   private readonly now = signal(Date.now());
   private readonly ticker = setInterval(() => this.now.set(Date.now()), 1000);
@@ -188,6 +191,18 @@ export class Toolbar implements OnDestroy {
   /** Clicking a toolbar action starts a run on the current selection (spec §9.1, §20). */
   protected start(action: PlacedAction): void {
     void this.starter.request('toolbar', action, this.selection.snapshot());
+  }
+
+  /** Right-click: Edit action…, Disable, Duplicate…, New toolbar action… (spec §33.1). */
+  protected openEntry(event: MouseEvent, action: PlacedAction): void {
+    event.preventDefault();
+    event.stopPropagation();
+    void this.menus.openEntry(
+      { x: event.clientX, y: event.clientY },
+      action,
+      'toolbar',
+      this.selection.snapshot(),
+    );
   }
 
   protected tip(action: PlacedAction): string {

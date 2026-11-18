@@ -175,6 +175,15 @@ export interface HunkPick {
 /** How the zones sit in the changes pane (Rust: `citadelle_core::ZoneOrientation`). */
 export type ZoneOrientation = 'sideBySide' | 'stacked';
 
+/** The command line on PATH (spec §28.3): the folder holding `citadelle.exe`. */
+export interface CommandLineState {
+  folder: string;
+  /** Whether the folder is on the user PATH. */
+  onPath: boolean;
+  /** Whether `cit.cmd` is next to `citadelle.exe`. */
+  alias: boolean;
+}
+
 /** The window layout kept in app state (spec §12; Rust: `citadelle_core::Layout`). */
 export interface Layout {
   /** Divider positions by name, each the share before the divider (0 to 1). */
@@ -276,10 +285,13 @@ export type Selection =
 
 /** An action as a place shows it for the current selection (Rust: `PlacedAction`). */
 export interface PlacedAction extends Action {
+  revision?: string;
   /** The resolved command, when it can run for the selection. */
   resolved: string | null;
   /** Why it can't (spec §6.5), apart from another run going. */
   greyed: string | null;
+  /** Its latest config change came from an agent: the first click asks first (spec §32.2). */
+  unreviewed: boolean;
 }
 
 /** What the backend ran (Rust: `RunStarted`). */
@@ -332,12 +344,15 @@ export interface ConfigFileError {
 
 /** The config as the backend has it after every load (Rust: `ConfigView`). */
 export interface ConfigView {
+  reviewRevisions?: Record<string, string[]>;
   settings: Settings;
   actions: Action[];
   errors: ConfigFileError[];
   warnings: string[];
   /** The open repo's repo file in effect, when there is one (spec §8). */
   repoFile: RepoFileView | null;
+  /** The ids of the unreviewed actions (spec §32.2). */
+  unreviewed: string[];
 }
 
 /** Where a repo file stands (spec §8; Rust: `citadelle_core::Trust`). */
@@ -381,6 +396,84 @@ export interface RepoChanged {
   changes: RepoChanges;
 }
 
+/** One row of the editor's inputs table (Rust: `citadelle_core::FormInput`). */
+export interface FormInput {
+  name: string;
+  type: Input['type'];
+  title: string;
+  /** A text or branch default, or a choice's default option. */
+  default: string;
+  /** A choice's options. */
+  options: string[];
+  /** A checkbox's value when ticked. */
+  value: string;
+  /** A checkbox ticked by default. */
+  checked: boolean;
+}
+
+/** Confirm: No, Yes, or Yes with a message (Rust: `FormConfirm`). */
+export type FormConfirm = { kind: 'no' } | { kind: 'yes' } | { kind: 'message'; message: string };
+
+/** Every field of one action as the editor holds it (spec §33.2; Rust: `ActionForm`). */
+export interface ActionForm {
+  id: string;
+  label: string;
+  description: string;
+  command: string;
+  places: Place[];
+  multi: boolean;
+  inputs: FormInput[];
+  confirm: FormConfirm;
+  icon: string;
+  shortcut: string;
+  enabled: boolean;
+  output: 'log' | 'message';
+  timeout: number | null;
+  ai: boolean;
+}
+
+/** One piece of the editor's preview (Rust: `citadelle_core::Part`). */
+export type PreviewPart =
+  | { kind: 'text'; text: string }
+  | { kind: 'filled'; name: string; text: string }
+  | { kind: 'missing'; name: string };
+
+/** What the editor shows about its form as it is typed (Rust: `FormView`). */
+export interface FormView {
+  /** By field name; an error blocks Save. */
+  errors: Record<string, string>;
+  warnings: Record<string, string>;
+  /** Ticked places that can never fill a variable the command needs. */
+  alwaysGreyed: { place: Place; variable: string }[];
+  /** Selection variables no ticked place can fill: struck-through chips. */
+  unfillable: string[];
+  /** For an action from a lower layer, the fields its override writes. */
+  overrideFields: string[] | null;
+  /** The command for the selection the editor opened on; `null` without a repo. */
+  preview: { parts: PreviewPart[]; status: string } | null;
+}
+
+/** Who made a config change (Rust: `citadelle_core::Writer`). */
+export type Writer = 'form' | 'cli' | 'mcp' | 'review';
+
+/** One config change in the editor's History (spec §33.3; Rust: `HistoryEntry`). */
+export interface HistoryEntry {
+  id: string;
+  /** UTC, RFC 3339. */
+  time: string;
+  writer: Writer;
+  /** `"user"` or the repo file's path. */
+  file: string;
+  action: string;
+  before: string;
+  after: string;
+  undoes?: string;
+  /** Each field changed, both sides as TOML writes them; `null` where unset. */
+  fields: { field: string; before: string | null; after: string | null }[];
+  /** Undo works on it: the action's newest change in its file. */
+  undoable: boolean;
+}
+
 /** The startup git check (spec §3). */
 export type GitCheck = { ok: true; version: string } | { ok: false; message: string };
 
@@ -399,6 +492,10 @@ export abstract class Commands {
   abstract checkGit(): Promise<GitCheck>;
   /** Opens the repo holding `path`; it becomes the open repo. */
   abstract openRepo(path: string): Promise<Repo>;
+  /** The path the app was started on (`citadelle <path>`, spec §28.2), once; `null` without one. */
+  abstract launchPath(): Promise<string | null>;
+  /** Calls `listener` with the path a later `citadelle <path>` forwards to the running app. */
+  abstract onOpenPath(listener: (path: string) => void): Promise<() => void>;
   /** The recent repos from app state, most recent first, missing ones marked (spec §11). */
   abstract recentRepos(): Promise<RecentRepo[]>;
   /** Takes a repo off the recent repos list. */
@@ -450,6 +547,12 @@ export abstract class Commands {
   abstract actionDetail(id: string, selection: Selection): Promise<PlacedAction>;
   /** Null opens the user file; an id opens its latest applied file entry. */
   abstract openConfigFile(id: string | null): Promise<void>;
+  /** The Command line section of Settings (spec §28.3). */
+  abstract commandLineState(): Promise<CommandLineState>;
+  /** Add to PATH (`true`) or Remove from PATH on the user PATH; answers the new state. */
+  abstract setOnPath(on: boolean): Promise<CommandLineState>;
+  /** Writes (`true`) or deletes `cit.cmd` next to `citadelle.exe`; answers the new state. */
+  abstract setCitAlias(on: boolean): Promise<CommandLineState>;
   /** The trust review of the open repo's repo file; `null` when there is nothing to review. */
   abstract repoFileReview(): Promise<TrustReviewView | null>;
   /** Trusts the repo file version `hash`; rejects when the file changed since the review. */
@@ -470,11 +573,13 @@ export abstract class Commands {
     id: string,
     selection: Selection,
     values: InputValues,
+    draft?: ActionForm | null,
   ): Promise<string>;
   /**
    * Starts the action `id` of `place` as run `runId`, its inputs filled from
    * `values`; its output and end arrive through `onRunOutput` and
-   * `onRunEnded`. Rejects when it can't start.
+   * `onRunEnded`. Rejects when it can't start. A `draft` runs the editor's
+   * form instead of the saved action (its Test, spec §33.2).
    */
   abstract startRun(
     runId: number,
@@ -482,7 +587,33 @@ export abstract class Commands {
     id: string,
     selection: Selection,
     values: InputValues,
+    draft?: ActionForm | null,
+    expectedCommand?: string,
+    confirmed?: boolean,
+    expectedRevision?: string,
   ): Promise<RunStarted>;
+  /** The editor's live check and preview of `form` for `selection` (spec §33.2). */
+  abstract actionFormView(
+    form: ActionForm,
+    isNew: boolean,
+    toRepo: boolean,
+    selection: Selection,
+  ): Promise<FormView>;
+  /** Saves the editor's form with writer `form`; rejects with the refusal. */
+  abstract saveActionForm(
+    form: ActionForm,
+    isNew: boolean,
+    toRepo: boolean,
+    reviewRevisions: string[],
+  ): Promise<void>;
+  /** Writes `enabled = false` to the file holding the action (spec §33.4). */
+  abstract disableAction(id: string): Promise<void>;
+  /** Removes a built-in's override from the user file. */
+  abstract resetAction(id: string): Promise<void>;
+  /** The action's config changes, newest first (spec §33.3). */
+  abstract actionHistory(id: string): Promise<HistoryEntry[]>;
+  /** Undoes one config change; rejects when the action changed since. */
+  abstract undoChange(changeId: string): Promise<void>;
   /** The open repo's local branch names, A to Z (a `branch` input's picker). */
   abstract localBranches(): Promise<string[]>;
   /** Kills the run going; it ends as cancelled. */

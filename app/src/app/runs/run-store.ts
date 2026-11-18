@@ -20,6 +20,7 @@ import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { CurrentSelection } from '../current-selection';
 import { ARMED_MS, TwoClick } from '../confirm/two-click';
+import type { DraftRun } from './action-starter';
 
 /** The Run log keeps the last 50 runs (spec §9.4). */
 export const RUN_LOG_SIZE = 50;
@@ -82,6 +83,8 @@ export interface Launch {
   place: LaunchPlace;
   selection: Selection;
   values: InputValues;
+  /** The action editor's Test: run its form, report the run id. */
+  test?: DraftRun | null;
 }
 
 /** A selection of commits (oldest first) as the backend takes it. */
@@ -192,10 +195,11 @@ export class RunStore {
    */
   async run(action: PlacedAction, launch?: Launch, command?: string): Promise<void> {
     if (this.reason(action) !== null) return;
-    const { place, selection, values } = launch ?? {
+    const { place, selection, values, test } = launch ?? {
       place: 'toolbar',
       selection: this.currentSelection.snapshot(),
       values: {},
+      test: null,
     };
     const shown = command ?? action.resolved ?? '';
     await this.launch(
@@ -203,6 +207,7 @@ export class RunStore {
       action.label,
       shown,
       (runId) => {
+        test?.onRun(runId);
         if (action.output === 'message') {
           this.commitText.started(runId, action.label);
           if (!this.repos.selection().rows.has(WORKING_DIR))
@@ -210,7 +215,17 @@ export class RunStore {
         }
       },
       async (runId) => {
-        const started = await this.commands.startRun(runId, place, action.id, selection, values);
+        const started = await this.commands.startRun(
+          runId,
+          place,
+          action.id,
+          selection,
+          values,
+          test?.draft ?? null,
+          shown,
+          command !== undefined,
+          action.revision,
+        );
         this.actionStarted.next({ id: action.id, place });
         return started;
       },

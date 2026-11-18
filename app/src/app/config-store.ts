@@ -19,8 +19,11 @@ export class ConfigStore {
 
   readonly theme = this.themes.theme;
   readonly actions = computed(() => this.view()?.actions ?? []);
+  readonly reviewRevisions = computed(() => this.view()?.reviewRevisions ?? {});
   readonly aiActions = computed(() => this.view()?.settings.aiActions ?? false);
   readonly warnings = computed(() => this.view()?.warnings ?? []);
+  /** The ids of the unreviewed actions (spec §32.2). */
+  readonly unreviewed = computed<ReadonlySet<string>>(() => new Set(this.view()?.unreviewed));
   /** The open repo's repo file in effect and its trust (spec §8). */
   readonly repoFile = computed(() => this.view()?.repoFile ?? null);
   /**

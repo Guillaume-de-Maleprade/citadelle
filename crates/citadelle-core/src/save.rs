@@ -1,8 +1,9 @@
 //! The shared save procedure (spec §5.4): every write to a config file goes
-//! through `save`, which locks, edits only the touched key with `toml_edit`,
-//! validates as a load would, then writes a temp file and renames it over.
+//! through `prepare` then `Prepared::write`, which lock, edit only the
+//! touched entry or key with `toml_edit`, validate as a load would, then
+//! write a temp file and rename it over.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -12,18 +13,17 @@ use toml_edit::{DocumentMut, Item, Table, value};
 
 use crate::builtins;
 use crate::error::ConfigError;
-use crate::model::{Layer, Theme};
+use crate::lock::{Lock, RETRY_EVERY};
+use crate::model::{Action, Layer, Theme};
 use crate::parse::parse_layer;
 
-const LOCK_WAIT: Duration = Duration::from_secs(2);
 const RENAME_WAIT: Duration = Duration::from_secs(1);
-const RETRY_EVERY: Duration = Duration::from_millis(50);
 
 #[derive(Debug, thiserror::Error)]
 pub enum SaveError {
     #[error("Another Citadelle process is saving {0}")]
     Locked(String),
-    /// The edited file would not load; nothing was written.
+    /// The file, or the file as edited, would not load; nothing was written.
     #[error("{0}")]
     Invalid(ConfigError),
     #[error("Could not save {file}: {source}")]
@@ -32,36 +32,61 @@ pub enum SaveError {
 
 /// Sets `[settings] theme` in the user file at `path`.
 pub fn save_theme(path: &Path, theme: Theme) -> Result<(), SaveError> {
-    save(path, Layer::User, |document| {
-        let settings = document
-            .entry("settings")
-            .or_insert_with(|| Item::Table(Table::new()));
-        if let Some(table) = settings.as_table_mut() {
-            table["theme"] = value(theme.as_str());
-        }
-    })
+    save_setting(path, "theme", value(theme.as_str()))
 }
 
 /// Sets `[settings] ai_actions` through the same atomic save procedure.
 pub fn save_ai_actions(path: &Path, enabled: bool) -> Result<(), SaveError> {
-    save(path, Layer::User, |document| {
+    save_setting(path, "ai_actions", value(enabled))
+}
+
+fn save_setting(path: &Path, key: &str, new: Item) -> Result<(), SaveError> {
+    let prepared = prepare(path, Layer::User, &builtins(), |document| {
         let settings = document
             .entry("settings")
             .or_insert_with(|| Item::Table(Table::new()));
         if let Some(table) = settings.as_table_mut() {
-            table["ai_actions"] = value(enabled);
+            table[key] = new;
         }
-    })
+        Ok::<_, SaveError>(())
+    })?;
+    prepared.write()
 }
 
-/// Runs the save procedure on the config file of `layer` at `path`, with
-/// `edit` changing the freshly read document.
-pub(crate) fn save(
+/// Steps 1 to 3 of the save procedure done: the lock taken, the file read
+/// fresh, edited and validated. Nothing is on disk until `write`; the lock is
+/// held until this is dropped, so a caller records what it wrote under it.
+pub(crate) struct Prepared<T> {
+    _lock: Lock,
+    path: PathBuf,
+    name: String,
+    /// The file's text before the edit; empty when it didn't exist.
+    pub before: String,
+    pub after: String,
+    pub value: T,
+}
+
+impl<T> Prepared<T> {
+    /// Step 4: a temp file in the same folder, renamed over the target.
+    pub(crate) fn write(&self) -> Result<(), SaveError> {
+        write_atomically(&self.path, self.after.as_bytes()).map_err(|source| SaveError::Io {
+            file: self.name.clone(),
+            source,
+        })
+    }
+}
+
+/// Locks the config file of `layer` at `path`, reads it fresh and lets `edit`
+/// change it, then validates the result against `lower`, the effective
+/// actions of the layers below. A file that fails to load now is refused,
+/// even if the edit would repair it.
+pub(crate) fn prepare<T, E: From<SaveError>>(
     path: &Path,
     layer: Layer,
-    edit: impl FnOnce(&mut DocumentMut),
-) -> Result<(), SaveError> {
-    let name = path.display().to_string();
+    lower: &[Action],
+    edit: impl FnOnce(&mut DocumentMut) -> Result<T, E>,
+) -> Result<Prepared<T>, E> {
+    let name = display_name(path, layer);
     let io_error = |source| SaveError::Io {
         file: name.clone(),
         source,
@@ -69,59 +94,43 @@ pub(crate) fn save(
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder).map_err(io_error)?;
     }
-    let _lock = Lock::take(path).map_err(|error| match error.kind() {
-        ErrorKind::AlreadyExists => SaveError::Locked(name.clone()),
+    let lock = Lock::take(path).map_err(|error| match error.kind() {
+        ErrorKind::AlreadyExists => SaveError::Locked(path.display().to_string()),
         _ => io_error(error),
     })?;
 
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(io_error(error)),
+        Err(error) => return Err(io_error(error).into()),
     };
-    // Refuse a currently broken file, even if replacing this particular key
-    // would repair it. The watcher may not yet have reported its disk version.
-    parse_layer(&name, &text, layer, &builtins()).map_err(SaveError::Invalid)?;
+    // The watcher may not yet have reported this disk version.
+    parse_layer(&name, &text, layer, lower).map_err(SaveError::Invalid)?;
     let mut document: DocumentMut = text.parse().map_err(|error: toml_edit::TomlError| {
         let offset = error.span().map_or(0, |span| span.start);
         SaveError::Invalid(ConfigError::parse(&name, &text, offset, error.message()))
     })?;
-    edit(&mut document);
+    let value = edit(&mut document)?;
     let edited = document.to_string();
+    parse_layer(&name, &edited, layer, lower).map_err(SaveError::Invalid)?;
 
-    // Stage 1 saves only the user file, which sits on the built-in layer.
-    // Stage 2's repo file saves will pass the user layer too.
-    parse_layer(&name, &edited, layer, &builtins()).map_err(SaveError::Invalid)?;
-
-    write_atomically(path, edited.as_bytes()).map_err(io_error)
+    Ok(Prepared {
+        _lock: lock,
+        path: path.to_owned(),
+        name,
+        before: text,
+        after: edited,
+        value,
+    })
 }
 
-/// `<file>.lock` next to the target, removed on drop.
-struct Lock(PathBuf);
-
-impl Lock {
-    fn take(target: &Path) -> io::Result<Self> {
-        let mut lock = target.as_os_str().to_owned();
-        lock.push(".lock");
-        let lock = PathBuf::from(lock);
-        let start = Instant::now();
-        loop {
-            match OpenOptions::new().write(true).create_new(true).open(&lock) {
-                Ok(_) => return Ok(Lock(lock)),
-                Err(error)
-                    if error.kind() == ErrorKind::AlreadyExists && start.elapsed() < LOCK_WAIT =>
-                {
-                    thread::sleep(RETRY_EVERY);
-                }
-                Err(error) => return Err(error),
-            }
-        }
-    }
-}
-
-impl Drop for Lock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
+/// The file as error text names it: the user file as the OS prints it, the
+/// repo file with forward slashes, as the app and `citadelle check` name it.
+pub(crate) fn display_name(path: &Path, layer: Layer) -> String {
+    let name = path.display().to_string();
+    match layer {
+        Layer::Repo => name.replace('\\', "/"),
+        _ => name,
     }
 }
 

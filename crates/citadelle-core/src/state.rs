@@ -6,11 +6,13 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+use crate::lock::Lock;
 
 /// The key the layout lives under in `state.json`.
 const LAYOUT_KEY: &str = "layout";
@@ -92,13 +94,31 @@ pub(crate) fn update_key(
     key: &str,
     update: impl FnOnce(Option<Value>) -> io::Result<Value>,
 ) -> io::Result<()> {
+    locked(path, || {
+        let mut state = read(path);
+        let value = update(state.remove(key))?;
+        state.insert(key.to_owned(), value);
+        write(path, state)
+    })
+}
+
+/// Runs one read-modify-write of app state under the in-process mutex and
+/// `state.json.lock`, which the CLI and the MCP server take too (spec §32.1).
+fn locked<T>(path: &Path, change: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
     let _write = STATE_WRITES
         .lock()
         .unwrap_or_else(|error| error.into_inner());
-    let mut state = read(path);
-    let value = update(state.remove(key))?;
-    state.insert(key.to_owned(), value);
-    write(path, state)
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let _lock = Lock::take(path).map_err(|error| match error.kind() {
+        io::ErrorKind::AlreadyExists => io::Error::new(
+            error.kind(),
+            format!("Another Citadelle process is saving {}", path.display()),
+        ),
+        _ => error,
+    })?;
+    change()
 }
 
 /// A repo on the recent repos list (spec §11).
@@ -137,17 +157,16 @@ pub fn forget_repo(path: &Path, root: &str) -> io::Result<()> {
 }
 
 fn update_recent(path: &Path, change: impl FnOnce(&mut Vec<String>)) -> io::Result<()> {
-    let _turn = STATE_WRITES
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut state = read(path);
-    let mut roots = recent_roots(&state);
-    change(&mut roots);
-    state.insert(
-        RECENT_KEY.to_owned(),
-        Value::Array(roots.into_iter().map(Value::String).collect()),
-    );
-    write(path, state)
+    locked(path, || {
+        let mut state = read(path);
+        let mut roots = recent_roots(&state);
+        change(&mut roots);
+        state.insert(
+            RECENT_KEY.to_owned(),
+            Value::Array(roots.into_iter().map(Value::String).collect()),
+        );
+        write(path, state)
+    })
 }
 
 /// The recent roots as saved; a malformed entry is skipped.
@@ -186,4 +205,15 @@ fn read(path: &Path) -> Map<String, Value> {
             _ => None,
         })
         .unwrap_or_default()
+}
+
+/// `%APPDATA%\Citadelle` (spec §5.1); elsewhere, the XDG config folder. The
+/// user file and app state live here.
+pub fn user_folder() -> PathBuf {
+    let base = std::env::var_os("APPDATA")
+        .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+        .unwrap_or_default();
+    base.join("Citadelle")
 }

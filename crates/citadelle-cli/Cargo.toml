@@ -1,0 +1,25 @@
+[package]
+name = "citadelle-cli"
+description = "The Citadelle console binary: the CLI and the MCP server"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "citadelle"
+path = "src/main.rs"
+
+[dependencies]
+citadelle-core.workspace = true
+citadelle-git.workspace = true
+clap = { version = "4", features = ["derive"] }
+# Pinned exactly: rmcp releases almost weekly (spec §31).
+rmcp = { version = "=3.11.0", default-features = false, features = ["server", "macros", "transport-io"] }
+schemars = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std"] }
+toml_edit = "0.25"
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

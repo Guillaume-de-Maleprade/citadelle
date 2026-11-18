@@ -4,7 +4,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-dialog';
 
 import type {
+  ActionForm,
+  FormView,
+  HistoryEntry,
   Commands,
+  CommandLineState,
   BranchTreeSnapshot,
   BranchTreeState,
   TreeWrite,
@@ -50,6 +54,14 @@ export class TauriCommands implements Commands {
 
   openRepo(path: string): Promise<Repo> {
     return invoke<Repo>('open_repo', { path });
+  }
+
+  launchPath(): Promise<string | null> {
+    return invoke<string | null>('launch_path');
+  }
+
+  onOpenPath(listener: (path: string) => void): Promise<() => void> {
+    return listen<string>('open-path', (event) => listener(event.payload));
   }
 
   recentRepos(): Promise<RecentRepo[]> {
@@ -152,6 +164,18 @@ export class TauriCommands implements Commands {
     return invoke('open_config_file', { id });
   }
 
+  commandLineState(): Promise<CommandLineState> {
+    return invoke<CommandLineState>('command_line_state');
+  }
+
+  setOnPath(on: boolean): Promise<CommandLineState> {
+    return invoke<CommandLineState>('set_on_path', { on });
+  }
+
+  setCitAlias(on: boolean): Promise<CommandLineState> {
+    return invoke<CommandLineState>('set_cit_alias', { on });
+  }
+
   repoFileReview(): Promise<TrustReviewView | null> {
     return invoke<TrustReviewView | null>('repo_file_review');
   }
@@ -181,8 +205,9 @@ export class TauriCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
+    draft: ActionForm | null = null,
   ): Promise<string> {
-    return invoke<string>('resolve_command', { place, id, selection, values });
+    return invoke<string>('resolve_command', { place, id, selection, values, draft });
   }
 
   startRun(
@@ -191,8 +216,48 @@ export class TauriCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
+    draft: ActionForm | null = null,
+    expectedCommand?: string,
+    confirmed = false,
+    expectedRevision?: string,
   ): Promise<RunStarted> {
-    return invoke<RunStarted>('start_run', { runId, place, id, selection, values });
+    return invoke<RunStarted>('start_run', {
+      runId, place, id, selection, values, draft, expectedCommand, confirmed, expectedRevision,
+    });
+  }
+
+  actionFormView(
+    form: ActionForm,
+    isNew: boolean,
+    toRepo: boolean,
+    selection: Selection,
+  ): Promise<FormView> {
+    return invoke<FormView>('action_form_view', { form, isNew, toRepo, selection });
+  }
+
+  saveActionForm(
+    form: ActionForm,
+    isNew: boolean,
+    toRepo: boolean,
+    reviewRevisions: string[],
+  ): Promise<void> {
+    return invoke<void>('save_action_form', { form, isNew, toRepo, reviewRevisions });
+  }
+
+  disableAction(id: string): Promise<void> {
+    return invoke<void>('disable_action', { id });
+  }
+
+  resetAction(id: string): Promise<void> {
+    return invoke<void>('reset_action', { id });
+  }
+
+  actionHistory(id: string): Promise<HistoryEntry[]> {
+    return invoke<HistoryEntry[]>('action_history', { id });
+  }
+
+  undoChange(changeId: string): Promise<void> {
+    return invoke<void>('undo_change', { changeId });
   }
 
   localBranches(): Promise<string[]> {

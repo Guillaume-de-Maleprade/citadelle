@@ -6,6 +6,7 @@ import { CurrentSelection, copySelection } from '../current-selection';
 import { RunStore } from '../runs/run-store';
 import { TwoClick } from '../confirm/two-click';
 import { ViewSync } from '../refresh/view-sync';
+import { ActionEditorStore } from '../editor/action-editor-store';
 
 /** A UI-built menu entry (Stage file, …), listed before the place's actions. */
 export interface MenuEntry {
@@ -25,6 +26,13 @@ export interface ContextMenu {
   entries: MenuEntry[];
   /** The place's actions in place order; `null` until read. */
   actions: PlacedAction[] | null;
+  /** New ‹place› action…, last in every place menu (spec §33.1). */
+  footer: MenuEntry | null;
+}
+
+/** "New commit action…" */
+export function newActionLabel(place: Place): string {
+  return `New ${place} action…`;
 }
 
 /**
@@ -39,6 +47,7 @@ export class MenuStore {
   private readonly runs = inject(RunStore);
   private readonly starter = inject(ActionStarter);
   private readonly sync = inject(ViewSync);
+  private readonly editor = inject(ActionEditorStore);
   private release: (() => void) | null = null;
 
   readonly menu = signal<ContextMenu | null>(null);
@@ -72,7 +81,8 @@ export class MenuStore {
     );
     selection = copySelection(selection);
     const generation = ++this.generation;
-    this.menu.set({ at, place, selection, entries, actions: null });
+    const footer = options.uiOnly ? null : this.newActionEntry(place, selection);
+    this.menu.set({ at, place, selection, entries, actions: options.uiOnly ? [] : null, footer });
     let actions: PlacedAction[] = [];
     try {
       if (!options.uiOnly) actions = (await this.commands.placeActions(place, selection))
@@ -82,6 +92,32 @@ export class MenuStore {
     }
     const menu = this.menu();
     if (generation === this.generation && menu) this.menu.set({ ...menu, actions });
+  }
+
+  /**
+   * Right-click on a toolbar button or a menu's action entry (spec §33.1):
+   * Edit action…, Disable, Duplicate…, New ‹place› action…. Place and
+   * selection default to those of the menu showing.
+   */
+  async openEntry(
+    at: { x: number; y: number },
+    action: PlacedAction,
+    place: Place | undefined = this.menu()?.place,
+    selection: Selection | undefined = this.menu()?.selection,
+  ): Promise<void> {
+    if (!place || !selection) return;
+    const frozen = copySelection(selection);
+    const entries: MenuEntry[] = [
+      { label: 'Edit action…', run: () => this.editor.openEdit(action.id, frozen) },
+      { label: 'Disable', run: () => void this.editor.disable(action.id) },
+      { label: 'Duplicate…', run: () => this.editor.duplicate(action.id, frozen) },
+      this.newActionEntry(place, frozen),
+    ];
+    await this.open(at, place, selection, entries, { uiOnly: true });
+  }
+
+  private newActionEntry(place: Place, selection: Selection): MenuEntry {
+    return { label: newActionLabel(place), run: () => this.editor.openNew(place, selection) };
   }
 
   close(): void {

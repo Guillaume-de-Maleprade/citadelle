@@ -1,5 +1,9 @@
 import {
+  ActionForm,
+  FormView,
+  HistoryEntry,
   Commands,
+  CommandLineState,
   BranchTreeSnapshot,
   BranchTreeState,
   TreeWrite,
@@ -55,6 +59,20 @@ export function placedAction(changes: Partial<PlacedAction> = {}): PlacedAction 
     untrusted: false,
     resolved: 'git fetch --all --prune',
     greyed: null,
+    unreviewed: false,
+    ...changes,
+  };
+}
+
+/** A form check with nothing to report and a runnable preview. */
+export function formView(changes: Partial<FormView> = {}): FormView {
+  return {
+    errors: {},
+    warnings: {},
+    alwaysGreyed: [],
+    unfillable: [],
+    overrideFields: null,
+    preview: { parts: [{ kind: 'text', text: 'make' }], status: 'Runnable' },
     ...changes,
   };
 }
@@ -67,6 +85,7 @@ export function configView(changes: Partial<ConfigView> = {}): ConfigView {
     errors: [],
     warnings: [],
     repoFile: null,
+    unreviewed: [],
     ...changes,
   };
 }
@@ -153,11 +172,19 @@ export class MockCommands implements Commands {
   markResolvedError: string | null = null;
   /** When set, `workingDirChanges` fails with this message. */
   changesError: string | null = null;
+  /** What `launchPath` answers, once. */
+  launch: string | null = null;
+  private openPathListeners: ((path: string) => void)[] = [];
   private configListeners: ((view: ConfigView) => void)[] = [];
   private repoListeners: ((changed: RepoChanged) => void)[] = [];
   private outputListeners: ((output: RunOutput) => void)[] = [];
   private endedListeners: ((ended: RunEnded) => void)[] = [];
   calls: string[] = [];
+
+  /** Acts as a second launch: forwards a path to the running app. */
+  emitOpenPath(path: string): void {
+    for (const listener of this.openPathListeners) listener(path);
+  }
 
   /** Acts as the watcher: sends every listener a reloaded config. */
   emitConfig(view: ConfigView): void {
@@ -198,11 +225,36 @@ export class MockCommands implements Commands {
     this.calls.push(`actionDetail ${id} ${describe(selection)}`);
     const action = this.config.actions.find((action) => action.id === id);
     if (!action) throw `No action "${id}"`;
-    return { ...action, resolved: this.resolver(id, {}), greyed: null };
+    const unreviewed = this.config.unreviewed.includes(id);
+    return { ...action, resolved: this.resolver(id, {}), greyed: null, unreviewed };
   }
 
   async openConfigFile(id: string | null): Promise<void> {
     this.calls.push(`openConfigFile ${id}`);
+  }
+
+  /** What `commandLineState` answers; `setOnPath` and `setCitAlias` change it. */
+  commandLine: CommandLineState = { folder: 'C:/Citadelle', onPath: false, alias: false };
+  /** When set, `setOnPath` and `setCitAlias` fail with this message. */
+  commandLineError: string | null = null;
+
+  async commandLineState(): Promise<CommandLineState> {
+    this.calls.push('commandLineState');
+    return { ...this.commandLine };
+  }
+
+  async setOnPath(on: boolean): Promise<CommandLineState> {
+    this.calls.push(`setOnPath ${on}`);
+    if (this.commandLineError) throw this.commandLineError;
+    this.commandLine = { ...this.commandLine, onPath: on };
+    return { ...this.commandLine };
+  }
+
+  async setCitAlias(on: boolean): Promise<CommandLineState> {
+    this.calls.push(`setCitAlias ${on}`);
+    if (this.commandLineError) throw this.commandLineError;
+    this.commandLine = { ...this.commandLine, alias: on };
+    return { ...this.commandLine };
   }
 
   async placeActions(place: LaunchPlace, selection: Selection): Promise<PlacedAction[]> {
@@ -215,9 +267,58 @@ export class MockCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
+    draft: ActionForm | null = null,
   ): Promise<string> {
-    this.calls.push(`resolveCommand ${place} ${id}`);
+    this.calls.push(`resolveCommand ${place} ${id}${draft ? ' draft' : ''}`);
     return this.resolver(id, values);
+  }
+
+  /** What `actionFormView` answers for a form. */
+  formView: (form: ActionForm, isNew: boolean) => FormView = () => formView();
+  /** Every saved form, in order. */
+  savedForms: { form: ActionForm; isNew: boolean; toRepo: boolean }[] = [];
+  /** When set, the next editor write fails with this message (once). */
+  editorError: string | null = null;
+  /** What `actionHistory` answers, by action id. */
+  histories: Record<string, HistoryEntry[]> = {};
+
+  async actionFormView(
+    form: ActionForm,
+    isNew: boolean,
+    toRepo: boolean,
+    selection: Selection,
+  ): Promise<FormView> {
+    this.calls.push(`actionFormView ${form.id} ${isNew ? 'new' : 'edit'} ${describe(selection)}`);
+    return this.formView(form, isNew);
+  }
+
+  async saveActionForm(form: ActionForm, isNew: boolean, toRepo: boolean): Promise<void> {
+    this.editorWrite(`saveActionForm ${form.id}`);
+    this.savedForms.push({ form: structuredClone(form), isNew, toRepo });
+  }
+
+  async disableAction(id: string): Promise<void> {
+    this.editorWrite(`disableAction ${id}`);
+  }
+
+  async resetAction(id: string): Promise<void> {
+    this.editorWrite(`resetAction ${id}`);
+  }
+
+  async actionHistory(id: string): Promise<HistoryEntry[]> {
+    this.calls.push(`actionHistory ${id}`);
+    return this.histories[id] ?? [];
+  }
+
+  async undoChange(changeId: string): Promise<void> {
+    this.editorWrite(`undoChange ${changeId}`);
+  }
+
+  private editorWrite(call: string): void {
+    this.calls.push(call);
+    const error = this.editorError;
+    this.editorError = null;
+    if (error) throw error;
   }
 
   /** The commit box's actions (`placed['commit-box']`). */
@@ -248,8 +349,9 @@ export class MockCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
+    draft: ActionForm | null = null,
   ): Promise<RunStarted> {
-    this.calls.push(`startRun ${runId} ${id}`);
+    this.calls.push(`startRun ${runId} ${id}${draft ? ' draft' : ''}`);
     this.started.push({ place, id, selection, values });
     if (this.startError) throw this.startError;
     const action = Object.values(this.placed)
@@ -365,6 +467,18 @@ export class MockCommands implements Commands {
       ...this.recent.filter((r) => r.path !== repo.root),
     ];
     return repo;
+  }
+
+  async launchPath(): Promise<string | null> {
+    this.calls.push('launchPath');
+    const path = this.launch;
+    this.launch = null;
+    return path;
+  }
+
+  async onOpenPath(listener: (path: string) => void): Promise<() => void> {
+    this.openPathListeners.push(listener);
+    return () => (this.openPathListeners = this.openPathListeners.filter((l) => l !== listener));
   }
 
   async recentRepos(): Promise<RecentRepo[]> {
