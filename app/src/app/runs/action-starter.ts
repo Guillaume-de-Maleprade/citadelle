@@ -1,7 +1,7 @@
 import { Service, inject, signal } from '@angular/core';
 
 import {
-  ActionForm,
+  TestDraft,
   Commands,
   Input,
   InputValues,
@@ -33,7 +33,7 @@ export interface StartDialog {
 
 /** A run of the action editor's form rather than a saved action (its Test, spec §33.2). */
 export interface DraftRun {
-  draft: ActionForm;
+  draft: TestDraft;
   /** Called with the run's id once it is in the Run log. */
   onRun: (runId: number) => void;
 }

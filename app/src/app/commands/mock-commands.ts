@@ -1,5 +1,6 @@
 import {
   ActionForm,
+  TestDraft,
   FormEdit,
   FormView,
   HistoryEntry,
@@ -269,7 +270,7 @@ export class MockCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
-    draft: ActionForm | null = null,
+    draft: TestDraft | null = null,
   ): Promise<string> {
     this.calls.push(`resolveCommand ${place} ${id}${draft ? ' draft' : ''}`);
     return this.resolver(id, values);

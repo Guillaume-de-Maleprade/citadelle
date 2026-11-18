@@ -4,7 +4,6 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-dialog';
 
 import type {
-  ActionForm,
   FormEdit,
   FormView,
   HistoryEntry,
@@ -33,6 +32,7 @@ import type {
   RunOutput,
   RunStarted,
   StartRunOptions,
+  TestDraft,
   Selection,
   Theme,
   TrustReviewView,
@@ -207,9 +207,11 @@ export class TauriCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
-    draft: ActionForm | null = null,
+    draft: TestDraft | null = null,
   ): Promise<string> {
-    return invoke<string>('resolve_command', { place, id, selection, values, draft });
+    return invoke<string>('resolve_command', {
+      place, id, selection, values, draft: draft?.form ?? null, toRepo: draft?.toRepo ?? null,
+    });
   }
 
   startRun(
@@ -222,7 +224,8 @@ export class TauriCommands implements Commands {
   ): Promise<RunStarted> {
     const { draft = null, expectedCommand, confirmed = false, expectedRevision } = options;
     return invoke<RunStarted>('start_run', {
-      runId, place, id, selection, values, draft, expectedCommand, confirmed, expectedRevision,
+      runId, place, id, selection, values, draft: draft?.form ?? null, toRepo: draft?.toRepo ?? null,
+      expectedCommand, confirmed, expectedRevision,
     });
   }
 

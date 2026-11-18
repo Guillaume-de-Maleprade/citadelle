@@ -433,6 +433,13 @@ export interface ActionForm {
 }
 
 /** The editor's form and where it saves: what its check and its Save both take. */
+/** The editor's form a Test runs, built against the file its Save to names (spec §33.2). */
+export interface TestDraft {
+  form: ActionForm;
+  /** Built against the repo file rather than the user file. */
+  toRepo: boolean;
+}
+
 export interface FormEdit {
   form: ActionForm;
   /** A new action: its id is still editable and must not exist yet. */
@@ -444,7 +451,7 @@ export interface FormEdit {
 /** How `startRun` checks and runs an action beyond its id and selection. */
 export interface StartRunOptions {
   /** Runs the editor's form instead of the saved action (its Test, spec §33.2). */
-  draft?: ActionForm | null;
+  draft?: TestDraft | null;
   /** The command the window showed; the run is refused when it resolves differently. */
   expectedCommand?: string;
   /** The user confirmed it in the confirm or input dialog. */
@@ -594,7 +601,7 @@ export abstract class Commands {
     id: string,
     selection: Selection,
     values: InputValues,
-    draft?: ActionForm | null,
+    draft?: TestDraft | null,
   ): Promise<string>;
   /**
    * Starts the action `id` of `place` as run `runId`, its inputs filled from

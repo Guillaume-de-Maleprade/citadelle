@@ -82,7 +82,7 @@ describe('ActionStarter', () => {
   });
 
   it("runs the editor's draft through the same dialogs and reports its run id", async () => {
-    const draft = formOf(RESET);
+    const draft = { form: formOf(RESET), toRepo: false };
     const runIds: number[] = [];
 
     await starter.request(null, RESET, COMMIT, { draft, onRun: (runId) => runIds.push(runId) });
