@@ -7,56 +7,18 @@ use std::fs;
 use std::io::Read;
 use std::path::Path;
 
-use citadelle_core::{
-    Action, ConfigChange, ConfigStore, FieldChange, Target, WriteError, Writer, Written,
-};
+use citadelle_core::{ConfigStore, FieldChange, Writer, Written};
 use serde::Serialize;
 
 use crate::check::{self, Listed, actions_text, files_text, layer_name};
+use crate::shared::{WrittenJson, find_action, json_line, target};
 use crate::{Failure, Outcome};
-
-/// The written file, the resulting action and the recorded change.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct WrittenJson {
-    file: String,
-    action: Option<Action>,
-    change: Option<ConfigChange>,
-}
-
-impl From<Written> for WrittenJson {
-    fn from(written: Written) -> Self {
-        Self {
-            file: written.file,
-            action: written.action,
-            change: written.change,
-        }
-    }
-}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ListJson {
     files: Vec<check::FileReport>,
     actions: Vec<Listed>,
-}
-
-fn target(repo: Option<&Path>) -> Result<Target, Failure> {
-    Ok(match repo {
-        None => Target::User,
-        Some(path) => Target::Repo(check::repo_file(path)?),
-    })
-}
-
-fn failure(error: WriteError) -> Failure {
-    match error {
-        WriteError::Refused(message) => Failure::Refused(message),
-        WriteError::BadInput(message) => Failure::BadArgument(message),
-    }
-}
-
-fn json_text(value: &impl Serialize) -> String {
-    serde_json::to_string_pretty(value).expect("the output serializes") + "\n"
 }
 
 pub fn list(repo: Option<&Path>, json: bool) -> Result<Outcome, Failure> {
@@ -66,7 +28,7 @@ pub fn list(repo: Option<&Path>, json: bool) -> Result<Outcome, Failure> {
     let ai_actions = loaded.set.settings().ai_actions;
     let actions = loaded.listed(&store);
     let stdout = if json {
-        json_text(&ListJson {
+        json_line(&ListJson {
             files: loaded.files,
             actions,
         })
@@ -82,17 +44,9 @@ pub fn list(repo: Option<&Path>, json: bool) -> Result<Outcome, Failure> {
 }
 
 pub fn get(id: &str, repo: Option<&Path>, json: bool) -> Result<Outcome, Failure> {
-    let store = ConfigStore::default();
-    let loaded = check::load(&store, repo)?;
-    let Some(listed) = loaded
-        .listed(&store)
-        .into_iter()
-        .find(|listed| listed.action.id == id)
-    else {
-        return Err(Failure::Refused(format!("No action \"{id}\"")));
-    };
+    let listed = find_action(id, repo)?;
     let stdout = if json {
-        json_text(&listed)
+        json_line(&listed)
     } else {
         detail(&listed)
     };
@@ -155,9 +109,7 @@ pub fn add(repo: Option<&Path>, from: Option<&Path>, json: bool) -> Result<Outco
         }
     };
     let target = target(repo)?;
-    let written = ConfigStore::default()
-        .add(&target, Writer::Cli, &block)
-        .map_err(failure)?;
+    let written = ConfigStore::default().add(&target, Writer::Cli, &block)?;
     Ok(written_outcome("Added", written, json))
 }
 
@@ -191,24 +143,38 @@ pub fn update(
         });
     }
     let target = target(repo)?;
-    let written = ConfigStore::default()
-        .update(&target, Writer::Cli, id, &changes)
-        .map_err(failure)?;
+    let written = ConfigStore::default().update(&target, Writer::Cli, id, &changes)?;
     Ok(written_outcome("Updated", written, json))
 }
 
 pub fn remove(id: &str, repo: Option<&Path>, json: bool) -> Result<Outcome, Failure> {
     let target = target(repo)?;
-    let written = ConfigStore::default()
-        .remove(&target, Writer::Cli, id)
-        .map_err(failure)?;
+    let written = ConfigStore::default().remove(&target, Writer::Cli, id)?;
     Ok(written_outcome("Removed", written, json))
 }
 
-pub fn export(repo: Option<&Path>) -> Result<Outcome, Failure> {
+pub fn export(repo: Option<&Path>, json: bool) -> Result<Outcome, Failure> {
     let target = target(repo)?;
-    let stdout = ConfigStore::default().export(&target).map_err(failure)?;
+    let toml = ConfigStore::default().export(&target)?;
+    let stdout = if json {
+        json_line(&export_entries(&toml)?)
+    } else {
+        toml
+    };
     Ok(Outcome { stdout, code: 0 })
+}
+
+/// The exported `[[action]]` entries, each as the JSON object of its fields.
+fn export_entries(toml: &str) -> Result<Vec<serde_json::Value>, Failure> {
+    #[derive(serde::Deserialize)]
+    struct Entries {
+        #[serde(default)]
+        action: Vec<serde_json::Value>,
+    }
+    let entries: Entries = toml::from_str(toml).map_err(|error| {
+        Failure::Refused(format!("Could not read the exported entries: {error}"))
+    })?;
+    Ok(entries.action)
 }
 
 pub fn import(file: &Path, repo: Option<&Path>, json: bool) -> Result<Outcome, Failure> {
@@ -218,16 +184,11 @@ pub fn import(file: &Path, repo: Option<&Path>, json: bool) -> Result<Outcome, F
     let target = target(repo)?;
     let (written, error) = ConfigStore::default().import(&target, Writer::Cli, &text);
     let stdout = if json {
-        json_text(
-            &written
-                .into_iter()
-                .map(WrittenJson::from)
-                .collect::<Vec<_>>(),
-        )
+        json_line(&written.iter().map(WrittenJson::from).collect::<Vec<_>>())
     } else {
         written
-            .into_iter()
-            .map(|written| written_text("Imported", &written))
+            .iter()
+            .map(|written| written_text("Imported", written))
             .collect()
     };
     match error {
@@ -235,7 +196,7 @@ pub fn import(file: &Path, repo: Option<&Path>, json: bool) -> Result<Outcome, F
         Some(error) => {
             // What was imported before the refusal stays; say so, then fail.
             print!("{stdout}");
-            Err(failure(error))
+            Err(error.into())
         }
     }
 }
@@ -243,7 +204,7 @@ pub fn import(file: &Path, repo: Option<&Path>, json: bool) -> Result<Outcome, F
 pub fn changes_list(action: Option<&str>, json: bool) -> Result<Outcome, Failure> {
     let changes = ConfigStore::default().changes(action);
     let stdout = if json {
-        json_text(&changes)
+        json_line(&changes)
     } else {
         changes
             .iter()
@@ -273,15 +234,13 @@ pub fn changes_list(action: Option<&str>, json: bool) -> Result<Outcome, Failure
 }
 
 pub fn changes_undo(change_id: &str, json: bool) -> Result<Outcome, Failure> {
-    let written = ConfigStore::default()
-        .undo(change_id, Writer::Cli)
-        .map_err(failure)?;
+    let written = ConfigStore::default().undo(change_id, Writer::Cli)?;
     Ok(written_outcome("Undid", written, json))
 }
 
 fn written_outcome(verb: &str, written: Written, json: bool) -> Outcome {
     let stdout = if json {
-        json_text(&WrittenJson::from(written))
+        json_line(&WrittenJson::from(&written))
     } else {
         written_text(verb, &written)
     };
