@@ -41,7 +41,7 @@ pub struct ActionForm {
 pub struct FormInput {
     pub name: String,
     #[serde(rename = "type")]
-    pub kind: String,
+    pub kind: FormInputType,
     pub title: String,
     #[serde(default)]
     pub default: String,
@@ -51,6 +51,17 @@ pub struct FormInput {
     pub value: String,
     #[serde(default)]
     pub checked: bool,
+}
+
+/// An input row's type, as the inputs table picks it (spec §6.4). An unknown
+/// type is refused when the form is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FormInputType {
+    Text,
+    Choice,
+    Checkbox,
+    Branch,
 }
 
 /// Confirm: No, Yes, or Yes with a message.
@@ -120,10 +131,12 @@ fn fills(place: Place) -> &'static [&'static str] {
     }
 }
 
-/// Checks `form` as the file it saves to would load it. `lower` is the
-/// effective actions below that file; `existing` every effective action.
+/// Checks `form` as the file it saves to (a `layer` file) would load it.
+/// `lower` is the effective actions below that file; `existing` every
+/// effective action.
 pub(crate) fn check_form(
     form: &ActionForm,
+    layer: Layer,
     lower: &[Action],
     existing: &[Action],
     is_new: bool,
@@ -167,7 +180,7 @@ pub(crate) fn check_form(
             format!("The command uses ${{{plural}}}: tick Works on several selected items"),
         );
     }
-    let loaded = parse_layer("<form>", &form_block(form), Layer::User, lower);
+    let loaded = parse_layer("<form>", &form_block(form), layer, lower);
     match &loaded {
         Err(error) => {
             let text = error.to_string();
@@ -408,8 +421,8 @@ fn form_entry(form: &ActionForm) -> ActionEntry {
 
 fn form_input(input: &FormInput) -> Input {
     let some = |text: &str| (!text.is_empty()).then(|| text.to_owned());
-    let kind = match input.kind.as_str() {
-        "choice" => InputKind::Choice {
+    let kind = match input.kind {
+        FormInputType::Choice => InputKind::Choice {
             options: input
                 .options
                 .iter()
@@ -418,14 +431,14 @@ fn form_input(input: &FormInput) -> Input {
                 .collect(),
             default: some(&input.default),
         },
-        "checkbox" => InputKind::Checkbox {
+        FormInputType::Checkbox => InputKind::Checkbox {
             value: input.value.clone(),
             default: input.checked,
         },
-        "branch" => InputKind::Branch {
+        FormInputType::Branch => InputKind::Branch {
             default: some(&input.default),
         },
-        _ => InputKind::Text {
+        FormInputType::Text => InputKind::Text {
             default: some(&input.default),
         },
     };
@@ -446,7 +459,7 @@ fn entry_values(entry: &ActionEntry) -> Vec<(&'static str, Option<Value>)> {
                 "description" => string(&entry.description),
                 "command" => string(&entry.command),
                 "places" => entry.places.as_ref().map(|places| {
-                    Value::Array(places.iter().map(|place| place_name(*place)).collect())
+                    Value::Array(places.iter().map(|place| place.as_str()).collect())
                 }),
                 "multi" => entry.multi.map(Value::from),
                 "inputs" => entry
@@ -473,18 +486,6 @@ fn entry_values(entry: &ActionEntry) -> Vec<(&'static str, Option<Value>)> {
             (field, value)
         })
         .collect()
-}
-
-pub(crate) fn place_name(place: Place) -> &'static str {
-    match place {
-        Place::Toolbar => "toolbar",
-        Place::Palette => "palette",
-        Place::Commit => "commit",
-        Place::Working => "working",
-        Place::File => "file",
-        Place::Branch => "branch",
-        Place::CommitBox => "commit-box",
-    }
 }
 
 fn input_value(input: &Input) -> Value {

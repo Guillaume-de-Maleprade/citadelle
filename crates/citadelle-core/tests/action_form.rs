@@ -4,7 +4,7 @@
 use std::fs;
 
 use citadelle_core::{
-    ActionForm, ConfigStore, FormConfirm, FormInput, Output, Place, Target, Writer,
+    ActionForm, ConfigStore, FormConfirm, FormInput, FormInputType, Output, Place, Target, Writer,
 };
 use tempfile::TempDir;
 
@@ -35,7 +35,7 @@ fn form(id: &str, label: &str, command: &str) -> ActionForm {
 }
 
 #[test]
-fn saving_an_older_form_does_not_review_a_newer_mcp_revision() {
+fn a_save_reviews_only_the_revisions_captured_with_its_form() {
     use citadelle_core::{FieldChange, RepoFile};
 
     let (folder, store) = store();
@@ -66,17 +66,21 @@ fn saving_an_older_form_does_not_review_a_newer_mcp_revision() {
         .unwrap()
         .change
         .unwrap();
-    let old_form = form("deploy", "Deploy", "make deploy");
+    // The form matches the file, so Save writes nothing: only its reviews
+    // can clear the mark, and a form populated before the agent's newer
+    // change never reviews it.
+    let unchanged = form("deploy", "Deploy", "make ship");
 
-    store
+    let written = store
         .save_form_with_reviews(
-            &Target::User,
-            &old_form,
+            &repo,
+            &unchanged,
             false,
             Some(&repo_path),
             &[original.id],
         )
         .unwrap();
+    assert!(written.change.is_none());
     assert_eq!(
         store.pending_reviews(Some(&repo_path)),
         std::slice::from_ref(&updated)
@@ -85,7 +89,7 @@ fn saving_an_older_form_does_not_review_a_newer_mcp_revision() {
     store
         .save_form_with_reviews(
             &repo,
-            &form("deploy", "Ship", "make ship"),
+            &unchanged,
             false,
             Some(&repo_path),
             std::slice::from_ref(&updated.id),
@@ -203,10 +207,10 @@ fn clearing_a_user_action_field_removes_it_from_the_entry() {
     assert_eq!(written.change.unwrap().writer, Writer::Form);
 }
 
-fn input(name: &str, kind: &str) -> FormInput {
+fn input(name: &str, kind: FormInputType) -> FormInput {
     FormInput {
         name: name.to_owned(),
-        kind: kind.to_owned(),
+        kind,
         title: String::new(),
         default: String::new(),
         options: Vec::new(),
@@ -225,12 +229,12 @@ fn inputs_from_the_table_are_written_as_the_config_reads_them() {
             title: "Mode".to_owned(),
             default: "mixed".to_owned(),
             options: vec!["soft".to_owned(), "mixed".to_owned(), String::new()],
-            ..input("mode", "choice")
+            ..input("mode", FormInputType::Choice)
         },
         FormInput {
             value: "--force".to_owned(),
             checked: true,
-            ..input("force", "checkbox")
+            ..input("force", FormInputType::Checkbox)
         },
     ];
 
@@ -286,7 +290,7 @@ fn an_unknown_variable_is_an_error_on_the_command() {
 #[test]
 fn an_input_named_like_a_built_in_variable_is_rejected() {
     let mut new = form("deploy", "Deploy", "make ${sha}");
-    new.inputs = vec![input("sha", "text")];
+    new.inputs = vec![input("sha", FormInputType::Text)];
     let checked = check(&new, true);
     assert_eq!(
         checked.errors["inputs"],
@@ -578,4 +582,39 @@ fn an_edited_built_in_lists_the_fields_its_override_writes() {
         Some(vec!["label".to_owned(), "places".to_owned()])
     );
     assert!(checked.errors.is_empty(), "{:?}", checked.errors);
+}
+
+#[test]
+fn a_repo_draft_reads_as_a_repo_override_of_the_user_action() {
+    use citadelle_core::{Layer, RepoFile};
+
+    let (folder, store) = store();
+    store
+        .save_form(&Target::User, &form("deploy", "Deploy", "make deploy"), true)
+        .unwrap();
+    let repo = Target::Repo(RepoFile {
+        path: folder.path().join(".citadelle.toml"),
+        trust_key: "repo".into(),
+    });
+    let draft = form("deploy", "Deploy", "make ship");
+
+    assert!(store.check_form(&repo, &draft, false, &[]).errors.is_empty());
+    let action = store.form_action(&repo, &draft).unwrap();
+
+    assert_eq!(action.command, "make ship");
+    assert_eq!(action.layer, Layer::User, "the repo entry overrides it");
+}
+
+#[test]
+fn an_unknown_input_type_is_refused_rather_than_read_as_text() {
+    let row = |kind: &str| {
+        serde_json::from_value::<FormInput>(serde_json::json!({
+            "name": "when",
+            "type": kind,
+            "title": "When",
+        }))
+    };
+
+    assert_eq!(row("branch").unwrap().kind, FormInputType::Branch);
+    assert!(row("date").is_err());
 }

@@ -34,6 +34,41 @@ pub enum Target {
     Repo(RepoFile),
 }
 
+impl Target {
+    /// The layer the target file is.
+    pub fn layer(&self) -> Layer {
+        match self {
+            Target::User => Layer::User,
+            Target::Repo(_) => Layer::Repo,
+        }
+    }
+
+    /// The repo file, for a repo target.
+    pub fn repo_file(&self) -> Option<&RepoFile> {
+        match self {
+            Target::User => None,
+            Target::Repo(repo) => Some(repo),
+        }
+    }
+
+    /// The target file's path; `user_file` is where the user file lives.
+    fn path(&self, user_file: PathBuf) -> PathBuf {
+        match self {
+            Target::User => user_file,
+            Target::Repo(repo) => repo.path.clone(),
+        }
+    }
+
+    /// The `file` a config change to this target records: `"user"`, or the
+    /// repo file as error text names it.
+    fn change_file(&self) -> String {
+        match self {
+            Target::User => USER_FILE.to_owned(),
+            Target::Repo(repo) => display_name(&repo.path, Layer::Repo),
+        }
+    }
+}
+
 /// A repo's repo file, and the key of its trust record in app state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoFile {
@@ -169,7 +204,7 @@ impl ConfigStore {
             }
         }
         let file = self.file_name(target);
-        let layer = layer_of(target);
+        let layer = target.layer();
         self.write(target, writer, id, None, |document, lower| {
             let below = lower.iter().find(|action| action.id == id);
             let index = match (entry::find(document, id), below) {
@@ -249,18 +284,18 @@ impl ConfigStore {
         is_new: bool,
         existing: &[Action],
     ) -> FormCheck {
-        check_form(form, &self.lower(target), existing, is_new)
+        check_form(form, target.layer(), &self.lower(target), existing, is_new)
     }
 
     /// The action `form` would save as in `target`, without saving it: what
     /// the editor's Test runs. The error is the form's first problem.
     pub fn form_action(&self, target: &Target, form: &ActionForm) -> Result<Action, String> {
         let lower = self.lower(target);
-        let check = check_form(form, &lower, &[], true);
+        let layer = target.layer();
+        let check = check_form(form, layer, &lower, &[], true);
         if let Some(error) = check.errors.values().next() {
             return Err(error.clone());
         }
-        let layer = layer_of(target);
         let file = parse_layer("<form>", &form_block(form), layer, &lower)
             .map_err(|error| error.to_string())?;
         let entry = file.actions.first().ok_or("The form has no action")?;
@@ -510,6 +545,10 @@ impl ConfigStore {
         Ok(change)
     }
 
+    /// The agent changes that make actions unreviewed (spec §32.2), at most
+    /// one per action: its latest config change across the user file and
+    /// the repo file at `repo_path`, when that came over MCP and no review
+    /// confirmed it. Reviews themselves are not an action's latest change.
     pub fn pending_reviews(&self, repo_path: Option<&std::path::Path>) -> Vec<ConfigChange> {
         let repo_file = repo_path.map(|path| display_name(path, Layer::Repo));
         let mut seen = BTreeSet::new();
@@ -523,7 +562,7 @@ impl ConfigStore {
                 reviewed.insert(revision);
                 continue;
             }
-            if seen.insert((change.file.clone(), change.action.clone()))
+            if seen.insert(change.action.clone())
                 && change.writer == Writer::Mcp
                 && !reviewed.contains(&change.id)
             {
@@ -622,7 +661,7 @@ impl ConfigStore {
         undoes: Option<&str>,
         edit: impl FnOnce(&mut DocumentMut, &[Action]) -> Result<(), WriteError>,
     ) -> Result<Written, WriteError> {
-        let (path, layer) = (path_of(self, target), layer_of(target));
+        let (path, layer) = (self.path_of(target), target.layer());
         let lower = self.lower(target);
         let prepared = prepare(&path, layer, &lower, |document| {
             let before = entry::text_of(document, id);
@@ -652,14 +691,8 @@ impl ConfigStore {
                 id: String::new(),
                 time: String::new(),
                 writer,
-                file: match target {
-                    Target::User => USER_FILE.to_owned(),
-                    Target::Repo(_) => file.clone(),
-                },
-                trust_key: match target {
-                    Target::User => None,
-                    Target::Repo(repo) => Some(repo.trust_key.clone()),
-                },
+                file: target.change_file(),
+                trust_key: target.repo_file().map(|repo| repo.trust_key.clone()),
                 action: id.to_owned(),
                 before: before.clone(),
                 after: after.clone(),
@@ -742,25 +775,25 @@ impl ConfigStore {
     }
 
     fn effective(&self, target: &Target, id: &str) -> Option<Action> {
-        let repo = match target {
-            Target::User => None,
-            Target::Repo(repo) => Some(repo),
-        };
-        self.config_set(repo)
+        self.config_set(target.repo_file())
             .actions()
             .into_iter()
             .find(|action| action.id == id)
     }
 
     fn file_name(&self, target: &Target) -> String {
-        display_name(&path_of(self, target), layer_of(target))
+        display_name(&self.path_of(target), target.layer())
+    }
+
+    fn path_of(&self, target: &Target) -> PathBuf {
+        target.path(self.user_file())
     }
 
     fn read_document(&self, target: &Target) -> Result<DocumentMut, WriteError> {
-        let path = path_of(self, target);
+        let path = self.path_of(target);
         let text = read(&path).unwrap_or_default();
         text.parse().map_err(|error: toml_edit::TomlError| {
-            let name = display_name(&path, layer_of(target));
+            let name = display_name(&path, target.layer());
             let offset = error.span().map_or(0, |span| span.start);
             WriteError::Refused(
                 crate::error::ConfigError::parse(&name, &text, offset, error.message()).to_string(),
@@ -776,20 +809,6 @@ fn refuse_id(field: &str) -> Result<(), WriteError> {
         ));
     }
     Ok(())
-}
-
-fn path_of(store: &ConfigStore, target: &Target) -> PathBuf {
-    match target {
-        Target::User => store.user_file(),
-        Target::Repo(repo) => repo.path.clone(),
-    }
-}
-
-fn layer_of(target: &Target) -> Layer {
-    match target {
-        Target::User => Layer::User,
-        Target::Repo(_) => Layer::Repo,
-    }
 }
 
 /// Whether the override's `field` gives the action the value it already has

@@ -66,17 +66,32 @@ pub enum Place {
 }
 
 impl Place {
+    /// Every place, in spec order.
+    pub const ALL: [Place; 7] = [
+        Place::Toolbar,
+        Place::Palette,
+        Place::Commit,
+        Place::Working,
+        Place::File,
+        Place::Branch,
+        Place::CommitBox,
+    ];
+
+    /// The place's name as config files write it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Place::Toolbar => "toolbar",
+            Place::Palette => "palette",
+            Place::Commit => "commit",
+            Place::Working => "working",
+            Place::File => "file",
+            Place::Branch => "branch",
+            Place::CommitBox => "commit-box",
+        }
+    }
+
     pub(crate) fn from_name(name: &str) -> Option<Self> {
-        Some(match name {
-            "toolbar" => Place::Toolbar,
-            "palette" => Place::Palette,
-            "commit" => Place::Commit,
-            "working" => Place::Working,
-            "file" => Place::File,
-            "branch" => Place::Branch,
-            "commit-box" => Place::CommitBox,
-            _ => return None,
-        })
+        Self::ALL.into_iter().find(|place| place.as_str() == name)
     }
 }
 

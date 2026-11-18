@@ -4,6 +4,7 @@
 
 use serde::Serialize;
 
+use crate::model::Place;
 use crate::parse::{ACTION_KEYS, ICONS};
 
 #[derive(Debug, Clone, Serialize)]
@@ -53,8 +54,8 @@ pub struct FieldSchema {
 
 /// The schema of version 1 (spec §6.1–§6.4).
 pub fn schema() -> Schema {
-    let place = |name, shows, variables: &[&'static str], notes| PlaceSchema {
-        name,
+    let place = |place: Place, shows, variables: &[&'static str], notes| PlaceSchema {
+        name: place.as_str(),
         shows,
         variables: variables.to_vec(),
         notes,
@@ -81,43 +82,43 @@ pub fn schema() -> Schema {
         everywhere: vec!["repo", "head"],
         places: vec![
             place(
-                "toolbar",
+                Place::Toolbar,
                 "buttons in the top bar",
                 &[],
                 "the current selection's variables, when it has any",
             ),
             place(
-                "palette",
+                Place::Palette,
                 "the command palette",
                 &[],
                 "the current selection's variables, when it has any",
             ),
             place(
-                "commit",
+                Place::Commit,
                 "a commit's context menu (history row, commit details)",
                 &["sha", "shas"],
                 "${shas} for multi actions, oldest first",
             ),
             place(
-                "working",
+                Place::Working,
                 "the working-directory row's context menu and the changes pane's background menu",
                 &[],
                 "",
             ),
             place(
-                "file",
+                Place::File,
                 "a file's context menu (in a commit's details or in a zone)",
                 &["file", "files", "sha"],
                 "${files} for multi actions, in list order; ${sha} when the file is shown inside a commit, unfilled in the working directory",
             ),
             place(
-                "branch",
+                Place::Branch,
                 "a branch's context menu (branch tree, branch switcher list)",
                 &["branch"],
                 "the branch right-clicked, not the current one",
             ),
             place(
-                "commit-box",
+                Place::CommitBox,
                 "small buttons in the commit box, next to Commit",
                 &[],
                 "greyed out with \"Nothing staged\" while the Staged zone is empty",

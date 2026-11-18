@@ -4,7 +4,7 @@
 
 use std::fs;
 
-use citadelle_core::{ConfigStore, FieldChange, Target, WriteError, Writer};
+use citadelle_core::{ConfigStore, FieldChange, RepoFile, Target, WriteError, Writer};
 use tempfile::TempDir;
 
 const DEPLOY: &str = "[[action]]\nid = \"deploy\"\nlabel = \"Deploy\"\ncommand = \"make deploy\"\n";
@@ -238,4 +238,72 @@ fn every_unreviewed_action_is_listed_by_id() {
     let ids: Vec<String> = store.unreviewed_actions().into_iter().collect();
 
     assert_eq!(ids, ["builtin.push", "deploy"]);
+}
+
+fn repo_target(folder: &TempDir, name: &str) -> Target {
+    let root = folder.path().join(name);
+    fs::create_dir_all(&root).unwrap();
+    Target::Repo(RepoFile {
+        path: root.join(".citadelle.toml"),
+        trust_key: name.to_owned(),
+    })
+}
+
+fn repo_path(target: &Target) -> &std::path::Path {
+    &target.repo_file().unwrap().path
+}
+
+#[test]
+fn a_newer_change_in_the_other_file_supersedes_an_agent_change() {
+    let (folder, store) = store();
+    let repo = repo_target(&folder, "repo");
+    store.add(&Target::User, Writer::Mcp, DEPLOY).unwrap();
+    assert_eq!(store.pending_reviews(Some(repo_path(&repo))).len(), 1);
+
+    store
+        .update(&repo, Writer::Form, "deploy", &[set("label", "\"Ship\"")])
+        .unwrap();
+
+    assert!(store.pending_reviews(Some(repo_path(&repo))).is_empty());
+}
+
+#[test]
+fn an_agent_change_after_a_change_in_the_other_file_is_pending() {
+    let (folder, store) = store();
+    let repo = repo_target(&folder, "repo");
+    store.add(&Target::User, Writer::Cli, DEPLOY).unwrap();
+    store
+        .update(&repo, Writer::Form, "deploy", &[set("label", "\"Ship\"")])
+        .unwrap();
+
+    let agent = store
+        .update(
+            &Target::User,
+            Writer::Mcp,
+            "deploy",
+            &[set("command", "\"make ship\"")],
+        )
+        .unwrap()
+        .change
+        .unwrap();
+
+    assert_eq!(store.pending_reviews(Some(repo_path(&repo))), [agent]);
+}
+
+#[test]
+fn a_change_in_a_repo_file_that_is_not_open_does_not_count() {
+    let (folder, store) = store();
+    let open = repo_target(&folder, "open");
+    let other = repo_target(&folder, "other");
+    let agent = store
+        .add(&Target::User, Writer::Mcp, DEPLOY)
+        .unwrap()
+        .change
+        .unwrap();
+    store
+        .update(&other, Writer::Form, "deploy", &[set("label", "\"Ship\"")])
+        .unwrap();
+
+    assert_eq!(store.pending_reviews(Some(repo_path(&open))), [agent]);
+    assert!(store.pending_reviews(Some(repo_path(&other))).is_empty());
 }
