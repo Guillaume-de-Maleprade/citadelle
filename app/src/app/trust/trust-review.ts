@@ -58,7 +58,7 @@ import { TrustStore } from './trust-store';
   `,
   styles: `
     .dialog::backdrop {
-      background: rgb(0 0 0 / 0.35);
+      background: var(--backdrop);
     }
     .dialog {
       width: min(640px, calc(100vw - 32px));

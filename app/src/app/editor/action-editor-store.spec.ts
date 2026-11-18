@@ -159,6 +159,26 @@ describe('ActionEditorStore', () => {
     expect(editor.unreviewed()).toBe(true);
   });
 
+  it("links the unreviewed bar to the agent's change in History", async () => {
+    mock.emitConfig(configView({ actions: [DEPLOY], unreviewed: ['deploy'] }));
+    mock.histories['deploy'] = [
+      change('3', { writer: 'mcp', undoable: true }),
+      change('2', { writer: 'mcp' }),
+      change('1'),
+    ];
+    editor.openEdit('deploy', COMMIT);
+    await settle();
+    expect(editor.linkedChange()).toBeNull();
+
+    editor.seeChange();
+    expect(editor.tab()).toBe('history');
+    expect(editor.linkedChange()).toBe('3');
+
+    editor.toggleHistory();
+    editor.toggleHistory();
+    expect(editor.linkedChange()).toBeNull();
+  });
+
   it('counts the history and swaps the body for it', async () => {
     mock.histories['deploy'] = [change('2', { undoable: true }), change('1')];
     editor.openEdit('deploy', COMMIT);

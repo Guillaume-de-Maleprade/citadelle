@@ -1,5 +1,6 @@
 /* The Crest look (spec §13). ThemeStore sets <html data-theme>. */
-:root {
+:root,
+::backdrop {
   --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --head: 'Sitka Subheading', 'Sitka Text', Georgia, serif;
   --mono: 'Cascadia Code', Consolas, monospace;
@@ -7,6 +8,7 @@
   --radius-lg: 9px; /* panes and banners */
   --gap: 5px; /* between floating cards */
   --row: 32px; /* history rows */
+  --backdrop: rgb(0 0 0 / 0.35); /* behind a modal dialog */
 }
 
 :root,

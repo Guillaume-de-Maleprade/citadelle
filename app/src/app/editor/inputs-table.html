@@ -1,0 +1,91 @@
+@if (editor.form(); as form) {
+  <h3 class="section">
+    Inputs
+    <span class="muted"
+      >asked in one dialog before the run; use as <code>{{ '${name}' }}</code></span
+    >
+  </h3>
+  @if (form.inputs.length) {
+    <table class="inputs">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Title</th>
+          <th>Default</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (input of form.inputs; track $index; let i = $index) {
+          <tr>
+            <td>
+              <input class="mono" [value]="input.name" (input)="set(i, { name: value($event) })" />
+            </td>
+            <td>
+              <select (change)="set(i, { type: $any(value($event)) })">
+                @for (type of types; track type) {
+                  <option [value]="type" [selected]="input.type === type">{{ type }}</option>
+                }
+              </select>
+            </td>
+            <td>
+              <input [value]="input.title" (input)="set(i, { title: value($event) })" />
+            </td>
+            <td>
+              @if (input.type === 'checkbox') {
+                <div class="row">
+                  <input
+                    class="mono"
+                    placeholder="value when ticked"
+                    [value]="input.value"
+                    (input)="set(i, { value: value($event) })"
+                  />
+                  <label class="check" title="Ticked by default">
+                    <input
+                      type="checkbox"
+                      [checked]="input.checked"
+                      (change)="set(i, { checked: checked($event) })"
+                    />
+                    on
+                  </label>
+                </div>
+              } @else {
+                <input
+                  class="mono"
+                  [value]="input.default"
+                  (input)="set(i, { default: value($event) })"
+                />
+              }
+            </td>
+            <td>
+              <button
+                type="button"
+                class="small ghost"
+                aria-label="Remove input"
+                (click)="remove(i)"
+              >
+                <app-icon name="close" />
+              </button>
+            </td>
+          </tr>
+          @if (input.type === 'choice') {
+            <tr>
+              <td></td>
+              <td colspan="4">
+                <input
+                  class="mono"
+                  placeholder="Options, separated by |"
+                  [value]="input.options.join(' | ')"
+                  (input)="set(i, { options: options(value($event)) })"
+                />
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  }
+  <app-field-note field="inputs" />
+  <button type="button" class="small add" (click)="add()">Add input</button>
+}

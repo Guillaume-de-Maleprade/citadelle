@@ -63,6 +63,20 @@ describe('MenuStore', () => {
     expect(editor.selection()).toEqual(FILES);
   });
 
+  it('ends a menu of UI-built entries only with New ‹place› action… too', async () => {
+    const apply = vi.fn();
+    await menus.open(AT, 'commit', { kind: 'commits', shas: ['abc'] }, [
+      { label: 'Apply', run: apply },
+    ], { uiOnly: true });
+
+    const menu = menus.menu();
+    expect(mock.calls).toEqual([]);
+    expect(menu?.actions).toEqual([]);
+    expect(menu?.footer.label).toBe('New commit action…');
+    menus.chooseEntry(menu!.footer);
+    expect(TestBed.inject(ActionEditorStore).form()?.places).toEqual(['commit']);
+  });
+
   it('opens the entry menu of an action: edit, disable, duplicate, new', async () => {
     await menus.open(AT, 'file', FILES);
     await menus.openEntry(AT, LINT);
@@ -72,10 +86,9 @@ describe('MenuStore', () => {
       'Edit action…',
       'Disable',
       'Duplicate…',
-      'New file action…',
     ]);
     expect(menu?.actions).toEqual([]);
-    expect(menu?.footer).toBeNull();
+    expect(menu?.footer.label).toBe('New file action…');
 
     mock.config = configView({ actions: [LINT] });
     await TestBed.inject(ConfigStore).start();
