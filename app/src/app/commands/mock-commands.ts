@@ -1,7 +1,9 @@
 import {
-  ActionForm,
-  FormView,
-  HistoryEntry,
+  EditorFields,
+  TestDraft,
+  EditorState,
+  EditorView,
+  ConfigChangeView,
   Commands,
   CommandLineState,
   BranchTreeSnapshot,
@@ -28,6 +30,7 @@ import {
   RunEnded,
   RunOutput,
   RunStarted,
+  StartRunOptions,
   Selection,
   Theme,
   TrustReviewView,
@@ -64,8 +67,8 @@ export function placedAction(changes: Partial<PlacedAction> = {}): PlacedAction 
   };
 }
 
-/** A form check with nothing to report and a runnable preview. */
-export function formView(changes: Partial<FormView> = {}): FormView {
+/** An editor check with nothing to report and a runnable preview. */
+export function editorViewWith(changes: Partial<EditorView> = {}): EditorView {
   return {
     errors: {},
     warnings: {},
@@ -267,34 +270,29 @@ export class MockCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
-    draft: ActionForm | null = null,
+    draft: TestDraft | null = null,
   ): Promise<string> {
     this.calls.push(`resolveCommand ${place} ${id}${draft ? ' draft' : ''}`);
     return this.resolver(id, values);
   }
 
-  /** What `actionFormView` answers for a form. */
-  formView: (form: ActionForm, isNew: boolean) => FormView = () => formView();
-  /** Every saved form, in order. */
-  savedForms: { form: ActionForm; isNew: boolean; toRepo: boolean }[] = [];
+  /** What `editorView` answers for the editor's fields. */
+  answerEditorView: (fields: EditorFields, isNew: boolean) => EditorView = () => editorViewWith();
+  /** Every save of the editor's fields, in order. */
+  savedFields: EditorState[] = [];
   /** When set, the next editor write fails with this message (once). */
   editorError: string | null = null;
   /** What `actionHistory` answers, by action id. */
-  histories: Record<string, HistoryEntry[]> = {};
+  histories: Record<string, ConfigChangeView[]> = {};
 
-  async actionFormView(
-    form: ActionForm,
-    isNew: boolean,
-    toRepo: boolean,
-    selection: Selection,
-  ): Promise<FormView> {
-    this.calls.push(`actionFormView ${form.id} ${isNew ? 'new' : 'edit'} ${describe(selection)}`);
-    return this.formView(form, isNew);
+  async editorView({ fields, isNew }: EditorState, selection: Selection): Promise<EditorView> {
+    this.calls.push(`editorView ${fields.id} ${isNew ? 'new' : 'edit'} ${describe(selection)}`);
+    return this.answerEditorView(fields, isNew);
   }
 
-  async saveActionForm(form: ActionForm, isNew: boolean, toRepo: boolean): Promise<void> {
-    this.editorWrite(`saveActionForm ${form.id}`);
-    this.savedForms.push({ form: structuredClone(form), isNew, toRepo });
+  async saveEditorFields({ fields, isNew, toRepo }: EditorState): Promise<void> {
+    this.editorWrite(`saveEditorFields ${fields.id}`);
+    this.savedFields.push({ fields: structuredClone(fields), isNew, toRepo });
   }
 
   async disableAction(id: string): Promise<void> {
@@ -305,7 +303,7 @@ export class MockCommands implements Commands {
     this.editorWrite(`resetAction ${id}`);
   }
 
-  async actionHistory(id: string): Promise<HistoryEntry[]> {
+  async actionHistory(id: string): Promise<ConfigChangeView[]> {
     this.calls.push(`actionHistory ${id}`);
     return this.histories[id] ?? [];
   }
@@ -349,7 +347,7 @@ export class MockCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
-    draft: ActionForm | null = null,
+    { draft }: StartRunOptions = {},
   ): Promise<RunStarted> {
     this.calls.push(`startRun ${runId} ${id}${draft ? ' draft' : ''}`);
     this.started.push({ place, id, selection, values });

@@ -7,6 +7,7 @@ mod check;
 mod mcp;
 mod open;
 mod schema;
+mod shared;
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -124,6 +125,9 @@ enum ActionsCommand {
         /// Exports this repo's repo file instead of the user file.
         #[arg(long)]
         repo: Option<PathBuf>,
+        /// Prints the entries as a JSON array for scripts.
+        #[arg(long)]
+        json: bool,
     },
     /// Adds or updates every [[action]] in the file; stops at the first refusal.
     Import {
@@ -203,7 +207,7 @@ fn main() -> ExitCode {
             ActionsCommand::Remove { id, repo, json } => {
                 actions::remove(&id, repo.as_deref(), json)
             }
-            ActionsCommand::Export { repo } => actions::export(repo.as_deref()),
+            ActionsCommand::Export { repo, json } => actions::export(repo.as_deref(), json),
             ActionsCommand::Import { file, repo, json } => {
                 actions::import(&file, repo.as_deref(), json)
             }

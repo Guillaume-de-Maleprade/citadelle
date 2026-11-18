@@ -49,7 +49,7 @@ describe('SettingsDialogStore', () => {
 
     store.pick('off');
 
-    expect(editor.form()?.id).toBe('off');
+    expect(editor.fields()?.id).toBe('off');
     expect(editor.selection()).toEqual({ kind: 'files', files: ['one.txt'], sha: null });
     expect(hooks.dialog()).toBeNull();
     expect(mock.started).toEqual([]);
@@ -136,6 +136,6 @@ describe('SettingsDialogStore', () => {
     store.newAction();
 
     expect(editor.title()).toBe('New action');
-    expect(editor.form()?.places).toEqual([]);
+    expect(editor.fields()?.places).toEqual([]);
   });
 });

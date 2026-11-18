@@ -302,6 +302,7 @@ describe('BranchTreeStore', () => {
     const menu = menus.menu()!;
     expect(menu.actions).toEqual([]);
     expect(menu.entries.map((entry) => entry.label)).toEqual(['Apply', 'Pop', 'Drop']);
+    expect(menu.footer.label).toBe('New commit action…');
     menus.chooseEntry(menu.entries[2]);
     expect(mock.treeWrites).toEqual([]);
     expect(menus.menu()).not.toBeNull();

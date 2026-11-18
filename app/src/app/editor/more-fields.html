@@ -1,0 +1,88 @@
+@if (editor.fields(); as fields) {
+  <h3 class="section">More</h3>
+  <div class="more">
+    <label>
+      <span class="caption">Confirm</span>
+      <select (change)="setConfirm(value($event))">
+        <option value="no" [selected]="fields.confirm.kind === 'no'">No</option>
+        <option value="yes" [selected]="fields.confirm.kind === 'yes'">Yes</option>
+        <option value="message" [selected]="fields.confirm.kind === 'message'">
+          Yes, with a message
+        </option>
+      </select>
+      @if (fields.confirm.kind === 'message') {
+        <input
+          [value]="fields.confirm.message"
+          (input)="editor.update({ confirm: { kind: 'message', message: value($event) } })"
+        />
+      }
+      @if (fields.inputs.length && fields.confirm.kind !== 'no') {
+        <span class="hint">The input dialog's Run is the confirmation.</span>
+      }
+      <app-field-note field="confirm" />
+    </label>
+    <label>
+      <span class="caption">Icon</span>
+      <span class="row">
+        <app-icon [name]="iconName(fields.icon)" />
+        <select (change)="editor.update({ icon: value($event) })">
+          <option value="" [selected]="!fields.icon">(none)</option>
+          @for (icon of icons; track icon) {
+            <option [value]="icon" [selected]="fields.icon === icon">{{ icon }}</option>
+          }
+        </select>
+      </span>
+      <app-field-note field="icon" />
+    </label>
+    <label>
+      <span class="caption">Shortcut</span>
+      <input
+        class="mono"
+        readonly
+        placeholder="Press keys…"
+        [value]="fields.shortcut"
+        (keydown)="record($event)"
+      />
+      <app-field-note field="shortcut">Backspace clears it.</app-field-note>
+    </label>
+    <label>
+      <span class="caption">Output</span>
+      <select (change)="editor.update({ output: $any(value($event)) })">
+        <option value="log" [selected]="fields.output === 'log'">Log</option>
+        <option value="message" [selected]="fields.output === 'message'">Commit message</option>
+      </select>
+      <app-field-note field="output" />
+    </label>
+    <label>
+      <span class="caption">Timeout (s)</span>
+      <input
+        type="number"
+        min="1"
+        placeholder="No limit"
+        [value]="fields.timeout ?? ''"
+        (input)="editor.update({ timeout: timeout(value($event)) })"
+      />
+      <app-field-note field="timeout" />
+    </label>
+    <div class="flags">
+      <label class="check">
+        <input
+          type="checkbox"
+          [checked]="fields.ai"
+          (change)="editor.update({ ai: checked($event) })"
+        />
+        AI action
+      </label>
+      <app-field-note field="ai" />
+      <label class="check">
+        <input
+          type="checkbox"
+          [checked]="fields.enabled"
+          (change)="editor.update({ enabled: checked($event) })"
+        />
+        Enabled
+      </label>
+      <app-field-note field="enabled" />
+    </div>
+  </div>
+}

@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Selection } from '../commands/commands';
 import { MockCommands, placedAction, provideMockCommands } from '../commands/mock-commands';
 import { RepoStore } from '../repo-store';
-import { formOf } from '../editor/action-form';
+import { fieldsOf } from '../editor/editor-fields';
 import { ActionStarter } from './action-starter';
 import { RunStore } from './run-store';
 
@@ -82,7 +82,7 @@ describe('ActionStarter', () => {
   });
 
   it("runs the editor's draft through the same dialogs and reports its run id", async () => {
-    const draft = formOf(RESET);
+    const draft = { fields: fieldsOf(RESET), toRepo: false };
     const runIds: number[] = [];
 
     await starter.request(null, RESET, COMMIT, { draft, onRun: (runId) => runIds.push(runId) });

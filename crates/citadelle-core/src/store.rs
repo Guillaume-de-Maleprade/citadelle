@@ -12,10 +12,11 @@ use toml_edit::{DocumentMut, Item, Table};
 
 use crate::builtins;
 use crate::changes::{self, ConfigChange, USER_FILE, Writer};
-use crate::entry;
-use crate::form::{
-    ActionForm, FieldDiff, FormCheck, check_form, field_diffs, form_block, form_changes,
+use crate::editor_fields::{
+    EditorCheck, EditorFields, FieldDiff, check_editor_fields, field_diffs, fields_block,
+    fields_changes,
 };
+use crate::entry;
 use crate::model::{Action, Layer};
 use crate::parse::parse_layer;
 use crate::save::{SaveError, display_name, prepare};
@@ -32,6 +33,41 @@ const CHANGES_FOLDER: &str = "changes";
 pub enum Target {
     User,
     Repo(RepoFile),
+}
+
+impl Target {
+    /// The layer the target file is.
+    pub fn layer(&self) -> Layer {
+        match self {
+            Target::User => Layer::User,
+            Target::Repo(_) => Layer::Repo,
+        }
+    }
+
+    /// The repo file, for a repo target.
+    pub fn repo_file(&self) -> Option<&RepoFile> {
+        match self {
+            Target::User => None,
+            Target::Repo(repo) => Some(repo),
+        }
+    }
+
+    /// The target file's path; `user_file` is where the user file lives.
+    fn path(&self, user_file: PathBuf) -> PathBuf {
+        match self {
+            Target::User => user_file,
+            Target::Repo(repo) => repo.path.clone(),
+        }
+    }
+
+    /// The `file` a config change to this target records: `"user"`, or the
+    /// repo file as error text names it.
+    fn change_file(&self) -> String {
+        match self {
+            Target::User => USER_FILE.to_owned(),
+            Target::Repo(repo) => display_name(&repo.path, Layer::Repo),
+        }
+    }
 }
 
 /// A repo's repo file, and the key of its trust record in app state.
@@ -54,7 +90,7 @@ pub enum FieldChange {
 /// One config change as the editor's History shows it.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct HistoryEntry {
+pub struct ConfigChangeView {
     #[serde(flatten)]
     pub change: ConfigChange,
     pub fields: Vec<FieldDiff>,
@@ -117,7 +153,8 @@ impl ConfigStore {
         self.folder.join(STATE_FILE_NAME)
     }
 
-    fn changes_folder(&self) -> PathBuf {
+    /// The folder holding the config change history.
+    pub fn changes_folder(&self) -> PathBuf {
         self.folder.join(CHANGES_FOLDER)
     }
 
@@ -169,7 +206,7 @@ impl ConfigStore {
             }
         }
         let file = self.file_name(target);
-        let layer = layer_of(target);
+        let layer = target.layer();
         self.write(target, writer, id, None, |document, lower| {
             let below = lower.iter().find(|action| action.id == id);
             let index = match (entry::find(document, id), below) {
@@ -240,32 +277,42 @@ impl ConfigStore {
         )
     }
 
-    /// Checks the editor's form as `target` would load it (spec §33.2);
+    /// Checks the editor's fields as `target` would load them (spec §33.2);
     /// `existing` is every effective action, for the override warning.
-    pub fn check_form(
+    pub fn check_editor_fields(
         &self,
         target: &Target,
-        form: &ActionForm,
+        fields: &EditorFields,
         is_new: bool,
         existing: &[Action],
-    ) -> FormCheck {
-        check_form(form, &self.lower(target), existing, is_new)
+    ) -> EditorCheck {
+        check_editor_fields(
+            fields,
+            target.layer(),
+            &self.lower(target),
+            existing,
+            is_new,
+        )
     }
 
-    /// The action `form` would save as in `target`, without saving it: what
-    /// the editor's Test runs. The error is the form's first problem.
-    pub fn form_action(&self, target: &Target, form: &ActionForm) -> Result<Action, String> {
+    /// The action `fields` would save as in `target`, without saving it: what
+    /// the editor's Test runs. The error is the fields' first problem.
+    pub fn action_from_fields(
+        &self,
+        target: &Target,
+        fields: &EditorFields,
+    ) -> Result<Action, String> {
         let lower = self.lower(target);
-        let check = check_form(form, &lower, &[], true);
+        let layer = target.layer();
+        let check = check_editor_fields(fields, layer, &lower, &[], true);
         if let Some(error) = check.errors.values().next() {
             return Err(error.clone());
         }
-        let layer = layer_of(target);
-        let file = parse_layer("<form>", &form_block(form), layer, &lower)
+        let file = parse_layer("<form>", &fields_block(fields), layer, &lower)
             .map_err(|error| error.to_string())?;
         let entry = file.actions.first().ok_or("The form has no action")?;
         Ok(
-            match lower.into_iter().find(|action| action.id == form.id) {
+            match lower.into_iter().find(|action| action.id == fields.id) {
                 Some(mut below) => {
                     below.apply(entry, layer);
                     below
@@ -280,7 +327,7 @@ impl ConfigStore {
     pub fn disable(&self, target: &Target, id: &str) -> Result<Written, WriteError> {
         self.update(
             target,
-            Writer::Form,
+            Writer::Editor,
             id,
             &[FieldChange::Set {
                 field: "enabled".to_owned(),
@@ -292,41 +339,48 @@ impl ConfigStore {
     /// Reset to built-in (spec §33.2): removes the built-in's override from
     /// the user file.
     pub fn reset_to_built_in(&self, id: &str) -> Result<Written, WriteError> {
-        self.remove(&Target::User, Writer::Form, id)
+        self.remove(&Target::User, Writer::Editor, id)
     }
 
-    /// Saves the action editor's form (spec §33.2) with writer `form`: a new
+    /// Saves the action editor's fields (spec §33.2) with writer `form`: a new
     /// action is added as one block; an edit updates the fields that differ
     /// from the action as the target sees it.
-    pub fn save_form(
+    pub fn save_editor_fields(
         &self,
         target: &Target,
-        form: &ActionForm,
+        fields: &EditorFields,
         is_new: bool,
     ) -> Result<Written, WriteError> {
         if is_new {
-            return self.add(target, Writer::Form, &form_block(form));
+            return self.add(target, Writer::Editor, &fields_block(fields));
         }
-        let Some(action) = self.effective(target, &form.id) else {
-            return self.add(target, Writer::Form, &form_block(form));
+        let Some(action) = self.effective(target, &fields.id) else {
+            return self.add(target, Writer::Editor, &fields_block(fields));
         };
-        self.update(target, Writer::Form, &form.id, &form_changes(&action, form))
+        self.update(
+            target,
+            Writer::Editor,
+            &fields.id,
+            &fields_changes(&action, fields),
+        )
     }
 
-    /// Reviews only the revisions captured when this form was populated.
-    pub fn save_form_with_reviews(
+    /// Saves the editor's fields like `save_editor_fields`, then reviews only
+    /// the unreviewed config changes in `review_ids`: the ones captured when
+    /// the editor opened.
+    pub fn save_editor_fields_with_reviews(
         &self,
         target: &Target,
-        form: &ActionForm,
+        fields: &EditorFields,
         is_new: bool,
         repo_path: Option<&std::path::Path>,
         review_ids: &[String],
     ) -> Result<Written, WriteError> {
-        let revisions = self.pending_reviews(repo_path);
-        let written = self.save_form(target, form, is_new)?;
-        for revision in revisions {
-            if revision.action == form.id && review_ids.contains(&revision.id) {
-                self.review_revision(revision)?;
+        let unreviewed = self.unreviewed_changes(repo_path);
+        let written = self.save_editor_fields(target, fields, is_new)?;
+        for change in unreviewed {
+            if change.action == fields.id && review_ids.contains(&change.id) {
+                self.review_config_change(change)?;
             }
         }
         Ok(written)
@@ -414,17 +468,17 @@ impl ConfigStore {
     /// The action's config changes for the editor's History (spec §33.3),
     /// newest first: each with the fields it changed, and whether Undo
     /// works on it (its file's newest change to the action, not a review).
-    pub fn history(&self, action: &str) -> Vec<HistoryEntry> {
-        Self::history_entries(self.changes(Some(action)))
+    pub fn history(&self, action: &str) -> Vec<ConfigChangeView> {
+        Self::change_views(self.changes(Some(action)))
     }
 
     pub fn history_in(
         &self,
         action: &str,
         repo_path: Option<&std::path::Path>,
-    ) -> Vec<HistoryEntry> {
+    ) -> Vec<ConfigChangeView> {
         let repo_file = repo_path.map(|path| display_name(path, Layer::Repo));
-        Self::history_entries(
+        Self::change_views(
             self.changes(Some(action))
                 .into_iter()
                 .filter(|change| {
@@ -434,14 +488,14 @@ impl ConfigStore {
         )
     }
 
-    fn history_entries(changes: Vec<ConfigChange>) -> Vec<HistoryEntry> {
+    fn change_views(changes: Vec<ConfigChange>) -> Vec<ConfigChangeView> {
         let undone: BTreeSet<_> = changes
             .iter()
             .filter_map(|change| change.undoes.as_deref())
             .collect();
         changes
             .iter()
-            .map(|change| HistoryEntry {
+            .map(|change| ConfigChangeView {
                 fields: field_diffs(&change.before, &change.after),
                 undoable: change.writer != Writer::Review
                     && change.undoes.is_none()
@@ -510,7 +564,11 @@ impl ConfigStore {
         Ok(change)
     }
 
-    pub fn pending_reviews(&self, repo_path: Option<&std::path::Path>) -> Vec<ConfigChange> {
+    /// The agent changes that make actions unreviewed (spec §32.2), at most
+    /// one per action: its latest config change across the user file and
+    /// the repo file at `repo_path`, when that came over MCP and no review
+    /// confirmed it. Reviews themselves are not an action's latest change.
+    pub fn unreviewed_changes(&self, repo_path: Option<&std::path::Path>) -> Vec<ConfigChange> {
         let repo_file = repo_path.map(|path| display_name(path, Layer::Repo));
         let mut seen = BTreeSet::new();
         let mut reviewed = BTreeSet::new();
@@ -519,11 +577,11 @@ impl ConfigStore {
             if change.file != USER_FILE && repo_file.as_deref() != Some(&change.file) {
                 continue;
             }
-            if let Some(revision) = change.reviews {
-                reviewed.insert(revision);
+            if let Some(reviewed_id) = change.reviews {
+                reviewed.insert(reviewed_id);
                 continue;
             }
-            if seen.insert((change.file.clone(), change.action.clone()))
+            if seen.insert(change.action.clone())
                 && change.writer == Writer::Mcp
                 && !reviewed.contains(&change.id)
             {
@@ -533,8 +591,9 @@ impl ConfigStore {
         pending
     }
 
-    pub fn review_revision(&self, revision: ConfigChange) -> Result<(), WriteError> {
-        self.record_review(revision).map(|_| ())
+    /// Records a `review` of one unreviewed config change (spec §32.2).
+    pub fn review_config_change(&self, change: ConfigChange) -> Result<(), WriteError> {
+        self.record_review(change).map(|_| ())
     }
 
     /// Puts the change's action back to its entry before the change (removing
@@ -622,7 +681,7 @@ impl ConfigStore {
         undoes: Option<&str>,
         edit: impl FnOnce(&mut DocumentMut, &[Action]) -> Result<(), WriteError>,
     ) -> Result<Written, WriteError> {
-        let (path, layer) = (path_of(self, target), layer_of(target));
+        let (path, layer) = (self.path_of(target), target.layer());
         let lower = self.lower(target);
         let prepared = prepare(&path, layer, &lower, |document| {
             let before = entry::text_of(document, id);
@@ -652,14 +711,8 @@ impl ConfigStore {
                 id: String::new(),
                 time: String::new(),
                 writer,
-                file: match target {
-                    Target::User => USER_FILE.to_owned(),
-                    Target::Repo(_) => file.clone(),
-                },
-                trust_key: match target {
-                    Target::User => None,
-                    Target::Repo(repo) => Some(repo.trust_key.clone()),
-                },
+                file: target.change_file(),
+                trust_key: target.repo_file().map(|repo| repo.trust_key.clone()),
                 action: id.to_owned(),
                 before: before.clone(),
                 after: after.clone(),
@@ -742,25 +795,25 @@ impl ConfigStore {
     }
 
     fn effective(&self, target: &Target, id: &str) -> Option<Action> {
-        let repo = match target {
-            Target::User => None,
-            Target::Repo(repo) => Some(repo),
-        };
-        self.config_set(repo)
+        self.config_set(target.repo_file())
             .actions()
             .into_iter()
             .find(|action| action.id == id)
     }
 
     fn file_name(&self, target: &Target) -> String {
-        display_name(&path_of(self, target), layer_of(target))
+        display_name(&self.path_of(target), target.layer())
+    }
+
+    fn path_of(&self, target: &Target) -> PathBuf {
+        target.path(self.user_file())
     }
 
     fn read_document(&self, target: &Target) -> Result<DocumentMut, WriteError> {
-        let path = path_of(self, target);
+        let path = self.path_of(target);
         let text = read(&path).unwrap_or_default();
         text.parse().map_err(|error: toml_edit::TomlError| {
-            let name = display_name(&path, layer_of(target));
+            let name = display_name(&path, target.layer());
             let offset = error.span().map_or(0, |span| span.start);
             WriteError::Refused(
                 crate::error::ConfigError::parse(&name, &text, offset, error.message()).to_string(),
@@ -776,20 +829,6 @@ fn refuse_id(field: &str) -> Result<(), WriteError> {
         ));
     }
     Ok(())
-}
-
-fn path_of(store: &ConfigStore, target: &Target) -> PathBuf {
-    match target {
-        Target::User => store.user_file(),
-        Target::Repo(repo) => repo.path.clone(),
-    }
-}
-
-fn layer_of(target: &Target) -> Layer {
-    match target {
-        Target::User => Layer::User,
-        Target::Repo(_) => Layer::Repo,
-    }
 }
 
 /// Whether the override's `field` gives the action the value it already has

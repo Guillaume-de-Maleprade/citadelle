@@ -285,7 +285,8 @@ export type Selection =
 
 /** An action as a place shows it for the current selection (Rust: `PlacedAction`). */
 export interface PlacedAction extends Action {
-  revision?: string;
+  /** A hash of the action and its unreviewed config changes; a run is refused when it changed since. */
+  fingerprint?: string;
   /** The resolved command, when it can run for the selection. */
   resolved: string | null;
   /** Why it can't (spec §6.5), apart from another run going. */
@@ -344,7 +345,8 @@ export interface ConfigFileError {
 
 /** The config as the backend has it after every load (Rust: `ConfigView`). */
 export interface ConfigView {
-  reviewRevisions?: Record<string, string[]>;
+  /** By action id, the config changes that make it unreviewed: what saving it in the editor reviews. */
+  unreviewedChanges?: Record<string, string[]>;
   settings: Settings;
   actions: Action[];
   errors: ConfigFileError[];
@@ -396,8 +398,8 @@ export interface RepoChanged {
   changes: RepoChanges;
 }
 
-/** One row of the editor's inputs table (Rust: `citadelle_core::FormInput`). */
-export interface FormInput {
+/** One row of the editor's inputs table (Rust: `citadelle_core::EditorInput`). */
+export interface EditorInput {
   name: string;
   type: Input['type'];
   title: string;
@@ -411,19 +413,19 @@ export interface FormInput {
   checked: boolean;
 }
 
-/** Confirm: No, Yes, or Yes with a message (Rust: `FormConfirm`). */
-export type FormConfirm = { kind: 'no' } | { kind: 'yes' } | { kind: 'message'; message: string };
+/** Confirm: No, Yes, or Yes with a message (Rust: `EditorConfirm`). */
+export type EditorConfirm = { kind: 'no' } | { kind: 'yes' } | { kind: 'message'; message: string };
 
-/** Every field of one action as the editor holds it (spec §33.2; Rust: `ActionForm`). */
-export interface ActionForm {
+/** Every field of one action as the editor holds it (spec §33.2; Rust: `EditorFields`). */
+export interface EditorFields {
   id: string;
   label: string;
   description: string;
   command: string;
   places: Place[];
   multi: boolean;
-  inputs: FormInput[];
-  confirm: FormConfirm;
+  inputs: EditorInput[];
+  confirm: EditorConfirm;
   icon: string;
   shortcut: string;
   enabled: boolean;
@@ -432,14 +434,42 @@ export interface ActionForm {
   ai: boolean;
 }
 
+/** The editor's fields a Test runs, built against the file its Save to names (spec §33.2). */
+export interface TestDraft {
+  fields: EditorFields;
+  /** Built against the repo file rather than the user file. */
+  toRepo: boolean;
+}
+
+/** The editor's fields and where they save: what its check and its Save both take. */
+export interface EditorState {
+  fields: EditorFields;
+  /** A new action: its id is still editable and must not exist yet. */
+  isNew: boolean;
+  /** Saves to the repo file rather than the user file. */
+  toRepo: boolean;
+}
+
+/** How `startRun` checks and runs an action beyond its id and selection. */
+export interface StartRunOptions {
+  /** Runs the editor's fields instead of the saved action (its Test, spec §33.2). */
+  draft?: TestDraft | null;
+  /** The command the window showed; the run is refused when it resolves differently. */
+  expectedCommand?: string;
+  /** The user confirmed it in the confirm or input dialog. */
+  confirmed?: boolean;
+  /** The action's fingerprint the window showed; refused when it changed since. */
+  expectedFingerprint?: string;
+}
+
 /** One piece of the editor's preview (Rust: `citadelle_core::Part`). */
 export type PreviewPart =
   | { kind: 'text'; text: string }
   | { kind: 'filled'; name: string; text: string }
   | { kind: 'missing'; name: string };
 
-/** What the editor shows about its form as it is typed (Rust: `FormView`). */
-export interface FormView {
+/** What the editor shows about its fields as they are typed (Rust: `EditorView`). */
+export interface EditorView {
   /** By field name; an error blocks Save. */
   errors: Record<string, string>;
   warnings: Record<string, string>;
@@ -453,11 +483,11 @@ export interface FormView {
   preview: { parts: PreviewPart[]; status: string } | null;
 }
 
-/** Who made a config change (Rust: `citadelle_core::Writer`). */
+/** Who made a config change; `form` is the action editor (Rust: `citadelle_core::Writer`). */
 export type Writer = 'form' | 'cli' | 'mcp' | 'review';
 
-/** One config change in the editor's History (spec §33.3; Rust: `HistoryEntry`). */
-export interface HistoryEntry {
+/** One config change in the editor's History (spec §33.3; Rust: `ConfigChangeView`). */
+export interface ConfigChangeView {
   id: string;
   /** UTC, RFC 3339. */
   time: string;
@@ -573,13 +603,12 @@ export abstract class Commands {
     id: string,
     selection: Selection,
     values: InputValues,
-    draft?: ActionForm | null,
+    draft?: TestDraft | null,
   ): Promise<string>;
   /**
    * Starts the action `id` of `place` as run `runId`, its inputs filled from
    * `values`; its output and end arrive through `onRunOutput` and
-   * `onRunEnded`. Rejects when it can't start. A `draft` runs the editor's
-   * form instead of the saved action (its Test, spec §33.2).
+   * `onRunEnded`. Rejects when it can't start.
    */
   abstract startRun(
     runId: number,
@@ -587,31 +616,18 @@ export abstract class Commands {
     id: string,
     selection: Selection,
     values: InputValues,
-    draft?: ActionForm | null,
-    expectedCommand?: string,
-    confirmed?: boolean,
-    expectedRevision?: string,
+    options?: StartRunOptions,
   ): Promise<RunStarted>;
-  /** The editor's live check and preview of `form` for `selection` (spec §33.2). */
-  abstract actionFormView(
-    form: ActionForm,
-    isNew: boolean,
-    toRepo: boolean,
-    selection: Selection,
-  ): Promise<FormView>;
-  /** Saves the editor's form with writer `form`; rejects with the refusal. */
-  abstract saveActionForm(
-    form: ActionForm,
-    isNew: boolean,
-    toRepo: boolean,
-    reviewRevisions: string[],
-  ): Promise<void>;
+  /** The editor's live check and preview of its fields for `selection` (spec §33.2). */
+  abstract editorView(edit: EditorState, selection: Selection): Promise<EditorView>;
+  /** Saves the editor's fields with writer `form`; rejects with the refusal. */
+  abstract saveEditorFields(edit: EditorState, unreviewedChanges: string[]): Promise<void>;
   /** Writes `enabled = false` to the file holding the action (spec §33.4). */
   abstract disableAction(id: string): Promise<void>;
   /** Removes a built-in's override from the user file. */
   abstract resetAction(id: string): Promise<void>;
   /** The action's config changes, newest first (spec §33.3). */
-  abstract actionHistory(id: string): Promise<HistoryEntry[]>;
+  abstract actionHistory(id: string): Promise<ConfigChangeView[]>;
   /** Undoes one config change; rejects when the action changed since. */
   abstract undoChange(changeId: string): Promise<void>;
   /** The open repo's local branch names, A to Z (a `branch` input's picker). */

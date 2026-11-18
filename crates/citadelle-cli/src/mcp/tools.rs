@@ -16,14 +16,14 @@ use citadelle_core::{
 use citadelle_git::Repo;
 use citadelle_git::run::{self, OutputLine, RunSpec, Stream};
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table};
 
 use crate::Failure;
-use crate::actions::WrittenJson;
 use crate::check;
 use crate::open;
+use crate::shared::{self, WrittenJson, find_action, json_text};
 
 type Answer = Result<String, String>;
 
@@ -140,31 +140,17 @@ pub struct ReviewPromptArgs {
     pub ids: Option<String>,
 }
 
-fn json_text(value: &impl Serialize) -> String {
-    serde_json::to_string_pretty(value).expect("the answer serializes")
-}
-
-fn message(failure: Failure) -> String {
-    match failure {
-        Failure::Refused(message) | Failure::BadArgument(message) => message,
-    }
-}
-
 fn write_message(error: WriteError) -> String {
-    match error {
-        WriteError::Refused(message) | WriteError::BadInput(message) => message,
-    }
+    Failure::from(error).into_message()
 }
 
 fn target(target: Option<&str>, repo: Option<&str>) -> Result<Target, String> {
     match target.unwrap_or("user") {
-        "user" => Ok(Target::User),
+        "user" => shared::target(None).map_err(Failure::into_message),
         "repo" => {
             let repo =
                 repo.ok_or("target \"repo\" needs `repo`, the repo whose repo file to write")?;
-            Ok(Target::Repo(
-                check::repo_file(Path::new(repo)).map_err(message)?,
-            ))
+            shared::target(Some(Path::new(repo))).map_err(Failure::into_message)
         }
         other => Err(format!(
             "target: expected \"user\" or \"repo\", got \"{other}\""
@@ -220,7 +206,8 @@ pub fn describe_schema() -> Answer {
 
 pub fn list_actions(args: RepoArgs) -> Answer {
     let store = ConfigStore::default();
-    let loaded = check::load(&store, args.repo.as_deref().map(Path::new)).map_err(message)?;
+    let loaded =
+        check::load(&store, args.repo.as_deref().map(Path::new)).map_err(Failure::into_message)?;
     let ai_actions = loaded.set.settings().ai_actions;
     let actions = loaded.listed(&store);
     Ok(json_text(&json!({
@@ -231,14 +218,9 @@ pub fn list_actions(args: RepoArgs) -> Answer {
 }
 
 pub fn get_action(args: IdArgs) -> Answer {
-    let store = ConfigStore::default();
-    let loaded = check::load(&store, args.repo.as_deref().map(Path::new)).map_err(message)?;
-    loaded
-        .listed(&store)
-        .into_iter()
-        .find(|listed| listed.action.id == args.id)
-        .map(|listed| json_text(&listed))
-        .ok_or_else(|| format!("No action \"{}\"", args.id))
+    let listed = find_action(&args.id, args.repo.as_deref().map(Path::new))
+        .map_err(Failure::into_message)?;
+    Ok(json_text(&listed))
 }
 
 pub fn add_action(args: ActionArgs) -> Answer {
@@ -247,7 +229,7 @@ pub fn add_action(args: ActionArgs) -> Answer {
     let written = ConfigStore::default()
         .add(&target, Writer::Mcp, &block)
         .map_err(write_message)?;
-    Ok(json_text(&WrittenJson::from(written)))
+    Ok(json_text(&WrittenJson::from(&written)))
 }
 
 pub fn update_action(args: UpdateArgs) -> Answer {
@@ -273,7 +255,7 @@ pub fn update_action(args: UpdateArgs) -> Answer {
     let written = ConfigStore::default()
         .update(&target, Writer::Mcp, &args.id, &changes)
         .map_err(write_message)?;
-    Ok(json_text(&WrittenJson::from(written)))
+    Ok(json_text(&WrittenJson::from(&written)))
 }
 
 pub fn remove_action(args: ChangeTargetArgs) -> Answer {
@@ -286,7 +268,7 @@ pub fn remove_action(args: ChangeTargetArgs) -> Answer {
                 "set enabled: false with update_action",
             )
         })?;
-    Ok(json_text(&WrittenJson::from(written)))
+    Ok(json_text(&WrittenJson::from(&written)))
 }
 
 /// The selection `values` stand for, as the window would have it.
@@ -326,7 +308,7 @@ pub fn run_action(args: RunArgs) -> Answer {
     let store = ConfigStore::default();
     let repo_path = Path::new(&args.repo);
     let repo = Repo::open(repo_path).map_err(|error| error.to_string())?;
-    let loaded = check::load(&store, Some(repo_path)).map_err(message)?;
+    let loaded = check::load(&store, Some(repo_path)).map_err(Failure::into_message)?;
     let id = &args.id;
     let action = loaded
         .set
@@ -435,13 +417,13 @@ pub fn undo_change(args: ChangeArgs) -> Answer {
     let written = ConfigStore::default()
         .undo(&args.change_id, Writer::Mcp)
         .map_err(write_message)?;
-    Ok(json_text(&WrittenJson::from(written)))
+    Ok(json_text(&WrittenJson::from(&written)))
 }
 
 pub fn review_repo_file(args: ReviewArgs) -> Answer {
     let store = ConfigStore::default();
     let repo_path = Path::new(&args.repo);
-    let repo_file = check::repo_file(repo_path).map_err(message)?;
+    let repo_file = check::repo_file(repo_path).map_err(Failure::into_message)?;
     let file = repo_file.path.display().to_string().replace('\\', "/");
     let bytes = match fs::read(&repo_file.path) {
         Ok(bytes) => bytes,
@@ -452,7 +434,7 @@ pub fn review_repo_file(args: ReviewArgs) -> Answer {
     };
     let history = load_trust_history(&store.state_file(), &repo_file.trust_key);
     let trust: Trust = history.trust_of(&hash_repo_file(&bytes));
-    let loaded = check::load(&store, Some(repo_path)).map_err(message)?;
+    let loaded = check::load(&store, Some(repo_path)).map_err(Failure::into_message)?;
     let error = loaded.files.last().and_then(|report| report.error.clone());
     let content = String::from_utf8_lossy(&bytes);
     let review = loaded
@@ -469,7 +451,7 @@ pub fn review_repo_file(args: ReviewArgs) -> Answer {
 }
 
 pub fn open_repo(args: OpenArgs) -> Answer {
-    open::run(Path::new(&args.path)).map_err(message)?;
+    open::run(Path::new(&args.path)).map_err(Failure::into_message)?;
     Ok(json_text(&json!({ "opened": args.path })))
 }
 

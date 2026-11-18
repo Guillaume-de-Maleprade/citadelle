@@ -1,21 +1,27 @@
-import { Component, inject } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, inject } from '@angular/core';
 
 import { Icon } from '../icon/icon';
 import { absoluteDate, relativeTime } from '../relative-time';
 import { ActionEditorStore } from './action-editor-store';
-import { writerLabel } from './action-form';
+import { writerLabel } from './editor-fields';
 
 /**
  * The editor's History (spec §33.3): the action's config changes, newest
  * first, who made each and when, a before/after per field, and Undo on the
- * newest one.
+ * newest one. The change the Unreviewed bar links to is singled out and
+ * scrolled to.
  */
 @Component({
   selector: 'app-action-history',
   imports: [Icon],
   template: `
     @for (change of editor.history(); track change.id) {
-      <div class="change" [class.agent]="change.writer === 'mcp'">
+      <div
+        class="change"
+        [class.agent]="change.writer === 'mcp'"
+        [class.linked]="change.id === editor.linkedChange()"
+        [attr.aria-current]="change.id === editor.linkedChange() ? 'true' : null"
+      >
         <div class="head">
           <strong>{{ writerLabel(change.writer) }}</strong>
           <span class="muted" [title]="absolute(change.time)">{{ when(change.time) }}</span>
@@ -71,6 +77,11 @@ import { writerLabel } from './action-form';
     .change.agent {
       border-left-color: var(--warn);
     }
+    .change.linked {
+      padding-right: 8px;
+      border-radius: 0 var(--radius) var(--radius) 0;
+      background: var(--warn-soft);
+    }
     .head {
       display: flex;
       align-items: center;
@@ -116,6 +127,14 @@ import { writerLabel } from './action-form';
 export class ActionHistory {
   protected readonly editor = inject(ActionEditorStore);
   protected readonly writerLabel = writerLabel;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  constructor() {
+    afterRenderEffect(() => {
+      if (this.editor.linkedChange() === null) return;
+      this.host.querySelector('.change.linked')?.scrollIntoView?.({ block: 'nearest' });
+    });
+  }
 
   protected when(time: string): string {
     return relativeTime(Date.parse(time) / 1000, Date.now() / 1000);

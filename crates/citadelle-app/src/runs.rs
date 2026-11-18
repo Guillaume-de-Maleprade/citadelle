@@ -37,11 +37,14 @@ pub struct PlacedAction {
     /// Its latest config change came over MCP: the first click shows the
     /// confirm dialog (spec §32.2).
     pub unreviewed: bool,
-    pub revision: String,
+    /// A hash of the action and the config changes behind its unreviewed
+    /// mark; a run is refused when it differs from the one the window showed.
+    pub fingerprint: String,
 }
 
-pub fn action_revision(action: &Action, revisions: &[citadelle_core::ConfigChange]) -> String {
-    let ids: Vec<_> = revisions
+/// A hash of `action` and the ids of its config changes in `unreviewed`.
+pub fn action_fingerprint(action: &Action, unreviewed: &[citadelle_core::ConfigChange]) -> String {
+    let ids: Vec<_> = unreviewed
         .iter()
         .filter(|change| change.action == action.id)
         .map(|change| &change.id)
@@ -55,6 +58,16 @@ pub fn mark_unreviewed(actions: &mut [PlacedAction], unreviewed: &BTreeSet<Strin
     for placed in actions {
         placed.unreviewed = unreviewed.contains(&placed.action.id);
     }
+}
+
+/// What the window asks of a run of an action.
+pub struct RunRequest {
+    pub run_id: u32,
+    pub selection: Selection,
+    pub values: InputValues,
+    /// The command the confirm or input dialog showed; the run is refused
+    /// when the action now resolves to another.
+    pub expected_command: String,
 }
 
 /// The greyed-out reason of an untrusted or ignored repo file's action (spec §6.5).
@@ -110,7 +123,7 @@ pub fn inspect(action: Action, repo: Option<&Repo>, selection: &Selection) -> Pl
         resolved,
         greyed,
         unreviewed: false,
-        revision: String::new(),
+        fingerprint: String::new(),
     }
 }
 
@@ -145,7 +158,7 @@ pub fn placed(
                 resolved,
                 greyed,
                 unreviewed: false,
-                revision: String::new(),
+                fingerprint: String::new(),
             }
         })
         .collect()
@@ -194,24 +207,26 @@ pub struct Runs(Arc<Mutex<Option<Active>>>);
 impl Runs {
     /// Starts `action` on `repo` for `selection`, its inputs filled from
     /// `values`, as run `run_id`.
-    #[allow(clippy::too_many_arguments)]
     pub fn start(
         &self,
         app: &AppHandle,
-        run_id: u32,
         action: &Action,
         repo: Repo,
-        selection: &Selection,
-        values: &InputValues,
-        expected_command: &str,
+        request: &RunRequest,
     ) -> Result<RunStarted, String> {
         let active = self.0.lock().unwrap();
         if let Some(active) = active.as_ref() {
             return Err(format!("{} is running", active.label));
         }
         let head = repo.head().map_err(|error| error.to_string())?;
-        let command = resolve_action(action, &repo, head.as_deref(), selection, values)?;
-        if command != expected_command {
+        let command = resolve_action(
+            action,
+            &repo,
+            head.as_deref(),
+            &request.selection,
+            &request.values,
+        )?;
+        if command != request.expected_command {
             return Err(
                 "The resolved command changed. Reopen the action and try again.".to_owned(),
             );
@@ -222,7 +237,8 @@ impl Runs {
             timeout: action.timeout.map(Duration::from_secs),
             keep_stdout: action.output == Output::Message,
         };
-        self.launch(active, app, run_id, action.label.clone(), spec, repo, None)
+        let label = action.label.clone();
+        self.launch(active, app, request.run_id, label, spec, repo, None)
     }
 
     /// Starts Continue, Abort or Skip of the operation in progress as run

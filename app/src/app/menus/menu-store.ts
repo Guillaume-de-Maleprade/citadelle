@@ -16,6 +16,16 @@ export interface MenuEntry {
   confirm?: boolean;
 }
 
+export interface MenuOptions {
+  /** Action ids left out of the place's actions. */
+  omitActions?: string[];
+  /**
+   * Only the UI-built entries, no place actions (a stash row, an action's
+   * entry menu). The New ‹place› action… footer still ends it (spec §33.1).
+   */
+  uiOnly?: boolean;
+}
+
 /** The context menu showing. */
 export interface ContextMenu {
   /** Where it opened, in window pixels. */
@@ -26,8 +36,8 @@ export interface ContextMenu {
   entries: MenuEntry[];
   /** The place's actions in place order; `null` until read. */
   actions: PlacedAction[] | null;
-  /** New ‹place› action…, last in every place menu (spec §33.1). */
-  footer: MenuEntry | null;
+  /** New ‹place› action…, last in every context menu (spec §33.1). */
+  footer: MenuEntry;
 }
 
 /** "New commit action…" */
@@ -66,7 +76,7 @@ export class MenuStore {
     place: Place,
     selection: Selection,
     entries: MenuEntry[] = [],
-    options: { omitActions?: string[]; uiOnly?: boolean } = {},
+    options: MenuOptions = {},
   ): Promise<void> {
     this.disarmEntry();
     this.release ??= this.sync.hold();
@@ -81,7 +91,7 @@ export class MenuStore {
     );
     selection = copySelection(selection);
     const generation = ++this.generation;
-    const footer = options.uiOnly ? null : this.newActionEntry(place, selection);
+    const footer = this.newActionEntry(place, selection);
     this.menu.set({ at, place, selection, entries, actions: options.uiOnly ? [] : null, footer });
     let actions: PlacedAction[] = [];
     try {
@@ -96,8 +106,8 @@ export class MenuStore {
 
   /**
    * Right-click on a toolbar button or a menu's action entry (spec §33.1):
-   * Edit action…, Disable, Duplicate…, New ‹place› action…. Place and
-   * selection default to those of the menu showing.
+   * Edit action…, Disable, Duplicate…, then the footer's New ‹place› action….
+   * Place and selection default to those of the menu showing.
    */
   async openEntry(
     at: { x: number; y: number },
@@ -111,7 +121,6 @@ export class MenuStore {
       { label: 'Edit action…', run: () => this.editor.openEdit(action.id, frozen) },
       { label: 'Disable', run: () => void this.editor.disable(action.id) },
       { label: 'Duplicate…', run: () => this.editor.duplicate(action.id, frozen) },
-      this.newActionEntry(place, frozen),
     ];
     await this.open(at, place, selection, entries, { uiOnly: true });
   }

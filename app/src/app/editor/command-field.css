@@ -1,0 +1,58 @@
+.command {
+  min-height: 58px;
+  resize: vertical;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.chip {
+  padding: 0 7px;
+  border-radius: 10px;
+  font-size: 11px;
+}
+.chip.struck {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.preview-box {
+  margin-top: 12px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.preview-head {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+pre {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  font: 12px var(--mono);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.cmd {
+  background: var(--panel2);
+}
+.filled {
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.missing {
+  border-radius: 3px;
+  background: var(--del);
+  color: var(--del-text);
+}
+.out {
+  max-height: 160px;
+  margin-top: 6px;
+  overflow: auto;
+  background: #111;
+  color: #ddd;
+}

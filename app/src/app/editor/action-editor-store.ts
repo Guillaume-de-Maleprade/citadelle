@@ -2,10 +2,11 @@ import { Service, computed, effect, inject, signal, untracked } from '@angular/c
 
 import {
   Action,
-  ActionForm,
+  EditorFields,
   Commands,
-  FormView,
-  HistoryEntry,
+  EditorState,
+  EditorView,
+  ConfigChangeView,
   Place,
   Selection,
 } from '../commands/commands';
@@ -14,22 +15,24 @@ import { copySelection } from '../current-selection';
 import { UiCommandHooks } from '../keyboard/ui-command-hooks';
 import { ActionStarter } from '../runs/action-starter';
 import { RunStore } from '../runs/run-store';
-import { draftAction, duplicateForm, formOf, idFromLabel, newForm } from './action-form';
+import { draftAction, duplicateFields, fieldsOf, idFromLabel, newFields } from './editor-fields';
 
 /** The editor open on one action (spec §33). */
 interface Editing {
   isNew: boolean;
   /** The action as it was when the editor opened; `null` for a new one. */
   original: Action | null;
-  reviewRevisions: string[];
-  form: ActionForm;
+  unreviewedChanges: string[];
+  fields: EditorFields;
   /** The id was typed by hand: the label no longer fills it. */
   idTyped: boolean;
   /** Save to the repo file rather than the user file. */
   toRepo: boolean;
   /** The selection when the dialog opened: the preview and Test use it. */
   selection: Selection;
-  tab: 'form' | 'history';
+  tab: 'fields' | 'history';
+  /** History opened from the Unreviewed bar: the agent's change is singled out. */
+  seeingChange: boolean;
   /** Reopen the actions list on close. */
   fromList: boolean;
 }
@@ -40,7 +43,7 @@ export interface OpenOptions {
 }
 
 /**
- * The action editor dialog (spec §33): one action's form, its live check
+ * The action editor dialog (spec §33): one action's fields, its live check
  * and preview for the selection it opened on, Test, Save, History with
  * Undo, Reset to built-in; and the menus' Disable and Duplicate.
  */
@@ -53,9 +56,9 @@ export class ActionEditorStore {
   private readonly runs = inject(RunStore);
 
   private readonly editing = signal<Editing | null>(null);
-  /** The check and preview of the form as it stands. */
-  readonly view = signal<FormView | null>(null);
-  readonly history = signal<HistoryEntry[]>([]);
+  /** The check and preview of the fields as they stand. */
+  readonly view = signal<EditorView | null>(null);
+  readonly history = signal<ConfigChangeView[]>([]);
   /** A refused save, undo or reset, or why Test can't run. */
   readonly error = signal<string | null>(null);
   readonly saving = signal(false);
@@ -64,13 +67,13 @@ export class ActionEditorStore {
   /** Bumped by every check and history read, so only the latest answer shows. */
   private checks = 0;
   private reads = 0;
-  /** An undo went through: the next config reload refills the form. */
+  /** An undo went through: the next config reload refills the fields. */
   private undone = false;
 
   readonly isOpen = computed(() => this.editing() !== null);
-  readonly form = computed(() => this.editing()?.form ?? null);
+  readonly fields = computed(() => this.editing()?.fields ?? null);
   readonly isNew = computed(() => this.editing()?.isNew ?? false);
-  readonly tab = computed(() => this.editing()?.tab ?? 'form');
+  readonly tab = computed(() => this.editing()?.tab ?? 'fields');
   readonly original = computed(() => this.editing()?.original ?? null);
   readonly selection = computed(() => this.editing()?.selection ?? null);
   readonly title = computed(() => (this.isNew() ? 'New action' : 'Edit action'));
@@ -82,6 +85,17 @@ export class ActionEditorStore {
     const original = this.original();
     return !!original && this.config.unreviewed().has(original.id);
   });
+  /**
+   * The agent's change the Unreviewed bar links to (spec §32.2, §33.2): the
+   * newest one over MCP, singled out in History when the bar opened it.
+   */
+  readonly linkedChange = computed(() => {
+    if (!this.unreviewed() || this.tab() !== 'history' || !this.editing()?.seeingChange) return null;
+    return this.history().find((change) => change.writer === 'mcp')?.id ?? null;
+  });
+  /** The check's errors and warnings, by field. */
+  readonly errors = computed(() => this.view()?.errors ?? {});
+  readonly warnings = computed(() => this.view()?.warnings ?? {});
   readonly canSave = computed(() => {
     const view = this.view();
     return !!view && Object.keys(view.errors).length === 0 && !this.saving();
@@ -95,12 +109,11 @@ export class ActionEditorStore {
     effect(() => {
       const editing = this.editing();
       if (!editing) return;
-      const { form, isNew, selection } = editing;
-      const toRepo = this.toRepo();
+      const edit: EditorState = { fields: editing.fields, isNew: editing.isNew, toRepo: this.toRepo() };
       const check = ++this.checks;
       untracked(() => {
         void this.commands
-          .actionFormView(form, isNew, toRepo, selection)
+          .editorView(edit, editing.selection)
           .then((view) => {
             if (check === this.checks) this.view.set(view);
           })
@@ -109,7 +122,7 @@ export class ActionEditorStore {
           });
       });
     });
-    // After an undo the form shows the action as the reload brings it back;
+    // After an undo the fields show the action as the reload brings it back;
     // undoing its creation removes it, and the editor has nothing left.
     effect(() => {
       const actions = this.config.actions();
@@ -122,8 +135,8 @@ export class ActionEditorStore {
           this.undone = false;
           this.patch({
             original: now,
-            form: formOf(now),
-            reviewRevisions: this.config.reviewRevisions()[now.id] ?? [],
+            fields: fieldsOf(now),
+            unreviewedChanges: this.config.unreviewedChanges()[now.id] ?? [],
           });
         }
       });
@@ -132,14 +145,14 @@ export class ActionEditorStore {
 
   /** New action, with `place` ticked when it opened from one (spec §33.1). */
   openNew(place: Place | null, selection: Selection, options: OpenOptions = {}): void {
-    this.start(null, newForm(place), selection, options);
+    this.start(null, newFields(place), selection, options);
   }
 
   /** Edit action… on an effective action. */
   openEdit(id: string, selection: Selection, options: OpenOptions = {}): void {
     const action = this.find(id);
     if (!action) return;
-    this.start(action, formOf(action), selection, options);
+    this.start(action, fieldsOf(action), selection, options);
     void this.readHistory();
   }
 
@@ -147,7 +160,7 @@ export class ActionEditorStore {
   duplicate(id: string, selection: Selection): void {
     const action = this.find(id);
     if (!action) return;
-    this.start(null, duplicateForm(action), selection, {});
+    this.start(null, duplicateFields(action), selection, {});
     this.patch({ idTyped: true });
   }
 
@@ -160,22 +173,22 @@ export class ActionEditorStore {
     }
   }
 
-  /** A form field changed. On a new action the label fills the id until it is typed. */
-  update(changes: Partial<ActionForm>): void {
+  /** A field changed. On a new action the label fills the id until it is typed. */
+  update(changes: Partial<EditorFields>): void {
     const editing = this.editing();
     if (!editing) return;
-    const form = { ...editing.form, ...changes };
+    const fields = { ...editing.fields, ...changes };
     if (editing.isNew && !editing.idTyped && changes.label !== undefined) {
-      form.id = idFromLabel(changes.label);
+      fields.id = idFromLabel(changes.label);
     }
-    this.patch({ form });
+    this.patch({ fields });
   }
 
   /** The id is editable until the first save; then it is fixed. */
   setId(id: string): void {
     const editing = this.editing();
     if (!editing?.isNew) return;
-    this.patch({ form: { ...editing.form, id }, idTyped: true });
+    this.patch({ fields: { ...editing.fields, id }, idTyped: true });
   }
 
   setSaveTo(toRepo: boolean): void {
@@ -184,7 +197,13 @@ export class ActionEditorStore {
 
   toggleHistory(): void {
     const editing = this.editing();
-    if (editing) this.patch({ tab: editing.tab === 'history' ? 'form' : 'history' });
+    if (editing)
+      this.patch({ tab: editing.tab === 'history' ? 'fields' : 'history', seeingChange: false });
+  }
+
+  /** The Unreviewed bar's link: History, with the agent's change singled out. */
+  seeChange(): void {
+    this.patch({ tab: 'history', seeingChange: true });
   }
 
   async save(): Promise<void> {
@@ -193,11 +212,9 @@ export class ActionEditorStore {
     this.saving.set(true);
     this.error.set(null);
     try {
-      await this.commands.saveActionForm(
-        editing.form,
-        editing.isNew,
-        this.toRepo(),
-        editing.reviewRevisions,
+      await this.commands.saveEditorFields(
+        { fields: editing.fields, isNew: editing.isNew, toRepo: this.toRepo() },
+        editing.unreviewedChanges,
       );
       this.close();
     } catch (error) {
@@ -238,7 +255,7 @@ export class ActionEditorStore {
   }
 
   /**
-   * Test (spec §33.2): runs the form for real on the selection the dialog
+   * Test (spec §33.2): runs the editor's fields for real on the selection the dialog
    * opened on, inputs and confirm first; its output shows under the preview.
    */
   async test(): Promise<void> {
@@ -246,7 +263,7 @@ export class ActionEditorStore {
     const view = this.view();
     if (!editing || !view) return;
     const problem = Object.values(view.errors)[0];
-    const action = draftAction(editing.form, view.preview);
+    const action = draftAction(editing.fields, view.preview);
     if (problem || action.greyed) {
       this.error.set(`Can't test: ${problem ?? action.greyed}`);
       return;
@@ -257,14 +274,14 @@ export class ActionEditorStore {
     }
     this.error.set(null);
     await this.starter.request(null, action, copySelection(editing.selection), {
-      draft: structuredClone(editing.form),
+      draft: { fields: structuredClone(editing.fields), toRepo: this.toRepo() },
       onRun: (runId) => this.testRunId.set(runId),
     });
   }
 
   private start(
     original: Action | null,
-    form: ActionForm,
+    fields: EditorFields,
     selection: Selection,
     options: OpenOptions,
   ): void {
@@ -276,12 +293,13 @@ export class ActionEditorStore {
     this.editing.set({
       isNew: original === null,
       original,
-      reviewRevisions: original ? (this.config.reviewRevisions()[original.id] ?? []) : [],
-      form,
+      unreviewedChanges: original ? (this.config.unreviewedChanges()[original.id] ?? []) : [],
+      fields,
       idTyped: false,
       toRepo: false,
       selection: copySelection(selection),
-      tab: 'form',
+      tab: 'fields',
+      seeingChange: false,
       fromList: options.fromList ?? false,
     });
   }

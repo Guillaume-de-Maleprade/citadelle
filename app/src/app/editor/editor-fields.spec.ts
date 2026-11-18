@@ -1,32 +1,32 @@
 import { placedAction } from '../commands/mock-commands';
 import {
   draftAction,
-  duplicateForm,
-  formOf,
+  duplicateFields,
+  fieldsOf,
   idFromLabel,
   insertToken,
-  newForm,
+  newFields,
   shortcutOf,
   writerLabel,
-} from './action-form';
+} from './editor-fields';
 
-describe('action form', () => {
+describe('editor fields', () => {
   it('fills a new id from the label: lowercase, spaces to dashes', () => {
     expect(idFromLabel('Deploy to Prod')).toBe('deploy-to-prod');
     expect(idFromLabel('  Run: tests!  ')).toBe('run-tests');
   });
 
   it('opens a new action with its place ticked', () => {
-    const form = newForm('commit');
-    expect(form.places).toEqual(['commit']);
-    expect(form.id).toBe('');
-    expect(form.enabled).toBe(true);
-    expect(form.confirm).toEqual({ kind: 'no' });
-    expect(newForm(null).places).toEqual([]);
+    const fields = newFields('commit');
+    expect(fields.places).toEqual(['commit']);
+    expect(fields.id).toBe('');
+    expect(fields.enabled).toBe(true);
+    expect(fields.confirm).toEqual({ kind: 'no' });
+    expect(newFields(null).places).toEqual([]);
   });
 
-  it('reads every field of an effective action into the form', () => {
-    const form = formOf(
+  it('reads every field of an effective action into editor fields', () => {
+    const fields = fieldsOf(
       placedAction({
         id: 'reset',
         description: 'Moves the branch',
@@ -39,7 +39,7 @@ describe('action form', () => {
         ],
       }),
     );
-    expect(form).toMatchObject({
+    expect(fields).toMatchObject({
       id: 'reset',
       description: 'Moves the branch',
       confirm: { kind: 'message', message: 'Sure?' },
@@ -47,7 +47,7 @@ describe('action form', () => {
       icon: 'undo',
       shortcut: '',
     });
-    expect(form.inputs).toEqual([
+    expect(fields.inputs).toEqual([
       {
         name: 'mode',
         type: 'choice',
@@ -70,10 +70,10 @@ describe('action form', () => {
   });
 
   it('duplicates an action under its id with -copy, built-in prefix dropped', () => {
-    const form = duplicateForm(placedAction({ id: 'builtin.fetch', label: 'Fetch' }));
-    expect(form.id).toBe('fetch-copy');
-    expect(form.label).toBe('Fetch (copy)');
-    expect(form.command).toBe('git fetch --all --prune');
+    const fields = duplicateFields(placedAction({ id: 'builtin.fetch', label: 'Fetch' }));
+    expect(fields.id).toBe('fetch-copy');
+    expect(fields.label).toBe('Fetch (copy)');
+    expect(fields.command).toBe('git fetch --all --prune');
   });
 
   it('inserts a variable chip at the cursor, replacing the selected text', () => {
@@ -84,14 +84,14 @@ describe('action form', () => {
     expect(insertToken('git show HEAD', 9, 13, 'sha').text).toBe('git show ${sha}');
   });
 
-  it('turns the form into the action a Test asks inputs and confirmation for', () => {
-    const form = formOf(
+  it('turns the fields into the action a Test asks inputs and confirmation for', () => {
+    const fields = fieldsOf(
       placedAction({
         confirm: { kind: 'yes' },
         inputs: [{ name: 'name', title: null, type: 'text', default: null }],
       }),
     );
-    const action = draftAction(form, {
+    const action = draftAction(fields, {
       parts: [
         { kind: 'text', text: 'git switch -c ' },
         { kind: 'filled', name: 'name', text: "''" },
@@ -103,7 +103,7 @@ describe('action form', () => {
     expect(action.resolved).toBe("git switch -c ''");
     expect(action.greyed).toBeNull();
     expect(action.unreviewed).toBe(false);
-    expect(draftAction(form, { parts: [], status: 'Greyed out: needs ${sha}' }).greyed).toBe(
+    expect(draftAction(fields, { parts: [], status: 'Greyed out: needs ${sha}' }).greyed).toBe(
       'Greyed out: needs ${sha}',
     );
   });

@@ -4,9 +4,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-dialog';
 
 import type {
-  ActionForm,
-  FormView,
-  HistoryEntry,
+  EditorState,
+  EditorView,
+  ConfigChangeView,
   Commands,
   CommandLineState,
   BranchTreeSnapshot,
@@ -31,6 +31,8 @@ import type {
   RunEnded,
   RunOutput,
   RunStarted,
+  StartRunOptions,
+  TestDraft,
   Selection,
   Theme,
   TrustReviewView,
@@ -205,9 +207,11 @@ export class TauriCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
-    draft: ActionForm | null = null,
+    draft: TestDraft | null = null,
   ): Promise<string> {
-    return invoke<string>('resolve_command', { place, id, selection, values, draft });
+    return invoke<string>('resolve_command', {
+      place, id, selection, values, draft: draft?.fields ?? null, toRepo: draft?.toRepo ?? null,
+    });
   }
 
   startRun(
@@ -216,32 +220,21 @@ export class TauriCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
-    draft: ActionForm | null = null,
-    expectedCommand?: string,
-    confirmed = false,
-    expectedRevision?: string,
+    options: StartRunOptions = {},
   ): Promise<RunStarted> {
+    const { draft = null, expectedCommand, confirmed = false, expectedFingerprint } = options;
     return invoke<RunStarted>('start_run', {
-      runId, place, id, selection, values, draft, expectedCommand, confirmed, expectedRevision,
+      runId, place, id, selection, values, draft: draft?.fields ?? null, toRepo: draft?.toRepo ?? null,
+      expectedCommand, confirmed, expectedFingerprint,
     });
   }
 
-  actionFormView(
-    form: ActionForm,
-    isNew: boolean,
-    toRepo: boolean,
-    selection: Selection,
-  ): Promise<FormView> {
-    return invoke<FormView>('action_form_view', { form, isNew, toRepo, selection });
+  editorView({ fields, isNew, toRepo }: EditorState, selection: Selection): Promise<EditorView> {
+    return invoke<EditorView>('editor_view', { fields, isNew, toRepo, selection });
   }
 
-  saveActionForm(
-    form: ActionForm,
-    isNew: boolean,
-    toRepo: boolean,
-    reviewRevisions: string[],
-  ): Promise<void> {
-    return invoke<void>('save_action_form', { form, isNew, toRepo, reviewRevisions });
+  saveEditorFields({ fields, isNew, toRepo }: EditorState, unreviewedChanges: string[]): Promise<void> {
+    return invoke<void>('save_editor_fields', { fields, isNew, toRepo, unreviewedChanges });
   }
 
   disableAction(id: string): Promise<void> {
@@ -252,8 +245,8 @@ export class TauriCommands implements Commands {
     return invoke<void>('reset_action', { id });
   }
 
-  actionHistory(id: string): Promise<HistoryEntry[]> {
-    return invoke<HistoryEntry[]>('action_history', { id });
+  actionHistory(id: string): Promise<ConfigChangeView[]> {
+    return invoke<ConfigChangeView[]>('action_history', { id });
   }
 
   undoChange(changeId: string): Promise<void> {

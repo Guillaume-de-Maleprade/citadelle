@@ -1,8 +1,8 @@
 import type {
   Action,
-  ActionForm,
-  FormInput,
-  FormView,
+  EditorFields,
+  EditorInput,
+  EditorView,
   Input,
   Place,
   PlacedAction,
@@ -31,8 +31,8 @@ export function idFromLabel(label: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-/** An empty form; `place` is ticked when the editor opened from that place. */
-export function newForm(place: Place | null): ActionForm {
+/** Empty editor fields; `place` is ticked when the editor opened from that place. */
+export function newFields(place: Place | null): EditorFields {
   return {
     id: '',
     label: '',
@@ -51,8 +51,14 @@ export function newForm(place: Place | null): ActionForm {
   };
 }
 
-/** The form showing an effective action's fields. */
-export function formOf(action: Action): ActionForm {
+/**
+ * Every editor field. The editor shows a check error under one of these
+ * keys next to that field; any other key shows at the end of the dialog.
+ */
+export const EDITOR_FIELDS = Object.keys(newFields(null)) as readonly (keyof EditorFields)[];
+
+/** The editor fields showing an effective action's fields. */
+export function fieldsOf(action: Action): EditorFields {
   return {
     id: action.id,
     label: action.label,
@@ -60,7 +66,7 @@ export function formOf(action: Action): ActionForm {
     command: action.command,
     places: [...action.places],
     multi: action.multi,
-    inputs: action.inputs.map(formInput),
+    inputs: action.inputs.map(editorInput),
     confirm: action.confirm
       ? action.confirm.kind === 'yes'
         ? { kind: 'yes' }
@@ -76,16 +82,16 @@ export function formOf(action: Action): ActionForm {
 }
 
 /** Duplicate… (§33.4): a new action prefilled from `action`, id suffixed `-copy`. */
-export function duplicateForm(action: Action): ActionForm {
+export function duplicateFields(action: Action): EditorFields {
   return {
-    ...formOf(action),
+    ...fieldsOf(action),
     id: `${action.id.replace(/^builtin\./, '')}-copy`,
     label: `${action.label} (copy)`,
   };
 }
 
 /** A blank inputs table row. */
-export function blankInput(): FormInput {
+export function blankInput(): EditorInput {
   return {
     name: 'value',
     type: 'text',
@@ -97,7 +103,7 @@ export function blankInput(): FormInput {
   };
 }
 
-function formInput(input: Input): FormInput {
+function editorInput(input: Input): EditorInput {
   const row = { ...blankInput(), name: input.name, type: input.type, title: input.title ?? '' };
   switch (input.type) {
     case 'checkbox':
@@ -109,7 +115,7 @@ function formInput(input: Input): FormInput {
   }
 }
 
-function input(row: FormInput): Input {
+function input(row: EditorInput): Input {
   const base = { name: row.name, title: row.title || null };
   switch (row.type) {
     case 'checkbox':
@@ -138,35 +144,35 @@ export function insertToken(
 }
 
 /**
- * The form as the action a Test starts (§33.2): it goes through the normal
+ * The editor's fields as the action a Test starts (§33.2): it goes through the normal
  * run rules, inputs and confirm first, with its preview as the command.
  */
-export function draftAction(form: ActionForm, preview: FormView['preview']): PlacedAction {
+export function draftAction(fields: EditorFields, preview: EditorView['preview']): PlacedAction {
   const runnable = preview?.status === 'Runnable';
   return {
-    id: form.id,
+    id: fields.id,
     layer: 'user',
     overriddenBy: [],
     fieldSources: {},
     entryLine: null,
-    label: form.label || form.id,
-    description: form.description || null,
-    command: form.command,
-    places: [...form.places],
-    multi: form.multi,
-    inputs: form.inputs.map(input),
+    label: fields.label || fields.id,
+    description: fields.description || null,
+    command: fields.command,
+    places: [...fields.places],
+    multi: fields.multi,
+    inputs: fields.inputs.map(input),
     confirm:
-      form.confirm.kind === 'no'
+      fields.confirm.kind === 'no'
         ? null
-        : form.confirm.kind === 'yes'
+        : fields.confirm.kind === 'yes'
           ? { kind: 'yes' }
-          : { kind: 'message', message: form.confirm.message },
-    icon: form.icon || null,
-    shortcut: form.shortcut || null,
+          : { kind: 'message', message: fields.confirm.message },
+    icon: fields.icon || null,
+    shortcut: fields.shortcut || null,
     enabled: true,
-    output: form.output,
-    timeout: form.timeout,
-    ai: form.ai,
+    output: fields.output,
+    timeout: fields.timeout,
+    ai: fields.ai,
     untrusted: false,
     resolved: runnable
       ? preview!.parts.map((part) => ('text' in part ? part.text : '')).join('')
