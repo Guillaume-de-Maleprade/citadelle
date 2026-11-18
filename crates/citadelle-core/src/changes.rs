@@ -125,10 +125,9 @@ pub(crate) fn list(folder: &Path) -> Vec<ConfigChange> {
                         || (!entry::same(&change.before, &change.after)
                             && change.matches_after(&text))
                 })
+                && commit(folder, &change).is_err()
             {
-                if commit(folder, &change).is_err() {
-                    recovered.push(change);
-                }
+                recovered.push(change);
             }
         }
     }

@@ -77,7 +77,10 @@ fn saving_an_older_form_does_not_review_a_newer_mcp_revision() {
             &[original.id],
         )
         .unwrap();
-    assert_eq!(store.pending_reviews(Some(&repo_path)), [updated.clone()]);
+    assert_eq!(
+        store.pending_reviews(Some(&repo_path)),
+        std::slice::from_ref(&updated)
+    );
 
     store
         .save_form_with_reviews(
@@ -85,7 +88,7 @@ fn saving_an_older_form_does_not_review_a_newer_mcp_revision() {
             &form("deploy", "Ship", "make ship"),
             false,
             Some(&repo_path),
-            &[updated.id.clone()],
+            std::slice::from_ref(&updated.id),
         )
         .unwrap();
     assert!(store.pending_reviews(Some(&repo_path)).is_empty());
