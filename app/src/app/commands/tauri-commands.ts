@@ -217,8 +217,13 @@ export class TauriCommands implements Commands {
     selection: Selection,
     values: InputValues,
     draft: ActionForm | null = null,
+    expectedCommand?: string,
+    confirmed = false,
+    expectedRevision?: string,
   ): Promise<RunStarted> {
-    return invoke<RunStarted>('start_run', { runId, place, id, selection, values, draft });
+    return invoke<RunStarted>('start_run', {
+      runId, place, id, selection, values, draft, expectedCommand, confirmed, expectedRevision,
+    });
   }
 
   actionFormView(
@@ -230,8 +235,13 @@ export class TauriCommands implements Commands {
     return invoke<FormView>('action_form_view', { form, isNew, toRepo, selection });
   }
 
-  saveActionForm(form: ActionForm, isNew: boolean, toRepo: boolean): Promise<void> {
-    return invoke<void>('save_action_form', { form, isNew, toRepo });
+  saveActionForm(
+    form: ActionForm,
+    isNew: boolean,
+    toRepo: boolean,
+    reviewRevisions: string[],
+  ): Promise<void> {
+    return invoke<void>('save_action_form', { form, isNew, toRepo, reviewRevisions });
   }
 
   disableAction(id: string): Promise<void> {

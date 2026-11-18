@@ -447,6 +447,9 @@ const TEST_LINES = 200;
                   </option>
                 </select>
               </label>
+              @if (!editor.toRepo() && editor.original()?.layer === 'repo') {
+                <span class="warn">The repo entry still takes precedence in this repo.</span>
+              }
             }
             <span class="grow"></span>
             @if (editor.error(); as error) {

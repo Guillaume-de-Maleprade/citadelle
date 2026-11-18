@@ -234,9 +234,8 @@ async fn action_detail(
     let repo = open.get().ok();
     let config = config.inner().clone();
     blocking(move || {
-        let mut detail = runs::inspect(action, repo.as_ref(), &selection);
-        detail.unreviewed = config.unreviewed().contains(&detail.action.id);
-        Ok(detail)
+        let detail = runs::inspect(action, repo.as_ref(), &selection);
+        Ok(marked(&config, vec![detail]).remove(0))
     })
     .await
 }
@@ -297,7 +296,15 @@ async fn place_actions(
 
 /// `actions` with their unreviewed marks (spec §32.2).
 fn marked(config: &Config, mut actions: Vec<PlacedAction>) -> Vec<PlacedAction> {
-    runs::mark_unreviewed(&mut actions, &config.unreviewed());
+    let revisions = config.pending_reviews();
+    let ids = revisions
+        .iter()
+        .map(|change| change.action.clone())
+        .collect();
+    runs::mark_unreviewed(&mut actions, &ids);
+    for placed in &mut actions {
+        placed.revision = runs::action_revision(&placed.action, &revisions);
+    }
     actions
 }
 
@@ -403,27 +410,52 @@ async fn start_run(
     selection: Selection,
     values: InputValues,
     draft: Option<ActionForm>,
+    expected_command: String,
+    confirmed: bool,
+    expected_revision: Option<String>,
     app: AppHandle,
     open: State<'_, OpenRepo>,
     config: State<'_, Config>,
     runs: State<'_, Runs>,
 ) -> Result<RunStarted, String> {
     let repo = open.get()?;
-    let action = find_action(&config, place, &id, draft.as_ref())?;
+    config.reload_actions();
+    let (action, revisions) = if let Some(form) = draft.as_ref() {
+        let action = editor::draft_action(&config, form)?;
+        if !confirmed && action.confirm.is_some() {
+            return Err("This action requires confirmation. Reopen it and try again.".to_owned());
+        }
+        (action, Vec::new())
+    } else {
+        let snapshot = config.run_action(place, &id)?;
+        let revision = runs::action_revision(&snapshot.action, &snapshot.pending);
+        if expected_revision.as_deref() != Some(revision.as_str()) {
+            return Err("The action changed. Reopen it and try again.".to_owned());
+        }
+        if !confirmed && (snapshot.action.confirm.is_some() || !snapshot.pending.is_empty()) {
+            return Err("This action requires confirmation. Reopen it and try again.".to_owned());
+        }
+        (snapshot.action, snapshot.reviewable)
+    };
     let runs = runs.inner().clone();
     let config = config.inner().clone();
     blocking(move || {
-        let started = runs.start(&app, run_id, &action, repo, &selection, &values)?;
-        if draft.is_some() {
-            // A Test runs the form, not the saved action: saving reviews it.
-            return Ok(started);
-        }
-        // The window only runs an unreviewed action from its confirm or input
-        // dialog, so this run reviewed it (spec §32.2).
-        match config.clear_unreviewed(&id) {
-            Ok(true) => config.emit_view(&app),
-            Ok(false) => {}
-            Err(error) => eprintln!("Unreviewed mark not cleared: {error}"),
+        let started = runs.start(
+            &app,
+            run_id,
+            &action,
+            repo,
+            &selection,
+            &values,
+            &expected_command,
+        )?;
+        if !revisions.is_empty() {
+            for revision in revisions {
+                if let Err(error) = config.store().review_revision(revision) {
+                    eprintln!("Unreviewed mark not cleared: {error}");
+                }
+            }
+            config.emit_view(&app);
         }
         Ok(started)
     })

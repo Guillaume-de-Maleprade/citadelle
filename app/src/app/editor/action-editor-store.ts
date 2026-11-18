@@ -21,6 +21,7 @@ interface Editing {
   isNew: boolean;
   /** The action as it was when the editor opened; `null` for a new one. */
   original: Action | null;
+  reviewRevisions: string[];
   form: ActionForm;
   /** The id was typed by hand: the label no longer fills it. */
   idTyped: boolean;
@@ -119,7 +120,11 @@ export class ActionEditorStore {
         if (!now) return this.close();
         if (this.undone && now !== original) {
           this.undone = false;
-          this.patch({ original: now, form: formOf(now) });
+          this.patch({
+            original: now,
+            form: formOf(now),
+            reviewRevisions: this.config.reviewRevisions()[now.id] ?? [],
+          });
         }
       });
     });
@@ -188,7 +193,12 @@ export class ActionEditorStore {
     this.saving.set(true);
     this.error.set(null);
     try {
-      await this.commands.saveActionForm(editing.form, editing.isNew, this.toRepo());
+      await this.commands.saveActionForm(
+        editing.form,
+        editing.isNew,
+        this.toRepo(),
+        editing.reviewRevisions,
+      );
       this.close();
     } catch (error) {
       this.error.set(String(error));
@@ -266,9 +276,10 @@ export class ActionEditorStore {
     this.editing.set({
       isNew: original === null,
       original,
+      reviewRevisions: original ? (this.config.reviewRevisions()[original.id] ?? []) : [],
       form,
       idTyped: false,
-      toRepo: original?.layer === 'repo',
+      toRepo: false,
       selection: copySelection(selection),
       tab: 'form',
       fromList: options.fromList ?? false,

@@ -128,18 +128,18 @@ describe('ActionEditorStore', () => {
     expect(editor.error()).toBe('action "ship" is already in the user file');
   });
 
-  it('edits an action in the file holding it, its id fixed', async () => {
+  it('defaults a repo action edit to the user file and keeps its id fixed', async () => {
     editor.openEdit('lint', COMMIT);
     await settle();
 
     expect(editor.title()).toBe('Edit action');
     expect(editor.form()?.command).toBe('npm run lint');
-    expect(editor.toRepo()).toBe(true);
+    expect(editor.toRepo()).toBe(false);
     editor.setId('other');
     expect(editor.form()?.id).toBe('lint');
 
     await editor.save();
-    expect(mock.savedForms[0]).toMatchObject({ isNew: false, toRepo: true });
+    expect(mock.savedForms[0]).toMatchObject({ isNew: false, toRepo: false });
   });
 
   it('saves an edited built-in as an override in the user file', async () => {

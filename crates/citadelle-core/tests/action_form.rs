@@ -35,6 +35,67 @@ fn form(id: &str, label: &str, command: &str) -> ActionForm {
 }
 
 #[test]
+fn saving_an_older_form_does_not_review_a_newer_mcp_revision() {
+    use citadelle_core::{FieldChange, RepoFile};
+
+    let (folder, store) = store();
+    let repo_path = folder.path().join(".citadelle.toml");
+    let repo = Target::Repo(RepoFile {
+        path: repo_path.clone(),
+        trust_key: "repo".into(),
+    });
+    let original = store
+        .add(
+            &repo,
+            Writer::Mcp,
+            "[[action]]\nid = \"deploy\"\nlabel = \"Deploy\"\ncommand = \"make deploy\"\n",
+        )
+        .unwrap()
+        .change
+        .unwrap();
+    let updated = store
+        .update(
+            &repo,
+            Writer::Mcp,
+            "deploy",
+            &[FieldChange::Set {
+                field: "command".into(),
+                value: "\"make ship\"".into(),
+            }],
+        )
+        .unwrap()
+        .change
+        .unwrap();
+    let old_form = form("deploy", "Deploy", "make deploy");
+
+    store
+        .save_form_with_reviews(
+            &Target::User,
+            &old_form,
+            false,
+            Some(&repo_path),
+            &[original.id],
+        )
+        .unwrap();
+    assert_eq!(store.pending_reviews(Some(&repo_path)), [updated.clone()]);
+
+    store
+        .save_form_with_reviews(
+            &repo,
+            &form("deploy", "Ship", "make ship"),
+            false,
+            Some(&repo_path),
+            &[updated.id.clone()],
+        )
+        .unwrap();
+    assert!(store.pending_reviews(Some(&repo_path)).is_empty());
+    assert_eq!(
+        store.changes(Some("deploy"))[0].reviews.as_deref(),
+        Some(updated.id.as_str())
+    );
+}
+
+#[test]
 fn saving_a_new_action_writes_only_the_fields_it_sets_and_records_a_form_change() {
     let (folder, store) = store();
     let mut new = form("deploy", "Deploy", "make deploy ${head}");

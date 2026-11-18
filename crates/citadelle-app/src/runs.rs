@@ -37,6 +37,17 @@ pub struct PlacedAction {
     /// Its latest config change came over MCP: the first click shows the
     /// confirm dialog (spec §32.2).
     pub unreviewed: bool,
+    pub revision: String,
+}
+
+pub fn action_revision(action: &Action, revisions: &[citadelle_core::ConfigChange]) -> String {
+    let ids: Vec<_> = revisions
+        .iter()
+        .filter(|change| change.action == action.id)
+        .map(|change| &change.id)
+        .collect();
+    let bytes = serde_json::to_vec(&(action, ids)).expect("Action serializes to JSON");
+    citadelle_core::hash_repo_file(&bytes)
 }
 
 /// Marks the actions whose id is in `unreviewed` (spec §32.2).
@@ -99,6 +110,7 @@ pub fn inspect(action: Action, repo: Option<&Repo>, selection: &Selection) -> Pl
         resolved,
         greyed,
         unreviewed: false,
+        revision: String::new(),
     }
 }
 
@@ -133,6 +145,7 @@ pub fn placed(
                 resolved,
                 greyed,
                 unreviewed: false,
+                revision: String::new(),
             }
         })
         .collect()
@@ -181,6 +194,7 @@ pub struct Runs(Arc<Mutex<Option<Active>>>);
 impl Runs {
     /// Starts `action` on `repo` for `selection`, its inputs filled from
     /// `values`, as run `run_id`.
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         &self,
         app: &AppHandle,
@@ -189,6 +203,7 @@ impl Runs {
         repo: Repo,
         selection: &Selection,
         values: &InputValues,
+        expected_command: &str,
     ) -> Result<RunStarted, String> {
         let active = self.0.lock().unwrap();
         if let Some(active) = active.as_ref() {
@@ -196,6 +211,11 @@ impl Runs {
         }
         let head = repo.head().map_err(|error| error.to_string())?;
         let command = resolve_action(action, &repo, head.as_deref(), selection, values)?;
+        if command != expected_command {
+            return Err(
+                "The resolved command changed. Reopen the action and try again.".to_owned(),
+            );
+        }
         let spec = RunSpec {
             command,
             dir: repo.root.clone().into(),

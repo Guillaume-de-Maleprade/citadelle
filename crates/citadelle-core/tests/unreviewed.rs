@@ -89,7 +89,7 @@ fn a_review_itself_cannot_be_undone() {
 }
 
 #[test]
-fn saving_from_the_editor_clears_the_mark_even_when_nothing_changed() {
+fn a_form_no_op_without_a_captured_revision_keeps_the_mark() {
     let (_folder, store) = store();
     store.add(&Target::User, Writer::Mcp, DEPLOY).unwrap();
 
@@ -102,12 +102,12 @@ fn saving_from_the_editor_clears_the_mark_even_when_nothing_changed() {
         )
         .unwrap();
 
-    assert!(!store.unreviewed("deploy"));
-    assert_eq!(written.change.unwrap().writer, Writer::Review);
+    assert!(store.unreviewed("deploy"));
+    assert!(written.change.is_none());
 }
 
 #[test]
-fn a_change_from_the_editor_clears_the_mark_and_a_cli_no_op_does_not() {
+fn a_form_write_supersedes_an_mcp_write_and_a_cli_no_op_does_not() {
     let (_folder, store) = store();
     store.add(&Target::User, Writer::Mcp, DEPLOY).unwrap();
     store
@@ -129,6 +129,89 @@ fn a_change_from_the_editor_clears_the_mark_and_a_cli_no_op_does_not() {
         )
         .unwrap();
     assert!(!store.unreviewed("deploy"));
+    assert_eq!(store.changes(Some("deploy"))[0].writer, Writer::Form);
+}
+
+#[test]
+fn a_review_of_an_old_revision_leaves_the_new_revision_pending() {
+    let (_folder, store) = store();
+    let old = store
+        .add(&Target::User, Writer::Mcp, DEPLOY)
+        .unwrap()
+        .change
+        .unwrap();
+    let new = store
+        .update(
+            &Target::User,
+            Writer::Mcp,
+            "deploy",
+            &[set("label", "\"Ship\"")],
+        )
+        .unwrap()
+        .change
+        .unwrap();
+
+    store.review_revision(old).unwrap();
+
+    assert_eq!(store.pending_reviews(None), [new]);
+}
+
+#[test]
+fn history_recovers_an_mcp_write_interrupted_after_replacing_the_config() {
+    let (folder, store) = store();
+    let change = store
+        .add(&Target::User, Writer::Mcp, DEPLOY)
+        .unwrap()
+        .change
+        .unwrap();
+    let history = folder.path().join("changes");
+    let committed = history.join(format!("{}.json", change.id));
+    let pending = history.join(format!("{}.pending", change.id));
+    fs::rename(&committed, &pending).unwrap();
+    fs::write(
+        folder.path().join("config.toml"),
+        format!("{DEPLOY}\n[[action]]\nid = \"lint\"\nlabel = \"Lint\"\ncommand = \"make lint\"\n"),
+    )
+    .unwrap();
+
+    assert_eq!(store.pending_reviews(None), [change]);
+    assert!(committed.is_file());
+    assert!(!pending.exists());
+}
+
+#[test]
+fn undoing_the_latest_edit_enables_undo_of_the_previous_edit() {
+    let (_folder, store) = store();
+    let created = store
+        .add(&Target::User, Writer::Cli, DEPLOY)
+        .unwrap()
+        .change
+        .unwrap();
+    let updated = store
+        .update(
+            &Target::User,
+            Writer::Cli,
+            "deploy",
+            &[set("label", "\"Ship\"")],
+        )
+        .unwrap()
+        .change
+        .unwrap();
+
+    store.undo(&updated.id, Writer::Form).unwrap();
+    assert!(
+        store
+            .history("deploy")
+            .iter()
+            .any(|entry| entry.change.id == created.id && entry.undoable)
+    );
+    assert!(
+        store
+            .undo(&created.id, Writer::Form)
+            .unwrap()
+            .action
+            .is_none()
+    );
 }
 
 #[test]

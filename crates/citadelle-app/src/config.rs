@@ -47,6 +47,8 @@ pub struct ConfigView {
     pub repo_file: Option<RepoFileView>,
     /// The ids of the unreviewed actions, from the change history (spec §32.2).
     pub unreviewed: Vec<String>,
+    /// Reviewable MCP revisions represented by the actions in this view.
+    pub review_revisions: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 /// The repo file in effect: its trust, for the banner and the greyed actions.
@@ -78,6 +80,7 @@ struct RepoVersion {
 struct Inner {
     set: ConfigSet,
     user_path: PathBuf,
+    user_content: Option<String>,
     repo_path: Option<PathBuf>,
     repo_watcher: Option<Debouncer<RecommendedWatcher>>,
     /// `state.json`, where trust history lives (spec §5.1).
@@ -86,6 +89,12 @@ struct Inner {
     common_dir: String,
     trust: TrustHistory,
     repo_version: Option<RepoVersion>,
+}
+
+pub struct RunAction {
+    pub action: Action,
+    pub pending: Vec<citadelle_core::ConfigChange>,
+    pub reviewable: Vec<citadelle_core::ConfigChange>,
 }
 
 /// The config of the window, shared with the watcher threads.
@@ -134,6 +143,7 @@ impl Config {
             store,
             inner: Arc::new(Mutex::new(Inner {
                 set: ConfigSet::new(),
+                user_content: None,
                 user_path,
                 repo_path: None,
                 repo_watcher: None,
@@ -197,13 +207,30 @@ impl Config {
                 hash: version.hash.clone(),
                 action_count: file.actions.len(),
             });
+        let pending = self.pending_reviews_at(inner.repo_path.as_deref());
+        let mut review_revisions = std::collections::BTreeMap::<String, Vec<String>>::new();
+        for change in pending
+            .iter()
+            .filter(|change| shown_revision(&inner, change))
+        {
+            review_revisions
+                .entry(change.action.clone())
+                .or_default()
+                .push(change.id.clone());
+        }
         ConfigView {
             settings: inner.set.settings(),
             actions: inner.set.actions(),
             errors,
             warnings: inner.set.warnings(),
             repo_file,
-            unreviewed: self.unreviewed().into_iter().collect(),
+            unreviewed: pending
+                .into_iter()
+                .map(|change| change.action)
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect(),
+            review_revisions,
         }
     }
 
@@ -243,18 +270,65 @@ impl Config {
         self.target(layer == Layer::Repo)
     }
 
-    /// The ids of the unreviewed actions (spec §32.2).
-    pub fn unreviewed(&self) -> BTreeSet<String> {
-        self.store.unreviewed_actions()
+    fn pending_reviews_at(&self, repo: Option<&Path>) -> Vec<citadelle_core::ConfigChange> {
+        self.store.pending_reviews(repo)
+    }
+
+    pub fn pending_reviews(&self) -> Vec<citadelle_core::ConfigChange> {
+        self.pending_reviews_at(self.repo_path().as_deref())
+    }
+
+    pub fn run_action(&self, place: Option<Place>, id: &str) -> Result<RunAction, String> {
+        let inner = self.inner.lock().unwrap();
+        let action = actions_for(&inner, place)
+            .into_iter()
+            .find(|action| action.id == id)
+            .ok_or_else(|| format!("No action \"{id}\" in this place"))?;
+        if action.untrusted {
+            return Err(crate::runs::NOT_TRUSTED.to_owned());
+        }
+        let pending: Vec<_> = self
+            .pending_reviews_at(inner.repo_path.as_deref())
+            .into_iter()
+            .filter(|change| change.action == id)
+            .collect();
+        let reviewable = pending
+            .iter()
+            .filter(|change| shown_revision(&inner, change))
+            .cloned()
+            .collect();
+        Ok(RunAction {
+            action,
+            pending,
+            reviewable,
+        })
+    }
+
+    pub fn repo_path(&self) -> Option<PathBuf> {
+        self.inner.lock().unwrap().repo_path.clone()
+    }
+
+    pub fn action_history(&self, id: &str) -> Vec<citadelle_core::HistoryEntry> {
+        let path = self.inner.lock().unwrap().repo_path.clone();
+        self.store.history_in(id, path.as_deref())
     }
 
     /// Records that the window reviewed action `id`, run from the confirm
     /// dialog (spec §32.2). `true` when it was unreviewed.
+    #[cfg(test)]
     pub fn clear_unreviewed(&self, id: &str) -> Result<bool, String> {
-        self.store
-            .review(id)
-            .map(|change| change.is_some())
-            .map_err(|error| error.to_string())
+        let mut cleared = false;
+        for revision in self
+            .pending_reviews_at(self.repo_path().as_deref())
+            .into_iter()
+            .filter(|change| change.action == id)
+        {
+            self.store
+                .review_revision(revision)
+                .map_err(|error| error.to_string())?;
+            cleared = true;
+        }
+        Ok(cleared)
     }
 
     /// The trust review of the repo file in effect, diffed against the latest
@@ -325,21 +399,7 @@ impl Config {
 
     /// `None` is the shortcut launch path, including actions with no place.
     pub fn actions_for(&self, place: Option<Place>) -> Vec<Action> {
-        if let Some(place) = place {
-            return self.actions_in(place);
-        }
-        let inner = self.inner.lock().unwrap();
-        inner
-            .set
-            .actions()
-            .into_iter()
-            .filter(|action| {
-                !action.untrusted
-                    && action.enabled
-                    && (!action.ai || inner.set.settings().ai_actions)
-            })
-            .filter(|action| action.shortcut.is_some())
-            .collect()
+        actions_for(&self.inner.lock().unwrap(), place)
     }
 
     pub fn save_ai_actions(&self, enabled: bool) -> Result<(), String> {
@@ -373,13 +433,16 @@ impl Config {
         if let Some(bytes) = read(&path) {
             let name = path.display().to_string();
             let text = bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-            let _ = self
-                .inner
-                .lock()
-                .unwrap()
-                .set
-                .load_user(&name, text.as_deref());
+            let mut inner = self.inner.lock().unwrap();
+            if inner.set.load_user(&name, text.as_deref()).is_ok() {
+                inner.user_content = text;
+            }
         }
+    }
+
+    pub fn reload_actions(&self) {
+        self.reload_user();
+        self.reload_repo();
     }
 
     fn reload_repo(&self) {
@@ -445,6 +508,45 @@ mod tests;
 
 /// The file's raw bytes, `Some(None)` when it doesn't exist, or `None` when
 /// it can't be read right now (held by another program): the reload is skipped.
+fn actions_for(inner: &Inner, place: Option<Place>) -> Vec<Action> {
+    if let Some(place) = place {
+        return inner.set.actions_in(place);
+    }
+    inner
+        .set
+        .actions()
+        .into_iter()
+        .filter(|action| {
+            !action.untrusted
+                && action.enabled
+                && (!action.ai || inner.set.settings().ai_actions)
+                && action.shortcut.is_some()
+        })
+        .collect()
+}
+
+fn shown_revision(inner: &Inner, change: &citadelle_core::ConfigChange) -> bool {
+    let repo = inner
+        .repo_version
+        .as_ref()
+        .map(|version| version.content.as_str());
+    let repo_trusted = inner.set.repo_trust() == Some(Trust::Trusted);
+    if change.file == "user" {
+        return inner
+            .user_content
+            .as_deref()
+            .is_some_and(|text| change.matches_after(text))
+            && !(repo_trusted && repo.is_some_and(|text| change.masked_by(text)));
+    }
+    let repo_action_is_shown = repo_trusted
+        || inner
+            .set
+            .actions()
+            .iter()
+            .any(|action| action.id == change.action && action.layer == Layer::Repo);
+    repo_action_is_shown && repo.is_some_and(|text| change.matches_after(text))
+}
+
 fn read(path: &Path) -> Option<Option<Vec<u8>>> {
     for attempt in 0..5 {
         match fs::read(path) {

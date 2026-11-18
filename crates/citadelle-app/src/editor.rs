@@ -78,6 +78,7 @@ pub async fn save_action_form(
     form: ActionForm,
     is_new: bool,
     to_repo: bool,
+    review_revisions: Vec<String>,
     app: AppHandle,
     config: State<'_, Config>,
 ) -> Result<(), String> {
@@ -86,9 +87,14 @@ pub async fn save_action_form(
         let target = config.target(to_repo)?;
         config
             .store()
-            .save_form(&target, &form, is_new)
+            .save_form_with_reviews(
+                &target,
+                &form,
+                is_new,
+                config.repo_path().as_deref(),
+                &review_revisions,
+            )
             .map_err(|error| error.to_string())?;
-        // A save that changed nothing still clears the unreviewed mark.
         config.emit_view(&app);
         Ok(())
     })
@@ -138,7 +144,7 @@ pub async fn action_history(
     config: State<'_, Config>,
 ) -> Result<Vec<HistoryEntry>, String> {
     let config = config.inner().clone();
-    blocking(move || Ok(config.store().history(&id))).await
+    blocking(move || Ok(config.action_history(&id))).await
 }
 
 #[tauri::command]

@@ -23,7 +23,7 @@ use crate::set::ConfigSet;
 use crate::state::user_folder;
 use crate::trust::{Trust, hash_repo_file, load_trust_history, update_trust_history};
 
-const USER_FILE_NAME: &str = "config.toml";
+pub(crate) const USER_FILE_NAME: &str = "config.toml";
 const STATE_FILE_NAME: &str = "state.json";
 const CHANGES_FOLDER: &str = "changes";
 
@@ -308,13 +308,28 @@ impl ConfigStore {
             return self.add(target, Writer::Form, &form_block(form));
         }
         let Some(action) = self.effective(target, &form.id) else {
-            return Err(WriteError::Refused(format!(
-                "No action \"{}\" in {} or the layers below it",
-                form.id,
-                self.file_name(target)
-            )));
+            return self.add(target, Writer::Form, &form_block(form));
         };
         self.update(target, Writer::Form, &form.id, &form_changes(&action, form))
+    }
+
+    /// Reviews only the revisions captured when this form was populated.
+    pub fn save_form_with_reviews(
+        &self,
+        target: &Target,
+        form: &ActionForm,
+        is_new: bool,
+        repo_path: Option<&std::path::Path>,
+        review_ids: &[String],
+    ) -> Result<Written, WriteError> {
+        let revisions = self.pending_reviews(repo_path);
+        let written = self.save_form(target, form, is_new)?;
+        for revision in revisions {
+            if revision.action == form.id && review_ids.contains(&revision.id) {
+                self.review_revision(revision)?;
+            }
+        }
+        Ok(written)
     }
 
     /// The target file's `[[action]]` entries as TOML, comments kept.
@@ -400,16 +415,43 @@ impl ConfigStore {
     /// newest first: each with the fields it changed, and whether Undo
     /// works on it (its file's newest change to the action, not a review).
     pub fn history(&self, action: &str) -> Vec<HistoryEntry> {
-        let changes = self.changes(Some(action));
+        Self::history_entries(self.changes(Some(action)))
+    }
+
+    pub fn history_in(
+        &self,
+        action: &str,
+        repo_path: Option<&std::path::Path>,
+    ) -> Vec<HistoryEntry> {
+        let repo_file = repo_path.map(|path| display_name(path, Layer::Repo));
+        Self::history_entries(
+            self.changes(Some(action))
+                .into_iter()
+                .filter(|change| {
+                    change.file == USER_FILE || repo_file.as_deref() == Some(&change.file)
+                })
+                .collect(),
+        )
+    }
+
+    fn history_entries(changes: Vec<ConfigChange>) -> Vec<HistoryEntry> {
+        let undone: BTreeSet<_> = changes
+            .iter()
+            .filter_map(|change| change.undoes.as_deref())
+            .collect();
         changes
             .iter()
             .map(|change| HistoryEntry {
                 fields: field_diffs(&change.before, &change.after),
                 undoable: change.writer != Writer::Review
+                    && change.undoes.is_none()
+                    && !undone.contains(change.id.as_str())
                     && !changes.iter().any(|other| {
                         other.id > change.id
                             && other.file == change.file
                             && other.writer != Writer::Review
+                            && other.undoes.is_none()
+                            && !undone.contains(other.id.as_str())
                     }),
                 change: change.clone(),
             })
@@ -447,6 +489,10 @@ impl ConfigStore {
         else {
             return Ok(None);
         };
+        self.record_review(latest).map(Some)
+    }
+
+    fn record_review(&self, latest: ConfigChange) -> Result<ConfigChange, WriteError> {
         let change = changes::record(
             &self.changes_folder(),
             ConfigChange {
@@ -455,11 +501,40 @@ impl ConfigStore {
                 writer: Writer::Review,
                 before: latest.after.clone(),
                 undoes: None,
+                reviews: Some(latest.id.clone()),
+                pending_hash: None,
                 ..latest
             },
         )
         .map_err(|error| WriteError::Refused(format!("Review not recorded: {error}")))?;
-        Ok(Some(change))
+        Ok(change)
+    }
+
+    pub fn pending_reviews(&self, repo_path: Option<&std::path::Path>) -> Vec<ConfigChange> {
+        let repo_file = repo_path.map(|path| display_name(path, Layer::Repo));
+        let mut seen = BTreeSet::new();
+        let mut reviewed = BTreeSet::new();
+        let mut pending = Vec::new();
+        for change in self.changes(None) {
+            if change.file != USER_FILE && repo_file.as_deref() != Some(&change.file) {
+                continue;
+            }
+            if let Some(revision) = change.reviews {
+                reviewed.insert(revision);
+                continue;
+            }
+            if seen.insert((change.file.clone(), change.action.clone()))
+                && change.writer == Writer::Mcp
+                && !reviewed.contains(&change.id)
+            {
+                pending.push(change);
+            }
+        }
+        pending
+    }
+
+    pub fn review_revision(&self, revision: ConfigChange) -> Result<(), WriteError> {
+        self.record_review(revision).map(|_| ())
     }
 
     /// Puts the change's action back to its entry before the change (removing
@@ -474,6 +549,15 @@ impl ConfigStore {
             )));
         };
         let action = change.action.clone();
+        let undone: BTreeSet<_> = all
+            .iter()
+            .filter_map(|change| change.undoes.as_deref())
+            .collect();
+        if change.undoes.is_some() || undone.contains(change_id) {
+            return Err(WriteError::Refused(format!(
+                "Change {change_id} is already undone or records an undo"
+            )));
+        }
         if change.writer == Writer::Review {
             return Err(WriteError::Refused(format!(
                 "change {change_id} is a review of action \"{action}\"; \
@@ -486,6 +570,8 @@ impl ConfigStore {
                 && other.file == change.file
                 && other.action == action
                 && other.writer != Writer::Review
+                && other.undoes.is_none()
+                && !undone.contains(other.id.as_str())
         }) {
             return Err(WriteError::Refused(format!(
                 "action \"{action}\" changed since {}: undo {} first",
@@ -544,28 +630,23 @@ impl ConfigStore {
             let after = entry::text_of(document, id);
             Ok::<_, WriteError>((before, after))
         })?;
+        // Recover any interrupted write before replacing the config again.
+        let _ = changes::list(&self.changes_folder());
         let file = display_name(&path, layer);
         let (before, after) = &prepared.value;
         if prepared.before == prepared.after {
             drop(prepared);
-            // Saving in the editor reviews the action even when nothing
-            // changed (spec §32.2).
-            let change = match writer {
-                Writer::Form => self.review(id)?,
-                _ => None,
-            };
             return Ok(Written {
                 action: self.effective(target, id),
                 file,
-                change,
+                change: None,
             });
         }
 
         if let Target::Repo(repo) = target {
             self.keep_trust(repo, &prepared.before, &prepared.after)?;
         }
-        prepared.write()?;
-        let change = changes::record(
+        let mut change = changes::record(
             &self.changes_folder(),
             ConfigChange {
                 id: String::new(),
@@ -583,13 +664,25 @@ impl ConfigStore {
                 before: before.clone(),
                 after: after.clone(),
                 undoes: undoes.map(str::to_owned),
+                reviews: None,
+                pending_hash: Some(hash_repo_file(prepared.after.as_bytes())),
             },
         )
         .map_err(|error| {
             WriteError::Refused(format!(
-                "{file} was saved, but its config change was not recorded: {error}"
+                "{file} was not saved because its config change could not be prepared: {error}"
             ))
         })?;
+        if let Err(error) = prepared.write() {
+            changes::cancel(&self.changes_folder(), &change);
+            return Err(error.into());
+        }
+        changes::commit(&self.changes_folder(), &change).map_err(|error| {
+            WriteError::Refused(format!(
+                "{file} was saved, but its history is pending: {error}"
+            ))
+        })?;
+        change.pending_hash = None;
         drop(prepared);
         Ok(Written {
             action: self.effective(target, id),

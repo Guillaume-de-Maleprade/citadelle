@@ -65,11 +65,13 @@ impl Loaded {
     }
 
     pub fn listed(&self, store: &ConfigStore) -> Vec<Listed> {
+        let repo_path = self.files.get(1).map(|file| Path::new(&file.file));
+        let pending = store.pending_reviews(repo_path);
         self.set
             .actions()
             .into_iter()
             .map(|action| Listed {
-                unreviewed: store.unreviewed(&action.id),
+                unreviewed: pending.iter().any(|change| change.action == action.id),
                 action,
             })
             .collect()

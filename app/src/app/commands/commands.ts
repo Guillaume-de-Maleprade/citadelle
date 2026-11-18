@@ -285,6 +285,7 @@ export type Selection =
 
 /** An action as a place shows it for the current selection (Rust: `PlacedAction`). */
 export interface PlacedAction extends Action {
+  revision?: string;
   /** The resolved command, when it can run for the selection. */
   resolved: string | null;
   /** Why it can't (spec §6.5), apart from another run going. */
@@ -343,6 +344,7 @@ export interface ConfigFileError {
 
 /** The config as the backend has it after every load (Rust: `ConfigView`). */
 export interface ConfigView {
+  reviewRevisions?: Record<string, string[]>;
   settings: Settings;
   actions: Action[];
   errors: ConfigFileError[];
@@ -586,6 +588,9 @@ export abstract class Commands {
     selection: Selection,
     values: InputValues,
     draft?: ActionForm | null,
+    expectedCommand?: string,
+    confirmed?: boolean,
+    expectedRevision?: string,
   ): Promise<RunStarted>;
   /** The editor's live check and preview of `form` for `selection` (spec §33.2). */
   abstract actionFormView(
@@ -595,7 +600,12 @@ export abstract class Commands {
     selection: Selection,
   ): Promise<FormView>;
   /** Saves the editor's form with writer `form`; rejects with the refusal. */
-  abstract saveActionForm(form: ActionForm, isNew: boolean, toRepo: boolean): Promise<void>;
+  abstract saveActionForm(
+    form: ActionForm,
+    isNew: boolean,
+    toRepo: boolean,
+    reviewRevisions: string[],
+  ): Promise<void>;
   /** Writes `enabled = false` to the file holding the action (spec §33.4). */
   abstract disableAction(id: string): Promise<void>;
   /** Removes a built-in's override from the user file. */
