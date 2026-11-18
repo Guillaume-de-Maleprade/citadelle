@@ -302,7 +302,7 @@ fn marks_change_only_when_the_watcher_reloads() {
 
     // Nothing reads the history or the files outside the watcher's reload.
     assert!(config.view().unreviewed.is_empty());
-    assert!(config.pending_reviews().is_empty());
+    assert!(config.unreviewed_changes().is_empty());
     config.reload();
     assert_eq!(config.view().unreviewed, ["deploy"]);
     assert!(config.view().actions.iter().any(|a| a.id == "deploy"));
@@ -329,12 +329,12 @@ fn a_run_reviews_the_change_behind_the_mark_even_after_a_hand_edit() {
     let view = config.view();
     assert_eq!(view.unreviewed, ["deploy"]);
     assert_eq!(
-        view.review_revisions["deploy"],
+        view.unreviewed_changes["deploy"],
         std::slice::from_ref(&agent.id)
     );
     let run = config.run_action(Some(Place::Toolbar), "deploy").unwrap();
     assert_eq!(run.action.command, "echo by hand");
-    assert_eq!(run.pending, [agent]);
+    assert_eq!(run.unreviewed, [agent]);
 }
 
 #[test]
@@ -360,8 +360,8 @@ fn a_masked_user_change_is_marked_and_reviewed_by_a_run() {
 
     let view = config.view();
     assert_eq!(view.unreviewed, ["deploy"]);
-    assert!(view.review_revisions.contains_key("deploy"));
+    assert!(view.unreviewed_changes.contains_key("deploy"));
     let run = config.run_action(Some(Place::Toolbar), "deploy").unwrap();
     assert_eq!(run.action.command, "echo repo deploy");
-    assert_eq!(run.pending, [agent], "the run clears the mark it shows");
+    assert_eq!(run.unreviewed, [agent], "the run clears the mark it shows");
 }

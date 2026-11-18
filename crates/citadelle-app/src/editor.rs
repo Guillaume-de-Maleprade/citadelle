@@ -4,8 +4,8 @@
 //! watcher brings the new config back.
 
 use citadelle_core::{
-    Action, ActionForm, Context, FormCheck, HistoryEntry, InputValue, Preview, Selection, Writer,
-    fill_inputs, preview,
+    Action, ConfigChangeView, Context, EditorCheck, EditorFields, InputValue, Preview, Selection,
+    Writer, fill_inputs, preview,
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -14,49 +14,58 @@ use tauri::State;
 use crate::config::Config;
 use crate::{OpenRepo, blocking};
 
-/// What the editor shows about its form as it is typed.
+/// What the editor shows about its fields as they are typed.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct FormView {
+pub struct EditorView {
     #[serde(flatten)]
-    pub check: FormCheck,
+    pub check: EditorCheck,
     /// The command for the selection the editor opened on; `None` without
     /// an open repo.
     pub preview: Option<Preview>,
 }
 
-/// The action a Test runs: the form as it would save to the file Save to
+/// The action a Test runs: the fields as they would save to the file Save to
 /// picks (the repo file when `to_repo`), or why it can't.
-pub fn draft_action(config: &Config, form: &ActionForm, to_repo: bool) -> Result<Action, String> {
-    config.store().form_action(&config.target(to_repo)?, form)
+pub fn draft_action(
+    config: &Config,
+    fields: &EditorFields,
+    to_repo: bool,
+) -> Result<Action, String> {
+    config
+        .store()
+        .action_from_fields(&config.target(to_repo)?, fields)
 }
 
 #[tauri::command]
-pub async fn action_form_view(
-    form: ActionForm,
+pub async fn editor_view(
+    fields: EditorFields,
     is_new: bool,
     to_repo: bool,
     selection: Selection,
     open: State<'_, OpenRepo>,
     config: State<'_, Config>,
-) -> Result<FormView, String> {
+) -> Result<EditorView, String> {
     let repo = open.get().ok();
     let config = config.inner().clone();
     blocking(move || {
         let target = config.target(to_repo)?;
         let existing = config.view().actions;
-        let check = config.store().check_form(&target, &form, is_new, &existing);
+        let check = config
+            .store()
+            .check_editor_fields(&target, &fields, is_new, &existing);
         let preview = repo.map(|repo| {
             let head = repo.head().ok().flatten();
-            // Inputs take their defaults; a form that doesn't load yet
-            // previews its command as typed.
-            let (command, multi, inputs) = match config.store().form_action(&target, &form) {
+            // Inputs take their defaults; fields that don't load yet
+            // preview their command as typed.
+            let (command, multi, inputs) = match config.store().action_from_fields(&target, &fields)
+            {
                 Ok(action) => (
                     action.command,
                     action.multi,
                     fill_inputs(&action.inputs, &BTreeMap::<String, InputValue>::new()),
                 ),
-                Err(_) => (form.command.clone(), form.multi, Vec::new()),
+                Err(_) => (fields.command.clone(), fields.multi, Vec::new()),
             };
             preview(
                 &command,
@@ -69,17 +78,17 @@ pub async fn action_form_view(
                 },
             )
         });
-        Ok(FormView { check, preview })
+        Ok(EditorView { check, preview })
     })
     .await
 }
 
 #[tauri::command]
-pub async fn save_action_form(
-    form: ActionForm,
+pub async fn save_editor_fields(
+    fields: EditorFields,
     is_new: bool,
     to_repo: bool,
-    review_revisions: Vec<String>,
+    unreviewed_changes: Vec<String>,
     config: State<'_, Config>,
 ) -> Result<(), String> {
     let config = config.inner().clone();
@@ -87,12 +96,12 @@ pub async fn save_action_form(
         let target = config.target(to_repo)?;
         config
             .store()
-            .save_form_with_reviews(
+            .save_editor_fields_with_reviews(
                 &target,
-                &form,
+                &fields,
                 is_new,
                 config.repo_path().as_deref(),
-                &review_revisions,
+                &unreviewed_changes,
             )
             .map_err(|error| error.to_string())?;
         Ok(())
@@ -131,7 +140,7 @@ pub async fn reset_action(id: String, config: State<'_, Config>) -> Result<(), S
 pub async fn action_history(
     id: String,
     config: State<'_, Config>,
-) -> Result<Vec<HistoryEntry>, String> {
+) -> Result<Vec<ConfigChangeView>, String> {
     let config = config.inner().clone();
     blocking(move || Ok(config.action_history(&id))).await
 }
@@ -142,7 +151,7 @@ pub async fn undo_change(change_id: String, config: State<'_, Config>) -> Result
     blocking(move || {
         config
             .store()
-            .undo(&change_id, Writer::Form)
+            .undo(&change_id, Writer::Editor)
             .map_err(|error| error.to_string())?;
         Ok(())
     })

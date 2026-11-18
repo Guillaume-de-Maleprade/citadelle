@@ -1,10 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { HistoryEntry, Selection } from '../commands/commands';
+import { ConfigChangeView, Selection } from '../commands/commands';
 import {
   MockCommands,
   configView,
-  formView,
+  editorViewWith,
   placedAction,
   provideMockCommands,
 } from '../commands/mock-commands';
@@ -17,7 +17,7 @@ const REPO = { root: 'C:/code/app', gitDir: 'C:/code/app/.git', commonDir: 'C:/c
 const COMMIT: Selection = { kind: 'commits', shas: ['abc'] };
 const DEPLOY = placedAction({ id: 'deploy', layer: 'user', label: 'Deploy', command: 'make' });
 
-function change(id: string, writer: HistoryEntry['writer']): HistoryEntry {
+function change(id: string, writer: ConfigChangeView['writer']): ConfigChangeView {
   return {
     id,
     time: '2026-11-17T10:00:00.000Z',
@@ -61,8 +61,8 @@ describe('ActionEditor', () => {
   });
 
   it('shows each check error next to its field and the rest at the end', async () => {
-    mock.formView = () =>
-      formView({ errors: { label: 'A label is required', icon: 'unknown icon', form: 'Broken' } });
+    mock.answerEditorView = () =>
+      editorViewWith({ errors: { label: 'A label is required', icon: 'unknown icon', form: 'Broken' } });
     editor.openEdit('deploy', COMMIT);
     await settle();
 

@@ -19,7 +19,7 @@ export class ConfigStore {
 
   readonly theme = this.themes.theme;
   readonly actions = computed(() => this.view()?.actions ?? []);
-  readonly reviewRevisions = computed(() => this.view()?.reviewRevisions ?? {});
+  readonly unreviewedChanges = computed(() => this.view()?.unreviewedChanges ?? {});
   readonly aiActions = computed(() => this.view()?.settings.aiActions ?? false);
   readonly warnings = computed(() => this.view()?.warnings ?? []);
   /** The ids of the unreviewed actions (spec §32.2). */

@@ -12,7 +12,7 @@ mod window;
 
 use std::sync::{Arc, Mutex};
 
-use citadelle_core::{Action, ActionForm, Layout, Place, RecentRepo, Selection, Theme, Trust};
+use citadelle_core::{Action, EditorFields, Layout, Place, RecentRepo, Selection, Theme, Trust};
 use citadelle_git::{
     Commit, CommitDetails, HeadState, HistoryScope, HunkPick, Operation, OperationStep, Repo,
     WorkingDirChanges, WorkingDirCounts,
@@ -296,14 +296,14 @@ async fn place_actions(
 
 /// `actions` with their unreviewed marks (spec §32.2).
 fn marked(config: &Config, mut actions: Vec<PlacedAction>) -> Vec<PlacedAction> {
-    let revisions = config.pending_reviews();
-    let ids = revisions
+    let unreviewed = config.unreviewed_changes();
+    let ids = unreviewed
         .iter()
         .map(|change| change.action.clone())
         .collect();
     runs::mark_unreviewed(&mut actions, &ids);
     for placed in &mut actions {
-        placed.revision = runs::action_revision(&placed.action, &revisions);
+        placed.fingerprint = runs::action_fingerprint(&placed.action, &unreviewed);
     }
     actions
 }
@@ -326,17 +326,17 @@ async fn commit_box_actions(
 }
 
 /// The action `id` of `place`, or the error to show. Untrusted repo actions
-/// never run. A `draft` is the action editor's form, run by its Test as it
+/// never run. A `draft` is the action editor's fields, run by its Test as it
 /// would save to the repo file (`to_repo`) or the user file (spec §33.2).
 fn find_action(
     config: &Config,
     place: Option<Place>,
     id: &str,
-    draft: Option<&ActionForm>,
+    draft: Option<&EditorFields>,
     to_repo: bool,
 ) -> Result<Action, String> {
-    if let Some(form) = draft {
-        return editor::draft_action(config, form, to_repo);
+    if let Some(fields) = draft {
+        return editor::draft_action(config, fields, to_repo);
     }
     let action = config
         .actions_for(place)
@@ -389,7 +389,7 @@ async fn resolve_command(
     id: String,
     selection: Selection,
     values: InputValues,
-    draft: Option<ActionForm>,
+    draft: Option<EditorFields>,
     to_repo: Option<bool>,
     open: State<'_, OpenRepo>,
     config: State<'_, Config>,
@@ -421,11 +421,11 @@ async fn start_run(
     id: String,
     selection: Selection,
     values: InputValues,
-    draft: Option<ActionForm>,
+    draft: Option<EditorFields>,
     to_repo: Option<bool>,
     expected_command: String,
     confirmed: bool,
-    expected_revision: Option<String>,
+    expected_fingerprint: Option<String>,
     app: AppHandle,
     open: State<'_, OpenRepo>,
     config: State<'_, Config>,
@@ -443,7 +443,7 @@ async fn start_run(
         draft,
         to_repo: to_repo.unwrap_or(false),
         confirmed,
-        expected_revision,
+        expected_fingerprint,
     };
     let repo = open.get()?;
     let (action, reviews) = run_checks(&config, checks)?;
@@ -452,8 +452,8 @@ async fn start_run(
     blocking(move || {
         let started = runs.start(&app, &action, repo, &request)?;
         // The watcher brings the cleared mark back (spec §2).
-        for revision in reviews {
-            if let Err(error) = config.store().review_revision(revision) {
+        for change in reviews {
+            if let Err(error) = config.store().review_config_change(change) {
                 eprintln!("Unreviewed mark not cleared: {error}");
             }
         }
@@ -466,12 +466,12 @@ async fn start_run(
 struct RunChecks {
     place: Option<Place>,
     id: String,
-    draft: Option<ActionForm>,
+    draft: Option<EditorFields>,
     to_repo: bool,
     confirmed: bool,
-    /// The action's revision when its dialog opened; a run of a changed
+    /// The action's fingerprint when its dialog opened; a run of a changed
     /// action is refused.
-    expected_revision: Option<String>,
+    expected_fingerprint: Option<String>,
 }
 
 /// The action to run and the agent changes the run reviews: every one
@@ -483,22 +483,22 @@ fn run_checks(
     checks: RunChecks,
 ) -> Result<(Action, Vec<citadelle_core::ConfigChange>), String> {
     const CONFIRM: &str = "This action requires confirmation. Reopen it and try again.";
-    if let Some(form) = checks.draft.as_ref() {
-        let action = editor::draft_action(config, form, checks.to_repo)?;
+    if let Some(fields) = checks.draft.as_ref() {
+        let action = editor::draft_action(config, fields, checks.to_repo)?;
         if !checks.confirmed && action.confirm.is_some() {
             return Err(CONFIRM.to_owned());
         }
         return Ok((action, Vec::new()));
     }
     let snapshot = config.run_action(checks.place, &checks.id)?;
-    let revision = runs::action_revision(&snapshot.action, &snapshot.pending);
-    if checks.expected_revision.as_deref() != Some(revision.as_str()) {
+    let fingerprint = runs::action_fingerprint(&snapshot.action, &snapshot.unreviewed);
+    if checks.expected_fingerprint.as_deref() != Some(fingerprint.as_str()) {
         return Err("The action changed. Reopen it and try again.".to_owned());
     }
-    if !checks.confirmed && (snapshot.action.confirm.is_some() || !snapshot.pending.is_empty()) {
+    if !checks.confirmed && (snapshot.action.confirm.is_some() || !snapshot.unreviewed.is_empty()) {
         return Err(CONFIRM.to_owned());
     }
-    Ok((snapshot.action, snapshot.pending))
+    Ok((snapshot.action, snapshot.unreviewed))
 }
 
 /// The open repo's local branches, for a `branch` input (spec §6.4).
@@ -793,8 +793,8 @@ pub fn run() {
             start_operation_run,
             mark_resolved,
             open_file,
-            editor::action_form_view,
-            editor::save_action_form,
+            editor::editor_view,
+            editor::save_editor_fields,
             editor::disable_action,
             editor::reset_action,
             editor::action_history,

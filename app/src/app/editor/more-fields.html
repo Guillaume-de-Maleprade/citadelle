@@ -1,22 +1,22 @@
-@if (editor.form(); as form) {
+@if (editor.fields(); as fields) {
   <h3 class="section">More</h3>
   <div class="more">
     <label>
       <span class="caption">Confirm</span>
       <select (change)="setConfirm(value($event))">
-        <option value="no" [selected]="form.confirm.kind === 'no'">No</option>
-        <option value="yes" [selected]="form.confirm.kind === 'yes'">Yes</option>
-        <option value="message" [selected]="form.confirm.kind === 'message'">
+        <option value="no" [selected]="fields.confirm.kind === 'no'">No</option>
+        <option value="yes" [selected]="fields.confirm.kind === 'yes'">Yes</option>
+        <option value="message" [selected]="fields.confirm.kind === 'message'">
           Yes, with a message
         </option>
       </select>
-      @if (form.confirm.kind === 'message') {
+      @if (fields.confirm.kind === 'message') {
         <input
-          [value]="form.confirm.message"
+          [value]="fields.confirm.message"
           (input)="editor.update({ confirm: { kind: 'message', message: value($event) } })"
         />
       }
-      @if (form.inputs.length && form.confirm.kind !== 'no') {
+      @if (fields.inputs.length && fields.confirm.kind !== 'no') {
         <span class="hint">The input dialog's Run is the confirmation.</span>
       }
       <app-field-note field="confirm" />
@@ -24,11 +24,11 @@
     <label>
       <span class="caption">Icon</span>
       <span class="row">
-        <app-icon [name]="iconName(form.icon)" />
+        <app-icon [name]="iconName(fields.icon)" />
         <select (change)="editor.update({ icon: value($event) })">
-          <option value="" [selected]="!form.icon">(none)</option>
+          <option value="" [selected]="!fields.icon">(none)</option>
           @for (icon of icons; track icon) {
-            <option [value]="icon" [selected]="form.icon === icon">{{ icon }}</option>
+            <option [value]="icon" [selected]="fields.icon === icon">{{ icon }}</option>
           }
         </select>
       </span>
@@ -40,7 +40,7 @@
         class="mono"
         readonly
         placeholder="Press keys…"
-        [value]="form.shortcut"
+        [value]="fields.shortcut"
         (keydown)="record($event)"
       />
       <app-field-note field="shortcut">Backspace clears it.</app-field-note>
@@ -48,8 +48,8 @@
     <label>
       <span class="caption">Output</span>
       <select (change)="editor.update({ output: $any(value($event)) })">
-        <option value="log" [selected]="form.output === 'log'">Log</option>
-        <option value="message" [selected]="form.output === 'message'">Commit message</option>
+        <option value="log" [selected]="fields.output === 'log'">Log</option>
+        <option value="message" [selected]="fields.output === 'message'">Commit message</option>
       </select>
       <app-field-note field="output" />
     </label>
@@ -59,7 +59,7 @@
         type="number"
         min="1"
         placeholder="No limit"
-        [value]="form.timeout ?? ''"
+        [value]="fields.timeout ?? ''"
         (input)="editor.update({ timeout: timeout(value($event)) })"
       />
       <app-field-note field="timeout" />
@@ -68,7 +68,7 @@
       <label class="check">
         <input
           type="checkbox"
-          [checked]="form.ai"
+          [checked]="fields.ai"
           (change)="editor.update({ ai: checked($event) })"
         />
         AI action
@@ -77,7 +77,7 @@
       <label class="check">
         <input
           type="checkbox"
-          [checked]="form.enabled"
+          [checked]="fields.enabled"
           (change)="editor.update({ enabled: checked($event) })"
         />
         Enabled

@@ -68,7 +68,7 @@ fn the_agent_change_can_still_be_undone_after_a_review() {
         .unwrap();
     store.review("deploy").unwrap().unwrap();
 
-    store.undo(&agent.id, Writer::Form).unwrap();
+    store.undo(&agent.id, Writer::Editor).unwrap();
 
     assert_eq!(
         fs::read_to_string(folder.path().join("config.toml")).unwrap(),
@@ -82,21 +82,21 @@ fn a_review_itself_cannot_be_undone() {
     store.add(&Target::User, Writer::Mcp, DEPLOY).unwrap();
     let review = store.review("deploy").unwrap().unwrap();
 
-    let error = store.undo(&review.id, Writer::Form).unwrap_err();
+    let error = store.undo(&review.id, Writer::Editor).unwrap_err();
 
     assert!(matches!(error, WriteError::Refused(_)), "{error}");
     assert!(error.to_string().contains("review"), "{error}");
 }
 
 #[test]
-fn a_form_no_op_without_a_captured_revision_keeps_the_mark() {
+fn an_editor_no_op_without_a_captured_config_change_keeps_the_mark() {
     let (_folder, store) = store();
     store.add(&Target::User, Writer::Mcp, DEPLOY).unwrap();
 
     let written = store
         .update(
             &Target::User,
-            Writer::Form,
+            Writer::Editor,
             "deploy",
             &[set("label", "\"Deploy\"")],
         )
@@ -107,7 +107,7 @@ fn a_form_no_op_without_a_captured_revision_keeps_the_mark() {
 }
 
 #[test]
-fn a_form_write_supersedes_an_mcp_write_and_a_cli_no_op_does_not() {
+fn an_editor_write_supersedes_an_mcp_write_and_a_cli_no_op_does_not() {
     let (_folder, store) = store();
     store.add(&Target::User, Writer::Mcp, DEPLOY).unwrap();
     store
@@ -123,17 +123,17 @@ fn a_form_write_supersedes_an_mcp_write_and_a_cli_no_op_does_not() {
     store
         .update(
             &Target::User,
-            Writer::Form,
+            Writer::Editor,
             "deploy",
             &[set("label", "\"Ship\"")],
         )
         .unwrap();
     assert!(!store.unreviewed("deploy"));
-    assert_eq!(store.changes(Some("deploy"))[0].writer, Writer::Form);
+    assert_eq!(store.changes(Some("deploy"))[0].writer, Writer::Editor);
 }
 
 #[test]
-fn a_review_of_an_old_revision_leaves_the_new_revision_pending() {
+fn a_review_of_an_old_config_change_leaves_the_new_one_unreviewed() {
     let (_folder, store) = store();
     let old = store
         .add(&Target::User, Writer::Mcp, DEPLOY)
@@ -151,9 +151,9 @@ fn a_review_of_an_old_revision_leaves_the_new_revision_pending() {
         .change
         .unwrap();
 
-    store.review_revision(old).unwrap();
+    store.review_config_change(old).unwrap();
 
-    assert_eq!(store.pending_reviews(None), [new]);
+    assert_eq!(store.unreviewed_changes(None), [new]);
 }
 
 #[test]
@@ -174,7 +174,7 @@ fn history_recovers_an_mcp_write_interrupted_after_replacing_the_config() {
     )
     .unwrap();
 
-    assert_eq!(store.pending_reviews(None), [change]);
+    assert_eq!(store.unreviewed_changes(None), [change]);
     assert!(committed.is_file());
     assert!(!pending.exists());
 }
@@ -198,7 +198,7 @@ fn undoing_the_latest_edit_enables_undo_of_the_previous_edit() {
         .change
         .unwrap();
 
-    store.undo(&updated.id, Writer::Form).unwrap();
+    store.undo(&updated.id, Writer::Editor).unwrap();
     assert!(
         store
             .history("deploy")
@@ -207,7 +207,7 @@ fn undoing_the_latest_edit_enables_undo_of_the_previous_edit() {
     );
     assert!(
         store
-            .undo(&created.id, Writer::Form)
+            .undo(&created.id, Writer::Editor)
             .unwrap()
             .action
             .is_none()
@@ -258,13 +258,13 @@ fn a_newer_change_in_the_other_file_supersedes_an_agent_change() {
     let (folder, store) = store();
     let repo = repo_target(&folder, "repo");
     store.add(&Target::User, Writer::Mcp, DEPLOY).unwrap();
-    assert_eq!(store.pending_reviews(Some(repo_path(&repo))).len(), 1);
+    assert_eq!(store.unreviewed_changes(Some(repo_path(&repo))).len(), 1);
 
     store
-        .update(&repo, Writer::Form, "deploy", &[set("label", "\"Ship\"")])
+        .update(&repo, Writer::Editor, "deploy", &[set("label", "\"Ship\"")])
         .unwrap();
 
-    assert!(store.pending_reviews(Some(repo_path(&repo))).is_empty());
+    assert!(store.unreviewed_changes(Some(repo_path(&repo))).is_empty());
 }
 
 #[test]
@@ -273,7 +273,7 @@ fn an_agent_change_after_a_change_in_the_other_file_is_pending() {
     let repo = repo_target(&folder, "repo");
     store.add(&Target::User, Writer::Cli, DEPLOY).unwrap();
     store
-        .update(&repo, Writer::Form, "deploy", &[set("label", "\"Ship\"")])
+        .update(&repo, Writer::Editor, "deploy", &[set("label", "\"Ship\"")])
         .unwrap();
 
     let agent = store
@@ -287,7 +287,7 @@ fn an_agent_change_after_a_change_in_the_other_file_is_pending() {
         .change
         .unwrap();
 
-    assert_eq!(store.pending_reviews(Some(repo_path(&repo))), [agent]);
+    assert_eq!(store.unreviewed_changes(Some(repo_path(&repo))), [agent]);
 }
 
 #[test]
@@ -301,9 +301,14 @@ fn a_change_in_a_repo_file_that_is_not_open_does_not_count() {
         .change
         .unwrap();
     store
-        .update(&other, Writer::Form, "deploy", &[set("label", "\"Ship\"")])
+        .update(
+            &other,
+            Writer::Editor,
+            "deploy",
+            &[set("label", "\"Ship\"")],
+        )
         .unwrap();
 
-    assert_eq!(store.pending_reviews(Some(repo_path(&open))), [agent]);
-    assert!(store.pending_reviews(Some(repo_path(&other))).is_empty());
+    assert_eq!(store.unreviewed_changes(Some(repo_path(&open))), [agent]);
+    assert!(store.unreviewed_changes(Some(repo_path(&other))).is_empty());
 }

@@ -3,7 +3,7 @@ import { Component, inject } from '@angular/core';
 import { Icon } from '../icon/icon';
 import { ICON_NAMES, IconName, isIconName } from '../icon/icon-set';
 import { ActionEditorStore } from './action-editor-store';
-import { shortcutOf } from './action-form';
+import { shortcutOf } from './editor-fields';
 import { FieldNote } from './field-note';
 import { eventChecked, eventValue } from './field-events';
 
@@ -36,7 +36,7 @@ export class MoreFields {
   protected readonly icons = ICON_NAMES;
 
   protected setConfirm(kind: string): void {
-    const confirm = this.editor.form()?.confirm;
+    const confirm = this.editor.fields()?.confirm;
     this.editor.update({
       confirm:
         kind === 'message'

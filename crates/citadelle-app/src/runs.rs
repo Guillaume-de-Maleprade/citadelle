@@ -37,11 +37,14 @@ pub struct PlacedAction {
     /// Its latest config change came over MCP: the first click shows the
     /// confirm dialog (spec §32.2).
     pub unreviewed: bool,
-    pub revision: String,
+    /// A hash of the action and the config changes behind its unreviewed
+    /// mark; a run is refused when it differs from the one the window showed.
+    pub fingerprint: String,
 }
 
-pub fn action_revision(action: &Action, revisions: &[citadelle_core::ConfigChange]) -> String {
-    let ids: Vec<_> = revisions
+/// A hash of `action` and the ids of its config changes in `unreviewed`.
+pub fn action_fingerprint(action: &Action, unreviewed: &[citadelle_core::ConfigChange]) -> String {
+    let ids: Vec<_> = unreviewed
         .iter()
         .filter(|change| change.action == action.id)
         .map(|change| &change.id)
@@ -120,7 +123,7 @@ pub fn inspect(action: Action, repo: Option<&Repo>, selection: &Selection) -> Pl
         resolved,
         greyed,
         unreviewed: false,
-        revision: String::new(),
+        fingerprint: String::new(),
     }
 }
 
@@ -155,7 +158,7 @@ pub fn placed(
                 resolved,
                 greyed,
                 unreviewed: false,
-                revision: String::new(),
+                fingerprint: String::new(),
             }
         })
         .collect()

@@ -4,7 +4,7 @@ import { Icon } from '../icon/icon';
 import { selectionHeader } from '../palette/palette-list';
 import { outcomeText } from '../runs/run-store';
 import { ActionEditorStore } from './action-editor-store';
-import { VARIABLES, insertToken } from './action-form';
+import { VARIABLES, insertToken } from './editor-fields';
 import { FieldNote } from './field-note';
 import { eventValue } from './field-events';
 
@@ -29,7 +29,7 @@ export class CommandField {
   protected readonly chips = computed(() => [
     ...VARIABLES,
     ...(this.editor
-      .form()
+      .fields()
       ?.inputs.map((input) => input.name)
       .filter(Boolean) ?? []),
   ]);

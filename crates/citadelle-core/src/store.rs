@@ -12,10 +12,11 @@ use toml_edit::{DocumentMut, Item, Table};
 
 use crate::builtins;
 use crate::changes::{self, ConfigChange, USER_FILE, Writer};
-use crate::entry;
-use crate::form::{
-    ActionForm, FieldDiff, FormCheck, check_form, field_diffs, form_block, form_changes,
+use crate::editor_fields::{
+    EditorCheck, EditorFields, FieldDiff, check_editor_fields, field_diffs, fields_block,
+    fields_changes,
 };
+use crate::entry;
 use crate::model::{Action, Layer};
 use crate::parse::parse_layer;
 use crate::save::{SaveError, display_name, prepare};
@@ -89,7 +90,7 @@ pub enum FieldChange {
 /// One config change as the editor's History shows it.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct HistoryEntry {
+pub struct ConfigChangeView {
     #[serde(flatten)]
     pub change: ConfigChange,
     pub fields: Vec<FieldDiff>,
@@ -276,32 +277,42 @@ impl ConfigStore {
         )
     }
 
-    /// Checks the editor's form as `target` would load it (spec §33.2);
+    /// Checks the editor's fields as `target` would load them (spec §33.2);
     /// `existing` is every effective action, for the override warning.
-    pub fn check_form(
+    pub fn check_editor_fields(
         &self,
         target: &Target,
-        form: &ActionForm,
+        fields: &EditorFields,
         is_new: bool,
         existing: &[Action],
-    ) -> FormCheck {
-        check_form(form, target.layer(), &self.lower(target), existing, is_new)
+    ) -> EditorCheck {
+        check_editor_fields(
+            fields,
+            target.layer(),
+            &self.lower(target),
+            existing,
+            is_new,
+        )
     }
 
-    /// The action `form` would save as in `target`, without saving it: what
-    /// the editor's Test runs. The error is the form's first problem.
-    pub fn form_action(&self, target: &Target, form: &ActionForm) -> Result<Action, String> {
+    /// The action `fields` would save as in `target`, without saving it: what
+    /// the editor's Test runs. The error is the fields' first problem.
+    pub fn action_from_fields(
+        &self,
+        target: &Target,
+        fields: &EditorFields,
+    ) -> Result<Action, String> {
         let lower = self.lower(target);
         let layer = target.layer();
-        let check = check_form(form, layer, &lower, &[], true);
+        let check = check_editor_fields(fields, layer, &lower, &[], true);
         if let Some(error) = check.errors.values().next() {
             return Err(error.clone());
         }
-        let file = parse_layer("<form>", &form_block(form), layer, &lower)
+        let file = parse_layer("<form>", &fields_block(fields), layer, &lower)
             .map_err(|error| error.to_string())?;
         let entry = file.actions.first().ok_or("The form has no action")?;
         Ok(
-            match lower.into_iter().find(|action| action.id == form.id) {
+            match lower.into_iter().find(|action| action.id == fields.id) {
                 Some(mut below) => {
                     below.apply(entry, layer);
                     below
@@ -316,7 +327,7 @@ impl ConfigStore {
     pub fn disable(&self, target: &Target, id: &str) -> Result<Written, WriteError> {
         self.update(
             target,
-            Writer::Form,
+            Writer::Editor,
             id,
             &[FieldChange::Set {
                 field: "enabled".to_owned(),
@@ -328,41 +339,48 @@ impl ConfigStore {
     /// Reset to built-in (spec §33.2): removes the built-in's override from
     /// the user file.
     pub fn reset_to_built_in(&self, id: &str) -> Result<Written, WriteError> {
-        self.remove(&Target::User, Writer::Form, id)
+        self.remove(&Target::User, Writer::Editor, id)
     }
 
-    /// Saves the action editor's form (spec §33.2) with writer `form`: a new
+    /// Saves the action editor's fields (spec §33.2) with writer `form`: a new
     /// action is added as one block; an edit updates the fields that differ
     /// from the action as the target sees it.
-    pub fn save_form(
+    pub fn save_editor_fields(
         &self,
         target: &Target,
-        form: &ActionForm,
+        fields: &EditorFields,
         is_new: bool,
     ) -> Result<Written, WriteError> {
         if is_new {
-            return self.add(target, Writer::Form, &form_block(form));
+            return self.add(target, Writer::Editor, &fields_block(fields));
         }
-        let Some(action) = self.effective(target, &form.id) else {
-            return self.add(target, Writer::Form, &form_block(form));
+        let Some(action) = self.effective(target, &fields.id) else {
+            return self.add(target, Writer::Editor, &fields_block(fields));
         };
-        self.update(target, Writer::Form, &form.id, &form_changes(&action, form))
+        self.update(
+            target,
+            Writer::Editor,
+            &fields.id,
+            &fields_changes(&action, fields),
+        )
     }
 
-    /// Reviews only the revisions captured when this form was populated.
-    pub fn save_form_with_reviews(
+    /// Saves the editor's fields like `save_editor_fields`, then reviews only
+    /// the unreviewed config changes in `review_ids`: the ones captured when
+    /// the editor opened.
+    pub fn save_editor_fields_with_reviews(
         &self,
         target: &Target,
-        form: &ActionForm,
+        fields: &EditorFields,
         is_new: bool,
         repo_path: Option<&std::path::Path>,
         review_ids: &[String],
     ) -> Result<Written, WriteError> {
-        let revisions = self.pending_reviews(repo_path);
-        let written = self.save_form(target, form, is_new)?;
-        for revision in revisions {
-            if revision.action == form.id && review_ids.contains(&revision.id) {
-                self.review_revision(revision)?;
+        let unreviewed = self.unreviewed_changes(repo_path);
+        let written = self.save_editor_fields(target, fields, is_new)?;
+        for change in unreviewed {
+            if change.action == fields.id && review_ids.contains(&change.id) {
+                self.review_config_change(change)?;
             }
         }
         Ok(written)
@@ -450,17 +468,17 @@ impl ConfigStore {
     /// The action's config changes for the editor's History (spec §33.3),
     /// newest first: each with the fields it changed, and whether Undo
     /// works on it (its file's newest change to the action, not a review).
-    pub fn history(&self, action: &str) -> Vec<HistoryEntry> {
-        Self::history_entries(self.changes(Some(action)))
+    pub fn history(&self, action: &str) -> Vec<ConfigChangeView> {
+        Self::change_views(self.changes(Some(action)))
     }
 
     pub fn history_in(
         &self,
         action: &str,
         repo_path: Option<&std::path::Path>,
-    ) -> Vec<HistoryEntry> {
+    ) -> Vec<ConfigChangeView> {
         let repo_file = repo_path.map(|path| display_name(path, Layer::Repo));
-        Self::history_entries(
+        Self::change_views(
             self.changes(Some(action))
                 .into_iter()
                 .filter(|change| {
@@ -470,14 +488,14 @@ impl ConfigStore {
         )
     }
 
-    fn history_entries(changes: Vec<ConfigChange>) -> Vec<HistoryEntry> {
+    fn change_views(changes: Vec<ConfigChange>) -> Vec<ConfigChangeView> {
         let undone: BTreeSet<_> = changes
             .iter()
             .filter_map(|change| change.undoes.as_deref())
             .collect();
         changes
             .iter()
-            .map(|change| HistoryEntry {
+            .map(|change| ConfigChangeView {
                 fields: field_diffs(&change.before, &change.after),
                 undoable: change.writer != Writer::Review
                     && change.undoes.is_none()
@@ -550,7 +568,7 @@ impl ConfigStore {
     /// one per action: its latest config change across the user file and
     /// the repo file at `repo_path`, when that came over MCP and no review
     /// confirmed it. Reviews themselves are not an action's latest change.
-    pub fn pending_reviews(&self, repo_path: Option<&std::path::Path>) -> Vec<ConfigChange> {
+    pub fn unreviewed_changes(&self, repo_path: Option<&std::path::Path>) -> Vec<ConfigChange> {
         let repo_file = repo_path.map(|path| display_name(path, Layer::Repo));
         let mut seen = BTreeSet::new();
         let mut reviewed = BTreeSet::new();
@@ -559,8 +577,8 @@ impl ConfigStore {
             if change.file != USER_FILE && repo_file.as_deref() != Some(&change.file) {
                 continue;
             }
-            if let Some(revision) = change.reviews {
-                reviewed.insert(revision);
+            if let Some(reviewed_id) = change.reviews {
+                reviewed.insert(reviewed_id);
                 continue;
             }
             if seen.insert(change.action.clone())
@@ -573,8 +591,9 @@ impl ConfigStore {
         pending
     }
 
-    pub fn review_revision(&self, revision: ConfigChange) -> Result<(), WriteError> {
-        self.record_review(revision).map(|_| ())
+    /// Records a `review` of one unreviewed config change (spec §32.2).
+    pub fn review_config_change(&self, change: ConfigChange) -> Result<(), WriteError> {
+        self.record_review(change).map(|_| ())
     }
 
     /// Puts the change's action back to its entry before the change (removing

@@ -1,11 +1,11 @@
-@if (editor.form(); as form) {
+@if (editor.fields(); as fields) {
   <h3 class="section">
     Inputs
     <span class="muted"
       >asked in one dialog before the run; use as <code>{{ '${name}' }}</code></span
     >
   </h3>
-  @if (form.inputs.length) {
+  @if (fields.inputs.length) {
     <table class="inputs">
       <thead>
         <tr>
@@ -17,7 +17,7 @@
         </tr>
       </thead>
       <tbody>
-        @for (input of form.inputs; track $index; let i = $index) {
+        @for (input of fields.inputs; track $index; let i = $index) {
           <tr>
             <td>
               <input class="mono" [value]="input.name" (input)="set(i, { name: value($event) })" />

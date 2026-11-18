@@ -83,7 +83,7 @@ export interface Launch {
   place: LaunchPlace;
   selection: Selection;
   values: InputValues;
-  /** The action editor's Test: run its form, report the run id. */
+  /** The action editor's Test: run its fields, report the run id. */
   test?: DraftRun | null;
 }
 
@@ -225,7 +225,7 @@ export class RunStore {
             draft: test?.draft ?? null,
             expectedCommand: shown,
             confirmed: command !== undefined,
-            expectedRevision: action.revision,
+            expectedFingerprint: action.fingerprint,
           },
         );
         this.actionStarted.next({ id: action.id, place });

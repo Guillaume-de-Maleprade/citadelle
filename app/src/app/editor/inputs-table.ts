@@ -1,9 +1,9 @@
 import { Component, inject } from '@angular/core';
 
-import { FormInput } from '../commands/commands';
+import { EditorInput } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { ActionEditorStore } from './action-editor-store';
-import { blankInput } from './action-form';
+import { blankInput } from './editor-fields';
 import { FieldNote } from './field-note';
 import { eventChecked, eventValue } from './field-events';
 
@@ -42,7 +42,7 @@ export class InputsTable {
   protected readonly checked = eventChecked;
   protected readonly types = ['text', 'choice', 'checkbox', 'branch'] as const;
 
-  protected set(index: number, changes: Partial<FormInput>): void {
+  protected set(index: number, changes: Partial<EditorInput>): void {
     this.setInputs((inputs) =>
       inputs.map((input, i) => (i === index ? { ...input, ...changes } : input)),
     );
@@ -60,8 +60,8 @@ export class InputsTable {
     return text.split('|').map((option) => option.trim());
   }
 
-  private setInputs(change: (inputs: FormInput[]) => FormInput[]): void {
-    const form = this.editor.form();
-    if (form) this.editor.update({ inputs: change(form.inputs) });
+  private setInputs(change: (inputs: EditorInput[]) => EditorInput[]): void {
+    const fields = this.editor.fields();
+    if (fields) this.editor.update({ inputs: change(fields.inputs) });
   }
 }

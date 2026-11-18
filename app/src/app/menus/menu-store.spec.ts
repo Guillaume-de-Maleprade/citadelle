@@ -59,7 +59,7 @@ describe('MenuStore', () => {
 
     const editor = TestBed.inject(ActionEditorStore);
     expect(menus.menu()).toBeNull();
-    expect(editor.form()?.places).toEqual(['file']);
+    expect(editor.fields()?.places).toEqual(['file']);
     expect(editor.selection()).toEqual(FILES);
   });
 
@@ -74,7 +74,7 @@ describe('MenuStore', () => {
     expect(menu?.actions).toEqual([]);
     expect(menu?.footer.label).toBe('New commit action…');
     menus.chooseEntry(menu!.footer);
-    expect(TestBed.inject(ActionEditorStore).form()?.places).toEqual(['commit']);
+    expect(TestBed.inject(ActionEditorStore).fields()?.places).toEqual(['commit']);
   });
 
   it('opens the entry menu of an action: edit, disable, duplicate, new', async () => {
@@ -93,7 +93,7 @@ describe('MenuStore', () => {
     mock.config = configView({ actions: [LINT] });
     await TestBed.inject(ConfigStore).start();
     menus.chooseEntry(menu!.entries[0]);
-    expect(TestBed.inject(ActionEditorStore).form()?.id).toBe('lint');
+    expect(TestBed.inject(ActionEditorStore).fields()?.id).toBe('lint');
   });
 
   it('disables an action from its entry menu', async () => {

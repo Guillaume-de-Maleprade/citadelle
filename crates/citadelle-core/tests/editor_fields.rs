@@ -1,10 +1,11 @@
-//! The action editor's form (spec §33): what it saves, what it checks, its
+//! The action editor's fields (spec §33): what it saves, what it checks, its
 //! preview, and the history it shows, on real files in a temp folder.
 
 use std::fs;
 
 use citadelle_core::{
-    ActionForm, ConfigStore, FormConfirm, FormInput, FormInputType, Output, Place, Target, Writer,
+    ConfigStore, EditorConfirm, EditorFields, EditorInput, EditorInputType, Output, Place, Target,
+    Writer,
 };
 use tempfile::TempDir;
 
@@ -14,9 +15,9 @@ fn store() -> (TempDir, ConfigStore) {
     (folder, store)
 }
 
-/// A form for a new action with only an id, a label and a command.
-fn form(id: &str, label: &str, command: &str) -> ActionForm {
-    ActionForm {
+/// Editor fields for a new action with only an id, a label and a command.
+fn new_fields(id: &str, label: &str, command: &str) -> EditorFields {
+    EditorFields {
         id: id.to_owned(),
         label: label.to_owned(),
         description: String::new(),
@@ -24,7 +25,7 @@ fn form(id: &str, label: &str, command: &str) -> ActionForm {
         places: Vec::new(),
         multi: false,
         inputs: Vec::new(),
-        confirm: FormConfirm::No,
+        confirm: EditorConfirm::No,
         icon: String::new(),
         shortcut: String::new(),
         enabled: true,
@@ -35,7 +36,7 @@ fn form(id: &str, label: &str, command: &str) -> ActionForm {
 }
 
 #[test]
-fn a_save_reviews_only_the_revisions_captured_with_its_form() {
+fn a_save_reviews_only_the_config_changes_captured_when_the_editor_opened() {
     use citadelle_core::{FieldChange, RepoFile};
 
     let (folder, store) = store();
@@ -66,22 +67,22 @@ fn a_save_reviews_only_the_revisions_captured_with_its_form() {
         .unwrap()
         .change
         .unwrap();
-    // The form matches the file, so Save writes nothing: only its reviews
-    // can clear the mark, and a form populated before the agent's newer
+    // The fields match the file, so Save writes nothing: only its reviews
+    // can clear the mark, and fields populated before the agent's newer
     // change never reviews it.
-    let unchanged = form("deploy", "Deploy", "make ship");
+    let unchanged = new_fields("deploy", "Deploy", "make ship");
 
     let written = store
-        .save_form_with_reviews(&repo, &unchanged, false, Some(&repo_path), &[original.id])
+        .save_editor_fields_with_reviews(&repo, &unchanged, false, Some(&repo_path), &[original.id])
         .unwrap();
     assert!(written.change.is_none());
     assert_eq!(
-        store.pending_reviews(Some(&repo_path)),
+        store.unreviewed_changes(Some(&repo_path)),
         std::slice::from_ref(&updated)
     );
 
     store
-        .save_form_with_reviews(
+        .save_editor_fields_with_reviews(
             &repo,
             &unchanged,
             false,
@@ -89,7 +90,7 @@ fn a_save_reviews_only_the_revisions_captured_with_its_form() {
             std::slice::from_ref(&updated.id),
         )
         .unwrap();
-    assert!(store.pending_reviews(Some(&repo_path)).is_empty());
+    assert!(store.unreviewed_changes(Some(&repo_path)).is_empty());
     assert_eq!(
         store.changes(Some("deploy"))[0].reviews.as_deref(),
         Some(updated.id.as_str())
@@ -97,15 +98,15 @@ fn a_save_reviews_only_the_revisions_captured_with_its_form() {
 }
 
 #[test]
-fn saving_a_new_action_writes_only_the_fields_it_sets_and_records_a_form_change() {
+fn saving_a_new_action_writes_only_the_fields_it_sets_and_records_an_editor_change() {
     let (folder, store) = store();
-    let mut new = form("deploy", "Deploy", "make deploy ${head}");
+    let mut new = new_fields("deploy", "Deploy", "make deploy ${head}");
     new.places = vec![Place::Toolbar, Place::Palette];
-    new.confirm = FormConfirm::Message {
+    new.confirm = EditorConfirm::Message {
         message: "Ship it?".to_owned(),
     };
 
-    let written = store.save_form(&Target::User, &new, true).unwrap();
+    let written = store.save_editor_fields(&Target::User, &new, true).unwrap();
 
     assert_eq!(
         fs::read_to_string(folder.path().join("config.toml")).unwrap(),
@@ -113,13 +114,13 @@ fn saving_a_new_action_writes_only_the_fields_it_sets_and_records_a_form_change(
          places = [\"toolbar\", \"palette\"]\nconfirm = \"Ship it?\"\n"
     );
     let change = written.change.expect("a recorded change");
-    assert_eq!(change.writer, Writer::Form);
+    assert_eq!(change.writer, Writer::Editor);
     assert_eq!(change.before, "");
 }
 
-/// The form the editor opens on for an effective action.
-fn form_of(action: &citadelle_core::Action) -> ActionForm {
-    ActionForm {
+/// The fields the editor opens on for an effective action.
+fn fields_of(action: &citadelle_core::Action) -> EditorFields {
+    EditorFields {
         id: action.id.clone(),
         label: action.label.clone(),
         description: action.description.clone().unwrap_or_default(),
@@ -128,9 +129,9 @@ fn form_of(action: &citadelle_core::Action) -> ActionForm {
         multi: action.multi,
         inputs: Vec::new(),
         confirm: match &action.confirm {
-            None => FormConfirm::No,
-            Some(citadelle_core::Confirm::Yes) => FormConfirm::Yes,
-            Some(citadelle_core::Confirm::Message(message)) => FormConfirm::Message {
+            None => EditorConfirm::No,
+            Some(citadelle_core::Confirm::Yes) => EditorConfirm::Yes,
+            Some(citadelle_core::Confirm::Message(message)) => EditorConfirm::Message {
                 message: message.clone(),
             },
         },
@@ -153,11 +154,13 @@ fn builtin(id: &str) -> citadelle_core::Action {
 #[test]
 fn editing_a_built_in_writes_an_override_of_only_the_changed_fields() {
     let (folder, store) = store();
-    let mut edited = form_of(&builtin("builtin.fetch"));
+    let mut edited = fields_of(&builtin("builtin.fetch"));
     edited.label = "Fetch all".to_owned();
     edited.shortcut = "ctrl+alt+f".to_owned();
 
-    store.save_form(&Target::User, &edited, false).unwrap();
+    store
+        .save_editor_fields(&Target::User, &edited, false)
+        .unwrap();
 
     assert_eq!(
         fs::read_to_string(folder.path().join("config.toml")).unwrap(),
@@ -170,11 +173,13 @@ fn turning_a_built_in_flag_back_to_its_default_writes_it_explicitly() {
     let (folder, store) = store();
     let cherry = builtin("builtin.cherry-pick");
     assert!(cherry.multi, "the fixture needs a multi built-in");
-    let mut edited = form_of(&cherry);
+    let mut edited = fields_of(&cherry);
     edited.multi = false;
     edited.command = "git cherry-pick ${sha}".to_owned();
 
-    store.save_form(&Target::User, &edited, false).unwrap();
+    store
+        .save_editor_fields(&Target::User, &edited, false)
+        .unwrap();
 
     let text = fs::read_to_string(folder.path().join("config.toml")).unwrap();
     assert!(text.contains("multi = false"), "{text}");
@@ -188,21 +193,23 @@ fn clearing_a_user_action_field_removes_it_from_the_entry() {
         "[[action]]\nid = \"deploy\"\nlabel = \"Deploy\"\ndescription = \"Ships\"\ncommand = \"make deploy\"\n",
     )
     .unwrap();
-    let mut edited = form("deploy", "Deploy", "make deploy");
+    let mut edited = new_fields("deploy", "Deploy", "make deploy");
     edited.description = String::new();
     edited.timeout = Some(30);
 
-    let written = store.save_form(&Target::User, &edited, false).unwrap();
+    let written = store
+        .save_editor_fields(&Target::User, &edited, false)
+        .unwrap();
 
     assert_eq!(
         fs::read_to_string(folder.path().join("config.toml")).unwrap(),
         "[[action]]\nid = \"deploy\"\nlabel = \"Deploy\"\ncommand = \"make deploy\"\ntimeout = 30\n"
     );
-    assert_eq!(written.change.unwrap().writer, Writer::Form);
+    assert_eq!(written.change.unwrap().writer, Writer::Editor);
 }
 
-fn input(name: &str, kind: FormInputType) -> FormInput {
-    FormInput {
+fn input(name: &str, kind: EditorInputType) -> EditorInput {
+    EditorInput {
         name: name.to_owned(),
         kind,
         title: String::new(),
@@ -216,23 +223,23 @@ fn input(name: &str, kind: FormInputType) -> FormInput {
 #[test]
 fn inputs_from_the_table_are_written_as_the_config_reads_them() {
     let (folder, store) = store();
-    let mut new = form("reset", "Reset", "git reset --${mode} ${sha} ${force}");
+    let mut new = new_fields("reset", "Reset", "git reset --${mode} ${sha} ${force}");
     new.places = vec![Place::Commit];
     new.inputs = vec![
-        FormInput {
+        EditorInput {
             title: "Mode".to_owned(),
             default: "mixed".to_owned(),
             options: vec!["soft".to_owned(), "mixed".to_owned(), String::new()],
-            ..input("mode", FormInputType::Choice)
+            ..input("mode", EditorInputType::Choice)
         },
-        FormInput {
+        EditorInput {
             value: "--force".to_owned(),
             checked: true,
-            ..input("force", FormInputType::Checkbox)
+            ..input("force", EditorInputType::Checkbox)
         },
     ];
 
-    store.save_form(&Target::User, &new, true).unwrap();
+    store.save_editor_fields(&Target::User, &new, true).unwrap();
 
     let text = fs::read_to_string(folder.path().join("config.toml")).unwrap();
     assert!(
@@ -243,22 +250,24 @@ fn inputs_from_the_table_are_written_as_the_config_reads_them() {
         ),
         "{text}"
     );
-    let again = store.save_form(&Target::User, &new, false).unwrap();
+    let again = store
+        .save_editor_fields(&Target::User, &new, false)
+        .unwrap();
     assert!(
         again.change.is_none(),
-        "saving the same form changes nothing"
+        "saving the same fields changes nothing"
     );
 }
 
-/// The form check against the built-ins alone.
-fn check(form: &ActionForm, is_new: bool) -> citadelle_core::FormCheck {
+/// The editor fields check against the built-ins alone.
+fn check(fields: &EditorFields, is_new: bool) -> citadelle_core::EditorCheck {
     let (_folder, store) = store();
-    store.check_form(&Target::User, form, is_new, &citadelle_core::builtins())
+    store.check_editor_fields(&Target::User, fields, is_new, &citadelle_core::builtins())
 }
 
 #[test]
 fn a_valid_new_action_has_no_errors() {
-    let checked = check(&form("deploy", "Deploy", "make deploy ${repo}"), true);
+    let checked = check(&new_fields("deploy", "Deploy", "make deploy ${repo}"), true);
     assert!(checked.errors.is_empty(), "{:?}", checked.errors);
     assert!(checked.warnings.is_empty());
     assert_eq!(checked.override_fields, None);
@@ -266,7 +275,7 @@ fn a_valid_new_action_has_no_errors() {
 
 #[test]
 fn a_missing_label_command_or_bad_id_is_an_error_on_its_field() {
-    let checked = check(&form("Deploy Now", "", ""), true);
+    let checked = check(&new_fields("Deploy Now", "", ""), true);
     assert_eq!(checked.errors["label"], "A label is required");
     assert_eq!(checked.errors["command"], "A command is required");
     assert_eq!(
@@ -277,14 +286,14 @@ fn a_missing_label_command_or_bad_id_is_an_error_on_its_field() {
 
 #[test]
 fn an_unknown_variable_is_an_error_on_the_command() {
-    let checked = check(&form("deploy", "Deploy", "make ${target}"), true);
+    let checked = check(&new_fields("deploy", "Deploy", "make ${target}"), true);
     assert_eq!(checked.errors["command"], "Unknown variable ${target}");
 }
 
 #[test]
 fn an_input_named_like_a_built_in_variable_is_rejected() {
-    let mut new = form("deploy", "Deploy", "make ${sha}");
-    new.inputs = vec![input("sha", FormInputType::Text)];
+    let mut new = new_fields("deploy", "Deploy", "make ${sha}");
+    new.inputs = vec![input("sha", EditorInputType::Text)];
     let checked = check(&new, true);
     assert_eq!(
         checked.errors["inputs"],
@@ -294,7 +303,7 @@ fn an_input_named_like_a_built_in_variable_is_rejected() {
 
 #[test]
 fn a_plural_variable_needs_multi() {
-    let mut new = form("pick", "Pick", "git cherry-pick ${shas}");
+    let mut new = new_fields("pick", "Pick", "git cherry-pick ${shas}");
     new.places = vec![Place::Commit];
     let checked = check(&new, true);
     assert_eq!(
@@ -307,7 +316,7 @@ fn a_plural_variable_needs_multi() {
 
 #[test]
 fn a_new_action_with_an_existing_id_warns_that_saving_overrides_it() {
-    let checked = check(&form("builtin.fetch", "Fetch", "git fetch"), true);
+    let checked = check(&new_fields("builtin.fetch", "Fetch", "git fetch"), true);
     assert_eq!(
         checked.warnings["id"],
         "\"builtin.fetch\" already exists: saving overrides it"
@@ -317,7 +326,7 @@ fn a_new_action_with_an_existing_id_warns_that_saving_overrides_it() {
 
 #[test]
 fn a_place_that_can_never_fill_a_variable_is_always_greyed() {
-    let mut new = form("show", "Show", "git show ${sha} -- ${file}");
+    let mut new = new_fields("show", "Show", "git show ${sha} -- ${file}");
     new.places = vec![Place::Toolbar, Place::Commit, Place::Working, Place::File];
     let checked = check(&new, true);
     assert_eq!(
@@ -337,7 +346,7 @@ fn a_place_that_can_never_fill_a_variable_is_always_greyed() {
 
 #[test]
 fn a_variable_no_ticked_place_can_fill_is_struck_through() {
-    let mut new = form("show", "Show", "git show");
+    let mut new = new_fields("show", "Show", "git show");
     new.places = vec![Place::Commit];
     let checked = check(&new, true);
     assert_eq!(checked.unfillable, vec!["file", "files", "branch"]);
@@ -357,15 +366,17 @@ fn diff(field: &str, before: Option<&str>, after: Option<&str>) -> citadelle_cor
 fn the_history_lists_each_change_newest_first_with_a_before_and_after_per_field() {
     let (_folder, store) = store();
     store
-        .save_form(
+        .save_editor_fields(
             &Target::User,
-            &form("deploy", "Deploy", "make deploy"),
+            &new_fields("deploy", "Deploy", "make deploy"),
             true,
         )
         .unwrap();
-    let mut edited = form("deploy", "Ship", "make deploy");
+    let mut edited = new_fields("deploy", "Ship", "make deploy");
     edited.multi = true;
-    store.save_form(&Target::User, &edited, false).unwrap();
+    store
+        .save_editor_fields(&Target::User, &edited, false)
+        .unwrap();
 
     let history = store.history("deploy");
 
@@ -386,7 +397,7 @@ fn the_history_lists_each_change_newest_first_with_a_before_and_after_per_field(
         ]
     );
     assert!(!history[1].undoable, "only the newest change can be undone");
-    assert_eq!(history[1].change.writer, Writer::Form);
+    assert_eq!(history[1].change.writer, Writer::Editor);
 }
 
 #[test]
@@ -410,26 +421,32 @@ fn a_review_shows_in_the_history_without_fields_or_undo() {
 }
 
 #[test]
-fn a_form_reads_as_the_action_it_would_save_for_a_test_run() {
+fn editor_fields_read_as_the_action_they_would_save_for_a_test_run() {
     let (_folder, store) = store();
-    let mut draft = form("deploy", "Deploy", "make deploy ${sha}");
+    let mut draft = new_fields("deploy", "Deploy", "make deploy ${sha}");
     draft.multi = true;
     draft.timeout = Some(5);
 
-    let action = store.form_action(&Target::User, &draft).unwrap();
+    let action = store.action_from_fields(&Target::User, &draft).unwrap();
 
     assert_eq!(action.command, "make deploy ${sha}");
     assert!(action.multi);
     assert_eq!(action.timeout, Some(5));
     assert!(
         store
-            .form_action(&Target::User, &form("deploy", "Deploy", "make ${nope}"))
+            .action_from_fields(
+                &Target::User,
+                &new_fields("deploy", "Deploy", "make ${nope}")
+            )
             .is_err()
     );
-    let mut fetch = form_of(&builtin("builtin.fetch"));
+    let mut fetch = fields_of(&builtin("builtin.fetch"));
     fetch.command = "git fetch origin".to_owned();
     assert_eq!(
-        store.form_action(&Target::User, &fetch).unwrap().command,
+        store
+            .action_from_fields(&Target::User, &fetch)
+            .unwrap()
+            .command,
         "git fetch origin"
     );
 }
@@ -444,7 +461,7 @@ fn disabling_a_built_in_writes_enabled_false_to_the_user_file() {
         fs::read_to_string(folder.path().join("config.toml")).unwrap(),
         "[[action]]\nid = \"builtin.fetch\"\nenabled = false\n"
     );
-    assert_eq!(written.change.unwrap().writer, Writer::Form);
+    assert_eq!(written.change.unwrap().writer, Writer::Editor);
 }
 
 #[test]
@@ -538,9 +555,9 @@ fn the_preview_status_reads_runnable_or_several_items() {
 #[test]
 fn a_shortcut_that_clashes_warns_who_holds_it() {
     let (_folder, store) = store();
-    let mut new = form("deploy", "Deploy", "make deploy");
+    let mut new = new_fields("deploy", "Deploy", "make deploy");
     new.shortcut = "ctrl+p".to_owned();
-    let checked = store.check_form(&Target::User, &new, true, &[]);
+    let checked = store.check_editor_fields(&Target::User, &new, true, &[]);
     assert_eq!(
         checked.warnings["shortcut"],
         "ctrl+p is reserved for Command palette"
@@ -549,7 +566,7 @@ fn a_shortcut_that_clashes_warns_who_holds_it() {
     let mut holder = builtin("builtin.fetch");
     holder.shortcut = Some("alt+ctrl+d".to_owned());
     new.shortcut = "ctrl+alt+d".to_owned();
-    let checked = store.check_form(&Target::User, &new, true, &[holder]);
+    let checked = store.check_editor_fields(&Target::User, &new, true, &[holder]);
     assert_eq!(
         checked.warnings["shortcut"],
         "ctrl+alt+d is also the shortcut of Fetch"
@@ -558,7 +575,7 @@ fn a_shortcut_that_clashes_warns_who_holds_it() {
 
 #[test]
 fn a_malformed_shortcut_is_a_warning() {
-    let mut new = form("deploy", "Deploy", "make deploy");
+    let mut new = new_fields("deploy", "Deploy", "make deploy");
     new.shortcut = "q".to_owned();
     let checked = check(&new, true);
     assert!(checked.warnings.contains_key("shortcut"));
@@ -567,7 +584,7 @@ fn a_malformed_shortcut_is_a_warning() {
 
 #[test]
 fn an_edited_built_in_lists_the_fields_its_override_writes() {
-    let mut edited = form_of(&builtin("builtin.fetch"));
+    let mut edited = fields_of(&builtin("builtin.fetch"));
     edited.label = "Fetch all".to_owned();
     edited.places = vec![Place::Toolbar];
     let checked = check(&edited, false);
@@ -584,9 +601,9 @@ fn a_repo_draft_reads_as_a_repo_override_of_the_user_action() {
 
     let (folder, store) = store();
     store
-        .save_form(
+        .save_editor_fields(
             &Target::User,
-            &form("deploy", "Deploy", "make deploy"),
+            &new_fields("deploy", "Deploy", "make deploy"),
             true,
         )
         .unwrap();
@@ -594,15 +611,15 @@ fn a_repo_draft_reads_as_a_repo_override_of_the_user_action() {
         path: folder.path().join(".citadelle.toml"),
         trust_key: "repo".into(),
     });
-    let draft = form("deploy", "Deploy", "make ship");
+    let draft = new_fields("deploy", "Deploy", "make ship");
 
     assert!(
         store
-            .check_form(&repo, &draft, false, &[])
+            .check_editor_fields(&repo, &draft, false, &[])
             .errors
             .is_empty()
     );
-    let action = store.form_action(&repo, &draft).unwrap();
+    let action = store.action_from_fields(&repo, &draft).unwrap();
 
     assert_eq!(action.command, "make ship");
     assert_eq!(action.layer, Layer::User, "the repo entry overrides it");
@@ -611,13 +628,13 @@ fn a_repo_draft_reads_as_a_repo_override_of_the_user_action() {
 #[test]
 fn an_unknown_input_type_is_refused_rather_than_read_as_text() {
     let row = |kind: &str| {
-        serde_json::from_value::<FormInput>(serde_json::json!({
+        serde_json::from_value::<EditorInput>(serde_json::json!({
             "name": "when",
             "type": kind,
             "title": "When",
         }))
     };
 
-    assert_eq!(row("branch").unwrap().kind, FormInputType::Branch);
+    assert_eq!(row("branch").unwrap().kind, EditorInputType::Branch);
     assert!(row("date").is_err());
 }

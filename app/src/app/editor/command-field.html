@@ -1,4 +1,4 @@
-@if (editor.form(); as form) {
+@if (editor.fields(); as fields) {
   <label>
     <span class="caption">
       Command <span class="req">*</span> · <code>sh -c</code> in the repo folder, every value quoted
@@ -7,7 +7,7 @@
       #command
       class="mono command"
       spellcheck="false"
-      [value]="form.command"
+      [value]="fields.command"
       placeholder="git log -1 ${sha}"
       (input)="editor.update({ command: value($event) })"
     ></textarea>

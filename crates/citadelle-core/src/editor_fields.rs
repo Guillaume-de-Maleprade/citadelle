@@ -1,4 +1,4 @@
-//! The action editor's form (spec §33.2): every field as the dialog holds
+//! The action editor's fields (spec §33.2): every field as the dialog holds
 //! it, turned into the `[[action]]` block a new action writes, or into the
 //! field changes an edit writes.
 
@@ -16,15 +16,15 @@ use crate::store::FieldChange;
 /// left out.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ActionForm {
+pub struct EditorFields {
     pub id: String,
     pub label: String,
     pub description: String,
     pub command: String,
     pub places: Vec<Place>,
     pub multi: bool,
-    pub inputs: Vec<FormInput>,
-    pub confirm: FormConfirm,
+    pub inputs: Vec<EditorInput>,
+    pub confirm: EditorConfirm,
     pub icon: String,
     pub shortcut: String,
     pub enabled: bool,
@@ -38,10 +38,10 @@ pub struct ActionForm {
 /// or the chosen default option (choice); a checkbox has `value` and `checked`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct FormInput {
+pub struct EditorInput {
     pub name: String,
     #[serde(rename = "type")]
-    pub kind: FormInputType,
+    pub kind: EditorInputType,
     pub title: String,
     #[serde(default)]
     pub default: String,
@@ -54,10 +54,10 @@ pub struct FormInput {
 }
 
 /// An input row's type, as the inputs table picks it (spec §6.4). An unknown
-/// type is refused when the form is read.
+/// type is refused when the fields are read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum FormInputType {
+pub enum EditorInputType {
     Text,
     Choice,
     Checkbox,
@@ -67,7 +67,7 @@ pub enum FormInputType {
 /// Confirm: No, Yes, or Yes with a message.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
-pub enum FormConfirm {
+pub enum EditorConfirm {
     No,
     Yes,
     Message { message: String },
@@ -90,11 +90,11 @@ const FIELDS: &[&str] = &[
     "ai",
 ];
 
-/// What the editor shows about a form as it is typed (spec §33.2). An error
+/// What the editor shows about its fields as they are typed (spec §33.2). An error
 /// blocks Save; a warning doesn't.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct FormCheck {
+pub struct EditorCheck {
     /// By field name (`label`, `id`, `command`, `multi`, `inputs`, …);
     /// `form` for one no field owns.
     pub errors: BTreeMap<String, String>,
@@ -131,26 +131,26 @@ fn fills(place: Place) -> &'static [&'static str] {
     }
 }
 
-/// Checks `form` as the file it saves to (a `layer` file) would load it.
+/// Checks `fields` as the file they save to (a `layer` file) would load it.
 /// `lower` is the effective actions below that file; `existing` every
 /// effective action.
-pub(crate) fn check_form(
-    form: &ActionForm,
+pub(crate) fn check_editor_fields(
+    fields: &EditorFields,
     layer: Layer,
     lower: &[Action],
     existing: &[Action],
     is_new: bool,
-) -> FormCheck {
-    let mut check = FormCheck::default();
+) -> EditorCheck {
+    let mut check = EditorCheck::default();
     let errors = &mut check.errors;
-    if form.label.trim().is_empty() {
+    if fields.label.trim().is_empty() {
         errors.insert("label".to_owned(), "A label is required".to_owned());
     }
-    if form.command.trim().is_empty() {
+    if fields.command.trim().is_empty() {
         errors.insert("command".to_owned(), "A command is required".to_owned());
     }
-    let id = form.id.strip_prefix("builtin.").unwrap_or(&form.id);
-    if form.id.is_empty() {
+    let id = fields.id.strip_prefix("builtin.").unwrap_or(&fields.id);
+    if fields.id.is_empty() {
         errors.insert("id".to_owned(), "An id is required".to_owned());
     } else if !valid_id(id) {
         errors.insert(
@@ -158,12 +158,12 @@ pub(crate) fn check_form(
             "Lowercase letters, digits and dashes, starting with a letter or digit".to_owned(),
         );
     }
-    let inputs: Vec<&str> = form
+    let inputs: Vec<&str> = fields
         .inputs
         .iter()
         .map(|input| input.name.as_str())
         .collect();
-    let used = variables(&form.command);
+    let used = variables(&fields.command);
     if let Some(unknown) = used
         .iter()
         .find(|name| !BUILT_IN_VARIABLES.contains(name) && !inputs.contains(name))
@@ -172,7 +172,7 @@ pub(crate) fn check_form(
             .entry("command".to_owned())
             .or_insert_with(|| format!("Unknown variable ${{{unknown}}}"));
     }
-    if !form.multi
+    if !fields.multi
         && let Some(plural) = used.iter().find(|name| ["shas", "files"].contains(name))
     {
         errors.insert(
@@ -180,11 +180,11 @@ pub(crate) fn check_form(
             format!("The command uses ${{{plural}}}: tick Works on several selected items"),
         );
     }
-    let loaded = parse_layer("<form>", &form_block(form), layer, lower);
+    let loaded = parse_layer("<form>", &fields_block(fields), layer, lower);
     match &loaded {
         Err(error) => {
             let text = error.to_string();
-            let prefix = format!("action \"{}\": ", form.id);
+            let prefix = format!("action \"{}\": ", fields.id);
             let (field, message) = text
                 .find(&prefix)
                 .map(|at| &text[at + prefix.len()..])
@@ -202,15 +202,15 @@ pub(crate) fn check_form(
                 check
                     .warnings
                     .insert("shortcut".to_owned(), message.to_owned());
-            } else if let Some(clash) = shortcut_clash(form, existing) {
+            } else if let Some(clash) = shortcut_clash(fields, existing) {
                 check.warnings.insert("shortcut".to_owned(), clash);
             }
         }
     }
-    if is_new && existing.iter().any(|action| action.id == form.id) {
+    if is_new && existing.iter().any(|action| action.id == fields.id) {
         check.warnings.insert(
             "id".to_owned(),
-            format!("\"{}\" already exists: saving overrides it", form.id),
+            format!("\"{}\" already exists: saving overrides it", fields.id),
         );
     }
 
@@ -219,7 +219,7 @@ pub(crate) fn check_form(
         .copied()
         .filter(|name| SELECTION_VARIABLES.contains(name) && !inputs.contains(name))
         .collect();
-    check.always_greyed = form
+    check.always_greyed = fields
         .places
         .iter()
         .filter_map(|&place| {
@@ -232,14 +232,19 @@ pub(crate) fn check_form(
         .collect();
     check.unfillable = SELECTION_VARIABLES
         .iter()
-        .filter(|name| !form.places.iter().any(|&place| fills(place).contains(name)))
+        .filter(|name| {
+            !fields
+                .places
+                .iter()
+                .any(|&place| fills(place).contains(name))
+        })
         .map(|name| (*name).to_owned())
         .collect();
     check.override_fields = lower
         .iter()
-        .find(|action| action.id == form.id)
+        .find(|action| action.id == fields.id)
         .map(|below| {
-            form_changes(below, form)
+            fields_changes(below, fields)
                 .into_iter()
                 .map(|change| match change {
                     FieldChange::Set { field, .. } | FieldChange::Unset { field } => field,
@@ -290,32 +295,37 @@ fn field_texts(block: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// Who already holds the form's (well-formed) shortcut: a reserved key or
+/// Who already holds the fields' (well-formed) shortcut: a reserved key or
 /// another action.
-fn shortcut_clash(form: &ActionForm, existing: &[Action]) -> Option<String> {
-    if form.shortcut.is_empty() {
+fn shortcut_clash(fields: &EditorFields, existing: &[Action]) -> Option<String> {
+    if fields.shortcut.is_empty() {
         return None;
     }
-    let key = canonical(&form.shortcut);
+    let key = canonical(&fields.shortcut);
     if let Some((_, holder)) = RESERVED
         .iter()
         .find(|(reserved, _)| canonical(reserved) == key)
     {
-        return Some(format!("{} is reserved for {holder}", form.shortcut));
+        return Some(format!("{} is reserved for {holder}", fields.shortcut));
     }
     existing
         .iter()
-        .filter(|action| action.id != form.id)
+        .filter(|action| action.id != fields.id)
         .find(|action| action.shortcut.as_deref().map(canonical) == Some(key.clone()))
-        .map(|holder| format!("{} is also the shortcut of {}", form.shortcut, holder.label))
+        .map(|holder| {
+            format!(
+                "{} is also the shortcut of {}",
+                fields.shortcut, holder.label
+            )
+        })
 }
 
-/// The `[[action]]` block a new action from `form` writes: the id, then
+/// The `[[action]]` block a new action from `fields` writes: the id, then
 /// every field that isn't empty or at its default.
-pub fn form_block(form: &ActionForm) -> String {
+pub fn fields_block(fields: &EditorFields) -> String {
     let mut table = Table::new();
-    table["id"] = toml_edit::value(form.id.as_str());
-    for (field, value) in values(form) {
+    table["id"] = toml_edit::value(fields.id.as_str());
+    for (field, value) in values(fields) {
         if let Some(value) = value.filter(|value| !is_default(field, value)) {
             table[field] = toml_edit::Item::Value(value);
         }
@@ -323,11 +333,11 @@ pub fn form_block(form: &ActionForm) -> String {
     crate::entry::block(&table)
 }
 
-/// The changes that make `action` read as `form`: a field whose value
-/// differs is set, or unset when the form leaves it out.
-pub fn form_changes(action: &Action, form: &ActionForm) -> Vec<FieldChange> {
+/// The changes that make `action` read as `fields`: a field whose value
+/// differs is set, or unset when `fields` leaves it out.
+pub fn fields_changes(action: &Action, fields: &EditorFields) -> Vec<FieldChange> {
     let before = action_values(action);
-    values(form)
+    values(fields)
         .into_iter()
         .zip(before)
         .filter(|((_, after), (_, before))| text(after) != text(before))
@@ -358,13 +368,13 @@ fn is_default(field: &str, value: &Value) -> bool {
     }
 }
 
-/// The form's fields as TOML values, in `FIELDS` order; `None` for a field
-/// the form leaves out.
-fn values(form: &ActionForm) -> Vec<(&'static str, Option<Value>)> {
-    let mut values = entry_values(&form_entry(form));
+/// The editor's fields as TOML values, in `FIELDS` order; `None` for a field
+/// left out.
+fn values(fields: &EditorFields) -> Vec<(&'static str, Option<Value>)> {
+    let mut values = entry_values(&fields_entry(fields));
     for (field, value) in &mut values {
         if *field == "timeout" {
-            *value = form.timeout.map(Value::from);
+            *value = fields.timeout.map(Value::from);
         }
     }
     values
@@ -391,38 +401,38 @@ fn action_values(action: &Action) -> Vec<(&'static str, Option<Value>)> {
     })
 }
 
-/// The form as one file entry setting every field it holds; `values` takes
-/// the timeout from the form itself, as given.
-fn form_entry(form: &ActionForm) -> ActionEntry {
+/// The fields as one file entry setting every field they hold; `values` takes
+/// the timeout from the fields themselves, as given.
+fn fields_entry(fields: &EditorFields) -> ActionEntry {
     let some = |text: &str| (!text.is_empty()).then(|| text.to_owned());
     ActionEntry {
-        id: form.id.clone(),
+        id: fields.id.clone(),
         line: 0,
-        label: Some(form.label.clone()),
-        description: some(&form.description),
-        command: Some(form.command.clone()),
-        places: Some(form.places.clone()),
-        multi: Some(form.multi),
-        inputs: Some(form.inputs.iter().map(form_input).collect()),
-        confirm: match &form.confirm {
-            FormConfirm::No => None,
-            FormConfirm::Yes => Some(Confirm::Yes),
-            FormConfirm::Message { message } => Some(Confirm::Message(message.clone())),
+        label: Some(fields.label.clone()),
+        description: some(&fields.description),
+        command: Some(fields.command.clone()),
+        places: Some(fields.places.clone()),
+        multi: Some(fields.multi),
+        inputs: Some(fields.inputs.iter().map(input_of).collect()),
+        confirm: match &fields.confirm {
+            EditorConfirm::No => None,
+            EditorConfirm::Yes => Some(Confirm::Yes),
+            EditorConfirm::Message { message } => Some(Confirm::Message(message.clone())),
         },
-        icon: some(&form.icon),
-        shortcut: some(&form.shortcut),
+        icon: some(&fields.icon),
+        shortcut: some(&fields.shortcut),
         shortcut_warning: None,
-        enabled: Some(form.enabled),
-        output: Some(form.output),
+        enabled: Some(fields.enabled),
+        output: Some(fields.output),
         timeout: None,
-        ai: Some(form.ai),
+        ai: Some(fields.ai),
     }
 }
 
-fn form_input(input: &FormInput) -> Input {
+fn input_of(input: &EditorInput) -> Input {
     let some = |text: &str| (!text.is_empty()).then(|| text.to_owned());
     let kind = match input.kind {
-        FormInputType::Choice => InputKind::Choice {
+        EditorInputType::Choice => InputKind::Choice {
             options: input
                 .options
                 .iter()
@@ -431,14 +441,14 @@ fn form_input(input: &FormInput) -> Input {
                 .collect(),
             default: some(&input.default),
         },
-        FormInputType::Checkbox => InputKind::Checkbox {
+        EditorInputType::Checkbox => InputKind::Checkbox {
             value: input.value.clone(),
             default: input.checked,
         },
-        FormInputType::Branch => InputKind::Branch {
+        EditorInputType::Branch => InputKind::Branch {
             default: some(&input.default),
         },
-        FormInputType::Text => InputKind::Text {
+        EditorInputType::Text => InputKind::Text {
             default: some(&input.default),
         },
     };

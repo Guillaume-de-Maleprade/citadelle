@@ -20,8 +20,9 @@ const KEPT: usize = 100;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Writer {
-    /// The action editor in the window.
-    Form,
+    /// The action editor in the window; recorded as `form` (spec §29.2).
+    #[serde(rename = "form")]
+    Editor,
     Cli,
     Mcp,
     /// The window cleared an unreviewed mark (spec §32.2); the action's entry
@@ -32,7 +33,7 @@ pub enum Writer {
 impl Writer {
     pub fn as_str(self) -> &'static str {
         match self {
-            Writer::Form => "form",
+            Writer::Editor => "form",
             Writer::Cli => "cli",
             Writer::Mcp => "mcp",
             Writer::Review => "review",
@@ -64,7 +65,7 @@ pub struct ConfigChange {
     /// The change this one undid, when it is an undo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undoes: Option<String>,
-    /// The MCP revision confirmed by this review.
+    /// The agent's config change this review confirmed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviews: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

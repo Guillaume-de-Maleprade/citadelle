@@ -3,7 +3,7 @@ import { Component, ElementRef, afterRenderEffect, inject } from '@angular/core'
 import { Icon } from '../icon/icon';
 import { absoluteDate, relativeTime } from '../relative-time';
 import { ActionEditorStore } from './action-editor-store';
-import { writerLabel } from './action-form';
+import { writerLabel } from './editor-fields';
 
 /**
  * The editor's History (spec §33.3): the action's config changes, newest

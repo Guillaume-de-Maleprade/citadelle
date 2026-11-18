@@ -53,7 +53,7 @@ pub struct ConfigView {
     pub unreviewed: Vec<String>,
     /// By action, the agent changes that make it unreviewed: what saving it
     /// in the editor reviews.
-    pub review_revisions: std::collections::BTreeMap<String, Vec<String>>,
+    pub unreviewed_changes: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 /// The repo file in effect: its trust, for the banner and the greyed actions.
@@ -95,14 +95,14 @@ struct Inner {
     repo_version: Option<RepoVersion>,
     /// The agent changes behind the unreviewed marks, read with the config
     /// files they apply to (spec §32.2).
-    pending: Vec<ConfigChange>,
+    unreviewed: Vec<ConfigChange>,
 }
 
 /// An action to run, with the agent changes that make it unreviewed: the
 /// ones a run from the confirm dialog reviews.
 pub struct RunAction {
     pub action: Action,
-    pub pending: Vec<ConfigChange>,
+    pub unreviewed: Vec<ConfigChange>,
 }
 
 /// The config of the window, shared with the watcher threads.
@@ -158,7 +158,7 @@ impl Config {
                 common_dir: String::new(),
                 trust: TrustHistory::default(),
                 repo_version: None,
-                pending: Vec::new(),
+                unreviewed: Vec::new(),
             })),
             user_watchers: Arc::default(),
         }
@@ -220,9 +220,9 @@ impl Config {
                 hash: version.hash.clone(),
                 action_count: file.actions.len(),
             });
-        let mut review_revisions = std::collections::BTreeMap::<String, Vec<String>>::new();
-        for change in &inner.pending {
-            review_revisions
+        let mut unreviewed_changes = std::collections::BTreeMap::<String, Vec<String>>::new();
+        for change in &inner.unreviewed {
+            unreviewed_changes
                 .entry(change.action.clone())
                 .or_default()
                 .push(change.id.clone());
@@ -234,13 +234,13 @@ impl Config {
             warnings: inner.set.warnings(),
             repo_file,
             unreviewed: inner
-                .pending
+                .unreviewed
                 .iter()
                 .map(|change| change.action.clone())
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect(),
-            review_revisions,
+            unreviewed_changes,
         }
     }
 
@@ -277,8 +277,8 @@ impl Config {
 
     /// The agent changes behind the unreviewed marks, as the watcher last
     /// read them.
-    pub fn pending_reviews(&self) -> Vec<ConfigChange> {
-        self.inner.lock().unwrap().pending.clone()
+    pub fn unreviewed_changes(&self) -> Vec<ConfigChange> {
+        self.inner.lock().unwrap().unreviewed.clone()
     }
 
     pub fn run_action(&self, place: Option<Place>, id: &str) -> Result<RunAction, String> {
@@ -290,20 +290,20 @@ impl Config {
         if action.untrusted {
             return Err(crate::runs::NOT_TRUSTED.to_owned());
         }
-        let pending = inner
-            .pending
+        let unreviewed = inner
+            .unreviewed
             .iter()
             .filter(|change| change.action == id)
             .cloned()
             .collect();
-        Ok(RunAction { action, pending })
+        Ok(RunAction { action, unreviewed })
     }
 
     pub fn repo_path(&self) -> Option<PathBuf> {
         self.inner.lock().unwrap().repo_path.clone()
     }
 
-    pub fn action_history(&self, id: &str) -> Vec<citadelle_core::HistoryEntry> {
+    pub fn action_history(&self, id: &str) -> Vec<citadelle_core::ConfigChangeView> {
         let path = self.inner.lock().unwrap().repo_path.clone();
         self.store.history_in(id, path.as_deref())
     }
@@ -313,13 +313,13 @@ impl Config {
     #[cfg(test)]
     pub fn clear_unreviewed(&self, id: &str) -> Result<bool, String> {
         let mut cleared = false;
-        for revision in self
-            .pending_reviews()
+        for change in self
+            .unreviewed_changes()
             .into_iter()
             .filter(|change| change.action == id)
         {
             self.store
-                .review_revision(revision)
+                .review_config_change(change)
                 .map_err(|error| error.to_string())?;
             cleared = true;
         }
@@ -444,18 +444,18 @@ impl Config {
     /// change before replacing the file).
     fn reload(&self) {
         let repo = self.repo_path();
-        let mut pending = self.store.pending_reviews(repo.as_deref());
+        let mut unreviewed = self.store.unreviewed_changes(repo.as_deref());
         for _ in 0..SETTLE_TRIES {
             self.reload_user();
             self.reload_repo();
-            let after = self.store.pending_reviews(repo.as_deref());
-            let settled = after == pending;
-            pending = after;
+            let after = self.store.unreviewed_changes(repo.as_deref());
+            let settled = after == unreviewed;
+            unreviewed = after;
             if settled {
                 break;
             }
         }
-        self.inner.lock().unwrap().pending = pending;
+        self.inner.lock().unwrap().unreviewed = unreviewed;
     }
 
     fn reload_repo(&self) {

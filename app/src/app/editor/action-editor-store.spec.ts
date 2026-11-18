@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 
-import { HistoryEntry, Selection } from '../commands/commands';
+import { ConfigChangeView, Selection } from '../commands/commands';
 import {
   MockCommands,
   configView,
-  formView,
+  editorViewWith,
   placedAction,
   provideMockCommands,
 } from '../commands/mock-commands';
@@ -27,7 +27,7 @@ const DEPLOY = placedAction({
 const FETCH = placedAction({ id: 'builtin.fetch', label: 'Fetch' });
 const SCRIPT = placedAction({ id: 'lint', layer: 'repo', label: 'Lint', command: 'npm run lint' });
 
-function change(id: string, changes: Partial<HistoryEntry> = {}): HistoryEntry {
+function change(id: string, changes: Partial<ConfigChangeView> = {}): ConfigChangeView {
   return {
     id,
     time: '2026-11-17T10:00:00.000Z',
@@ -74,18 +74,18 @@ describe('ActionEditorStore', () => {
     await settle();
 
     expect(editor.title()).toBe('New action');
-    expect(editor.form()?.places).toEqual(['commit']);
-    expect(mock.calls).toContain('actionFormView  new abc');
+    expect(editor.fields()?.places).toEqual(['commit']);
+    expect(mock.calls).toContain('editorView  new abc');
   });
 
   it('fills the id from the label until the id is edited by hand', () => {
     editor.openNew(null, COMMIT);
     editor.update({ label: 'Deploy Now' });
-    expect(editor.form()?.id).toBe('deploy-now');
+    expect(editor.fields()?.id).toBe('deploy-now');
 
     editor.setId('ship');
     editor.update({ label: 'Deploy Later' });
-    expect(editor.form()?.id).toBe('ship');
+    expect(editor.fields()?.id).toBe('ship');
   });
 
   it('saves a new action to the user file by default and closes', async () => {
@@ -95,9 +95,9 @@ describe('ActionEditorStore', () => {
 
     await editor.save();
 
-    expect(mock.savedForms).toEqual([
+    expect(mock.savedFields).toEqual([
       {
-        form: expect.objectContaining({ id: 'ship', command: 'make ship' }),
+        fields: expect.objectContaining({ id: 'ship', command: 'make ship' }),
         isNew: true,
         toRepo: false,
       },
@@ -106,14 +106,14 @@ describe('ActionEditorStore', () => {
   });
 
   it('blocks Save while the check reports an error', async () => {
-    mock.formView = () => formView({ errors: { command: 'A command is required' } });
+    mock.answerEditorView = () => editorViewWith({ errors: { command: 'A command is required' } });
     editor.openNew(null, COMMIT);
     editor.update({ label: 'Ship' });
     await settle();
 
     expect(editor.canSave()).toBe(false);
     await editor.save();
-    expect(mock.savedForms).toEqual([]);
+    expect(mock.savedFields).toEqual([]);
   });
 
   it('keeps the dialog open with the refusal when a save fails', async () => {
@@ -133,13 +133,13 @@ describe('ActionEditorStore', () => {
     await settle();
 
     expect(editor.title()).toBe('Edit action');
-    expect(editor.form()?.command).toBe('npm run lint');
+    expect(editor.fields()?.command).toBe('npm run lint');
     expect(editor.toRepo()).toBe(false);
     editor.setId('other');
-    expect(editor.form()?.id).toBe('lint');
+    expect(editor.fields()?.id).toBe('lint');
 
     await editor.save();
-    expect(mock.savedForms[0]).toMatchObject({ isNew: false, toRepo: false });
+    expect(mock.savedFields[0]).toMatchObject({ isNew: false, toRepo: false });
   });
 
   it('saves an edited built-in as an override in the user file', async () => {
@@ -209,7 +209,7 @@ describe('ActionEditorStore', () => {
     mock.emitConfig(configView({ actions: [{ ...DEPLOY, label: 'Deploy (before)' }] }));
     await settle();
 
-    expect(editor.form()?.label).toBe('Deploy (before)');
+    expect(editor.fields()?.label).toBe('Deploy (before)');
   });
 
   it('shows why an undo was refused', async () => {
@@ -239,7 +239,7 @@ describe('ActionEditorStore', () => {
     editor.duplicate('deploy', COMMIT);
 
     expect(editor.title()).toBe('New action');
-    expect(editor.form()?.id).toBe('deploy-copy');
+    expect(editor.fields()?.id).toBe('deploy-copy');
   });
 
   it('disables an action through the config store', async () => {
@@ -258,7 +258,7 @@ describe('ActionEditorStore', () => {
     expect(editor.isOpen()).toBe(false);
   });
 
-  it("tests the form on the selection it opened on and follows that run's output", async () => {
+  it("tests the editor's fields on the selection it opened on and follows that run's output", async () => {
     editor.openEdit('deploy', COMMIT);
     await settle();
     editor.update({ command: 'make deploy --dry-run' });

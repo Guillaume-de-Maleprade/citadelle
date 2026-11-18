@@ -5,9 +5,9 @@
 mod branch_tree_state;
 mod builtins;
 mod changes;
+mod editor_fields;
 mod entry;
 mod error;
-mod form;
 mod lock;
 mod model;
 mod parse;
@@ -24,11 +24,11 @@ mod trust;
 pub use branch_tree_state::{BranchTreeState, load_branch_tree_state, save_branch_tree_state};
 pub use builtins::builtins;
 pub use changes::{ConfigChange, Writer};
-pub use error::{ConfigError, ConfigErrorKind};
-pub use form::{
-    ActionForm, FieldDiff, FormCheck, FormConfirm, FormInput, FormInputType, PlaceGap, form_block,
-    form_changes,
+pub use editor_fields::{
+    EditorCheck, EditorConfirm, EditorFields, EditorInput, EditorInputType, FieldDiff, PlaceGap,
+    fields_block, fields_changes,
 };
+pub use error::{ConfigError, ConfigErrorKind};
 pub use model::{
     Action, ActionEntry, Confirm, Input, InputKind, Layer, LayerFile, Output, Place, Settings,
     SettingsEntry, Theme,
@@ -48,7 +48,9 @@ pub use state::{
     load_recent_repos, load_window_geometry, remember_repo, save_layout, save_window_geometry,
     user_folder,
 };
-pub use store::{ConfigStore, FieldChange, HistoryEntry, RepoFile, Target, WriteError, Written};
+pub use store::{
+    ConfigChangeView, ConfigStore, FieldChange, RepoFile, Target, WriteError, Written,
+};
 pub use trust::{
     Trust, TrustHistory, hash_repo_file, load_trust_history, save_trust_history,
     update_trust_history,

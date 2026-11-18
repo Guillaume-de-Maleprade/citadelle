@@ -5,7 +5,7 @@ import { Icon } from '../icon/icon';
 import { RunStore } from '../runs/run-store';
 import { ActionEditorStore } from './action-editor-store';
 import { ActionHistory } from './action-history';
-import { FORM_FIELDS, PLACES } from './action-form';
+import { EDITOR_FIELDS, PLACES } from './editor-fields';
 import { CommandField } from './command-field';
 import { FieldNote } from './field-note';
 import { eventChecked, eventValue } from './field-events';
@@ -35,10 +35,10 @@ export class ActionEditor {
   protected readonly value = eventValue;
   protected readonly checked = eventChecked;
 
-  /** Errors under a key that is no form field, so none shows them next to it. */
+  /** Errors under a key that is no editor field, so none shows them next to it. */
   protected readonly otherErrors = computed(() =>
     Object.keys(this.editor.errors()).filter(
-      (key) => !(FORM_FIELDS as readonly string[]).includes(key),
+      (key) => !(EDITOR_FIELDS as readonly string[]).includes(key),
     ),
   );
 
@@ -60,10 +60,10 @@ export class ActionEditor {
   }
 
   protected togglePlace(place: Place, on: boolean): void {
-    const form = this.editor.form();
-    if (!form) return;
+    const fields = this.editor.fields();
+    if (!fields) return;
     this.editor.update({
-      places: PLACES.filter((p) => (p === place ? on : form.places.includes(p))),
+      places: PLACES.filter((p) => (p === place ? on : fields.places.includes(p))),
     });
   }
 

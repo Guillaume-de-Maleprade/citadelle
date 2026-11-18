@@ -1,4 +1,4 @@
-@if (editor.form(); as form) {
+@if (editor.fields(); as fields) {
   <div class="overlay" (pointerdown)="$event.stopPropagation()">
     <section class="dialog" role="dialog" aria-modal="true" [attr.aria-label]="editor.title()">
       <header>
@@ -29,7 +29,7 @@
 
       <div class="body">
         @if (editor.tab() === 'history') {
-          <h3 class="section">Config changes to {{ form.id }}</h3>
+          <h3 class="section">Config changes to {{ fields.id }}</h3>
           <app-action-history />
         } @else {
           @if (editor.unreviewed()) {
@@ -49,7 +49,7 @@
               <span class="caption">Label <span class="req">*</span></span>
               <input
                 class="label-input"
-                [value]="form.label"
+                [value]="fields.label"
                 placeholder="What the button or menu entry says"
                 (input)="editor.update({ label: value($event) })"
               />
@@ -59,7 +59,7 @@
               <span class="caption">Id <span class="req">*</span></span>
               <input
                 class="mono"
-                [value]="form.id"
+                [value]="fields.id"
                 [disabled]="!editor.isNew()"
                 [title]="editor.isNew() ? '' : 'An id never changes once saved'"
                 (input)="editor.setId(value($event))"
@@ -73,7 +73,7 @@
           <label>
             <span class="caption">Description</span>
             <input
-              [value]="form.description"
+              [value]="fields.description"
               placeholder="One line, shown in the tooltip and searched by the palette"
               (input)="editor.update({ description: value($event) })"
             />
@@ -90,7 +90,7 @@
               <label class="check">
                 <input
                   type="checkbox"
-                  [checked]="form.places.includes(place)"
+                  [checked]="fields.places.includes(place)"
                   (change)="togglePlace(place, checked($event))"
                 />
                 {{ place }}
@@ -106,7 +106,7 @@
           <label class="check">
             <input
               type="checkbox"
-              [checked]="form.multi"
+              [checked]="fields.multi"
               (change)="editor.update({ multi: checked($event) })"
             />
             Works on several selected items
