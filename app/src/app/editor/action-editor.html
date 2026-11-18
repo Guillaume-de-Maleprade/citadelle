@@ -1,0 +1,178 @@
+@if (editor.form(); as form) {
+  <div class="overlay" (pointerdown)="$event.stopPropagation()">
+    <section class="dialog" role="dialog" aria-modal="true" [attr.aria-label]="editor.title()">
+      <header>
+        <h2>{{ editor.title() }}</h2>
+        @if (editor.original(); as original) {
+          <span class="tag" [class]="original.layer">{{ layerTag(original.layer) }}</span>
+          @if (original.overriddenBy.length) {
+            <span class="tag override">override</span>
+          }
+        }
+        <span class="grow"></span>
+        @if (editor.original()?.entryLine != null) {
+          <button type="button" class="small" (click)="openFile()">
+            <app-icon name="external" /> Open file
+          </button>
+        }
+        @if (!editor.isNew()) {
+          <button
+            type="button"
+            class="small"
+            [attr.aria-pressed]="editor.tab() === 'history'"
+            (click)="editor.toggleHistory()"
+          >
+            <app-icon name="history" /> History ({{ editor.history().length }})
+          </button>
+        }
+      </header>
+
+      <div class="body">
+        @if (editor.tab() === 'history') {
+          <h3 class="section">Config changes to {{ form.id }}</h3>
+          <app-action-history />
+        } @else {
+          @if (editor.unreviewed()) {
+            <div class="unreviewed-bar" role="status">
+              <span class="tag unreviewed">unreviewed</span>
+              <span class="grow"
+                >Last changed by an agent over MCP. Saving here clears the mark.</span
+              >
+              <button type="button" class="small" (click)="editor.seeChange()">
+                See the change
+              </button>
+            </div>
+          }
+
+          <div class="row top">
+            <label class="grow">
+              <span class="caption">Label <span class="req">*</span></span>
+              <input
+                class="label-input"
+                [value]="form.label"
+                placeholder="What the button or menu entry says"
+                (input)="editor.update({ label: value($event) })"
+              />
+              <app-field-note field="label" />
+            </label>
+            <label class="id">
+              <span class="caption">Id <span class="req">*</span></span>
+              <input
+                class="mono"
+                [value]="form.id"
+                [disabled]="!editor.isNew()"
+                [title]="editor.isNew() ? '' : 'An id never changes once saved'"
+                (input)="editor.setId(value($event))"
+              />
+              <app-field-note field="id">{{
+                editor.isNew() ? 'From the label; editable until the first save.' : 'Fixed.'
+              }}</app-field-note>
+            </label>
+          </div>
+
+          <label>
+            <span class="caption">Description</span>
+            <input
+              [value]="form.description"
+              placeholder="One line, shown in the tooltip and searched by the palette"
+              (input)="editor.update({ description: value($event) })"
+            />
+            <app-field-note field="description" />
+          </label>
+
+          <app-command-field />
+
+          <h3 class="section">
+            Places <span class="muted">none ticked: actions list, CLI and MCP only</span>
+          </h3>
+          <div class="places">
+            @for (place of places; track place) {
+              <label class="check">
+                <input
+                  type="checkbox"
+                  [checked]="form.places.includes(place)"
+                  (change)="togglePlace(place, checked($event))"
+                />
+                {{ place }}
+                @if (gap(place); as variable) {
+                  <span class="err inline" [title]="'This place never has ${' + variable + '}'"
+                    >always greyed</span
+                  >
+                }
+              </label>
+            }
+          </div>
+          <app-field-note field="places" />
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="form.multi"
+              (change)="editor.update({ multi: checked($event) })"
+            />
+            Works on several selected items
+          </label>
+          <app-field-note field="multi" />
+
+          <app-inputs-table />
+          <app-more-fields />
+
+          @for (key of otherErrors(); track key) {
+            <span class="err">{{ key }}: {{ editor.errors()[key] }}</span>
+          }
+
+          @if (editor.builtIn()) {
+            <div class="builtin">
+              <span class="tag">Built-in</span>
+              <span class="grow">
+                Override writes
+                @if (editor.view()?.overrideFields?.length) {
+                  <strong>{{ editor.view()!.overrideFields!.join(', ') }}</strong>
+                } @else {
+                  <em>nothing yet</em>
+                }
+                to the user file.
+              </span>
+              @if (editor.original()?.overriddenBy?.includes('user')) {
+                <button type="button" class="small" (click)="editor.resetToBuiltIn()">
+                  Reset to built-in
+                </button>
+              }
+            </div>
+          }
+        }
+      </div>
+
+      <footer>
+        @if (editor.builtIn()) {
+          <span class="muted">Saved as an override in the user file</span>
+        } @else {
+          <label class="save-to">
+            <span class="muted">Save to</span>
+            <select (change)="editor.setSaveTo(value($event) === 'repo')">
+              <option value="user" [selected]="!editor.toRepo()">User file (all repos)</option>
+              <option value="repo" [selected]="editor.toRepo()">
+                Repo file (shared, committed)
+              </option>
+            </select>
+          </label>
+          @if (!editor.toRepo() && editor.original()?.layer === 'repo') {
+            <span class="warn">The repo entry still takes precedence in this repo.</span>
+          }
+        }
+        <span class="grow"></span>
+        @if (editor.error(); as error) {
+          <span class="err footer-error" role="alert">{{ error }}</span>
+        }
+        <button type="button" (click)="editor.cancel()">Cancel</button>
+        <button
+          type="button"
+          class="primary"
+          [disabled]="!editor.canSave()"
+          (click)="editor.save()"
+        >
+          Save
+        </button>
+      </footer>
+    </section>
+  </div>
+}

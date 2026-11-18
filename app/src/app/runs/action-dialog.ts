@@ -134,7 +134,7 @@ const BRANCHES_SHOWN = 8;
       z-index: 30;
       display: grid;
       place-items: center;
-      background: rgb(0 0 0 / 0.35);
+      background: var(--backdrop);
     }
     .dialog {
       width: min(520px, calc(100vw - 32px));

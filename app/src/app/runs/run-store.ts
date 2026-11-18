@@ -221,10 +221,12 @@ export class RunStore {
           action.id,
           selection,
           values,
-          test?.draft ?? null,
-          shown,
-          command !== undefined,
-          action.revision,
+          {
+            draft: test?.draft ?? null,
+            expectedCommand: shown,
+            confirmed: command !== undefined,
+            expectedRevision: action.revision,
+          },
         );
         this.actionStarted.next({ id: action.id, place });
         return started;

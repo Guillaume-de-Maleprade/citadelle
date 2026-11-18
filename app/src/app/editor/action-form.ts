@@ -51,6 +51,12 @@ export function newForm(place: Place | null): ActionForm {
   };
 }
 
+/**
+ * Every field of the form. The editor shows a check error under one of these
+ * keys next to that field; any other key shows at the end of the form.
+ */
+export const FORM_FIELDS = Object.keys(newForm(null)) as readonly (keyof ActionForm)[];
+
 /** The form showing an effective action's fields. */
 export function formOf(action: Action): ActionForm {
   return {

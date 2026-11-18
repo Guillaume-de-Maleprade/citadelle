@@ -4,6 +4,7 @@ import {
   Action,
   ActionForm,
   Commands,
+  FormEdit,
   FormView,
   HistoryEntry,
   Place,
@@ -30,6 +31,8 @@ interface Editing {
   /** The selection when the dialog opened: the preview and Test use it. */
   selection: Selection;
   tab: 'form' | 'history';
+  /** History opened from the Unreviewed bar: the agent's change is singled out. */
+  seeingChange: boolean;
   /** Reopen the actions list on close. */
   fromList: boolean;
 }
@@ -82,6 +85,17 @@ export class ActionEditorStore {
     const original = this.original();
     return !!original && this.config.unreviewed().has(original.id);
   });
+  /**
+   * The agent's change the Unreviewed bar links to (spec §32.2, §33.2): the
+   * newest one over MCP, singled out in History when the bar opened it.
+   */
+  readonly linkedChange = computed(() => {
+    if (!this.unreviewed() || this.tab() !== 'history' || !this.editing()?.seeingChange) return null;
+    return this.history().find((change) => change.writer === 'mcp')?.id ?? null;
+  });
+  /** The check's errors and warnings, by form field. */
+  readonly errors = computed(() => this.view()?.errors ?? {});
+  readonly warnings = computed(() => this.view()?.warnings ?? {});
   readonly canSave = computed(() => {
     const view = this.view();
     return !!view && Object.keys(view.errors).length === 0 && !this.saving();
@@ -95,12 +109,11 @@ export class ActionEditorStore {
     effect(() => {
       const editing = this.editing();
       if (!editing) return;
-      const { form, isNew, selection } = editing;
-      const toRepo = this.toRepo();
+      const edit: FormEdit = { form: editing.form, isNew: editing.isNew, toRepo: this.toRepo() };
       const check = ++this.checks;
       untracked(() => {
         void this.commands
-          .actionFormView(form, isNew, toRepo, selection)
+          .actionFormView(edit, editing.selection)
           .then((view) => {
             if (check === this.checks) this.view.set(view);
           })
@@ -184,7 +197,13 @@ export class ActionEditorStore {
 
   toggleHistory(): void {
     const editing = this.editing();
-    if (editing) this.patch({ tab: editing.tab === 'history' ? 'form' : 'history' });
+    if (editing)
+      this.patch({ tab: editing.tab === 'history' ? 'form' : 'history', seeingChange: false });
+  }
+
+  /** The Unreviewed bar's link: History, with the agent's change singled out. */
+  seeChange(): void {
+    this.patch({ tab: 'history', seeingChange: true });
   }
 
   async save(): Promise<void> {
@@ -194,9 +213,7 @@ export class ActionEditorStore {
     this.error.set(null);
     try {
       await this.commands.saveActionForm(
-        editing.form,
-        editing.isNew,
-        this.toRepo(),
+        { form: editing.form, isNew: editing.isNew, toRepo: this.toRepo() },
         editing.reviewRevisions,
       );
       this.close();
@@ -282,6 +299,7 @@ export class ActionEditorStore {
       toRepo: false,
       selection: copySelection(selection),
       tab: 'form',
+      seeingChange: false,
       fromList: options.fromList ?? false,
     });
   }

@@ -5,6 +5,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 
 import type {
   ActionForm,
+  FormEdit,
   FormView,
   HistoryEntry,
   Commands,
@@ -31,6 +32,7 @@ import type {
   RunEnded,
   RunOutput,
   RunStarted,
+  StartRunOptions,
   Selection,
   Theme,
   TrustReviewView,
@@ -216,31 +218,19 @@ export class TauriCommands implements Commands {
     id: string,
     selection: Selection,
     values: InputValues,
-    draft: ActionForm | null = null,
-    expectedCommand?: string,
-    confirmed = false,
-    expectedRevision?: string,
+    options: StartRunOptions = {},
   ): Promise<RunStarted> {
+    const { draft = null, expectedCommand, confirmed = false, expectedRevision } = options;
     return invoke<RunStarted>('start_run', {
       runId, place, id, selection, values, draft, expectedCommand, confirmed, expectedRevision,
     });
   }
 
-  actionFormView(
-    form: ActionForm,
-    isNew: boolean,
-    toRepo: boolean,
-    selection: Selection,
-  ): Promise<FormView> {
+  actionFormView({ form, isNew, toRepo }: FormEdit, selection: Selection): Promise<FormView> {
     return invoke<FormView>('action_form_view', { form, isNew, toRepo, selection });
   }
 
-  saveActionForm(
-    form: ActionForm,
-    isNew: boolean,
-    toRepo: boolean,
-    reviewRevisions: string[],
-  ): Promise<void> {
+  saveActionForm({ form, isNew, toRepo }: FormEdit, reviewRevisions: string[]): Promise<void> {
     return invoke<void>('save_action_form', { form, isNew, toRepo, reviewRevisions });
   }
 

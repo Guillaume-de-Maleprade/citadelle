@@ -72,13 +72,11 @@ const EDGE = 8;
             }
           }
         }
-        @if (menu.footer; as footer) {
-          <div class="separator" role="separator"></div>
-          <button class="item new" type="button" role="menuitem" (click)="menus.chooseEntry(footer)">
-            <app-icon name="edit" />
-            <span class="label">{{ footer.label }}</span>
-          </button>
-        }
+        <div class="separator" role="separator"></div>
+        <button class="item new" type="button" role="menuitem" (click)="menus.chooseEntry(menu.footer)">
+          <app-icon name="edit" />
+          <span class="label">{{ menu.footer.label }}</span>
+        </button>
       </div>
     }
   `,

@@ -1,0 +1,87 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 4vh;
+  background: var(--backdrop);
+}
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 32px));
+  max-height: 92vh;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+header,
+footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+}
+header {
+  border-bottom: 1px solid var(--line);
+}
+footer {
+  border-top: 1px solid var(--line);
+}
+h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.body {
+  padding: 4px 16px 14px;
+  overflow: auto;
+}
+.id {
+  width: 220px;
+}
+.tag.user {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tag.repo,
+.tag.override {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.tag.unreviewed {
+  background: var(--warn);
+  color: var(--on-accent);
+}
+.unreviewed-bar,
+.builtin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--warn-soft);
+  font-size: 12px;
+}
+.builtin {
+  border-color: var(--line);
+  background: var(--panel2);
+}
+.places {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0 12px;
+}
+.save-to {
+  flex-direction: row;
+  align-items: center;
+  margin: 0;
+}
+.save-to select {
+  width: auto;
+}

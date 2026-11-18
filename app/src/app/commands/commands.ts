@@ -432,6 +432,27 @@ export interface ActionForm {
   ai: boolean;
 }
 
+/** The editor's form and where it saves: what its check and its Save both take. */
+export interface FormEdit {
+  form: ActionForm;
+  /** A new action: its id is still editable and must not exist yet. */
+  isNew: boolean;
+  /** Saves to the repo file rather than the user file. */
+  toRepo: boolean;
+}
+
+/** How `startRun` checks and runs an action beyond its id and selection. */
+export interface StartRunOptions {
+  /** Runs the editor's form instead of the saved action (its Test, spec §33.2). */
+  draft?: ActionForm | null;
+  /** The command the window showed; the run is refused when it resolves differently. */
+  expectedCommand?: string;
+  /** The user confirmed it in the confirm or input dialog. */
+  confirmed?: boolean;
+  /** The action's revision the window showed; refused when it changed since. */
+  expectedRevision?: string;
+}
+
 /** One piece of the editor's preview (Rust: `citadelle_core::Part`). */
 export type PreviewPart =
   | { kind: 'text'; text: string }
@@ -578,8 +599,7 @@ export abstract class Commands {
   /**
    * Starts the action `id` of `place` as run `runId`, its inputs filled from
    * `values`; its output and end arrive through `onRunOutput` and
-   * `onRunEnded`. Rejects when it can't start. A `draft` runs the editor's
-   * form instead of the saved action (its Test, spec §33.2).
+   * `onRunEnded`. Rejects when it can't start.
    */
   abstract startRun(
     runId: number,
@@ -587,25 +607,12 @@ export abstract class Commands {
     id: string,
     selection: Selection,
     values: InputValues,
-    draft?: ActionForm | null,
-    expectedCommand?: string,
-    confirmed?: boolean,
-    expectedRevision?: string,
+    options?: StartRunOptions,
   ): Promise<RunStarted>;
-  /** The editor's live check and preview of `form` for `selection` (spec §33.2). */
-  abstract actionFormView(
-    form: ActionForm,
-    isNew: boolean,
-    toRepo: boolean,
-    selection: Selection,
-  ): Promise<FormView>;
+  /** The editor's live check and preview of its form for `selection` (spec §33.2). */
+  abstract actionFormView(edit: FormEdit, selection: Selection): Promise<FormView>;
   /** Saves the editor's form with writer `form`; rejects with the refusal. */
-  abstract saveActionForm(
-    form: ActionForm,
-    isNew: boolean,
-    toRepo: boolean,
-    reviewRevisions: string[],
-  ): Promise<void>;
+  abstract saveActionForm(edit: FormEdit, reviewRevisions: string[]): Promise<void>;
   /** Writes `enabled = false` to the file holding the action (spec §33.4). */
   abstract disableAction(id: string): Promise<void>;
   /** Removes a built-in's override from the user file. */

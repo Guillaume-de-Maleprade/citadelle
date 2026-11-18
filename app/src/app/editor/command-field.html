@@ -1,0 +1,58 @@
+@if (editor.form(); as form) {
+  <label>
+    <span class="caption">
+      Command <span class="req">*</span> · <code>sh -c</code> in the repo folder, every value quoted
+    </span>
+    <textarea
+      #command
+      class="mono command"
+      spellcheck="false"
+      [value]="form.command"
+      placeholder="git log -1 ${sha}"
+      (input)="editor.update({ command: value($event) })"
+    ></textarea>
+  </label>
+  <app-field-note field="command" />
+  <div class="chips">
+    @for (name of chips(); track name) {
+      <button
+        type="button"
+        class="chip mono"
+        [class.struck]="struck(name)"
+        [title]="struck(name) ? 'No ticked place can fill this' : 'Insert at the cursor'"
+        (click)="insert(command, name)"
+      >
+        {{ '${' + name + '}' }}
+      </button>
+    }
+  </div>
+
+  <div class="preview-box">
+    <div class="preview-head">
+      <span class="muted grow"
+        >Preview for the selection when the editor opened: {{ selectionText() }}</span
+      >
+      @if (editor.view()?.preview; as preview) {
+        <span
+          [class.ok]="preview.status === 'Runnable'"
+          [class.err]="preview.status !== 'Runnable'"
+          >{{ preview.status }}</span
+        >
+      }
+    </div>
+    <pre
+      class="cmd"
+    >@if (editor.view()?.preview; as preview) {@for (part of preview.parts; track $index) {@switch (part.kind) {@case ('text') {<span>{{ part.text }}</span>}@case ('filled') {<span class="filled" [title]="'${' + part.name + '}'">{{ part.text }}</span>}@case ('missing') {<span class="missing">{{ '${' + part.name + '}' }}</span>}}}} @else {<span class="muted">{{ editor.view() ? 'No repo is open' : 'Checking…' }}</span>}</pre>
+    <div class="row">
+      <button type="button" class="small" [disabled]="!editor.view()" (click)="editor.test()">
+        <app-icon name="run" /> Test
+      </button>
+      <span class="hint">Runs it for real on that selection, inputs and confirm first.</span>
+    </div>
+    @if (editor.testRun(); as run) {
+      <pre class="out"
+        >{{ '$ ' + run.command }}
+{{ testLines() }}{{ run.end ? '[' + outcome(run.end.outcome) + ']' : '… running' }}</pre>
+    }
+  </div>
+}
