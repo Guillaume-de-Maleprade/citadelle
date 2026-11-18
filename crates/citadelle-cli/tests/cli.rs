@@ -409,6 +409,26 @@ fn actions_list_json_marks_unreviewed_actions() {
 }
 
 #[test]
+fn actions_export_json_prints_the_entries() {
+    let home = Home::new(Some(DEPLOY));
+    let output = home.run(&["actions", "export", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!([{ "id": "deploy", "label": "Deploy", "command": "make deploy" }])
+    );
+
+    let output = Home::new(None).run(&["actions", "export", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
+    assert_eq!(
+        stdout(&output),
+        "[]
+"
+    );
+}
+
+#[test]
 fn actions_with_repo_target_the_repo_file() {
     let home = Home::new(None);
     let repo = repo(None);
