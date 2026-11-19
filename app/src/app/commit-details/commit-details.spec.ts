@@ -98,7 +98,7 @@ describe('commit details actions', () => {
     mock.placed.commit = [{ ...ACTION, untrusted: true, greyed: 'Not trusted, review repo file' }];
     fixture.componentRef.setInput('details', { ...COMMIT, sha: 'def' });
     await settle();
-    expect(buttons()[0].title).toContain('Not trusted, review repo file');
+    expect(buttons()[0].getAttribute('aria-description')).toContain('Not trusted, review repo file');
     expect(buttons()[0].textContent).toContain('repo');
     expect(buttons()[0].getAttribute('aria-disabled')).toBe('true');
     buttons()[0].click();
@@ -113,7 +113,7 @@ describe('commit details actions', () => {
       startedAt: 0,
     });
     await settle();
-    expect(buttons()[0].title).toContain('Push is running');
+    expect(buttons()[0].getAttribute('aria-description')).toContain('Push is running');
     buttons()[0].click();
     expect(mock.started).toEqual([]);
   });

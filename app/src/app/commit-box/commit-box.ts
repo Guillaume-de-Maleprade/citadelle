@@ -3,6 +3,7 @@ import { Component, computed, inject } from '@angular/core';
 import { PlacedAction } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { ActionFace } from '../icon/action-face-view';
+import { Tooltip } from '../tooltip/tooltip';
 import { OperationStore } from '../operation/operation-store';
 import { prefillHint } from '../operation/operation-text';
 import { ActionStarter } from '../runs/action-starter';
@@ -16,7 +17,7 @@ import { subjectOverflow } from './commit-text';
  */
 @Component({
   selector: 'app-commit-box',
-  imports: [Icon, ActionFace],
+  imports: [Icon, ActionFace, Tooltip],
   host: { 'aria-label': 'Commit box' },
   template: `
     <textarea
@@ -71,7 +72,7 @@ import { subjectOverflow } from './commit-text';
             [class.greyed]="box.reason(action) !== null"
             [attr.aria-disabled]="box.reason(action) !== null"
             [attr.aria-label]="action.layout === 'icon-only' ? action.label : null"
-            [title]="tip(action)"
+            [appTooltip]="tip(action)"
             (click)="run(action)"
           >
             <app-action-face [action]="action" />

@@ -36,6 +36,7 @@ import { CommandPalette } from './palette/command-palette';
 import { PaletteStore } from './palette/palette-store';
 import { SettingsDialog } from './settings/settings-dialog';
 import { ActionEditor } from './editor/action-editor';
+import { TooltipView } from './tooltip/tooltip-view';
 
 /** The history | right side divider's name in app state, and its default share. */
 const HISTORY_DIVIDER = 'history';
@@ -65,6 +66,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     TrustReview,
     OperationBanner,
     BranchTree,
+    TooltipView,
   ],
   host: {
     '(document:keydown)': 'keyboard.handle($event)',
@@ -176,6 +178,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     <app-trust-review />
     <app-settings-dialog />
     <app-action-editor />
+    <app-tooltip />
     <div class="toasts">
       @for (toast of runs.toasts(); track toast.id) {
         @switch (toast.kind) {

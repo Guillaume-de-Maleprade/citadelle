@@ -3,6 +3,7 @@ import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { PlacedAction } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { ActionFace } from '../icon/action-face-view';
+import { Tooltip } from '../tooltip/tooltip';
 import { CurrentSelection } from '../current-selection';
 import { MenuStore } from '../menus/menu-store';
 import { ActionStarter } from './action-starter';
@@ -15,7 +16,7 @@ import { RunStore, buttonTooltip } from './run-store';
  */
 @Component({
   selector: 'app-toolbar',
-  imports: [Icon, ActionFace],
+  imports: [Icon, ActionFace, Tooltip],
   template: `
     @for (action of runs.toolbar(); track action.id) {
       <button
@@ -25,7 +26,7 @@ import { RunStore, buttonTooltip } from './run-store';
         [attr.aria-disabled]="runs.reason(action) !== null"
         [class.icon-only]="action.layout === 'icon-only'"
         [attr.aria-label]="action.layout === 'icon-only' ? action.label : null"
-        [title]="tip(action)"
+        [appTooltip]="tip(action)"
         (click)="start(action)"
         (contextmenu)="openEntry($event, action)"
       >

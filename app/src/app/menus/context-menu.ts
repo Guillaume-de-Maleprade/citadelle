@@ -4,6 +4,7 @@ import { PlacedAction } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { actionIcon, menuSide } from '../icon/action-face';
 import { tooltip } from '../runs/run-store';
+import { Tooltip } from '../tooltip/tooltip';
 import { MenuStore } from './menu-store';
 
 /** Space kept between the menu and the window edge. */
@@ -16,7 +17,7 @@ const EDGE = 8;
  */
 @Component({
   selector: 'app-context-menu',
-  imports: [Icon],
+  imports: [Icon, Tooltip],
   host: {
     '(document:pointerdown)': 'onPointerDown($event)',
     '(document:scroll)': 'menus.close()',
@@ -53,7 +54,7 @@ const EDGE = 8;
               role="menuitem"
               [class.greyed]="menus.reason(action) !== null"
               [attr.aria-disabled]="menus.reason(action) !== null"
-              [title]="tip(action)"
+              [appTooltip]="tip(action)"
               (click)="menus.choose(action)"
               (contextmenu)="$event.preventDefault(); $event.stopPropagation(); menus.openEntry({ x: $event.clientX, y: $event.clientY }, action)"
             >

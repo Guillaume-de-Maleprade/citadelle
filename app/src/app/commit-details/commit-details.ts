@@ -10,6 +10,7 @@ import { RepoStore } from '../repo-store';
 import { ActionStarter } from '../runs/action-starter';
 import { RunStore, buttonTooltip } from '../runs/run-store';
 import { ActionFace } from '../icon/action-face-view';
+import { Tooltip } from '../tooltip/tooltip';
 
 /**
  * The commit details pane (spec §15): the selected commit's header, then one
@@ -18,7 +19,7 @@ import { ActionFace } from '../icon/action-face-view';
  */
 @Component({
   selector: 'app-commit-details',
-  imports: [ActionFace, FileDiffCard, Icon],
+  imports: [ActionFace, FileDiffCard, Icon, Tooltip],
   host: { tabindex: '-1', 'aria-label': 'Commit details' },
   template: `
     @if (details(); as commit) {
@@ -29,7 +30,7 @@ import { ActionFace } from '../icon/action-face-view';
             [class.greyed]="runs.reason(action) !== null"
             [attr.aria-disabled]="runs.reason(action) !== null"
             [attr.aria-label]="action.layout === 'icon-only' ? action.label : null"
-            [title]="tip(action)"
+            [appTooltip]="tip(action)"
             (click)="start(action)"
           >
             <app-action-face [action]="action" />
