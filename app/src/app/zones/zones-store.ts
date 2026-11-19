@@ -15,6 +15,7 @@ import {
   linePicks,
   pickLine,
 } from './line-selection';
+import { predictMove } from './predict-move';
 
 /** The files picked by clicking their headers, in one zone (spec §16.3). */
 export interface FileSelection {
@@ -305,12 +306,18 @@ export class ZonesStore {
     const targets = this.fileTargets(zone, file);
     if (zone === 'unstaged') {
       const paths = targets.map((f) => f.path);
-      return this.write('Stage file', 'git add', () => this.commands.stageFiles(paths));
+      return this.write('Stage file', 'git add', () => this.commands.stageFiles(paths), {
+        zone,
+        paths: new Set(paths),
+      });
     }
     // A staged rename unstages from both of its paths.
     const paths = targets.flatMap((f) => (f.oldPath ? [f.oldPath, f.path] : [f.path]));
-    return this.write('Unstage file', 'git restore --staged', () =>
-      this.commands.unstageFiles(paths),
+    return this.write(
+      'Unstage file',
+      'git restore --staged',
+      () => this.commands.unstageFiles(paths),
+      { zone, paths: new Set(targets.map((f) => f.path)) },
     );
   }
 
@@ -369,32 +376,42 @@ export class ZonesStore {
   }
 
   stageAll(): Promise<boolean> {
-    return this.write('Stage all', 'git add --all', () => this.commands.stageAll());
+    return this.write('Stage all', 'git add --all', () => this.commands.stageAll(), {
+      zone: 'unstaged',
+      paths: new Set(this.zoneFiles('unstaged').map((file) => file.path)),
+    });
   }
 
   unstageAll(): Promise<boolean> {
-    return this.write('Unstage all', 'git reset', () => this.commands.unstageAll());
+    return this.write('Unstage all', 'git reset', () => this.commands.unstageAll(), {
+      zone: 'staged',
+      paths: new Set(this.zoneFiles('staged').map((file) => file.path)),
+    });
   }
 
   /**
    * Queues a write. Whatever happens, the zones reload from disk after it: a
    * refused patch means the file changed since its diff was drawn, and shows
    * as a sticky toast with git's output in the Run log (spec §16.5).
+   *
+   * A whole-file move (`moving`) shows in the zones at once, before git runs;
+   * the reload then puts in what git says.
    */
-  private write(label: string, command: string, run: () => Promise<void>): Promise<boolean> {
+  private write(
+    label: string,
+    command: string,
+    run: () => Promise<void>,
+    moving?: { zone: Zone; paths: ReadonlySet<string> },
+  ): Promise<boolean> {
     // The watcher events the write causes are dropped; its own reload below
     // is the one refresh (spec §23.5).
     const end = this.sync.suspend();
+    // Where focus stood is read before the predicted move takes files away.
+    const before = moving ? this.focusBefore() : null;
+    const changes = this.changes();
+    if (moving && changes) this.changes.set(predictMove(changes, moving.zone, moving.paths));
     const next = this.queue.then(async () => {
-      const zone = this.activeZone();
-      const focused = this.focused()[zone];
-      const order = this.hunkOrder(zone);
-      const index = order.findIndex(
-        (row) => row.path === focused?.path && row.hunk === focused.hunk,
-      );
-      const oldHunk = this.zoneFiles(zone).find((file) => file.path === focused?.path)?.hunks[
-        focused?.hunk ?? -1
-      ];
+      const { zone, focused, index, oldHunk } = before ?? this.focusBefore();
       let ok = true;
       try {
         await run();
@@ -419,6 +436,19 @@ export class ZonesStore {
     });
     this.queue = next.then(() => undefined);
     return next;
+  }
+
+  /** The focused hunk of the active zone, and its place in the zone's hunk order. */
+  private focusBefore() {
+    const zone = this.activeZone();
+    const focused = this.focused()[zone];
+    const index = this.hunkOrder(zone).findIndex(
+      (row) => row.path === focused?.path && row.hunk === focused.hunk,
+    );
+    const oldHunk = this.zoneFiles(zone).find((file) => file.path === focused?.path)?.hunks[
+      focused?.hunk ?? -1
+    ];
+    return { zone, focused, index, oldHunk };
   }
 
   /** The selected files of the zone when `file` is among them, else `file`. */

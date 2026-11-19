@@ -2,7 +2,7 @@ import { Component, ElementRef, inject, input, output } from '@angular/core';
 
 /**
  * A divider between two panes (spec §12): drag to resize, double-click to
- * reset. It reports the share of its parent before the pointer (0 to 1):
+ * reset. It reports the share of its parent the pane before it takes (0 to 1):
  * `move` while dragging, `release` once at the end.
  */
 @Component({
@@ -20,8 +20,10 @@ import { Component, ElementRef, inject, input, output } from '@angular/core';
   styles: `
     :host {
       flex: none;
+      /* It takes the place of the flex gap it sits in: with a negative
+         margin of one gap each side, two panes stay one gap apart. */
       width: var(--gap);
-      margin: 0 calc(var(--gap) / -2);
+      margin: 0 calc(var(--gap) * -1);
       cursor: col-resize;
       touch-action: none;
       z-index: 1;
@@ -29,7 +31,7 @@ import { Component, ElementRef, inject, input, output } from '@angular/core';
     :host(.y) {
       width: auto;
       height: var(--gap);
-      margin: calc(var(--gap) / -2) 0;
+      margin: calc(var(--gap) * -1) 0;
       cursor: row-resize;
     }
     :host(:hover) {
@@ -64,10 +66,24 @@ export class Divider {
     this.release.emit(this.share(event));
   }
 
+  /**
+   * The flex-basis share for the pane before the divider: a share of the
+   * parent's content box, measured from where that pane starts (not from the
+   * parent's edge: a pinned branch tree may come first), so the divider's
+   * centre lands under the pointer.
+   */
   private share(event: PointerEvent): number {
-    const box = this.host.nativeElement.parentElement!.getBoundingClientRect();
+    const host = this.host.nativeElement;
+    const parent = host.parentElement!;
+    const pane = (host.previousElementSibling ?? parent).getBoundingClientRect();
+    const own = host.getBoundingClientRect();
+    const style = getComputedStyle(parent);
+    const px = (value: string) => parseFloat(value) || 0;
+    const box = parent.getBoundingClientRect();
     return this.axis() === 'x'
-      ? (event.clientX - box.left) / box.width
-      : (event.clientY - box.top) / box.height;
+      ? (event.clientX - own.width / 2 - pane.left) /
+          (box.width - px(style.paddingLeft) - px(style.paddingRight))
+      : (event.clientY - own.height / 2 - pane.top) /
+          (box.height - px(style.paddingTop) - px(style.paddingBottom));
   }
 }

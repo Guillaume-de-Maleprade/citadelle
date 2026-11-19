@@ -228,8 +228,8 @@ import { IconName, isIconName } from '../icon/icon-set';
     .files {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      padding: 10px 12px 12px;
+      gap: var(--gap);
+      padding: var(--gap);
     }
     .note {
       padding: 16px;

@@ -98,7 +98,7 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
               @if (row.node.kind === 'section' || row.node.kind === 'folder') {
                 <app-icon
                   name="chevron"
-                  [class.expanded]="tree.expanded().has(row.node.id) || !!tree.query()"
+                  [class.collapsed]="!tree.expanded().has(row.node.id) && !tree.query()"
                 />
               } @else {
                 <app-icon
@@ -154,7 +154,7 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
       width: 44px;
       border-radius: 9px;
       background: var(--panel);
-      box-shadow: var(--shadow);
+      box-shadow: var(--shadow-card);
       overflow: hidden;
     }
     button {
@@ -225,9 +225,9 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
       color: var(--accent);
     }
     .filter {
-      width: calc(100% - 16px);
+      width: calc(100% - 2 * var(--gap));
       box-sizing: border-box;
-      margin: 8px;
+      margin: var(--gap);
       padding: 6px 8px;
       border: 1px solid var(--line);
       border-radius: 6px;
@@ -276,8 +276,8 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
       width: 16px;
       height: 16px;
     }
-    .row app-icon.expanded {
-      transform: rotate(90deg);
+    .row app-icon.collapsed {
+      transform: rotate(-90deg);
     }
     .label {
       flex: 1;
