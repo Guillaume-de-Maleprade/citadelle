@@ -14,6 +14,13 @@ npm ci
 npm run tauri dev
 ```
 
+To get a repo to try the app on (branches, staged, unstaged and untracked
+changes), build `..\citadelle-fixture`; re-run it to reset:
+
+```bat
+powershell -File scripts\fixture-repo.ps1
+```
+
 Before opening a PR, run every check CI runs:
 
 ```bat
