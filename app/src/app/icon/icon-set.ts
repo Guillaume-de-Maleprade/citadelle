@@ -151,6 +151,12 @@ export type IconName = keyof typeof ICONS;
 
 export const ICON_NAMES = Object.keys(ICONS) as readonly IconName[];
 
+/** The icons whose name contains `query`, in set order; every icon for an empty query. */
+export function iconsMatching(query: string): readonly IconName[] {
+  const words = query.trim().toLowerCase();
+  return words ? ICON_NAMES.filter((name) => name.includes(words)) : ICON_NAMES;
+}
+
 /** Whether `name` is in the set. An unknown name is a config error (§13.4). */
 export function isIconName(name: string): name is IconName {
   return Object.prototype.hasOwnProperty.call(ICONS, name);

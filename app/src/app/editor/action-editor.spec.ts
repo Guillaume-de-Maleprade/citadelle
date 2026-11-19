@@ -77,19 +77,29 @@ describe('ActionEditor', () => {
 
     root.querySelector<HTMLButtonElement>('.icon-button')!.click();
     await settle();
-    const tiles = [...root.querySelectorAll<HTMLButtonElement>('.icon-grid button')];
-    expect(tiles[0].title).toBe('No icon');
-    tiles.find((tile) => tile.title === 'cherry-pick')!.click();
+    const tiles = () =>
+      [...root.querySelectorAll<HTMLButtonElement>('.icon-grid [role="option"]')].map((tile) =>
+        tile.getAttribute('aria-label'),
+      );
+    expect(tiles()[0]).toBe('No icon');
+    expect(tiles().length).toBe(38);
+
+    const search = root.querySelector<HTMLInputElement>('.icon-popover input')!;
+    search.value = 'cher';
+    search.dispatchEvent(new Event('input'));
     await settle();
+    expect(tiles()).toEqual(['cherry-pick']);
 
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await settle();
     expect(editor.fields()!.icon).toBe('cherry-pick');
-    expect(root.querySelector('.icon-grid')).toBeNull();
+    expect(root.querySelector('.icon-popover')).toBeNull();
 
-    root.querySelector<HTMLButtonElement>('.layout button[title="Icon only"]')!.click();
+    root.querySelector<HTMLButtonElement>('.layout button[aria-label="Icon only"]')!.click();
     await settle();
     expect(editor.fields()!.layout).toBe('icon-only');
     expect(
-      root.querySelector('.layout button[title="Icon only"]')!.getAttribute('aria-pressed'),
+      root.querySelector('.layout button[aria-label="Icon only"]')!.getAttribute('aria-pressed'),
     ).toBe('true');
   });
 

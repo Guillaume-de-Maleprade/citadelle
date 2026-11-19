@@ -1,4 +1,4 @@
-import { ICON_NAMES, iconSvg, isIconName } from './icon-set';
+import { ICON_NAMES, iconSvg, iconsMatching, isIconName } from './icon-set';
 
 // The starting list from spec §13.4: the names `icon =` accepts.
 const SPEC_NAMES = [
@@ -19,6 +19,12 @@ describe('icon set', () => {
     for (const name of ['', 'Fetch', 'rocket', 'toString', '__proto__', 'material:home']) {
       expect(isIconName(name)).toBe(false);
     }
+  });
+
+  it('finds icons by any part of their name, ignoring case and spaces', () => {
+    expect(iconsMatching(' Che ')).toEqual(['chevron', 'check', 'checkout', 'cherry-pick']);
+    expect(iconsMatching('')).toEqual(ICON_NAMES);
+    expect(iconsMatching('rocket')).toEqual([]);
   });
 
   it('draws run as a plain play triangle, without a circle', () => {
