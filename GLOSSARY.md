@@ -25,7 +25,7 @@ The small picture an action shows beside its label, picked by name from an icon 
 _Avoid_: Glyph, image, symbol
 
 **Icon pack**:
-A named set of icons shipped with the client; the client's own set is used when a name has no pack prefix, and any other pack is named before the icon, as in `pack:name`.
+An extra named set of icons shipped with the client, used by writing the pack's name before the icon, as in `lucide:git-fork`; a bare name always means the client's own icons, which are not a pack and have no prefix.
 _Avoid_: Icon set, icon theme, icon font
 
 **Layout**:
