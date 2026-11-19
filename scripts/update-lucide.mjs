@@ -61,6 +61,11 @@ async function main() {
   const license = await fetchText(`${cdn}/lucide-static@${version}/LICENSE`);
 
   const names = Object.keys(nodes).sort();
+  // Dropping the aliases would break configs that use old names (ADR 0004).
+  const found = aliases(dynamicImports, new Set(names));
+  if (names.length === 0 || Object.keys(found).length === 0) {
+    throw new Error(`lucide ${version}: ${names.length} icons, no aliases found; not writing`);
+  }
   const icons = Object.fromEntries(names.map((name) => [name, { body: body(nodes[name]) }]));
   const pack = {
     prefix: 'lucide',
@@ -74,7 +79,7 @@ async function main() {
     width: 24,
     height: 24,
     icons,
-    aliases: aliases(dynamicImports, new Set(names)),
+    aliases: found,
   };
   await writeFile(join(root, 'assets/icon-packs/lucide.json'), JSON.stringify(pack) + '\n');
 

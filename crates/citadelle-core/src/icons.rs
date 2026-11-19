@@ -86,8 +86,8 @@ fn find_pack(name: &str) -> Result<&'static IconPack, String> {
 }
 
 /// Checks an `icon =` value: a bare name of the client's own icons, or
-/// `pack:name` with a current name or an alias. The error suggests the name
-/// when one is clearly closest.
+/// `pack:name` with a current name or an alias. The error suggests a current
+/// name when one is clearly closest; aliases are never suggested.
 pub(crate) fn check_icon(value: &str) -> Result<(), String> {
     let (prefix, name, candidates): (&str, &str, Vec<&str>) = match value.split_once(':') {
         Some((pack, name)) => {
@@ -95,13 +95,7 @@ pub(crate) fn check_icon(value: &str) -> Result<(), String> {
             if pack.has(name) {
                 return Ok(());
             }
-            let candidates = pack
-                .names
-                .iter()
-                .copied()
-                .chain(pack.aliases.iter().map(|(alias, _)| *alias))
-                .collect();
-            (pack.name, name, candidates)
+            (pack.name, name, pack.names.to_vec())
         }
         None if BUILT_IN.contains(&value) => return Ok(()),
         None => ("", value, BUILT_IN.to_vec()),

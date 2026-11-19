@@ -208,15 +208,7 @@ fn main() -> ExitCode {
                     stdout: if json {
                         shared::json_line(&icons)
                     } else {
-                        icons
-                            .iter()
-                            .map(|name| {
-                                format!(
-                                    "{name}
-"
-                                )
-                            })
-                            .collect()
+                        icons.iter().map(|name| format!("{name}\n")).collect()
                     },
                     code: 0,
                 })

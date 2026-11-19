@@ -6,7 +6,7 @@ import { iconSvg } from './icon-set';
 
 /**
  * One icon (spec §13.4): `<app-icon name="push" />` from the client's own
- * set, or `name="lucide:git-fork"` from an icon pack, which loads on first
+ * icons, or `name="lucide:git-fork"` from an icon pack, which loads on first
  * use. Draws in `currentColor`; the client's own icons add the duotone layer
  * in a soft accent, pack icons are single-tone. A name nothing draws shows
  * the play triangle. Size it with `width`/`height` on the host (16 px).
@@ -42,7 +42,7 @@ export class Icon {
   /** A bare name or `pack:name`. */
   readonly name = input.required<string>();
 
-  // The markup is our own constant data (the bundled set and the vendored
+  // The markup is our own constant data (the client's own icons and the vendored
   // pack files), never user input: an `icon =` value only picks an entry.
   private readonly sanitizer = inject(DomSanitizer);
   protected readonly svg = computed<SafeHtml>(() =>

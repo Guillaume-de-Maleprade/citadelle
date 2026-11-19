@@ -251,7 +251,7 @@ async fn open_config_file(
     blocking(move || files.open(&path, line)).await
 }
 
-/// Opens the third-party notices the installer ships (Settings, Licenses).
+/// Opens the third-party notices the installer ships: Settings' Licenses link (§27).
 #[tauri::command]
 async fn open_licenses(
     app: AppHandle,

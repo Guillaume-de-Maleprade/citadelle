@@ -106,14 +106,14 @@ export function packIconsMatching(pack: IconPack, query: string): readonly strin
 
 /** An `icon =` value split at its pack prefix; a bare name has no pack. */
 export function splitIcon(value: string): { pack: string | null; name: string } {
-  const at = value.indexOf(':');
-  return at < 0
+  const colon = value.indexOf(':');
+  return colon < 0
     ? { pack: null, name: value }
-    : { pack: value.slice(0, at), name: value.slice(at + 1) };
+    : { pack: value.slice(0, colon), name: value.slice(colon + 1) };
 }
 
 /** An empty 24 px drawing: what a pack icon shows while its pack loads. */
-export const BLANK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"></svg>';
+const BLANK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"></svg>';
 
 /**
  * The icon an `icon =` value names as SVG markup: a bare name from the
@@ -124,6 +124,6 @@ export function iconMarkup(value: string): string | null {
   const { pack, name } = splitIcon(value);
   if (pack === null) return isIconName(name) ? iconSvg(name) : null;
   if (!isPackName(pack)) return null;
-  const drawn = loadedPack(pack);
-  return drawn ? drawn.svg(name) : BLANK_SVG;
+  const source = loadedPack(pack);
+  return source ? source.svg(name) : BLANK_SVG;
 }
