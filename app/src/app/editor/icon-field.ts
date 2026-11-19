@@ -195,7 +195,7 @@ interface Tile {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      width: 304px;
+      width: 320px;
       padding: 8px;
       border: 1px solid var(--line);
       border-radius: var(--radius);
@@ -220,7 +220,10 @@ interface Tile {
       grid-template-columns: repeat(8, 34px);
       gap: 2px;
       max-height: 240px;
+      overflow-x: hidden;
       overflow-y: auto;
+      /* The same 8 columns whether or not the tab scrolls. */
+      scrollbar-gutter: stable;
     }
     .icon-grid button {
       justify-content: center;
