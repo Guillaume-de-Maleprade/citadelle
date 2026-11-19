@@ -138,4 +138,14 @@ describe('SettingsDialogStore', () => {
     expect(editor.title()).toBe('New action');
     expect(editor.fields()?.places).toEqual([]);
   });
+
+  it('opens the third-party notices from Licenses', async () => {
+    const commands = new MockCommands();
+    TestBed.configureTestingModule({ providers: provideMockCommands(commands) });
+    const store = TestBed.inject(SettingsDialogStore);
+
+    await store.openLicenses();
+
+    expect(commands.calls).toContain('openLicenses');
+  });
 });

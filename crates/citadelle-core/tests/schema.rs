@@ -124,3 +124,14 @@ fn serializes_to_json_for_scripts_and_the_mcp_server() {
     assert_eq!(json["places"][0]["name"], "toolbar");
     assert_eq!(json["inputTypes"][2]["name"], "checkbox");
 }
+
+#[test]
+fn lists_each_icon_pack_with_its_version_and_count_not_its_names() {
+    let schema = schema();
+    assert_eq!(schema.icons.len(), 37);
+    assert_eq!(schema.icon_packs.len(), 1);
+    let lucide = &schema.icon_packs[0];
+    assert_eq!(lucide.name, "lucide");
+    assert!(lucide.version.split('.').count() == 3, "{}", lucide.version);
+    assert!(lucide.count > 1000, "{}", lucide.count);
+}

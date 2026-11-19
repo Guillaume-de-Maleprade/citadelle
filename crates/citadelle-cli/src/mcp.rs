@@ -17,8 +17,8 @@ use rmcp::{
 use crate::{Failure, Outcome};
 
 use tools::{
-    ActionArgs, ChangeArgs, ChangeTargetArgs, ChangesArgs, IdArgs, OpenArgs, RepoArgs, ReviewArgs,
-    ReviewPromptArgs, RunArgs, UpdateArgs,
+    ActionArgs, ChangeArgs, ChangeTargetArgs, ChangesArgs, IconsArgs, IdArgs, OpenArgs, RepoArgs,
+    ReviewArgs, ReviewPromptArgs, RunArgs, UpdateArgs,
 };
 
 /// What a tool returns: JSON text, or the refusal's message.
@@ -40,10 +40,17 @@ impl Citadelle {
     }
 
     #[tool(
-        description = "The action schema: places, the variables each place fills, input types, every [[action]] field with its rules, and the icon names."
+        description = "The action schema: places, the variables each place fills, input types, every [[action]] field with its rules, the client's own icon names, and each icon pack's name, version and icon count."
     )]
     async fn describe_schema(&self) -> Answer {
         tools::describe_schema()
+    }
+
+    #[tool(
+        description = "Icon names matching `query` (by name or alias) in an icon pack such as \"lucide\", or in the client's own icons without `pack`. Returns current names only; write a pack icon as `pack:name` in `icon`, e.g. lucide:git-fork. Lucide's names work as you know them: steer the search with them."
+    )]
+    async fn list_icons(&self, Parameters(args): Parameters<IconsArgs>) -> Answer {
+        tools::list_icons(args)
     }
 
     #[tool(

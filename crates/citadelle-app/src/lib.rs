@@ -251,6 +251,21 @@ async fn open_config_file(
     blocking(move || files.open(&path, line)).await
 }
 
+/// Opens the third-party notices the installer ships: Settings' Licenses link (§27).
+#[tauri::command]
+async fn open_licenses(
+    app: AppHandle,
+    files: State<'_, Arc<files::OpenFiles>>,
+) -> Result<(), String> {
+    let path = app
+        .path()
+        .resource_dir()
+        .map_err(|error| error.to_string())?
+        .join("THIRD-PARTY-NOTICES.txt");
+    let files = files.inner().clone();
+    blocking(move || files.open(&path, 1)).await
+}
+
 /// One page of the open repo's history in `scope`, from commit `skip` on.
 #[tauri::command]
 async fn history_page(
@@ -779,6 +794,7 @@ pub fn run() {
             set_ai_actions,
             action_detail,
             open_config_file,
+            open_licenses,
             place_actions,
             commit_box_actions,
             resolve_command,

@@ -6,52 +6,12 @@ use std::ops::Range;
 use toml_edit::{Document, InlineTable, Item, Table, Value};
 
 use crate::error::{ConfigError, line_and_column};
+use crate::icons;
 use crate::model::{
     Action, ActionEntry, ActionLayout, Confirm, Input, InputKind, Layer, LayerFile, Output, Place,
     SettingsEntry, Theme,
 };
 use crate::shortcut;
-
-/// Icon names `icon =` accepts (spec §13.4).
-pub(crate) const ICONS: &[&str] = &[
-    "fetch",
-    "pull",
-    "push",
-    "branch",
-    "commit",
-    "merge",
-    "rebase",
-    "stash",
-    "tag",
-    "stage",
-    "unstage",
-    "discard",
-    "file",
-    "repo",
-    "search",
-    "run",
-    "shield",
-    "warning",
-    "copy",
-    "undo",
-    "edit",
-    "ai",
-    "sparkles",
-    "history",
-    "settings",
-    "sun",
-    "moon",
-    "chevron",
-    "check",
-    "close",
-    "external",
-    "terminal",
-    "checkout",
-    "cherry-pick",
-    "reset",
-    "trash",
-    "unstash",
-];
 
 /// Variables every command may use, whatever its place (spec §6.2, §6.3).
 pub(crate) const BUILT_IN_VARIABLES: &[&str] =
@@ -289,12 +249,7 @@ impl Parser<'_> {
                     let name = value
                         .as_str()
                         .ok_or_else(|| field_error(key, "expected an icon name"))?;
-                    if let Some((pack, _)) = name.split_once(':') {
-                        return Err(field_error(key, &format!("unknown icon pack \"{pack}\"")));
-                    }
-                    if !ICONS.contains(&name) {
-                        return Err(field_error(key, &format!("unknown icon \"{name}\"")));
-                    }
+                    icons::check_icon(name).map_err(|message| field_error(key, &message))?;
                     entry.icon = Some(name.to_owned());
                 }
                 "layout" => {

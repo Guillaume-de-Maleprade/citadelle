@@ -1,9 +1,17 @@
 import type { Action } from '../commands/commands';
-import { IconName, isIconName } from './icon-set';
+import { isPackName, splitIcon } from './icon-pack';
+import { isIconName } from './icon-set';
 
-/** The icon an action shows: its own, or the play triangle (spec §13.4). */
-export function actionIcon(action: Pick<Action, 'icon'>): IconName {
-  return action.icon && isIconName(action.icon) ? action.icon : 'run';
+/**
+ * The icon an action shows (spec §13.4): its own, a bare name or
+ * `pack:name`, or the play triangle. A name inside a pack is checked once
+ * the pack loads: `<app-icon>` draws the triangle for a name it lacks.
+ */
+export function actionIcon(action: Pick<Action, 'icon'>): string {
+  if (!action.icon) return 'run';
+  const { pack, name } = splitIcon(action.icon);
+  const known = pack === null ? isIconName(name) : isPackName(pack);
+  return known ? action.icon : 'run';
 }
 
 /**

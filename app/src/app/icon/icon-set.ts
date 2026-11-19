@@ -2,7 +2,8 @@
  * The in-app icon set (spec §13.4): line icons on a 24 px grid, drawn from
  * scratch. Each icon is its line (`d`) plus a duotone layer (`duo`): a soft
  * accent fill drawn behind the line. Stroke and fill come from CSS. Keep the
- * names in sync with `ICONS` in `crates/citadelle-core/src/parse.rs`.
+ * names in sync with `BUILT_IN` in `crates/citadelle-core/src/icons.rs`.
+ * Icon packs (`pack:name`) live in `icon-pack.ts`.
  */
 const ICONS = {
   fetch: {

@@ -8,6 +8,7 @@ mod changes;
 mod editor_fields;
 mod entry;
 mod error;
+mod icons;
 mod lock;
 mod model;
 mod parse;
@@ -29,6 +30,7 @@ pub use editor_fields::{
     fields_block, fields_changes,
 };
 pub use error::{ConfigError, ConfigErrorKind};
+pub use icons::{IconPack, icon_packs, list_icons};
 pub use model::{
     Action, ActionEntry, ActionLayout, Confirm, Input, InputKind, Layer, LayerFile, Output, Place,
     Settings, SettingsEntry, Theme,
@@ -40,7 +42,7 @@ pub use resolve::{
 };
 pub use review::{DiffLine, ReviewAction, TrustReview, line_diff};
 pub use save::{SaveError, save_ai_actions, save_theme};
-pub use schema::{FieldSchema, InputTypeSchema, PlaceSchema, Schema, schema};
+pub use schema::{FieldSchema, IconPackSchema, InputTypeSchema, PlaceSchema, Schema, schema};
 pub use set::ConfigSet;
 pub use shortcut::{KeyStroke, shortcut_matches};
 pub use state::{

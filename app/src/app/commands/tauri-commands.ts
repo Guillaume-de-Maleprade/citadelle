@@ -166,6 +166,10 @@ export class TauriCommands implements Commands {
     return invoke('open_config_file', { id });
   }
 
+  openLicenses(): Promise<void> {
+    return invoke('open_licenses');
+  }
+
   commandLineState(): Promise<CommandLineState> {
     return invoke<CommandLineState>('command_line_state');
   }

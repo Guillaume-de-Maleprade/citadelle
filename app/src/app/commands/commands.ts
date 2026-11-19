@@ -583,6 +583,8 @@ export abstract class Commands {
   abstract actionDetail(id: string, selection: Selection): Promise<PlacedAction>;
   /** Null opens the user file; an id opens its latest applied file entry. */
   abstract openConfigFile(id: string | null): Promise<void>;
+  /** Opens the third-party notices file the installer ships. */
+  abstract openLicenses(): Promise<void>;
   /** The Command line section of Settings (spec §28.3). */
   abstract commandLineState(): Promise<CommandLineState>;
   /** Add to PATH (`true`) or Remove from PATH on the user PATH; answers the new state. */

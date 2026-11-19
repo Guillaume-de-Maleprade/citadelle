@@ -12,6 +12,15 @@ import { ActionLayout } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { actionIcon } from '../icon/action-face';
 import { ActionFace } from '../icon/action-face-view';
+import {
+  PACK_NAMES,
+  PACK_TITLES,
+  PackName,
+  isPackName,
+  loadedPack,
+  packIconsMatching,
+  splitIcon,
+} from '../icon/icon-pack';
 import { iconsMatching } from '../icon/icon-set';
 import { placeBelow } from '../tooltip/place';
 import { Tooltip } from '../tooltip/tooltip';
@@ -28,10 +37,24 @@ const LAYOUTS: readonly { layout: ActionLayout; title: string }[] = [
 /** The "none" tile's name, which the search also finds. */
 const NONE = 'No icon';
 
+/** The popover's tabs: the client's own icons, then each icon pack. */
+type Tab = 'citadelle' | PackName;
+const TABS: readonly { id: Tab; title: string }[] = [
+  { id: 'citadelle', title: 'Citadelle' },
+  ...PACK_NAMES.map((pack) => ({ id: pack, title: PACK_TITLES[pack] })),
+];
+
+/** One grid tile: the name it shows and the `icon =` value it picks. */
+interface Tile {
+  name: string;
+  value: string;
+}
+
 /**
  * The editor's Icon field (spec §33.2): a button showing the current icon
- * that opens a popover with a search box and a grid of every icon plus
- * "none", and beside it the 3-way layout toggle drawn with the action's own
+ * that opens a popover with one tab per icon source (the client's own icons
+ * plus "none", then each icon pack), a search box over the open tab, and a
+ * grid of its icons; beside it the 3-way layout toggle drawn with the action's own
  * icon and label. The popover floats over the window, so the dialog never
  * clips it.
  */
@@ -69,7 +92,11 @@ const NONE = 'No icon';
               (click)="editor.update({ layout: choice.layout })"
             >
               <app-action-face
-                [action]="{ icon: fields.icon, label: fields.label || 'Label', layout: choice.layout }"
+                [action]="{
+                  icon: fields.icon,
+                  label: fields.label || 'Label',
+                  layout: choice.layout,
+                }"
               />
             </button>
           }
@@ -77,6 +104,18 @@ const NONE = 'No icon';
       </span>
       @if (open()) {
         <div class="icon-popover" [style.left.px]="at().x" [style.top.px]="at().y">
+          <div class="tabs" role="tablist" aria-label="Icon source">
+            @for (choice of tabs; track choice.id) {
+              <button
+                type="button"
+                role="tab"
+                [attr.aria-selected]="tab() === choice.id"
+                (click)="openTab(choice.id)"
+              >
+                {{ choice.title }}
+              </button>
+            }
+          </div>
           <input
             class="search"
             placeholder="Search icons"
@@ -85,7 +124,12 @@ const NONE = 'No icon';
             (input)="query.set($any($event.target).value)"
             (keydown.enter)="$event.preventDefault(); pickFirst()"
           />
-          <div class="icon-grid" role="listbox" aria-label="Icons">
+          <div
+            class="icon-grid"
+            role="listbox"
+            aria-label="Icons"
+            [class.pack]="tab() !== 'citadelle'"
+          >
             @if (showNone()) {
               <button
                 type="button"
@@ -98,20 +142,20 @@ const NONE = 'No icon';
                 <span class="none-tile" aria-hidden="true">∅</span>
               </button>
             }
-            @for (icon of matches(); track icon) {
+            @for (tile of tiles(); track tile.value) {
               <button
                 type="button"
                 role="option"
-                [attr.aria-label]="icon"
-                [attr.aria-selected]="fields.icon === icon"
-                (pointerenter)="hovered.set(icon)"
-                (click)="pick(icon)"
+                [attr.aria-label]="tile.name"
+                [attr.aria-selected]="selected() === tile.value"
+                (pointerenter)="hovered.set(tile.value)"
+                (click)="pick(tile.value)"
               >
-                <app-icon [name]="icon" />
+                <app-icon [name]="tile.value" />
               </button>
             } @empty {
               @if (!showNone()) {
-                <span class="empty">No icon matches</span>
+                <span class="empty">{{ loading() ? 'Loading icons…' : 'No icon matches' }}</span>
               }
             }
           </div>
@@ -151,19 +195,35 @@ const NONE = 'No icon';
       display: flex;
       flex-direction: column;
       gap: 6px;
-      width: 304px;
+      width: 320px;
       padding: 8px;
       border: 1px solid var(--line);
       border-radius: var(--radius);
       background: var(--panel);
       box-shadow: var(--shadow);
     }
+    .tabs {
+      display: flex;
+      gap: 2px;
+    }
+    .tabs button {
+      padding: 3px 10px;
+      border-color: transparent;
+      background: transparent;
+    }
+    .tabs button[aria-selected='true'] {
+      border-color: var(--line);
+      background: var(--panel2);
+    }
     .icon-grid {
       display: grid;
       grid-template-columns: repeat(8, 34px);
       gap: 2px;
       max-height: 240px;
+      overflow-x: hidden;
       overflow-y: auto;
+      /* The same 8 columns whether or not the tab scrolls. */
+      scrollbar-gutter: stable;
     }
     .icon-grid button {
       justify-content: center;
@@ -172,6 +232,11 @@ const NONE = 'No icon';
       padding: 0;
       border-color: transparent;
       background: transparent;
+    }
+    /* A pack has thousands of tiles: skip drawing the ones off-screen. */
+    .icon-grid.pack button {
+      content-visibility: auto;
+      contain-intrinsic-size: 34px 34px;
     }
     .icon-grid button:hover {
       background: var(--panel2);
@@ -201,16 +266,38 @@ export class IconField {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   protected readonly layouts = LAYOUTS;
+  protected readonly tabs = TABS;
   protected readonly none = NONE;
   protected readonly open = signal(false);
+  protected readonly tab = signal<Tab>('citadelle');
   protected readonly query = signal('');
   protected readonly hovered = signal<string | null>(null);
   protected readonly at = signal({ x: -9999, y: -9999 });
 
-  protected readonly matches = computed(() => iconsMatching(this.query()));
+  /** The open tab's icons matching the search; empty while a pack loads. */
+  protected readonly tiles = computed<readonly Tile[]>(() => {
+    const tab = this.tab();
+    if (tab === 'citadelle')
+      return iconsMatching(this.query()).map((name) => ({ name, value: name }));
+    const pack = loadedPack(tab);
+    if (!pack) return [];
+    return packIconsMatching(pack, this.query()).map((name) => ({ name, value: `${tab}:${name}` }));
+  });
+  protected readonly loading = computed(
+    () => this.tab() !== 'citadelle' && !loadedPack(this.tab() as PackName),
+  );
   protected readonly showNone = computed(() => {
+    if (this.tab() !== 'citadelle') return false;
     const words = this.query().trim().toLowerCase();
     return !words || NONE.toLowerCase().includes(words);
+  });
+
+  /** The current icon as the tile that picks it: an alias reads as its current name. */
+  protected readonly selected = computed(() => {
+    const icon = this.editor.fields()?.icon ?? '';
+    const { pack, name } = splitIcon(icon);
+    if (pack === null || !isPackName(pack)) return icon;
+    return `${pack}:${loadedPack(pack)?.current(name) ?? name}`;
   });
 
   /** The icon the button shows: the play triangle when there is none. */
@@ -244,9 +331,18 @@ export class IconField {
 
   protected toggle(): void {
     if (this.open()) return this.close();
+    const { pack } = splitIcon(this.editor.fields()?.icon ?? '');
+    this.tab.set(pack !== null && isPackName(pack) ? pack : 'citadelle');
     this.query.set('');
     this.hovered.set(null);
     this.open.set(true);
+  }
+
+  /** Switches tab, keeping the search, which then covers the new tab. */
+  protected openTab(tab: Tab): void {
+    this.tab.set(tab);
+    this.hovered.set(null);
+    this.host.querySelector<HTMLInputElement>('.search')?.focus();
   }
 
   protected close(): void {
@@ -261,8 +357,8 @@ export class IconField {
   /** Enter in the search box picks the first tile it shows. */
   protected pickFirst(): void {
     if (this.showNone()) return this.pick('');
-    const first = this.matches()[0];
-    if (first) this.pick(first);
+    const first = this.tiles()[0];
+    if (first) this.pick(first.value);
   }
 
   protected onPointerDown(event: PointerEvent): void {

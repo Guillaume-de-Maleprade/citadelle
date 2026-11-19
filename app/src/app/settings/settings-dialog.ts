@@ -143,6 +143,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
                 </div>
               }
             </div>
+            <button type="button" class="licenses" (click)="store.openLicenses()">Licenses</button>
           </section>
         }
         @if (store.error(); as error) {

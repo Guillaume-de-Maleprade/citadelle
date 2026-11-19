@@ -181,3 +181,15 @@ pre {
 .command-line .folder {
   overflow-wrap: anywhere;
 }
+.licenses {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  text-decoration: underline;
+}
+.licenses:hover {
+  background: none;
+  color: var(--text);
+}
