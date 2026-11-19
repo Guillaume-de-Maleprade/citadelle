@@ -20,6 +20,14 @@ _Avoid_: Title, name
 The one line of text that explains what an action does, shown in its tooltip above the command it runs.
 _Avoid_: Help text, tooltip (the tooltip also shows the command and shortcut)
 
+**Icon**:
+The small picture an action shows beside its label, picked by name from an icon pack; an action without one shows a plain play triangle.
+_Avoid_: Glyph, image, symbol
+
+**Icon pack**:
+A named set of icons shipped with the client; the client's own set is used when a name has no pack prefix, and any other pack is named before the icon, as in `pack:name`.
+_Avoid_: Icon set, icon theme, icon font
+
 **Place**:
 A spot in the window where an action can appear: the toolbar, the command palette, the commit box, or the context menu of a commit, the working directory, a file or a branch.
 _Avoid_: Scope, context, location, target
