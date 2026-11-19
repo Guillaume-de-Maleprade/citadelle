@@ -181,6 +181,16 @@ describe('ZonesStore', () => {
     expect([...zones.files().paths]).toEqual(['a.txt', 'c.txt']);
   });
 
+  it('moves a staged file to Staged before git answers', async () => {
+    const write = zones.moveFile('unstaged', zones.changes()!.unstaged[0]);
+
+    expect(zones.changes()!.unstaged.map((f) => f.path)).toEqual(['b.txt', 'c.txt']);
+    expect(zones.changes()!.staged.map((f) => f.path)).toEqual(['a.txt', 'new.txt']);
+    await write;
+    // The reload puts in what git says (here the mock, unchanged).
+    expect(zones.changes()!.unstaged.map((f) => f.path)).toEqual(['a.txt', 'b.txt', 'c.txt']);
+  });
+
   it('runs writes one at a time, in order', async () => {
     const first = zones.stageAll();
     const second = zones.unstageAll();
