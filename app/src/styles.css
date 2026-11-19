@@ -31,6 +31,7 @@
   --del-text: #ff9db0;
   --sel: #4a4220;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 4px rgba(0, 0, 0, 0.25);
   color-scheme: dark;
 }
 
@@ -53,6 +54,7 @@
   --del-text: #b23a4c;
   --sel: #fbefc0;
   --shadow: 0 1px 2px rgba(30, 20, 80, 0.06), 0 6px 20px rgba(30, 20, 80, 0.07);
+  --shadow-card: 0 1px 2px rgba(30, 20, 80, 0.06), 0 1px 4px rgba(30, 20, 80, 0.06);
   color-scheme: light;
 }
 
@@ -88,11 +90,12 @@ kbd,
   font-family: var(--mono);
 }
 
-/* A pane or banner: a floating card on the window background. */
+/* A pane or banner: a floating card on the window background. Its shadow
+   stays inside the gap so it never falls on the next card. */
 .card {
   background: var(--panel);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-card);
 }
 
 button {

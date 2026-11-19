@@ -32,7 +32,7 @@ import { TrustStore } from './trust-store';
       border-left: 4px solid var(--accent2);
       border-radius: var(--radius-lg);
       background: var(--panel);
-      box-shadow: var(--shadow);
+      box-shadow: var(--shadow-card);
     }
     app-icon {
       color: var(--accent2);

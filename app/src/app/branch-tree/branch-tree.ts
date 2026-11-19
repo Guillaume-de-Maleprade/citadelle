@@ -154,7 +154,7 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
       width: 44px;
       border-radius: 9px;
       background: var(--panel);
-      box-shadow: var(--shadow);
+      box-shadow: var(--shadow-card);
       overflow: hidden;
     }
     button {
