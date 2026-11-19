@@ -28,7 +28,6 @@
 }
 .trigger .caret {
   color: var(--muted);
-  transform: rotate(90deg);
 }
 .dropdown {
   position: absolute;

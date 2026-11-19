@@ -98,7 +98,7 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
               @if (row.node.kind === 'section' || row.node.kind === 'folder') {
                 <app-icon
                   name="chevron"
-                  [class.expanded]="tree.expanded().has(row.node.id) || !!tree.query()"
+                  [class.collapsed]="!tree.expanded().has(row.node.id) && !tree.query()"
                 />
               } @else {
                 <app-icon
@@ -276,8 +276,8 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
       width: 16px;
       height: 16px;
     }
-    .row app-icon.expanded {
-      transform: rotate(90deg);
+    .row app-icon.collapsed {
+      transform: rotate(-90deg);
     }
     .label {
       flex: 1;
