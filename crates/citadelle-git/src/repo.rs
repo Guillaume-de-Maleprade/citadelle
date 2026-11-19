@@ -104,19 +104,38 @@ impl Repo {
     }
 
     /// Both zones of the changes pane (spec §16.1). Five git calls (raw
-    /// entries and patch per zone, untracked paths), plus one for binary sizes.
+    /// entries and patch per zone, untracked paths), run at once since each
+    /// process start costs tens of milliseconds on Windows, plus one for
+    /// binary sizes.
     pub fn working_dir_changes(&self) -> Result<WorkingDirChanges, GitError> {
-        let unstaged_raw = run(self.diff(false).args(["--raw", "-z", "--no-abbrev"]))?;
-        let unstaged_patch = run(self.diff(false).arg("-p"))?;
-        let staged_raw = run(self.diff(true).args(["--raw", "-z", "--no-abbrev"]))?;
-        let staged_patch = run(self.diff(true).arg("-p"))?;
-        let untracked = run(git(self.root.as_ref()).args([
-            "--no-optional-locks",
-            "ls-files",
-            "--others",
-            "--exclude-standard",
-            "-z",
-        ]))?;
+        let (unstaged_raw, unstaged_patch, staged_raw, staged_patch, untracked) =
+            std::thread::scope(|scope| {
+                let unstaged_raw =
+                    scope.spawn(|| run(self.diff(false).args(["--raw", "-z", "--no-abbrev"])));
+                let unstaged_patch = scope.spawn(|| run(self.diff(false).arg("-p")));
+                let staged_raw =
+                    scope.spawn(|| run(self.diff(true).args(["--raw", "-z", "--no-abbrev"])));
+                let staged_patch = scope.spawn(|| run(self.diff(true).arg("-p")));
+                let untracked = scope.spawn(|| {
+                    run(git(self.root.as_ref()).args([
+                        "--no-optional-locks",
+                        "ls-files",
+                        "--others",
+                        "--exclude-standard",
+                        "-z",
+                    ]))
+                });
+                let join = |handle: std::thread::ScopedJoinHandle<'_, _>| {
+                    handle.join().expect("git read thread panicked")
+                };
+                Ok::<_, GitError>((
+                    join(unstaged_raw)?,
+                    join(unstaged_patch)?,
+                    join(staged_raw)?,
+                    join(staged_patch)?,
+                    join(untracked)?,
+                ))
+            })?;
         let mut unstaged = zones::zone_files(&unstaged_raw, &unstaged_patch);
         let mut staged = zones::zone_files(&staged_raw, &staged_patch);
         let blobs: Vec<&str> = zones::binary_blobs(&unstaged)
