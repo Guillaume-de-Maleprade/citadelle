@@ -169,6 +169,9 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
   styles: `
     :host {
       display: block;
+      /* In a scrolling flex column (a zone, the commit details), keep the
+         file's full height: overflow: hidden would let flex squash it. */
+      flex: none;
       border: 1px solid var(--line);
       border-radius: var(--radius);
       overflow: hidden;
