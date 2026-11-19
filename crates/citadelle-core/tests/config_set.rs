@@ -217,7 +217,34 @@ fn rejects_the_rules_of_spec_5_and_6() {
         ),
         (
             "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nicon = \"material:home\"\n",
-            "5: action \"a\": icon: unknown icon pack \"material\"",
+            "5: action \"a\": icon: unknown icon pack \"material\"; packs: lucide",
+        ),
+        (
+            "[[action]]
+id = \"a\"
+label = \"A\"
+command = \"x\"
+icon = \"lucide:nope\"
+",
+            "5: action \"a\": icon: unknown icon \"lucide:nope\"",
+        ),
+        (
+            "[[action]]
+id = \"a\"
+label = \"A\"
+command = \"x\"
+icon = \"lucide:git-forks\"
+",
+            "5: action \"a\": icon: unknown icon \"lucide:git-forks\"; did you mean \"lucide:git-fork\"?",
+        ),
+        (
+            "[[action]]
+id = \"a\"
+label = \"A\"
+command = \"x\"
+icon = \"fecth\"
+",
+            "5: action \"a\": icon: unknown icon \"fecth\"; did you mean \"fetch\"?",
         ),
         (
             "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nlayout = \"stacked\"\n",
@@ -253,6 +280,37 @@ fn rejects_the_rules_of_spec_5_and_6() {
             "for:\n{text}"
         );
     }
+}
+
+#[test]
+fn a_pack_icon_loads_by_its_current_name_or_an_alias_and_keeps_what_was_written() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    set.load_user(
+        USER,
+        Some(
+            "[[action]]
+id = \"a\"
+label = \"A\"
+command = \"x\"
+icon = \"lucide:git-fork\"
+
+[[action]]
+id = \"b\"
+label = \"B\"
+command = \"y\"
+icon = \"lucide:alarm-check\"
+",
+        ),
+    )
+    .unwrap();
+    let icon = |id: &str| {
+        set.actions()
+            .into_iter()
+            .find(|action| action.id == id)
+            .and_then(|action| action.icon.clone())
+    };
+    assert_eq!(icon("a").as_deref(), Some("lucide:git-fork"));
+    assert_eq!(icon("b").as_deref(), Some("lucide:alarm-check"));
 }
 
 #[test]

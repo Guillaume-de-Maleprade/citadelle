@@ -75,6 +75,16 @@ export class SettingsDialogStore {
     this.editor.openNew(null, this.selection.snapshot(), { fromList: true });
   }
 
+  /** Settings' Licenses link: the third-party notices file. */
+  async openLicenses(): Promise<void> {
+    this.error.set(null);
+    try {
+      await this.commands.openLicenses();
+    } catch (error) {
+      this.error.set(String(error));
+    }
+  }
+
   async openFile(id: string | null): Promise<void> {
     this.error.set(null);
     try {

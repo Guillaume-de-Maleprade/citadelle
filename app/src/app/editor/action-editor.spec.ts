@@ -9,6 +9,7 @@ import {
   provideMockCommands,
 } from '../commands/mock-commands';
 import { ConfigStore } from '../config-store';
+import { loadPack } from '../icon/icon-pack';
 import { RepoStore } from '../repo-store';
 import { ActionEditor } from './action-editor';
 import { ActionEditorStore } from './action-editor-store';
@@ -100,6 +101,51 @@ describe('ActionEditor', () => {
     expect(editor.fields()!.layout).toBe('icon-only');
     expect(
       root.querySelector('.layout button[aria-label="Icon only"]')!.getAttribute('aria-pressed'),
+    ).toBe('true');
+  });
+
+  it('picks a Lucide icon from its own tab, searching by name and alias', async () => {
+    await loadPack('lucide');
+    editor.openEdit('deploy', COMMIT);
+    await settle();
+    const root = fixture.nativeElement as HTMLElement;
+    const tiles = () =>
+      [...root.querySelectorAll<HTMLButtonElement>('.icon-grid [role="option"]')].map((tile) =>
+        tile.getAttribute('aria-label'),
+      );
+
+    root.querySelector<HTMLButtonElement>('.icon-button')!.click();
+    await settle();
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('.icon-popover [role="tab"]')];
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Citadelle', 'Lucide']);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+
+    tabs[1].click();
+    await settle();
+    expect(tiles().length).toBeGreaterThan(1000);
+    expect(tiles()).not.toContain('No icon');
+    expect(tiles()).not.toContain('alarm-check');
+
+    const search = root.querySelector<HTMLInputElement>('.icon-popover input')!;
+    search.value = 'alarm-check';
+    search.dispatchEvent(new Event('input'));
+    await settle();
+    expect(tiles()).toEqual(['alarm-clock-check']);
+
+    search.value = 'git-fork';
+    search.dispatchEvent(new Event('input'));
+    await settle();
+    root.querySelector<HTMLButtonElement>('.icon-grid [aria-label="git-fork"]')!.click();
+    await settle();
+    expect(editor.fields()!.icon).toBe('lucide:git-fork');
+
+    root.querySelector<HTMLButtonElement>('.icon-button')!.click();
+    await settle();
+    expect(
+      root.querySelector('.icon-popover [role="tab"][aria-selected="true"]')?.textContent?.trim(),
+    ).toBe('Lucide');
+    expect(
+      root.querySelector('.icon-grid [aria-label="git-fork"]')?.getAttribute('aria-selected'),
     ).toBe('true');
   });
 

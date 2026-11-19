@@ -237,6 +237,10 @@ export class MockCommands implements Commands {
     this.calls.push(`openConfigFile ${id}`);
   }
 
+  async openLicenses(): Promise<void> {
+    this.calls.push('openLicenses');
+  }
+
   /** What `commandLineState` answers; `setOnPath` and `setCitAlias` change it. */
   commandLine: CommandLineState = { folder: 'C:/Citadelle', onPath: false, alias: false };
   /** When set, `setOnPath` and `setCitAlias` fail with this message. */

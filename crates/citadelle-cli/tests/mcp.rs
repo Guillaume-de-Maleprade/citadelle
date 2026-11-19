@@ -218,6 +218,7 @@ fn the_server_lists_every_tool_and_exits_on_end_of_input() {
             "get_action",
             "list_actions",
             "list_changes",
+            "list_icons",
             "open_repo",
             "remove_action",
             "review_repo_file",
@@ -254,6 +255,24 @@ fn describe_schema_is_the_core_schema() {
         serde_json::to_value(citadelle_core::schema()).unwrap()
     );
     assert!(!schema["icons"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn list_icons_searches_a_packs_names() {
+    let home = Home::new(None);
+    let mut server = home.server();
+
+    let found = server.ok("list_icons", json!({ "pack": "lucide", "query": "fork" }));
+    assert!(
+        found["icons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|name| name == "git-fork"),
+        "{found}"
+    );
+    let refused = server.refused("list_icons", json!({ "pack": "material" }));
+    assert!(refused.contains("packs: lucide"), "{refused}");
 }
 
 #[test]
