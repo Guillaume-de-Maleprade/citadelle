@@ -70,6 +70,39 @@ describe('ActionEditor', () => {
     expect(text('.body > .err')).toEqual(['form: Broken']);
   });
 
+  it('picks the icon from a grid and the layout from a toggle', async () => {
+    editor.openEdit('deploy', COMMIT);
+    await settle();
+    const root = fixture.nativeElement as HTMLElement;
+
+    root.querySelector<HTMLButtonElement>('.icon-button')!.click();
+    await settle();
+    const tiles = () =>
+      [...root.querySelectorAll<HTMLButtonElement>('.icon-grid [role="option"]')].map((tile) =>
+        tile.getAttribute('aria-label'),
+      );
+    expect(tiles()[0]).toBe('No icon');
+    expect(tiles().length).toBe(38);
+
+    const search = root.querySelector<HTMLInputElement>('.icon-popover input')!;
+    search.value = 'cher';
+    search.dispatchEvent(new Event('input'));
+    await settle();
+    expect(tiles()).toEqual(['cherry-pick']);
+
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await settle();
+    expect(editor.fields()!.icon).toBe('cherry-pick');
+    expect(root.querySelector('.icon-popover')).toBeNull();
+
+    root.querySelector<HTMLButtonElement>('.layout button[aria-label="Icon only"]')!.click();
+    await settle();
+    expect(editor.fields()!.layout).toBe('icon-only');
+    expect(
+      root.querySelector('.layout button[aria-label="Icon only"]')!.getAttribute('aria-pressed'),
+    ).toBe('true');
+  });
+
   it("opens History from the unreviewed bar with the agent's change singled out", async () => {
     editor.openEdit('deploy', COMMIT);
     await settle();

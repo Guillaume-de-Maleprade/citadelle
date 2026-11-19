@@ -110,6 +110,33 @@ pub enum Output {
     Message,
 }
 
+/// How an action's button arranges its icon and label (spec §20).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ActionLayout {
+    #[default]
+    IconLeft,
+    IconRight,
+    IconOnly,
+}
+
+impl ActionLayout {
+    /// The layout's name as config files write it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ActionLayout::IconLeft => "icon-left",
+            ActionLayout::IconRight => "icon-right",
+            ActionLayout::IconOnly => "icon-only",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        [Self::IconLeft, Self::IconRight, Self::IconOnly]
+            .into_iter()
+            .find(|layout| layout.as_str() == name)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum InputKind {
@@ -153,6 +180,7 @@ pub struct ActionEntry {
     pub inputs: Option<Vec<Input>>,
     pub confirm: Option<Confirm>,
     pub icon: Option<String>,
+    pub layout: Option<ActionLayout>,
     pub shortcut: Option<String>,
     pub shortcut_warning: Option<String>,
     pub enabled: Option<bool>,
@@ -191,6 +219,7 @@ pub struct Action {
     pub inputs: Vec<Input>,
     pub confirm: Option<Confirm>,
     pub icon: Option<String>,
+    pub layout: ActionLayout,
     pub shortcut: Option<String>,
     /// Why the configured shortcut is ignored; exposed in the actions list.
     pub shortcut_warning: Option<String>,
@@ -220,6 +249,7 @@ impl Action {
                 "inputs",
                 "confirm",
                 "icon",
+                "layout",
                 "shortcut",
                 "enabled",
                 "output",
@@ -238,6 +268,7 @@ impl Action {
             inputs: Vec::new(),
             confirm: None,
             icon: None,
+            layout: ActionLayout::IconLeft,
             shortcut: None,
             shortcut_warning: None,
             enabled: true,
@@ -264,6 +295,7 @@ impl Action {
             ("inputs", entry.inputs.is_some()),
             ("confirm", entry.confirm.is_some()),
             ("icon", entry.icon.is_some()),
+            ("layout", entry.layout.is_some()),
             (
                 "shortcut",
                 entry.shortcut.is_some() || entry.shortcut_warning.is_some(),
@@ -300,6 +332,9 @@ impl Action {
         }
         if let Some(v) = &entry.icon {
             self.icon = Some(v.clone());
+        }
+        if let Some(v) = entry.layout {
+            self.layout = v;
         }
         if let Some(v) = &entry.shortcut {
             self.shortcut = Some(v.clone());

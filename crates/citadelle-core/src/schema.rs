@@ -162,6 +162,7 @@ pub fn schema() -> Schema {
             "every substituted value is quoted for POSIX sh",
             "a malformed shortcut is a warning: the shortcut is ignored and the file still loads",
             "a repo file cannot have a [settings] table",
+            "layout = \"icon-only\" needs an icon",
         ],
     }
 }
@@ -201,7 +202,16 @@ fn field(name: &str) -> (&'static str, &'static str, &'static str) {
             "no",
             "true, or a message. Asks before running.",
         ),
-        "icon" => ("string", "no", "Name of an icon from the bundled set."),
+        "icon" => (
+            "string",
+            "no",
+            "Name of an icon from the bundled set. A name with a pack prefix (pack:name) is reserved.",
+        ),
+        "layout" => (
+            "\"icon-left\", \"icon-right\" or \"icon-only\"",
+            "no",
+            "Default \"icon-left\". How buttons arrange icon and label; context menus follow the side only. \"icon-only\" needs an icon and puts the label in the tooltip.",
+        ),
         "shortcut" => ("string", "no", "One key combination."),
         "enabled" => (
             "bool",

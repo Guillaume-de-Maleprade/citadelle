@@ -30,8 +30,8 @@ pub use editor_fields::{
 };
 pub use error::{ConfigError, ConfigErrorKind};
 pub use model::{
-    Action, ActionEntry, Confirm, Input, InputKind, Layer, LayerFile, Output, Place, Settings,
-    SettingsEntry, Theme,
+    Action, ActionEntry, ActionLayout, Confirm, Input, InputKind, Layer, LayerFile, Output, Place,
+    Settings, SettingsEntry, Theme,
 };
 pub use parse::parse_layer;
 pub use resolve::{

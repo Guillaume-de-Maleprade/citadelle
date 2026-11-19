@@ -1,7 +1,9 @@
 //! The shipped built-in layer (spec §7) and how the user file changes it
 //! (spec §5.3).
 
-use citadelle_core::{Action, ConfigSet, Confirm, InputKind, Layer, Output, Place, builtins};
+use citadelle_core::{
+    Action, ActionLayout, ConfigSet, Confirm, InputKind, Layer, Output, Place, builtins,
+};
 
 const USER: &str = "C:/Users/me/AppData/Roaming/Citadelle/config.toml";
 
@@ -408,4 +410,69 @@ fn the_user_file_can_switch_off_every_built_in() {
     ] {
         assert!(set.actions_in(place).is_empty(), "{place:?}");
     }
+}
+
+#[test]
+fn every_built_in_has_its_icon_from_the_spec_table() {
+    let table: [(&str, &str); 26] = [
+        ("fetch", "fetch"),
+        ("pull", "pull"),
+        ("push", "push"),
+        ("force-push", "push"),
+        ("stash", "stash"),
+        ("stash-pop", "unstash"),
+        ("discard-all", "discard"),
+        ("amend", "edit"),
+        ("open-terminal", "terminal"),
+        ("new-branch", "branch"),
+        ("switch-branch", "checkout"),
+        ("merge-branch", "merge"),
+        ("rebase-onto-branch", "rebase"),
+        ("rename-branch", "edit"),
+        ("delete-branch", "trash"),
+        ("force-delete-branch", "trash"),
+        ("branch-here", "branch"),
+        ("checkout-commit", "checkout"),
+        ("cherry-pick", "cherry-pick"),
+        ("revert", "undo"),
+        ("reset-to", "reset"),
+        ("tag-here", "tag"),
+        ("copy-sha", "copy"),
+        ("copy-path", "copy"),
+        ("open-file", "external"),
+        ("draft-message", "sparkles"),
+    ];
+    for (id, icon) in table {
+        let action = builtin(&format!("builtin.{id}"));
+        assert_eq!(action.icon.as_deref(), Some(icon), "{id}");
+    }
+}
+
+#[test]
+fn draft_hides_its_label_and_the_others_show_icon_then_label() {
+    for action in builtins() {
+        let expected = if action.id == "builtin.draft-message" {
+            ActionLayout::IconOnly
+        } else {
+            ActionLayout::IconLeft
+        };
+        assert_eq!(action.layout, expected, "{}", action.id);
+    }
+}
+
+#[test]
+fn an_override_sets_a_built_ins_layout() {
+    let mut set = ConfigSet::new();
+    set.load_user(
+        USER,
+        Some("[[action]]\nid = \"builtin.fetch\"\nlayout = \"icon-right\"\n"),
+    )
+    .unwrap();
+    let fetch = set
+        .actions()
+        .into_iter()
+        .find(|a| a.id == "builtin.fetch")
+        .unwrap();
+    assert_eq!(fetch.layout, ActionLayout::IconRight);
+    assert_eq!(fetch.field_sources["layout"], Layer::User);
 }

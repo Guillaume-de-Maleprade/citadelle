@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use toml_edit::{Array, InlineTable, Table, Value};
 
-use crate::model::{Action, ActionEntry, Confirm, Input, InputKind, Layer, Output, Place};
+use crate::model::{
+    Action, ActionEntry, ActionLayout, Confirm, Input, InputKind, Layer, Output, Place,
+};
 use crate::parse::{BUILT_IN_VARIABLES, parse_layer, valid_id, variables};
 use crate::shortcut::{RESERVED, canonical};
 use crate::store::FieldChange;
@@ -26,6 +28,7 @@ pub struct EditorFields {
     pub inputs: Vec<EditorInput>,
     pub confirm: EditorConfirm,
     pub icon: String,
+    pub layout: ActionLayout,
     pub shortcut: String,
     pub enabled: bool,
     pub output: Output,
@@ -83,6 +86,7 @@ const FIELDS: &[&str] = &[
     "inputs",
     "confirm",
     "icon",
+    "layout",
     "shortcut",
     "enabled",
     "output",
@@ -364,6 +368,7 @@ fn is_default(field: &str, value: &Value) -> bool {
         "multi" | "ai" => value.as_bool() == Some(false),
         "enabled" => value.as_bool() == Some(true),
         "output" => value.as_str() == Some("log"),
+        "layout" => value.as_str() == Some(ActionLayout::IconLeft.as_str()),
         _ => false,
     }
 }
@@ -392,6 +397,7 @@ fn action_values(action: &Action) -> Vec<(&'static str, Option<Value>)> {
         inputs: Some(action.inputs.clone()),
         confirm: action.confirm.clone(),
         icon: action.icon.clone(),
+        layout: Some(action.layout),
         shortcut: action.shortcut.clone(),
         shortcut_warning: None,
         enabled: Some(action.enabled),
@@ -420,6 +426,7 @@ fn fields_entry(fields: &EditorFields) -> ActionEntry {
             EditorConfirm::Message { message } => Some(Confirm::Message(message.clone())),
         },
         icon: some(&fields.icon),
+        layout: Some(fields.layout),
         shortcut: some(&fields.shortcut),
         shortcut_warning: None,
         enabled: Some(fields.enabled),
@@ -481,6 +488,7 @@ fn entry_values(entry: &ActionEntry) -> Vec<(&'static str, Option<Value>)> {
                     Confirm::Message(message) => Value::from(message.as_str()),
                 }),
                 "icon" => string(&entry.icon),
+                "layout" => entry.layout.map(|layout| Value::from(layout.as_str())),
                 "shortcut" => string(&entry.shortcut),
                 "enabled" => entry.enabled.map(Value::from),
                 "output" => entry.output.map(|output| {

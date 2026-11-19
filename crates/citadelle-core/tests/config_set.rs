@@ -216,6 +216,18 @@ fn rejects_the_rules_of_spec_5_and_6() {
             "5: action \"a\": icon: unknown icon \"rocket\"",
         ),
         (
+            "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nicon = \"material:home\"\n",
+            "5: action \"a\": icon: unknown icon pack \"material\"",
+        ),
+        (
+            "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nlayout = \"stacked\"\n",
+            "5: action \"a\": layout: expected \"icon-left\", \"icon-right\" or \"icon-only\"",
+        ),
+        (
+            "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nlayout = \"icon-only\"\n",
+            "5: action \"a\": layout: A hidden label needs an icon",
+        ),
+        (
             "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\noutput = \"file\"\n",
             "5: action \"a\": output: expected \"log\" or \"message\"",
         ),

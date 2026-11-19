@@ -1,8 +1,10 @@
 import { Component, ElementRef, afterRenderEffect, inject } from '@angular/core';
+import { Tooltip } from '../tooltip/tooltip';
 import { PaletteStore } from './palette-store';
 
 @Component({
   selector: 'app-command-palette',
+  imports: [Tooltip],
   template: `
     @if (store.isOpen()) {
       <div class="backdrop" (pointerdown)="$event.target === $event.currentTarget && store.close()">
@@ -59,7 +61,7 @@ import { PaletteStore } from './palette-store';
                 [class.greyed]="entry.greyed !== null"
                 [attr.aria-selected]="store.active() === i"
                 [attr.aria-disabled]="entry.greyed !== null"
-                [title]="entry.tip"
+                [appTooltip]="entry.tip"
                 (pointerenter)="store.active.set(i)"
                 (click)="store.choose(entry)"
               >

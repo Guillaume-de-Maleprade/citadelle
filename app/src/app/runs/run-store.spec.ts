@@ -8,6 +8,7 @@ import {
   RUN_LOG_SIZE,
   RunStore,
   SUCCESS_TOAST_MS,
+  buttonTooltip,
   tooltip,
 } from './run-store';
 
@@ -288,6 +289,26 @@ describe('tooltip', () => {
     expect(tooltip(action, 'Push is running')).toBe(
       'Downloads new commits\nRuns: git fetch --all --prune\nShortcut: ctrl+shift+f\nPush is running',
     );
+  });
+
+  it("puts the label first on a button that hides it, not in menus or the palette", () => {
+    const action = placedAction({
+      label: 'Draft',
+      description: 'Write a message',
+      icon: 'sparkles',
+      layout: 'icon-only',
+    });
+
+    expect(buttonTooltip(action, null)).toBe(
+      'Draft\nWrite a message\nRuns: git fetch --all --prune',
+    );
+    expect(tooltip(action, null)).toBe('Write a message\nRuns: git fetch --all --prune');
+  });
+
+  it('keeps the usual tooltip on a button that shows its label', () => {
+    const action = placedAction({ layout: 'icon-right', description: 'Downloads' });
+
+    expect(buttonTooltip(action, null)).toBe('Downloads\nRuns: git fetch --all --prune');
   });
 
   it('leaves out what an action does not have', () => {

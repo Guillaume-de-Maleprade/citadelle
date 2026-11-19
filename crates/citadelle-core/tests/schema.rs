@@ -76,6 +76,7 @@ fn lists_every_action_field_the_parser_accepts_and_marks_the_required_ones() {
             "inputs",
             "confirm",
             "icon",
+            "layout",
             "shortcut",
             "enabled",
             "output",
@@ -102,6 +103,18 @@ fn every_icon_name_is_accepted_by_the_parser() {
         );
         parse_layer("config.toml", &text, Layer::User, &[])
             .unwrap_or_else(|error| panic!("{icon}: {error}"));
+    }
+}
+
+#[test]
+fn describes_the_three_layouts_and_the_new_icons() {
+    let schema = schema();
+    let layout = schema.fields.iter().find(|f| f.name == "layout").unwrap();
+    for name in ["icon-left", "icon-right", "icon-only"] {
+        assert!(layout.kind.contains(name), "{}", layout.kind);
+    }
+    for icon in ["checkout", "cherry-pick", "reset", "trash", "unstash"] {
+        assert!(schema.icons.contains(&icon), "{icon}");
     }
 }
 

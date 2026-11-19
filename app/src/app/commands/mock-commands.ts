@@ -54,6 +54,7 @@ export function placedAction(changes: Partial<PlacedAction> = {}): PlacedAction 
     inputs: [],
     confirm: null,
     icon: null,
+    layout: 'icon-left',
     shortcut: null,
     enabled: true,
     output: 'log',

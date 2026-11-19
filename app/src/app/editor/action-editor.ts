@@ -9,6 +9,7 @@ import { EDITOR_FIELDS, PLACES } from './editor-fields';
 import { CommandField } from './command-field';
 import { FieldNote } from './field-note';
 import { eventChecked, eventValue } from './field-events';
+import { IconField } from './icon-field';
 import { InputsTable } from './inputs-table';
 import { MoreFields } from './more-fields';
 
@@ -21,7 +22,7 @@ const LAYER_TAGS = { builtIn: 'Built-in', user: 'User file', repo: 'Repo file' }
  */
 @Component({
   selector: 'app-action-editor',
-  imports: [Icon, ActionHistory, CommandField, FieldNote, InputsTable, MoreFields],
+  imports: [Icon, ActionHistory, CommandField, FieldNote, IconField, InputsTable, MoreFields],
   templateUrl: './action-editor.html',
   styleUrls: ['./editor-controls.css', './action-editor.css'],
 })

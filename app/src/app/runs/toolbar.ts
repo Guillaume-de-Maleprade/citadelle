@@ -2,20 +2,21 @@ import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 
 import { PlacedAction } from '../commands/commands';
 import { Icon } from '../icon/icon';
-import { IconName, isIconName } from '../icon/icon-set';
+import { ActionFace } from '../icon/action-face-view';
+import { Tooltip } from '../tooltip/tooltip';
 import { CurrentSelection } from '../current-selection';
 import { MenuStore } from '../menus/menu-store';
 import { ActionStarter } from './action-starter';
-import { RunStore, tooltip } from './run-store';
+import { RunStore, buttonTooltip } from './run-store';
 
 /**
- * The toolbar actions in the top bar (spec §20): one button per action, icon
- * then label, in place order; greyed-out buttons stay with their reason in
+ * The toolbar actions in the top bar (spec §20): one button per action, laid
+ * out as it says, in place order; greyed-out buttons stay with their reason in
  * the tooltip. While a run goes, the run indicator follows them (spec §9.2).
  */
 @Component({
   selector: 'app-toolbar',
-  imports: [Icon],
+  imports: [Icon, ActionFace, Tooltip],
   template: `
     @for (action of runs.toolbar(); track action.id) {
       <button
@@ -23,12 +24,13 @@ import { RunStore, tooltip } from './run-store';
         type="button"
         [class.greyed]="runs.reason(action) !== null"
         [attr.aria-disabled]="runs.reason(action) !== null"
-        [title]="tip(action)"
+        [class.icon-only]="action.layout === 'icon-only'"
+        [attr.aria-label]="action.layout === 'icon-only' ? action.label : null"
+        [appTooltip]="tip(action)"
         (click)="start(action)"
         (contextmenu)="openEntry($event, action)"
       >
-        <app-icon [name]="icon(action)" />
-        <span>{{ action.label }}</span>
+        <app-action-face [action]="action" />
         @if (action.untrusted) {
           <span class="repo-tag">repo</span>
         }
@@ -84,6 +86,9 @@ import { RunStore, tooltip } from './run-store';
       font: inherit;
       white-space: nowrap;
       cursor: pointer;
+    }
+    .action.icon-only {
+      padding: 0 6px;
     }
     .action:hover {
       background: var(--panel2);
@@ -206,10 +211,7 @@ export class Toolbar implements OnDestroy {
   }
 
   protected tip(action: PlacedAction): string {
-    return tooltip(action, this.runs.reason(action));
+    return buttonTooltip(action, this.runs.reason(action));
   }
 
-  protected icon(action: PlacedAction): IconName {
-    return action.icon && isIconName(action.icon) ? action.icon : 'run';
-  }
 }

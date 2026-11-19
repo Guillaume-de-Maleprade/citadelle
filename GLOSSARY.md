@@ -13,7 +13,7 @@ The short, never-changing name that identifies an action across config files, th
 _Avoid_: Action name, key
 
 **Label**:
-The text an action shows wherever it appears; free to change without affecting its identity.
+The text that names an action wherever it appears; free to change without affecting its identity. A button can hide it, and the label then shows only in the button's tooltip.
 _Avoid_: Title, name
 
 **Description**:
@@ -27,6 +27,10 @@ _Avoid_: Glyph, image, symbol
 **Icon pack**:
 A named set of icons shipped with the client; the client's own set is used when a name has no pack prefix, and any other pack is named before the icon, as in `pack:name`.
 _Avoid_: Icon set, icon theme, icon font
+
+**Layout**:
+How an action's button arranges its icon and label: icon left of the label, icon right of it, or icon only.
+_Avoid_: Display, style, icon position
 
 **Place**:
 A spot in the window where an action can appear: the toolbar, the command palette, the commit box, or the context menu of a commit, the working directory, a file or a branch.

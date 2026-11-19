@@ -7,17 +7,50 @@ use toml_edit::{Document, InlineTable, Item, Table, Value};
 
 use crate::error::{ConfigError, line_and_column};
 use crate::model::{
-    Action, ActionEntry, Confirm, Input, InputKind, Layer, LayerFile, Output, Place, SettingsEntry,
-    Theme,
+    Action, ActionEntry, ActionLayout, Confirm, Input, InputKind, Layer, LayerFile, Output, Place,
+    SettingsEntry, Theme,
 };
 use crate::shortcut;
 
 /// Icon names `icon =` accepts (spec §13.4).
 pub(crate) const ICONS: &[&str] = &[
-    "fetch", "pull", "push", "branch", "commit", "merge", "rebase", "stash", "tag", "stage",
-    "unstage", "discard", "file", "repo", "search", "run", "shield", "warning", "copy", "undo",
-    "edit", "ai", "sparkles", "history", "settings", "sun", "moon", "chevron", "check", "close",
-    "external", "terminal",
+    "fetch",
+    "pull",
+    "push",
+    "branch",
+    "commit",
+    "merge",
+    "rebase",
+    "stash",
+    "tag",
+    "stage",
+    "unstage",
+    "discard",
+    "file",
+    "repo",
+    "search",
+    "run",
+    "shield",
+    "warning",
+    "copy",
+    "undo",
+    "edit",
+    "ai",
+    "sparkles",
+    "history",
+    "settings",
+    "sun",
+    "moon",
+    "chevron",
+    "check",
+    "close",
+    "external",
+    "terminal",
+    "checkout",
+    "cherry-pick",
+    "reset",
+    "trash",
+    "unstash",
 ];
 
 /// Variables every command may use, whatever its place (spec §6.2, §6.3).
@@ -34,6 +67,7 @@ pub(crate) const ACTION_KEYS: &[&str] = &[
     "inputs",
     "confirm",
     "icon",
+    "layout",
     "shortcut",
     "enabled",
     "output",
@@ -255,10 +289,26 @@ impl Parser<'_> {
                     let name = value
                         .as_str()
                         .ok_or_else(|| field_error(key, "expected an icon name"))?;
+                    if let Some((pack, _)) = name.split_once(':') {
+                        return Err(field_error(key, &format!("unknown icon pack \"{pack}\"")));
+                    }
                     if !ICONS.contains(&name) {
                         return Err(field_error(key, &format!("unknown icon \"{name}\"")));
                     }
                     entry.icon = Some(name.to_owned());
+                }
+                "layout" => {
+                    entry.layout = Some(
+                        value
+                            .as_str()
+                            .and_then(ActionLayout::from_name)
+                            .ok_or_else(|| {
+                                field_error(
+                                    key,
+                                    "expected \"icon-left\", \"icon-right\" or \"icon-only\"",
+                                )
+                            })?,
+                    )
                 }
                 "shortcut" => {
                     let text = value
@@ -305,6 +355,18 @@ impl Parser<'_> {
                     ));
                 }
             }
+        }
+
+        // A hidden label needs an icon to show instead (spec §13.4).
+        let layout = entry.layout.or(target.map(|a| a.layout));
+        let has_icon = entry.icon.is_some() || target.is_some_and(|a| a.icon.is_some());
+        if layout == Some(ActionLayout::IconOnly) && !has_icon {
+            let field = if entry.layout.is_some() {
+                "layout"
+            } else {
+                "icon"
+            };
+            return Err(field_error(field, "A hidden label needs an icon"));
         }
 
         // Unknown `${name}` in the effective command is a config error (§6.3).
