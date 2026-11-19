@@ -1,8 +1,11 @@
 name: CI
 
-# Spec §10.4: PRs and manual trigger only; no Tauri bundle step.
+# Spec §10.4: PRs, pushes to master and manual trigger; no Tauri bundle step.
+# The master run saves the caches that every PR branch restores from.
 on:
   pull_request:
+  push:
+    branches: [master]
   workflow_dispatch:
 
 concurrency:
@@ -18,6 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Plain apt-get, not a cached-apt action: a cache action hides apt failures
+      # and can save an empty cache that breaks every later run.
       - name: Install Tauri system libraries
         run: |
           sudo apt-get update
@@ -33,7 +38,10 @@ jobs:
         with:
           components: clippy, rustfmt
 
+      # Only master saves the cache; PR runs restore it without spending time saving.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Install frontend dependencies
         working-directory: app
