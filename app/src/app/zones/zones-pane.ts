@@ -229,13 +229,13 @@ interface ZoneView {
       overflow: auto;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      padding: 8px;
+      gap: var(--gap);
+      padding: var(--gap);
     }
     .conflicted {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: var(--gap);
     }
     .conflicted-head {
       display: flex;

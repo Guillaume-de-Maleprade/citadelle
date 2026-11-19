@@ -225,9 +225,9 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
       color: var(--accent);
     }
     .filter {
-      width: calc(100% - 16px);
+      width: calc(100% - 2 * var(--gap));
       box-sizing: border-box;
-      margin: 8px;
+      margin: var(--gap);
       padding: 6px 8px;
       border: 1px solid var(--line);
       border-radius: 6px;

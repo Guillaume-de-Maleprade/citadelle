@@ -20,8 +20,10 @@ import { Component, ElementRef, inject, input, output } from '@angular/core';
   styles: `
     :host {
       flex: none;
+      /* It takes the place of the flex gap it sits in: with a negative
+         margin of one gap each side, two panes stay one gap apart. */
       width: var(--gap);
-      margin: 0 calc(var(--gap) / -2);
+      margin: 0 calc(var(--gap) * -1);
       cursor: col-resize;
       touch-action: none;
       z-index: 1;
@@ -29,7 +31,7 @@ import { Component, ElementRef, inject, input, output } from '@angular/core';
     :host(.y) {
       width: auto;
       height: var(--gap);
-      margin: calc(var(--gap) / -2) 0;
+      margin: calc(var(--gap) * -1) 0;
       cursor: row-resize;
     }
     :host(:hover) {

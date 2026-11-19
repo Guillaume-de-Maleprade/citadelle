@@ -6,7 +6,7 @@
   --mono: 'Cascadia Code', Consolas, monospace;
   --radius: 6px; /* controls and hunks */
   --radius-lg: 9px; /* panes and banners */
-  --gap: 5px; /* between floating cards */
+  --gap: 5px; /* between boxes: cards, zones, file diffs, and a card's edge */
   --row: 32px; /* history rows */
   --backdrop: rgb(0 0 0 / 0.35); /* behind a modal dialog */
 }

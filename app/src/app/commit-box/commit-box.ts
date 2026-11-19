@@ -106,9 +106,9 @@ import { subjectOverflow } from './commit-text';
     :host {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: var(--gap);
       min-height: 0;
-      padding: 8px;
+      padding: var(--gap);
     }
     .message {
       flex: 1;
