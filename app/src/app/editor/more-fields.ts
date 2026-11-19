@@ -1,19 +1,17 @@
 import { Component, inject } from '@angular/core';
 
-import { Icon } from '../icon/icon';
-import { ICON_NAMES, IconName, isIconName } from '../icon/icon-set';
 import { ActionEditorStore } from './action-editor-store';
 import { shortcutOf } from './editor-fields';
 import { FieldNote } from './field-note';
 import { eventChecked, eventValue } from './field-events';
 
 /**
- * The editor's More section (spec §33.2 item 9): Confirm, Icon, Shortcut,
+ * The editor's More section (spec §33.2 item 9): Confirm, Shortcut,
  * Output, Timeout, AI action and Enabled.
  */
 @Component({
   selector: 'app-more-fields',
-  imports: [Icon, FieldNote],
+  imports: [FieldNote],
   templateUrl: './more-fields.html',
   styleUrl: './editor-controls.css',
   styles: `
@@ -33,7 +31,6 @@ export class MoreFields {
   protected readonly editor = inject(ActionEditorStore);
   protected readonly value = eventValue;
   protected readonly checked = eventChecked;
-  protected readonly icons = ICON_NAMES;
 
   protected setConfirm(kind: string): void {
     const confirm = this.editor.fields()?.confirm;
@@ -60,9 +57,5 @@ export class MoreFields {
     event.stopPropagation();
     const shortcut = shortcutOf(event);
     if (shortcut !== null) this.editor.update({ shortcut });
-  }
-
-  protected iconName(name: string): IconName {
-    return isIconName(name) ? name : 'run';
   }
 }

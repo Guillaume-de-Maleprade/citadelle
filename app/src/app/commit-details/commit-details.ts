@@ -8,8 +8,8 @@ import { Icon } from '../icon/icon';
 import { absoluteDate } from '../relative-time';
 import { RepoStore } from '../repo-store';
 import { ActionStarter } from '../runs/action-starter';
-import { RunStore, tooltip } from '../runs/run-store';
-import { IconName, isIconName } from '../icon/icon-set';
+import { RunStore, buttonTooltip } from '../runs/run-store';
+import { ActionFace } from '../icon/action-face-view';
 
 /**
  * The commit details pane (spec §15): the selected commit's header, then one
@@ -18,7 +18,7 @@ import { IconName, isIconName } from '../icon/icon-set';
  */
 @Component({
   selector: 'app-commit-details',
-  imports: [FileDiffCard, Icon],
+  imports: [ActionFace, FileDiffCard, Icon],
   host: { tabindex: '-1', 'aria-label': 'Commit details' },
   template: `
     @if (details(); as commit) {
@@ -28,11 +28,11 @@ import { IconName, isIconName } from '../icon/icon-set';
             type="button"
             [class.greyed]="runs.reason(action) !== null"
             [attr.aria-disabled]="runs.reason(action) !== null"
+            [attr.aria-label]="action.layout === 'icon-only' ? action.label : null"
             [title]="tip(action)"
             (click)="start(action)"
           >
-            <app-icon [name]="actionIcon(action)" />
-            {{ action.label }}
+            <app-action-face [action]="action" />
             @if (action.untrusted) {
               <span class="repo-tag">repo</span>
             }
@@ -279,12 +279,9 @@ export class CommitDetailsPane {
   }
 
   protected tip(action: PlacedAction): string {
-    return tooltip(action, this.runs.reason(action));
+    return buttonTooltip(action, this.runs.reason(action));
   }
 
-  protected actionIcon(action: PlacedAction): IconName {
-    return action.icon && isIconName(action.icon) ? action.icon : 'run';
-  }
   protected selectFile(file: FileDiff): void {
     this.selection.set(
       { kind: 'files', files: [file.path], sha: this.details()?.sha ?? null },

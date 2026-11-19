@@ -111,6 +111,16 @@ export function tooltip(action: PlacedAction, reason: string | null): string {
   return parts.join('\n');
 }
 
+/**
+ * The tooltip of an action's button (spec §6.7, §20): the label first when
+ * the button hides it (`icon-only`), then the usual tooltip.
+ */
+export function buttonTooltip(action: PlacedAction, reason: string | null): string {
+  const tip = tooltip(action, reason);
+  if (action.layout !== 'icon-only') return tip;
+  return tip ? `${action.label}\n${tip}` : action.label;
+}
+
 /** "exit code 1", "timed out after 30 s", "cancelled". */
 export function outcomeText(outcome: RunEnd['outcome']): string {
   switch (outcome.kind) {

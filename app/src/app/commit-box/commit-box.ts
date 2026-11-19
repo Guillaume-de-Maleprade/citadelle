@@ -2,21 +2,21 @@ import { Component, computed, inject } from '@angular/core';
 
 import { PlacedAction } from '../commands/commands';
 import { Icon } from '../icon/icon';
-import { IconName, isIconName } from '../icon/icon-set';
+import { ActionFace } from '../icon/action-face-view';
 import { OperationStore } from '../operation/operation-store';
 import { prefillHint } from '../operation/operation-text';
 import { ActionStarter } from '../runs/action-starter';
-import { RunStore, tooltip } from '../runs/run-store';
+import { RunStore, buttonTooltip } from '../runs/run-store';
 import { CommitBoxStore } from './commit-box-store';
 import { subjectOverflow } from './commit-text';
 
 /**
  * The commit box pane (spec §17): the message field, the `commit-box`
- * actions as small icon buttons, and Commit.
+ * actions as small buttons laid out as each says, and Commit.
  */
 @Component({
   selector: 'app-commit-box',
-  imports: [Icon],
+  imports: [Icon, ActionFace],
   host: { 'aria-label': 'Commit box' },
   template: `
     <textarea
@@ -70,11 +70,11 @@ import { subjectOverflow } from './commit-text';
             type="button"
             [class.greyed]="box.reason(action) !== null"
             [attr.aria-disabled]="box.reason(action) !== null"
-            [attr.aria-label]="action.label"
+            [attr.aria-label]="action.layout === 'icon-only' ? action.label : null"
             [title]="tip(action)"
             (click)="run(action)"
           >
-            <app-icon [name]="icon(action)" />
+            <app-action-face [action]="action" />
             @if (action.untrusted) {
               <span class="repo-tag">repo</span>
             }
@@ -156,12 +156,15 @@ import { subjectOverflow } from './commit-text';
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      gap: 6px;
       min-width: 28px;
       height: 28px;
       padding: 0 6px;
       border: 0;
       background: transparent;
       color: var(--text);
+      font: inherit;
+      white-space: nowrap;
       cursor: pointer;
     }
     .box-action:hover {
@@ -236,12 +239,9 @@ export class CommitBox {
   }
 
   protected tip(action: PlacedAction): string {
-    return tooltip(action, this.box.reason(action));
+    return buttonTooltip(action, this.box.reason(action));
   }
 
-  protected icon(action: PlacedAction): IconName {
-    return action.icon && isIconName(action.icon) ? action.icon : 'run';
-  }
 
   /** Ctrl+Z right after a message run brings back the text it replaced (spec §17.3). */
   protected undo(event: Event): void {

@@ -22,19 +22,6 @@
       <app-field-note field="confirm" />
     </label>
     <label>
-      <span class="caption">Icon</span>
-      <span class="row">
-        <app-icon [name]="iconName(fields.icon)" />
-        <select (change)="editor.update({ icon: value($event) })">
-          <option value="" [selected]="!fields.icon">(none)</option>
-          @for (icon of icons; track icon) {
-            <option [value]="icon" [selected]="fields.icon === icon">{{ icon }}</option>
-          }
-        </select>
-      </span>
-      <app-field-note field="icon" />
-    </label>
-    <label>
       <span class="caption">Shortcut</span>
       <input
         class="mono"

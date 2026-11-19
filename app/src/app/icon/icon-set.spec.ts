@@ -6,18 +6,24 @@ const SPEC_NAMES = [
   'tag', 'stage', 'unstage', 'discard', 'file', 'repo', 'search', 'run',
   'shield', 'warning', 'copy', 'undo', 'edit', 'ai', 'sparkles', 'history',
   'settings', 'sun', 'moon', 'chevron', 'check', 'close', 'external', 'terminal',
+  'checkout', 'cherry-pick', 'reset', 'trash', 'unstash',
 ];
 
 describe('icon set', () => {
-  it('has exactly the 32 icons the spec names', () => {
+  it('has exactly the 37 icons the spec names', () => {
     expect([...ICON_NAMES].sort()).toEqual([...SPEC_NAMES].sort());
   });
 
   it('accepts every spec name and rejects anything else', () => {
     for (const name of SPEC_NAMES) expect(isIconName(name)).toBe(true);
-    for (const name of ['', 'Fetch', 'rocket', 'toString', '__proto__']) {
+    for (const name of ['', 'Fetch', 'rocket', 'toString', '__proto__', 'material:home']) {
       expect(isIconName(name)).toBe(false);
     }
+  });
+
+  it('draws run as a plain play triangle, without a circle', () => {
+    expect(iconSvg('run')).not.toContain('<circle');
+    expect(iconSvg('run')).toContain('M8 5.5v13l10-6.5z');
   });
 
   it('draws every icon on a 24 px grid with its line and a duotone layer', () => {

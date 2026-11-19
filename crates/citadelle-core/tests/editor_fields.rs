@@ -4,8 +4,8 @@
 use std::fs;
 
 use citadelle_core::{
-    ConfigStore, EditorConfirm, EditorFields, EditorInput, EditorInputType, Output, Place, Target,
-    Writer,
+    ActionLayout, ConfigStore, EditorConfirm, EditorFields, EditorInput, EditorInputType, Output,
+    Place, Target, Writer,
 };
 use tempfile::TempDir;
 
@@ -27,6 +27,7 @@ fn new_fields(id: &str, label: &str, command: &str) -> EditorFields {
         inputs: Vec::new(),
         confirm: EditorConfirm::No,
         icon: String::new(),
+        layout: ActionLayout::IconLeft,
         shortcut: String::new(),
         enabled: true,
         output: Output::Log,
@@ -136,6 +137,7 @@ fn fields_of(action: &citadelle_core::Action) -> EditorFields {
             },
         },
         icon: action.icon.clone().unwrap_or_default(),
+        layout: action.layout,
         shortcut: action.shortcut.clone().unwrap_or_default(),
         enabled: action.enabled,
         output: action.output,
@@ -166,6 +168,54 @@ fn editing_a_built_in_writes_an_override_of_only_the_changed_fields() {
         fs::read_to_string(folder.path().join("config.toml")).unwrap(),
         "[[action]]\nid = \"builtin.fetch\"\nlabel = \"Fetch all\"\nshortcut = \"ctrl+alt+f\"\n"
     );
+}
+
+#[test]
+fn picking_a_built_ins_icon_and_layout_writes_both_as_an_override() {
+    let (folder, store) = store();
+    let mut edited = fields_of(&builtin("builtin.fetch"));
+    edited.icon = "sparkles".to_owned();
+    edited.layout = ActionLayout::IconOnly;
+
+    store
+        .save_editor_fields(&Target::User, &edited, false)
+        .unwrap();
+
+    assert_eq!(
+        fs::read_to_string(folder.path().join("config.toml")).unwrap(),
+        "[[action]]
+id = \"builtin.fetch\"
+icon = \"sparkles\"
+layout = \"icon-only\"
+"
+    );
+}
+
+#[test]
+fn a_new_action_leaves_the_default_layout_out() {
+    let (folder, store) = store();
+    let mut new = new_fields("deploy", "Deploy", "make deploy");
+    new.icon = "push".to_owned();
+
+    store.save_editor_fields(&Target::User, &new, true).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(folder.path().join("config.toml")).unwrap(),
+        "[[action]]
+id = \"deploy\"
+label = \"Deploy\"
+command = \"make deploy\"
+icon = \"push\"
+"
+    );
+}
+
+#[test]
+fn hiding_the_label_without_an_icon_is_an_error_on_the_layout() {
+    let mut new = new_fields("deploy", "Deploy", "make deploy");
+    new.layout = ActionLayout::IconOnly;
+    let checked = check(&new, true);
+    assert_eq!(checked.errors["layout"], "A hidden label needs an icon");
 }
 
 #[test]

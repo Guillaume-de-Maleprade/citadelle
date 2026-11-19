@@ -43,6 +43,7 @@ export function newFields(place: Place | null): EditorFields {
     inputs: [],
     confirm: { kind: 'no' },
     icon: '',
+    layout: 'icon-left',
     shortcut: '',
     enabled: true,
     output: 'log',
@@ -73,6 +74,7 @@ export function fieldsOf(action: Action): EditorFields {
         : { kind: 'message', message: action.confirm.message }
       : { kind: 'no' },
     icon: action.icon ?? '',
+    layout: action.layout,
     shortcut: action.shortcut ?? '',
     enabled: action.enabled,
     output: action.output,
@@ -168,6 +170,7 @@ export function draftAction(fields: EditorFields, preview: EditorView['preview']
           ? { kind: 'yes' }
           : { kind: 'message', message: fields.confirm.message },
     icon: fields.icon || null,
+    layout: fields.layout,
     shortcut: fields.shortcut || null,
     enabled: true,
     output: fields.output,

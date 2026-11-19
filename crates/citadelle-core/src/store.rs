@@ -868,6 +868,7 @@ fn same_fields(a: &Action, b: &Action) -> bool {
         && a.inputs == b.inputs
         && a.confirm == b.confirm
         && a.icon == b.icon
+        && a.layout == b.layout
         && a.shortcut == b.shortcut
         && a.enabled == b.enabled
         && a.output == b.output

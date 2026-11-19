@@ -2,7 +2,7 @@ import { Component, ElementRef, afterRenderEffect, inject, linkedSignal } from '
 
 import { PlacedAction } from '../commands/commands';
 import { Icon } from '../icon/icon';
-import { IconName, isIconName } from '../icon/icon-set';
+import { actionIcon, menuSide } from '../icon/action-face';
 import { tooltip } from '../runs/run-store';
 import { MenuStore } from './menu-store';
 
@@ -57,8 +57,13 @@ const EDGE = 8;
               (click)="menus.choose(action)"
               (contextmenu)="$event.preventDefault(); $event.stopPropagation(); menus.openEntry({ x: $event.clientX, y: $event.clientY }, action)"
             >
-              <app-icon [name]="icon(action)" />
+              @if (side(action) === 'left') {
+                <app-icon [name]="icon(action)" />
+              }
               <span class="label">{{ action.label }}</span>
+              @if (side(action) === 'right') {
+                <app-icon [name]="icon(action)" />
+              }
               @if (action.untrusted) {
                 <span class="repo-tag">repo</span>
               }
@@ -186,7 +191,6 @@ export class ContextMenuView {
     return tooltip(action, this.menus.reason(action));
   }
 
-  protected icon(action: PlacedAction): IconName {
-    return action.icon && isIconName(action.icon) ? action.icon : 'run';
-  }
+  protected readonly icon = actionIcon;
+  protected readonly side = menuSide;
 }

@@ -247,6 +247,9 @@ export type Confirm = { kind: 'yes' } | { kind: 'message'; message: string };
 /** What the input dialog gives, by input name: a checkbox is ticked or not (Rust: `InputValues`). */
 export type InputValues = Record<string, string | boolean>;
 
+/** How an action's button arranges its icon and label (Rust: `ActionLayout`). */
+export type ActionLayout = 'icon-left' | 'icon-right' | 'icon-only';
+
 /** An effective action (Rust: `citadelle_core::Action`); later slices use more of it. */
 export interface Action {
   id: string;
@@ -262,6 +265,8 @@ export interface Action {
   inputs: Input[];
   confirm: Confirm | null;
   icon: string | null;
+  /** How its button arranges icon and label (spec §20). */
+  layout: ActionLayout;
   shortcut: string | null;
   shortcutWarning?: string | null;
   enabled: boolean;
@@ -427,6 +432,7 @@ export interface EditorFields {
   inputs: EditorInput[];
   confirm: EditorConfirm;
   icon: string;
+  layout: ActionLayout;
   shortcut: string;
   enabled: boolean;
   output: 'log' | 'message';

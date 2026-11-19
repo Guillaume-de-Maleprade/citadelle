@@ -70,6 +70,29 @@ describe('ActionEditor', () => {
     expect(text('.body > .err')).toEqual(['form: Broken']);
   });
 
+  it('picks the icon from a grid and the layout from a toggle', async () => {
+    editor.openEdit('deploy', COMMIT);
+    await settle();
+    const root = fixture.nativeElement as HTMLElement;
+
+    root.querySelector<HTMLButtonElement>('.icon-button')!.click();
+    await settle();
+    const tiles = [...root.querySelectorAll<HTMLButtonElement>('.icon-grid button')];
+    expect(tiles[0].title).toBe('No icon');
+    tiles.find((tile) => tile.title === 'cherry-pick')!.click();
+    await settle();
+
+    expect(editor.fields()!.icon).toBe('cherry-pick');
+    expect(root.querySelector('.icon-grid')).toBeNull();
+
+    root.querySelector<HTMLButtonElement>('.layout button[title="Icon only"]')!.click();
+    await settle();
+    expect(editor.fields()!.layout).toBe('icon-only');
+    expect(
+      root.querySelector('.layout button[title="Icon only"]')!.getAttribute('aria-pressed'),
+    ).toBe('true');
+  });
+
   it("opens History from the unreviewed bar with the agent's change singled out", async () => {
     editor.openEdit('deploy', COMMIT);
     await settle();
