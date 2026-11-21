@@ -213,26 +213,32 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
     }
     .tree.overlay {
       position: absolute;
-      left: 44px;
+      left: 0;
       top: 0;
       z-index: 10;
-      border: 1px solid var(--line);
+      /* Over the rail, so the header toggle covers the rail's own; an inset
+         outline keeps both toggles in exactly the same spot. */
+      outline: 1px solid var(--line);
+      outline-offset: -1px;
     }
     header {
       display: flex;
       align-items: center;
-      gap: 6px;
-      padding: 10px 12px 10px 4px;
+      padding-right: 12px;
       border-bottom: 1px solid var(--line);
     }
     h2 {
       margin: 0;
       font-size: 16px;
     }
+    /* Same box as the rail's toggle (.rail > button): 44 px wide, 9 px above the icon. */
     header .toggle {
       display: flex;
-      padding: 4px 9px;
-      border-radius: 6px;
+      flex: none;
+      justify-content: center;
+      width: 44px;
+      padding: 9px 0;
+      border-radius: var(--radius-lg) 0 0 0;
     }
     .filter {
       width: calc(100% - 2 * var(--gap));
