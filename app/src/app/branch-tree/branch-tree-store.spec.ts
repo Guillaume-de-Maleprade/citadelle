@@ -7,6 +7,7 @@ import { MenuStore } from '../menus/menu-store';
 import { OperationStore } from '../operation/operation-store';
 import { RepoStore } from '../repo-store';
 import { ViewSync } from '../refresh/view-sync';
+import { PaneFocus } from '../keyboard/pane-focus';
 import { NO_CHANGES } from '../refresh/repo-changes';
 import { BranchTreeStore, TreeNode } from './branch-tree-store';
 
@@ -121,6 +122,32 @@ describe('BranchTreeStore', () => {
     tree.leavePointer();
     vi.advanceTimersByTime(1000);
     expect(tree.visible()).toBe(true);
+  });
+
+  it('toggles pinned, moving focus to the history only when unpinning from inside the tree', () => {
+    const focused: string[] = [];
+    TestBed.inject(PaneFocus).register('history', () => focused.push('history'));
+    const host = document.body.appendChild(document.createElement('app-branch-tree'));
+    const inside = host.appendChild(document.createElement('button'));
+    const outside = document.body.appendChild(document.createElement('button'));
+    try {
+      inside.focus();
+      tree.togglePinned();
+      expect(tree.pinned()).toBe(true);
+      expect(focused).toEqual([]);
+      outside.focus();
+      tree.togglePinned();
+      expect(tree.pinned()).toBe(false);
+      expect(focused).toEqual([]);
+      tree.togglePinned();
+      inside.focus();
+      tree.togglePinned();
+      expect(tree.pinned()).toBe(false);
+      expect(focused).toEqual(['history']);
+    } finally {
+      host.remove();
+      outside.remove();
+    }
   });
 
   it('keeps branch pins per repo while pinning and width persist across repos', async () => {

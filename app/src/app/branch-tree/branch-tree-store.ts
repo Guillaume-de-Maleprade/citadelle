@@ -9,6 +9,7 @@ import {
   TreeWrite,
 } from '../commands/commands';
 import { CurrentSelection } from '../current-selection';
+import { PaneFocus } from '../keyboard/pane-focus';
 import { MenuEntry, MenuStore } from '../menus/menu-store';
 import { NO_CHANGES, touchesHistory } from '../refresh/repo-changes';
 import { ViewSync } from '../refresh/view-sync';
@@ -81,6 +82,7 @@ export class BranchTreeStore {
   private readonly menus = inject(MenuStore);
   private readonly sync = inject(ViewSync);
   private readonly runs = inject(RunStore);
+  private readonly paneFocus = inject(PaneFocus);
   readonly branches = inject(BranchSwitcherStore);
   readonly snapshot = signal<BranchTreeSnapshot>({ refs: [], stashes: [] });
   readonly state = signal<BranchTreeState>(DEFAULT_STATE);
@@ -262,6 +264,15 @@ export class BranchTreeStore {
     this.state.update((state) => ({ ...state, pinned }));
     this.open.set(false);
     this.save();
+  }
+  /** The rail/header toggle button and Ctrl+B: pin as a column or send it back
+   * to the rail. Focus stays put, except that unpinning from inside the tree
+   * hands it to the history list. */
+  togglePinned(): void {
+    const unpinning = this.pinned();
+    const focusInside = !!document.activeElement?.closest('app-branch-tree');
+    this.setPinned(!unpinning);
+    if (unpinning && focusInside) this.paneFocus.focus('history');
   }
   resize(width: number, save = false): void {
     this.state.update((state) => ({ ...state, width: Math.max(180, Math.min(600, width)) }));

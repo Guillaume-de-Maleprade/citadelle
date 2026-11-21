@@ -4,7 +4,7 @@ describe('keyboard map', () => {
   it('reserves every specified combination, with physical digits on AZERTY', () => {
     for (const [key, command] of [
       ['p', 'palette'],
-      ['b', 'switch-branch'],
+      ['b', 'toggle-branch-tree'],
       ['o', 'switch-repo'],
       [',', 'actions-list'],
       ['Enter', 'commit'],
@@ -21,6 +21,9 @@ describe('keyboard map', () => {
         command,
       );
     }
+    expect(
+      reservedCommand(new KeyboardEvent('keydown', { key: 'B', ctrlKey: true, shiftKey: true })),
+    ).toBe('switch-branch');
     expect(reservedCommand(new KeyboardEvent('keydown', { key: 'F5' }))).toBe('refresh');
     expect(reservedCommand(new KeyboardEvent('keydown', { key: 'Escape' }))).toBe('escape');
     expect(

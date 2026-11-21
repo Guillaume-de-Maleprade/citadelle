@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, ElementRef, afterRenderEffect, inject } from '@angular/core';
 
 import { Divider } from '../divider/divider';
@@ -9,7 +10,7 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
 
 @Component({
   selector: 'app-branch-tree',
-  imports: [Icon, Divider],
+  imports: [Icon, Divider, NgTemplateOutlet],
   host: {
     '[class.pinned]': 'tree.pinned()',
     '[class.operation]': '!!tree.branches.operation()',
@@ -18,39 +19,44 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
     '(pointerleave)': 'tree.leavePointer()',
   },
   template: `
+    <ng-template #toggle>
+      <button
+        type="button"
+        class="toggle"
+        [title]="(tree.pinned() ? 'Unpin branch tree' : 'Pin branch tree') + ' (Ctrl+B)'"
+        [attr.aria-label]="tree.pinned() ? 'Unpin branch tree' : 'Pin branch tree'"
+        (click)="tree.togglePinned()"
+      >
+        <app-icon [name]="tree.pinned() ? 'lucide:panel-left-close' : 'lucide:panel-left-open'" />
+      </button>
+    </ng-template>
     @if (!tree.pinned()) {
-      <div class="rail" (click)="pinTree()">
+      <div class="rail">
+        <ng-container *ngTemplateOutlet="toggle" />
         @for (section of tree.tree(); track section.id) {
           <button
             type="button"
             [title]="section.label + ' (' + section.count + ')'"
             [attr.aria-label]="'Pin branch tree: ' + section.label"
-            (click)="$event.stopPropagation(); pinSection(section)"
+            (click)="pinSection(section)"
           >
             <app-icon [name]="sectionIcon(section.id)" /><small>{{ section.count }}</small>
           </button>
         }
-        <button
-          type="button"
+        <div
           class="branch-label"
           [title]="tree.branches.lockReason() ?? tree.branches.label() ?? 'Branch tree'"
         >
           <app-icon [name]="tree.branches.operation()?.kind === 'rebase' ? 'rebase' : 'branch'" />
           <span>{{ tree.branches.label() }}</span>
-        </button>
+        </div>
       </div>
     }
     @if (tree.visible()) {
       <section class="tree card" [class.overlay]="!tree.pinned()" [style.width.px]="tree.width()">
         <header>
+          <ng-container *ngTemplateOutlet="toggle" />
           <h2>Branches</h2>
-          <button
-            type="button"
-            (click)="tree.setPinned(!tree.pinned())"
-            [attr.aria-label]="tree.pinned() ? 'Unpin branch tree' : 'Pin branch tree'"
-          >
-            {{ tree.pinned() ? 'Unpin' : 'Pin' }}
-          </button>
         </header>
         @if (tree.branches.lockReason(); as reason) {
           <p class="lock">{{ reason }}</p>
@@ -168,7 +174,8 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
       background: var(--panel2);
       color: var(--accent);
     }
-    .rail > button {
+    .rail > button,
+    .rail > .branch-label {
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -181,6 +188,7 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
       flex-direction: row;
       gap: 10px;
       padding: 14px 11px;
+      color: var(--muted);
       overflow: hidden;
       max-height: 50%;
     }
@@ -192,7 +200,8 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
     :host.operation .rail {
       background: var(--warn-soft);
     }
-    :host.operation .rail button {
+    :host.operation .rail button,
+    :host.operation .rail .branch-label {
       color: var(--warn);
     }
     .tree {
@@ -212,17 +221,18 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
     header {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      padding: 10px 12px;
+      gap: 6px;
+      padding: 10px 12px 10px 4px;
       border-bottom: 1px solid var(--line);
     }
     h2 {
       margin: 0;
       font-size: 16px;
     }
-    header button {
-      font-size: 12px;
-      color: var(--accent);
+    header .toggle {
+      display: flex;
+      padding: 4px 9px;
+      border-radius: 6px;
     }
     .filter {
       width: calc(100% - 2 * var(--gap));
@@ -351,7 +361,7 @@ export class BranchTree {
     if (!this.tree.expanded().has(node.id)) this.tree.toggle(node);
     this.tree.active.set(node.id);
   }
-  protected pinTree(): void {
+  private pinTree(): void {
     this.tree.setPinned(true);
     requestAnimationFrame(() => this.focus());
   }
