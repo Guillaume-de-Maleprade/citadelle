@@ -26,6 +26,7 @@ function Write-File([string]$name, [string[]]$lines) {
   [IO.File]::WriteAllText($full, (($lines -join "`n") + "`n"))
 }
 function Lines([string]$prefix, [int]$count) { 1..$count | ForEach-Object { "$prefix line $_" } }
+function Words([string]$prefix, [int]$count) { (1..$count | ForEach-Object { "$prefix word$_" }) -join ' ' }
 
 try {
   Invoke-Git init -q -b main
@@ -54,6 +55,28 @@ try {
   Invoke-Git add -A; Invoke-Git commit -q -m 'Start the changelog'
   Invoke-Git branch fix/typo
 
+  # Long lines, to try line wrap: prose lines, a long call, and one unbroken
+  # token. A commit rewords some, then the working copy edits more.
+  $token = ('a1B2c3D4e5F6' * 30)
+  $long = @(
+    '// Long lines: try the line wrap toggle in both diff views.',
+    ('export const summary = "' + (Words 'summary' 40) + '";'),
+    'export const short = 1;',
+    ('export const details = "' + (Words 'details' 55) + '";'),
+    ('export function call() { return compute(' + ((1..30 | ForEach-Object { "argument$_" }) -join ', ') + '); }'),
+    ('export const token = "' + $token + '";'),
+    ('export const tail = "' + (Words 'tail' 35) + '";'),
+    'export const end = 2;'
+  )
+  Write-File 'src/long-lines.ts' $long
+  Invoke-Git add -A; Invoke-Git commit -q -m 'Add the long lines module'
+
+  $long[1] = 'export const summary = "' + (Words 'reworded summary' 48) + '";'
+  $long[2] = 'export const short = "' + (Words 'no longer short' 30) + '";'
+  $long = $long[0..2] + @('export const added = "' + (Words 'added in the rewording' 25) + '";') + $long[3..7]
+  Write-File 'src/long-lines.ts' $long
+  Invoke-Git add -A; Invoke-Git commit -q -m 'Reword the long lines'
+
   # Staged: a modified file, a new file, a rename.
   $readme = Get-Content README.md
   Write-File 'README.md' ($readme + @('', '## Usage', '', 'Open it in Citadelle.'))
@@ -77,6 +100,12 @@ try {
   $api = Lines 'api' 20
   $api[0] = 'api line 1 (edited)'
   Write-File 'src/api.ts' $api
+
+  # Long lines: one long line edited, a short one turned long, one dropped.
+  $long[4] = 'export const details = "' + (Words 'edited details' 60) + '";'
+  $long[8] = 'export const end = "' + (Words 'end grows long' 40) + '";'
+  $long = $long[0..5] + $long[7..8]
+  Write-File 'src/long-lines.ts' $long
 
   Write-File 'docs/guide.md' ((Lines 'guide' 25) + (Lines 'guide appendix' 6))
   Write-File 'config.json' @('{', '  "name": "fixture",', '  "debug": true,', '  "port": 8080', '}')
