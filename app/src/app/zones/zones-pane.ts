@@ -3,6 +3,7 @@ import { isTextField } from '../keyboard/keymap';
 
 import { Zone, ZoneFile } from '../commands/commands';
 import { DiffViewToggle } from '../diff/diff-view-toggle';
+import { WrapToggle } from '../diff/wrap-toggle';
 import { FileDiffCard } from '../diff/file-diff';
 import { Divider } from '../divider/divider';
 import { Icon } from '../icon/icon';
@@ -28,7 +29,7 @@ interface ZoneView {
  */
 @Component({
   selector: 'app-zones-pane',
-  imports: [DiffViewToggle, FileDiffCard, Divider, Icon],
+  imports: [DiffViewToggle, FileDiffCard, Divider, Icon, WrapToggle],
   host: {
     tabindex: '-1',
     'aria-label': 'Working-directory changes',
@@ -41,7 +42,10 @@ interface ZoneView {
   template: `
     <header class="pane-head">
       <h2>Changes</h2>
-      <app-diff-view-toggle />
+      <span class="view-toggles">
+        <app-wrap-toggle />
+        <app-diff-view-toggle />
+      </span>
     </header>
     <div class="zones" [class.stacked]="stacked()">
       @for (view of views(); track view.zone; let first = $first) {
@@ -149,6 +153,10 @@ interface ZoneView {
     h2 {
       margin: 0;
       font-size: 13px;
+    }
+    .view-toggles {
+      display: inline-flex;
+      gap: 4px;
     }
     .zones {
       flex: 1;

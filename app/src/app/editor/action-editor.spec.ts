@@ -83,7 +83,7 @@ describe('ActionEditor', () => {
         tile.getAttribute('aria-label'),
       );
     expect(tiles()[0]).toBe('No icon');
-    expect(tiles().length).toBe(40);
+    expect(tiles().length).toBe(41);
 
     const search = root.querySelector<HTMLInputElement>('.icon-popover input')!;
     search.value = 'cher';

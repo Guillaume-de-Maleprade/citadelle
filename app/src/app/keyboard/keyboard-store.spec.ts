@@ -134,4 +134,17 @@ describe('keyboard routing', () => {
     expect(TestBed.inject(LayoutStore).layout().diffView).toBe('unified');
     expect(mock.layout.diffView).toBe('unified');
   });
+
+  it('lists Toggle line wrap in the palette, unbound, and saves the new choice', async () => {
+    const commands = TestBed.inject(UiCommands);
+    expect(commands.entries().find((entry) => entry.id === 'wrap-lines')).toMatchObject({
+      label: 'Toggle line wrap',
+      shortcut: null,
+      greyed: null,
+    });
+
+    await commands.run('wrap-lines');
+
+    expect(mock.layout.wrapLines).toBe(true);
+  });
 });

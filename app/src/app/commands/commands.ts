@@ -193,6 +193,8 @@ export interface Layout {
   dividers: Record<string, number>;
   zoneOrientation: ZoneOrientation;
   diffView: DiffView;
+  /** Long diff lines wrap instead of scrolling sideways. */
+  wrapLines: boolean;
 }
 
 /**

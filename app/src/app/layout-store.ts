@@ -5,7 +5,12 @@ import { Commands, Layout } from './commands/commands';
 /** A divider never leaves a pane smaller than this share of its container. */
 const MIN_SHARE = 0.15;
 
-const DEFAULT_LAYOUT: Layout = { dividers: {}, zoneOrientation: 'stacked', diffView: 'split' };
+const DEFAULT_LAYOUT: Layout = {
+  dividers: {},
+  zoneOrientation: 'stacked',
+  diffView: 'split',
+  wrapLines: false,
+};
 
 /** Keeps a divider share inside the container, leaving room on both sides. */
 export function clampShare(share: number): number {
@@ -65,6 +70,11 @@ export class LayoutStore {
   /** Unified or split, for every diff (spec §15). */
   toggleDiffView(): void {
     this.update({ diffView: this.layout().diffView === 'split' ? 'unified' : 'split' });
+  }
+
+  /** Long lines wrap, or scroll sideways (spec §15). */
+  toggleWrapLines(): void {
+    this.update({ wrapLines: !this.layout().wrapLines });
   }
 
   private update(change: Partial<Layout>): void {

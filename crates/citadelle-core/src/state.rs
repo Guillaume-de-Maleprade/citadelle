@@ -33,6 +33,8 @@ pub struct Layout {
     pub dividers: BTreeMap<String, f64>,
     pub zone_orientation: ZoneOrientation,
     pub diff_view: DiffView,
+    /// Long diff lines wrap instead of scrolling sideways.
+    pub wrap_lines: bool,
 }
 
 /// Native window bounds in physical pixels: outer position and inner size.

@@ -4,6 +4,7 @@ import { CurrentSelection } from '../current-selection';
 import { Commands, CommitDetails, FileDiff, PlacedAction, RefChip } from '../commands/commands';
 import { ConfigStore } from '../config-store';
 import { DiffViewToggle } from '../diff/diff-view-toggle';
+import { WrapToggle } from '../diff/wrap-toggle';
 import { FileDiffCard } from '../diff/file-diff';
 import { Icon } from '../icon/icon';
 import { absoluteDate } from '../relative-time';
@@ -20,7 +21,7 @@ import { Tooltip } from '../tooltip/tooltip';
  */
 @Component({
   selector: 'app-commit-details',
-  imports: [ActionFace, DiffViewToggle, FileDiffCard, Icon, Tooltip],
+  imports: [ActionFace, DiffViewToggle, FileDiffCard, Icon, Tooltip, WrapToggle],
   host: { tabindex: '-1', 'aria-label': 'Commit details' },
   template: `
     @if (details(); as commit) {
@@ -44,6 +45,7 @@ import { Tooltip } from '../tooltip/tooltip';
       <header class="header" (contextmenu)="onMenu($event)">
         <div class="title">
           <h2 class="subject">{{ commit.subject }}</h2>
+          <app-wrap-toggle />
           <app-diff-view-toggle />
         </div>
         @if (body()) {
@@ -160,7 +162,7 @@ import { Tooltip } from '../tooltip/tooltip';
     .title {
       display: flex;
       align-items: flex-start;
-      gap: 8px;
+      gap: 4px;
     }
     .title .subject {
       flex: 1;

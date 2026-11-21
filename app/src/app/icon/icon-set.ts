@@ -153,6 +153,10 @@ const ICONS = {
     d: '<rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M12 4v16"/><path d="M6.5 9h3M6.5 12h3M14.5 9h3M14.5 15h3"/>',
     duo: '<path d="M12 4h6a2.5 2.5 0 0 1 2.5 2.5v11A2.5 2.5 0 0 1 18 20h-6z"/>',
   },
+  wrap: {
+    d: '<path d="M4 6h16"/><path d="M4 12h13a3 3 0 0 1 0 6h-4"/><path d="m15 15.5-2.5 2.5 2.5 2.5"/><path d="M4 18h5"/>',
+    duo: '<path d="M17 12a3 3 0 0 1 0 6h-4v-6z"/>',
+  },
 } satisfies Record<string, { d: string; duo: string }>;
 
 /** A name the icon set draws; the names `icon =` accepts. */

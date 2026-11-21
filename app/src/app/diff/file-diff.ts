@@ -38,7 +38,8 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
  * status letter, path and `+N −M`, then the diff in the Diff view (unified,
  * or split with old on the left and new on the right), or the binary sizes,
  * or "Show diff" while a large diff is collapsed. Added, deleted and
- * untracked and conflicted files always show unified.
+ * untracked and conflicted files always show unified. With line wrap on, long lines wrap
+ * instead of scrolling sideways.
  *
  * In a zone (spec §16) it also carries the Stage/Unstage buttons on its file
  * and hunk headers, header clicks for file selection, and the gutter for
@@ -127,8 +128,14 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       } @else if (file().hunks.length === 0) {
         <div class="note">No content changes</div>
       } @else {
-        <div class="diff" role="table" [class.split]="split()" (copy)="copy($event)">
-          @if (split()) {
+        <div
+          class="diff"
+          role="table"
+          [class.split]="split()"
+          [class.wrap]="wrap()"
+          (copy)="copy($event)"
+        >
+          @if (split() && !wrap()) {
             <div class="sides">
               @for (side of SIDES; track side) {
                 <div
@@ -139,34 +146,9 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
                     @for (hunk of hunks(); track $index; let h = $index) {
                       <div class="head-space"></div>
                       @for (pair of hunk.pairs; track $index) {
-                        @let index = rowLine(pair, side);
-                        @let row = index === null ? null : hunk.rows[index];
-                        @let at = index ?? pair.left ?? pair.right ?? 0;
-                        <div
-                          class="half {{ side === 'removed' ? 'left' : 'right' }} {{
-                            row ? row.line.kind : 'filler'
-                          }}"
-                          role="row"
-                          [class.sel]="index !== null && isPicked(h, index)"
-                          (pointerdown)="hunkFocus.emit(h)"
-                        >
-                          <span
-                            class="gutter"
-                            [class.pickable]="!!zone() && row?.line?.kind === side"
-                            (pointerdown)="press($event, h, at, side)"
-                            (pointerenter)="zone() && lineDrag.emit({ hunk: h, line: at })"
-                          >
-                            <span class="num">{{
-                              side === 'removed' ? row?.line?.oldLine : row?.line?.newLine
-                            }}</span>
-                          </span>
-                          <span class="sign">{{ row ? SIGN[row.line.kind] : '' }}</span>
-                          <span class="code" (pointerdown)="startSelect($event, side)">
-                            @for (token of row?.tokens ?? []; track $index) {
-                              <span class="t-{{ token.kind }}">{{ token.text }}</span>
-                            }
-                          </span>
-                        </div>
+                        <ng-container
+                          *ngTemplateOutlet="half; context: { $implicit: pair, hunk, h, side }"
+                        />
                       }
                     }
                   </div>
@@ -176,6 +158,19 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
                 <ng-container *ngTemplateOutlet="hunkHead; context: { $implicit: hunk, h }" />
               }
             </div>
+          } @else if (split()) {
+            @for (hunk of hunks(); track $index; let h = $index) {
+              <ng-container *ngTemplateOutlet="hunkHead; context: { $implicit: hunk, h }" />
+              @for (pair of hunk.pairs; track $index) {
+                <div class="pair">
+                  @for (side of SIDES; track side) {
+                    <ng-container
+                      *ngTemplateOutlet="half; context: { $implicit: pair, hunk, h, side }"
+                    />
+                  }
+                </div>
+              }
+            }
           } @else {
             @for (hunk of hunks(); track $index; let h = $index) {
               <ng-container *ngTemplateOutlet="hunkHead; context: { $implicit: hunk, h }" />
@@ -209,11 +204,41 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
             }
           }
         </div>
+        <ng-template #half let-pair let-hunk="hunk" let-h="h" let-side="side">
+          @let index = rowLine(pair, side);
+          @let row = rowAt(hunk.rows, index);
+          @let at = index ?? pair.left ?? pair.right ?? 0;
+          <div
+            class="half {{ side === 'removed' ? 'left' : 'right' }} {{
+              row ? row.line.kind : 'filler'
+            }}"
+            role="row"
+            [class.sel]="index !== null && isPicked(h, index)"
+            (pointerdown)="hunkFocus.emit(h)"
+          >
+            <span
+              class="gutter"
+              [class.pickable]="!!zone() && row?.line?.kind === side"
+              (pointerdown)="press($event, h, at, side)"
+              (pointerenter)="zone() && lineDrag.emit({ hunk: h, line: at })"
+            >
+              <span class="num">{{
+                side === 'removed' ? row?.line?.oldLine : row?.line?.newLine
+              }}</span>
+            </span>
+            <span class="sign">{{ row ? SIGN[row.line.kind] : '' }}</span>
+            <span class="code" (pointerdown)="startSelect($event, side)">
+              @for (token of row?.tokens ?? []; track $index) {
+                <span class="t-{{ token.kind }}">{{ token.text }}</span>
+              }
+            </span>
+          </div>
+        </ng-template>
         <ng-template #hunkHead let-hunk let-h="h">
           <div
             class="hunk-head"
             role="row"
-            [style.top.px]="split() ? hunk.top : null"
+            [style.top.px]="split() && !wrap() ? hunk.top : null"
             [class.focused]="focusedHunk() === h"
             [attr.data-focused-hunk]="focusedHunk() === h ? true : null"
             (pointerdown)="hunkFocus.emit(h)"
@@ -482,13 +507,38 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     .head-space {
       height: 26px;
     }
-    .split .hunk-head {
+    .sides > .hunk-head {
       position: absolute;
       left: 0;
       right: 0;
       height: 26px;
       box-sizing: border-box;
       overflow: hidden;
+    }
+    /* Line wrap (spec §15): long lines wrap instead of scrolling. In split,
+       each pair of halves shares a row that grows to its taller side. */
+    .diff.wrap {
+      overflow-x: visible;
+    }
+    .wrap .line {
+      min-width: 0;
+    }
+    .wrap .code {
+      flex: 1;
+      min-width: 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .pair > .half {
+      height: auto;
+      min-height: 18px;
+    }
+    .pair > .half.right {
+      border-left: 1px solid var(--line);
     }
     .split .hunk-text {
       min-width: 0;
@@ -582,7 +632,7 @@ export class FileDiffCard {
     // Both split strips take the wider one's width, so they scroll sideways
     // in step to the end.
     afterRenderEffect(() => {
-      if (!this.split()) return;
+      if (!this.split() || this.wrap()) return;
       this.hunks();
       const strips = [...this.host.querySelectorAll<HTMLElement>('.sides .rows')];
       for (const strip of strips) strip.style.minWidth = '';
@@ -596,6 +646,7 @@ export class FileDiffCard {
   protected readonly rowLine = rowLine;
   /** The column the last text selection started in (see `startSelect`). */
   private selectSide: LineSide = 'removed';
+  protected readonly wrap = computed(() => this.layout.layout().wrapLines);
   protected readonly split = computed(
     () =>
       this.layout.layout().diffView === 'split' &&
@@ -635,6 +686,11 @@ export class FileDiffCard {
         this.file().status
       ],
   );
+
+  /** A hunk's row by line index, typed for the untyped `#half` template context. */
+  protected rowAt(rows: readonly Row[], index: number | null): Row | null {
+    return index === null ? null : rows[index];
+  }
 
   protected isPicked(hunk: number, line: number): boolean {
     return this.pickedLines()?.has(lineKey({ hunk, line })) ?? false;
