@@ -5,7 +5,7 @@ import { Commands, Layout } from './commands/commands';
 /** A divider never leaves a pane smaller than this share of its container. */
 const MIN_SHARE = 0.15;
 
-const DEFAULT_LAYOUT: Layout = { dividers: {}, zoneOrientation: 'sideBySide', diffView: 'split' };
+const DEFAULT_LAYOUT: Layout = { dividers: {}, zoneOrientation: 'stacked', diffView: 'split' };
 
 /** Keeps a divider share inside the container, leaving room on both sides. */
 export function clampShare(share: number): number {

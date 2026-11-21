@@ -45,10 +45,12 @@ describe('LayoutStore', () => {
     expect(clampShare(0.01)).toBe(0.15);
   });
 
-  it('toggles and saves the zone orientation', () => {
+  it('stacks the zones until told otherwise, and saves the toggle', () => {
+    expect(store.layout().zoneOrientation).toBe('stacked');
+
     store.toggleZoneOrientation();
 
-    expect(mock.layout.zoneOrientation).toBe('stacked');
+    expect(mock.layout.zoneOrientation).toBe('sideBySide');
     expect(mock.calls).toEqual(['saveLayout']);
   });
 });

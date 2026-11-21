@@ -61,8 +61,8 @@ pub fn save_window_geometry(path: &Path, geometry: &WindowGeometry) -> io::Resul
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ZoneOrientation {
-    #[default]
     SideBySide,
+    #[default]
     Stacked,
 }
 

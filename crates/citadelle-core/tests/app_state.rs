@@ -37,10 +37,7 @@ fn a_missing_or_broken_state_file_gives_the_default_layout() {
     let path = dir.path().join("state.json");
 
     assert_eq!(load_layout(&path), Layout::default());
-    assert_eq!(
-        Layout::default().zone_orientation,
-        ZoneOrientation::SideBySide
-    );
+    assert_eq!(Layout::default().zone_orientation, ZoneOrientation::Stacked);
     assert_eq!(Layout::default().diff_view, DiffView::Split);
 
     std::fs::write(&path, "{ not json").unwrap();

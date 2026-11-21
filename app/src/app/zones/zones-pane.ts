@@ -41,17 +41,7 @@ interface ZoneView {
   template: `
     <header class="pane-head">
       <h2>Changes</h2>
-      <app-diff-view-toggle class="diff-view" />
-      <button
-        class="icon-button"
-        type="button"
-        [title]="stacked() ? 'Show zones side by side' : 'Stack the zones'"
-        aria-label="Toggle zone orientation"
-        (click)="layout.toggleZoneOrientation()"
-      >
-        <app-icon name="chevron" [class.side]="!stacked()" />
-        {{ stacked() ? 'Stacked' : 'Side by side' }}
-      </button>
+      <app-diff-view-toggle />
     </header>
     <div class="zones" [class.stacked]="stacked()">
       @for (view of views(); track view.zone; let first = $first) {
@@ -159,23 +149,6 @@ interface ZoneView {
     h2 {
       margin: 0;
       font-size: 13px;
-    }
-    .diff-view {
-      margin-left: auto;
-      margin-right: 8px;
-    }
-    .icon-button {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      border: 0;
-      background: transparent;
-      color: var(--muted);
-      font: 12px var(--font);
-      cursor: pointer;
-    }
-    .side {
-      transform: rotate(-90deg);
     }
     .zones {
       flex: 1;
