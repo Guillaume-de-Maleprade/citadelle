@@ -269,10 +269,10 @@ export class BranchTreeStore {
    * to the rail. Focus stays put, except that unpinning from inside the tree
    * hands it to the history list. */
   togglePinned(): void {
-    const unpinning = this.pinned();
-    const focusInside = !!document.activeElement?.closest('app-branch-tree');
-    this.setPinned(!unpinning);
-    if (unpinning && focusInside) this.paneFocus.focus('history');
+    const wasPinned = this.pinned();
+    const focus = this.paneFocus.returnTo ?? document.activeElement;
+    this.setPinned(!wasPinned);
+    if (wasPinned && focus?.closest('app-branch-tree')) this.paneFocus.focus('history');
   }
   resize(width: number, save = false): void {
     this.state.update((state) => ({ ...state, width: Math.max(180, Math.min(600, width)) }));

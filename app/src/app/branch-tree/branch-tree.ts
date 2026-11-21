@@ -25,7 +25,7 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
         class="toggle"
         [title]="(tree.pinned() ? 'Unpin branch tree' : 'Pin branch tree') + ' (Ctrl+B)'"
         [attr.aria-label]="tree.pinned() ? 'Unpin branch tree' : 'Pin branch tree'"
-        (click)="tree.togglePinned()"
+        (click)="togglePinned()"
       >
         <app-icon [name]="tree.pinned() ? 'lucide:panel-left-close' : 'lucide:panel-left-open'" />
       </button>
@@ -355,6 +355,15 @@ export class BranchTree {
       stashes: 'stash',
     };
     return icons[id] ?? 'branch';
+  }
+  /** Pinning removes the rail and its button: keep focus on the same spot,
+   * the header's toggle. Unpinning's focus rule lives in the store. */
+  protected togglePinned(): void {
+    const fromRail =
+      !this.tree.pinned() && !!this.host.querySelector('.rail')?.contains(document.activeElement);
+    this.tree.togglePinned();
+    if (fromRail)
+      requestAnimationFrame(() => this.host.querySelector<HTMLElement>('header .toggle')?.focus());
   }
   protected pinSection(node: TreeNode): void {
     this.pinTree();

@@ -7,6 +7,9 @@ export type Pane = 'branches' | 'history' | 'details' | 'commit';
 @Service()
 export class PaneFocus {
   readonly requested = signal<{ pane: Pane; sequence: number } | null>(null);
+  /** Where focus goes back to when an overlay closes (the palette sets it
+   * while open), so a command it runs can tell which pane the user was in. */
+  returnTo: HTMLElement | null = null;
   private sequence = 0;
   private readonly handlers = new Map<Pane, () => void>();
   register(pane: Pane, focus: () => void): () => void {

@@ -144,7 +144,14 @@ describe('BranchTreeStore', () => {
       tree.togglePinned();
       expect(tree.pinned()).toBe(false);
       expect(focused).toEqual(['history']);
+      // From the palette: focus sits in its input, and it returns into the tree.
+      tree.togglePinned();
+      outside.focus();
+      TestBed.inject(PaneFocus).returnTo = inside;
+      tree.togglePinned();
+      expect(focused).toEqual(['history', 'history']);
     } finally {
+      TestBed.inject(PaneFocus).returnTo = null;
       host.remove();
       outside.remove();
     }
