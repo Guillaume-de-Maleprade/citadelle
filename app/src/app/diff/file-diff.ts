@@ -589,8 +589,12 @@ export class FileDiffCard {
    * starts.
    */
   protected startSelect(event: PointerEvent, side: LineSide): void {
+    const diff = (event.currentTarget as HTMLElement).closest('.diff');
+    // A selection still held in the other column would turn this press into
+    // a drag of that selection: drop it first.
+    if (diff?.getAttribute('data-select') !== side) document.getSelection()?.removeAllRanges();
     this.selectSide = side;
-    (event.currentTarget as HTMLElement).closest('.diff')?.setAttribute('data-select', side);
+    diff?.setAttribute('data-select', side);
   }
 
   /** In split, copies the selected text of one column, a line per row (spec §15). */
