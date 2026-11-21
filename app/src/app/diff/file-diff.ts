@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, output } from '@angular/core';
 
 import { DiffLine, FileDiff, Zone } from '../commands/commands';
@@ -18,6 +19,9 @@ interface Row {
 }
 
 const SIDES: readonly LineSide[] = ['removed', 'added'];
+/** Split heights in px: every row, and every hunk header (see `.half`, `.head-space`). */
+const ROW_HEIGHT = 18;
+const HEAD_HEIGHT = 26;
 
 const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−' };
 
@@ -35,7 +39,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
  */
 @Component({
   selector: 'app-file-diff',
-  imports: [ConfirmButton, Icon],
+  imports: [ConfirmButton, Icon, NgTemplateOutlet],
   host: {
     '[class.picked]': 'selected()',
     '[attr.data-focused-hunk]':
@@ -116,34 +120,13 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
         <div class="note">No content changes</div>
       } @else {
         <div class="diff" role="table" [class.split]="split()" (copy)="copy($event)">
-          @for (hunk of hunks(); track $index; let h = $index) {
-            <div
-              class="hunk-head"
-              role="row"
-              [class.focused]="focusedHunk() === h"
-              [attr.data-focused-hunk]="focusedHunk() === h ? true : null"
-              (pointerdown)="hunkFocus.emit(h)"
-            >
-              <span class="hunk-text">{{ hunk.header }}</span>
-              @if (zone(); as zone) {
-                <span class="hunk-acts">
-                  @if (zone === 'unstaged') {
-                    <app-confirm-button
-                      [label]="'Discard ' + hunkWhat(h)"
-                      (confirmed)="hunkDiscard.emit(h)"
-                    />
-                  }
-                  <button class="act" type="button" (click)="hunkAction.emit(h)">
-                    {{ hunkLabel(zone, h) }}
-                  </button>
-                </span>
-              }
-            </div>
-            @if (split()) {
-              <div class="sides" (pointerdown)="hunkFocus.emit(h)">
-                @for (side of SIDES; track side) {
-                  <div class="side {{ side === 'removed' ? 'left' : 'right' }}">
-                    <div class="rows">
+          @if (split()) {
+            <div class="sides">
+              @for (side of SIDES; track side) {
+                <div class="side {{ side === 'removed' ? 'left' : 'right' }}">
+                  <div class="rows">
+                    @for (hunk of hunks(); track $index; let h = $index) {
+                      <div class="head-space"></div>
                       @for (pair of hunk.pairs; track $index) {
                         @let index = rowLine(pair, side);
                         @let row = index === null ? null : hunk.rows[index];
@@ -154,6 +137,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
                           }}"
                           role="row"
                           [class.sel]="index !== null && isPicked(h, index)"
+                          (pointerdown)="hunkFocus.emit(h)"
                         >
                           <span
                             class="gutter"
@@ -173,11 +157,17 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
                           </span>
                         </div>
                       }
-                    </div>
+                    }
                   </div>
-                }
-              </div>
-            } @else {
+                </div>
+              }
+              @for (hunk of hunks(); track $index; let h = $index) {
+                <ng-container *ngTemplateOutlet="hunkHead; context: { $implicit: hunk, h }" />
+              }
+            </div>
+          } @else {
+            @for (hunk of hunks(); track $index; let h = $index) {
+              <ng-container *ngTemplateOutlet="hunkHead; context: { $implicit: hunk, h }" />
               @for (row of hunk.rows; track $index; let l = $index) {
                 <div
                   class="line {{ row.line.kind }}"
@@ -208,6 +198,31 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
             }
           }
         </div>
+        <ng-template #hunkHead let-hunk let-h="h">
+          <div
+            class="hunk-head"
+            role="row"
+            [style.top.px]="split() ? hunk.top : null"
+            [class.focused]="focusedHunk() === h"
+            [attr.data-focused-hunk]="focusedHunk() === h ? true : null"
+            (pointerdown)="hunkFocus.emit(h)"
+          >
+            <span class="hunk-text">{{ hunk.header }}</span>
+            @if (zone(); as zone) {
+              <span class="hunk-acts">
+                @if (zone === 'unstaged') {
+                  <app-confirm-button
+                    [label]="'Discard ' + hunkWhat(h)"
+                    (confirmed)="hunkDiscard.emit(h)"
+                  />
+                }
+                <button class="act" type="button" (click)="hunkAction.emit(h)">
+                  {{ hunkLabel(zone, h) }}
+                </button>
+              </span>
+            }
+          </div>
+        </ng-template>
       }
     }
   `,
@@ -441,14 +456,33 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     .code {
       padding-right: 12px;
     }
-    /* Split (spec §15): each hunk is two equal columns, each scrolling
-       sideways on its own. Rows have one fixed height, so they stay aligned. */
+    /* Split (spec §15): two equal columns for the whole file, each scrolling
+       sideways on its own. Rows and hunk headers have fixed heights, so the
+       rows stay aligned and each header sits over the space left for it in
+       both columns. */
     .diff.split {
       overflow-x: visible;
     }
     .sides {
+      position: relative;
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .head-space {
+      height: 26px;
+    }
+    .split .hunk-head {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 26px;
+      box-sizing: border-box;
+      overflow: hidden;
+    }
+    .split .hunk-text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .side {
       min-width: 0;
@@ -551,7 +585,11 @@ export class FileDiffCard {
   protected readonly hunks = computed(() => {
     if (this.collapsed()) return [];
     const { path, hunks } = this.file();
+    let top = 0;
     return hunks.map((hunk) => {
+      const pairs = this.split() ? splitRows(hunk.lines) : [];
+      const headTop = top;
+      top += HEAD_HEIGHT + pairs.length * ROW_HEIGHT;
       const tints = this.conflicts() !== null ? conflictTints(hunk.lines) : [];
       return {
         header: hunk.header,
@@ -560,7 +598,9 @@ export class FileDiffCard {
           tokens: highlight(line.text, path),
           tint: tints[index] ?? '',
         })),
-        pairs: this.split() ? splitRows(hunk.lines) : [],
+        pairs,
+        /** In split, where the header sits over both columns. */
+        top: headTop,
       };
     });
   });
