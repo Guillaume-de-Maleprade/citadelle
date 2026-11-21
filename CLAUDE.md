@@ -1,5 +1,9 @@
 # Citadelle
 
+## Project status
+
+Work in progress, with no released users yet. Breaking changes are fine: config and app-state formats, defaults, commands and APIs can change without migrations or backward compatibility.
+
 ## Agent skills
 
 ### Issue tracker
