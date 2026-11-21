@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 
 import { DiffLine, FileDiff, Zone } from '../commands/commands';
 import { ConfirmButton } from '../confirm/confirm-button';
@@ -115,13 +115,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       } @else if (file().hunks.length === 0) {
         <div class="note">No content changes</div>
       } @else {
-        <div
-          class="diff"
-          role="table"
-          [class.split]="split()"
-          [attr.data-select]="split() ? selectSide() : null"
-          (copy)="copy($event)"
-        >
+        <div class="diff" role="table" [class.split]="split()" (copy)="copy($event)">
           @for (hunk of hunks(); track $index; let h = $index) {
             <div
               class="hunk-head"
@@ -169,7 +163,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
                         }}</span>
                       </span>
                       <span class="sign">{{ row ? SIGN[row.line.kind] : '' }}</span>
-                      <span class="code" (pointerdown)="selectSide.set(side)">
+                      <span class="code" (pointerdown)="startSelect($event, side)">
                         @for (token of row?.tokens ?? []; track $index) {
                           <span class="t-{{ token.kind }}">{{ token.text }}</span>
                         }
@@ -537,11 +531,8 @@ export class FileDiffCard {
   protected readonly SIGN = SIGN;
   protected readonly SIDES = SIDES;
   protected readonly rowLine = rowLine;
-  /**
-   * The column the last text selection started in: the other one turns
-   * unselectable, and a copy gives that side's code only.
-   */
-  protected readonly selectSide = signal<LineSide>('removed');
+  /** The column the last text selection started in (see `startSelect`). */
+  private selectSide: LineSide = 'removed';
   protected readonly split = computed(
     () =>
       this.layout.layout().diffView === 'split' &&
@@ -591,12 +582,23 @@ export class FileDiffCard {
     return lines ? 'lines' : 'hunk';
   }
 
+  /**
+   * A press in a split code column: the other column turns unselectable, so
+   * a text selection stays in this one. Set on the element right away, not
+   * through a binding, so it already applies to the selection this press
+   * starts.
+   */
+  protected startSelect(event: PointerEvent, side: LineSide): void {
+    this.selectSide = side;
+    (event.currentTarget as HTMLElement).closest('.diff')?.setAttribute('data-select', side);
+  }
+
   /** In split, copies the selected text of one column, a line per row (spec §15). */
   protected copy(event: ClipboardEvent): void {
     const selection = document.getSelection();
     if (!this.split() || !selection?.rangeCount || selection.isCollapsed) return;
     const range = selection.getRangeAt(0);
-    const column = this.selectSide() === 'removed' ? 'left' : 'right';
+    const column = this.selectSide === 'removed' ? 'left' : 'right';
     const host = event.currentTarget as HTMLElement;
     const lines = [...host.querySelectorAll(`.half.${column}:not(.filler) .code`)]
       .filter((code) => range.intersectsNode(code))
