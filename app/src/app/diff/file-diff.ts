@@ -1,5 +1,13 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, input, output } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 
 import { DiffLine, FileDiff, Zone } from '../commands/commands';
 import { ConfirmButton } from '../confirm/confirm-button';
@@ -123,7 +131,10 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
           @if (split()) {
             <div class="sides">
               @for (side of SIDES; track side) {
-                <div class="side {{ side === 'removed' ? 'left' : 'right' }}">
+                <div
+                  class="side {{ side === 'removed' ? 'left' : 'right' }}"
+                  (scroll)="syncScroll($event)"
+                >
                   <div class="rows">
                     @for (hunk of hunks(); track $index; let h = $index) {
                       <div class="head-space"></div>
@@ -456,8 +467,8 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     .code {
       padding-right: 12px;
     }
-    /* Split (spec §15): two equal columns for the whole file, each scrolling
-       sideways on its own. Rows and hunk headers have fixed heights, so the
+    /* Split (spec §15): two equal columns for the whole file, each a strip
+       scrolling sideways, kept in step by syncScroll. Rows and hunk headers have fixed heights, so the
        rows stay aligned and each header sits over the space left for it in
        both columns. */
     .diff.split {
@@ -565,6 +576,20 @@ export class FileDiffCard {
 
   private readonly collapse = inject(DiffCollapse);
   private readonly layout = inject(LayoutStore);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  constructor() {
+    // Both split strips take the wider one's width, so they scroll sideways
+    // in step to the end.
+    afterRenderEffect(() => {
+      if (!this.split()) return;
+      this.hunks();
+      const strips = [...this.host.querySelectorAll<HTMLElement>('.sides .rows')];
+      for (const strip of strips) strip.style.minWidth = '';
+      const width = Math.max(...strips.map((strip) => strip.scrollWidth));
+      for (const strip of strips) strip.style.minWidth = `max(100%, ${width}px)`;
+    });
+  }
 
   protected readonly SIGN = SIGN;
   protected readonly SIDES = SIDES;
@@ -624,6 +649,15 @@ export class FileDiffCard {
   protected hunkWhat(hunk: number): 'lines' | 'hunk' {
     const lines = [...(this.pickedLines() ?? [])].some((key) => key.startsWith(`${hunk}:`));
     return lines ? 'lines' : 'hunk';
+  }
+
+  /** Scrolling one split column sideways scrolls the other with it. */
+  protected syncScroll(event: Event): void {
+    const side = event.target as HTMLElement;
+    const other = side.parentElement?.querySelector<HTMLElement>(
+      side.classList.contains('left') ? '.side.right' : '.side.left',
+    );
+    if (other && other.scrollLeft !== side.scrollLeft) other.scrollLeft = side.scrollLeft;
   }
 
   /**
