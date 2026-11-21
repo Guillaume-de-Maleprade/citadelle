@@ -140,38 +140,43 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
               }
             </div>
             @if (split()) {
-              @for (pair of hunk.pairs; track $index) {
-                <div class="pair" role="row" (pointerdown)="hunkFocus.emit(h)">
-                  @for (side of SIDES; track side) {
-                    @let index = rowLine(pair, side);
-                    @let row = index === null ? null : hunk.rows[index];
-                    @let at = index ?? pair.left ?? pair.right ?? 0;
-                    <span
-                      class="half {{ side === 'removed' ? 'left' : 'right' }} {{
-                        row ? row.line.kind : 'filler'
-                      }}"
-                      [class.sel]="index !== null && isPicked(h, index)"
-                    >
-                      <span
-                        class="gutter"
-                        [class.pickable]="!!zone() && row?.line?.kind === side"
-                        (pointerdown)="press($event, h, at, side)"
-                        (pointerenter)="zone() && lineDrag.emit({ hunk: h, line: at })"
-                      >
-                        <span class="num">{{
-                          side === 'removed' ? row?.line?.oldLine : row?.line?.newLine
-                        }}</span>
-                      </span>
-                      <span class="sign">{{ row ? SIGN[row.line.kind] : '' }}</span>
-                      <span class="code" (pointerdown)="startSelect($event, side)">
-                        @for (token of row?.tokens ?? []; track $index) {
-                          <span class="t-{{ token.kind }}">{{ token.text }}</span>
-                        }
-                      </span>
-                    </span>
-                  }
-                </div>
-              }
+              <div class="sides" (pointerdown)="hunkFocus.emit(h)">
+                @for (side of SIDES; track side) {
+                  <div class="side {{ side === 'removed' ? 'left' : 'right' }}">
+                    <div class="rows">
+                      @for (pair of hunk.pairs; track $index) {
+                        @let index = rowLine(pair, side);
+                        @let row = index === null ? null : hunk.rows[index];
+                        @let at = index ?? pair.left ?? pair.right ?? 0;
+                        <div
+                          class="half {{ side === 'removed' ? 'left' : 'right' }} {{
+                            row ? row.line.kind : 'filler'
+                          }}"
+                          role="row"
+                          [class.sel]="index !== null && isPicked(h, index)"
+                        >
+                          <span
+                            class="gutter"
+                            [class.pickable]="!!zone() && row?.line?.kind === side"
+                            (pointerdown)="press($event, h, at, side)"
+                            (pointerenter)="zone() && lineDrag.emit({ hunk: h, line: at })"
+                          >
+                            <span class="num">{{
+                              side === 'removed' ? row?.line?.oldLine : row?.line?.newLine
+                            }}</span>
+                          </span>
+                          <span class="sign">{{ row ? SIGN[row.line.kind] : '' }}</span>
+                          <span class="code" (pointerdown)="startSelect($event, side)">
+                            @for (token of row?.tokens ?? []; track $index) {
+                              <span class="t-{{ token.kind }}">{{ token.text }}</span>
+                            }
+                          </span>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
             } @else {
               @for (row of hunk.rows; track $index; let l = $index) {
                 <div
@@ -436,43 +441,42 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     .code {
       padding-right: 12px;
     }
-    /* Split (spec §15): one grid for the whole file, so both columns keep
-       their rows aligned and scroll sideways together. */
+    /* Split (spec §15): each hunk is two equal columns, each scrolling
+       sideways on its own. Rows have one fixed height, so they stay aligned. */
     .diff.split {
+      overflow-x: visible;
+    }
+    .sides {
       display: grid;
-      grid-template-columns:
-        auto auto minmax(max-content, 1fr)
-        auto auto minmax(max-content, 1fr);
-      container-type: inline-size;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
-    .split .hunk-head {
-      grid-column: 1 / -1;
-      position: sticky;
-      left: 0;
-      width: 100cqw;
-      box-sizing: border-box;
+    .side {
+      min-width: 0;
+      overflow-x: auto;
     }
-    .pair,
+    .side.right {
+      border-left: 1px solid var(--line);
+    }
+    .rows {
+      width: max-content;
+      min-width: 100%;
+    }
     .half {
-      display: contents;
-    }
-    .half > span {
+      display: flex;
+      height: 18px;
       white-space: pre;
     }
-    .half.added > * {
+    .half.added {
       background: var(--add);
     }
-    .half.removed > * {
+    .half.removed {
       background: var(--del);
     }
-    .half.filler > * {
+    .half.filler {
       background: var(--panel2);
     }
-    .half.sel > * {
+    .half.sel {
       background: var(--sel);
-    }
-    .half.right > .gutter {
-      border-left: 1px solid var(--line);
     }
     .split .num {
       width: 40px;
