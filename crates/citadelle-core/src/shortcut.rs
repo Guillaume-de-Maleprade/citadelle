@@ -64,7 +64,8 @@ pub(crate) fn canonical(text: &str) -> String {
 pub(crate) const RESERVED: &[(&str, &str)] = &[
     ("ctrl+p", "Command palette"),
     ("f5", "Refresh"),
-    ("ctrl+b", "Switch branch"),
+    ("ctrl+b", "Toggle branch tree"),
+    ("ctrl+shift+b", "Switch branch"),
     ("ctrl+o", "Switch repo"),
     ("ctrl+enter", "Commit"),
     ("ctrl+1", "Focus branch tree"),

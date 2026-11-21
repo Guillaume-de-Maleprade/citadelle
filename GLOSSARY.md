@@ -162,7 +162,7 @@ The pane listing the repo's pinned branches, local branches, remotes with their 
 _Avoid_: Branch list, sidebar, refs pane
 
 **Rail**:
-The narrow strip at the window's left edge that shows the branch tree's section icons and the current branch; hovering it opens the branch tree over the history, clicking it pins the tree as a column.
+The narrow strip at the window's left edge that shows the branch tree's section icons and the current branch; hovering it opens the branch tree over the history, and its toggle button (or Ctrl+B) pins the tree as a column.
 _Avoid_: Sidebar, dock, drawer
 
 **Pinned branch**:

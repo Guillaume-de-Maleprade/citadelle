@@ -1,5 +1,6 @@
 import { Component, ElementRef, afterRenderEffect, inject } from '@angular/core';
 import { Tooltip } from '../tooltip/tooltip';
+import { PaneFocus } from '../keyboard/pane-focus';
 import { PaletteStore } from './palette-store';
 
 @Component({
@@ -214,6 +215,7 @@ import { PaletteStore } from './palette-store';
 export class CommandPalette {
   protected readonly store = inject(PaletteStore);
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+  private readonly paneFocus = inject(PaneFocus);
   private previous: HTMLElement | null = null;
   constructor() {
     afterRenderEffect(() => {
@@ -222,13 +224,14 @@ export class CommandPalette {
         if (input && !this.host.contains(document.activeElement)) {
           this.previous =
             document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          this.paneFocus.returnTo = this.previous;
           input.focus();
         }
         this.store.active();
         this.host.querySelector('.entry.active')?.scrollIntoView({ block: 'nearest' });
       } else if (this.previous) {
         this.previous.focus();
-        this.previous = null;
+        this.previous = this.paneFocus.returnTo = null;
       }
     });
   }

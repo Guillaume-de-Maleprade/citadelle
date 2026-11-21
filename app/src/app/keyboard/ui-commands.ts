@@ -14,6 +14,7 @@ import { OperationStore } from '../operation/operation-store';
 import { continueLabel, stepLabel } from '../operation/operation-text';
 import { ActionEditorStore } from '../editor/action-editor-store';
 import { CurrentSelection } from '../current-selection';
+import { BranchTreeStore } from '../branch-tree/branch-tree-store';
 
 export interface UiCommand {
   id: string;
@@ -43,6 +44,7 @@ export class UiCommands {
   private readonly operations = inject(OperationStore);
   private readonly editor = inject(ActionEditorStore);
   private readonly selection = inject(CurrentSelection);
+  private readonly tree = inject(BranchTreeStore);
 
   readonly dialog = this.hooks.dialog;
   readonly operationCommands = this.hooks.operationCommands;
@@ -83,7 +85,7 @@ export class UiCommands {
       : [];
     return [
       entry('refresh', 'Refresh', 'f5', () => this.sync.refreshAll()),
-      entry('switch-branch', 'Switch branch', 'ctrl+b', () => this.branches.show(), noRepo),
+      entry('switch-branch', 'Switch branch', 'ctrl+shift+b', () => this.branches.show(), noRepo),
       entry('switch-repo', 'Switch repo', 'ctrl+o', () => this.recent.show()),
       entry('actions-list', 'Open actions list', 'ctrl+,', () => this.dialog.set('actions')),
       entry('new-action', 'New action', null, () =>
@@ -125,6 +127,13 @@ export class UiCommands {
         'Toggle zone orientation',
         null,
         () => this.layout.toggleZoneOrientation(),
+        noRepo,
+      ),
+      entry(
+        'toggle-branch-tree',
+        'Toggle branch tree',
+        'ctrl+b',
+        () => this.tree.togglePinned(),
         noRepo,
       ),
       entry(

@@ -18,7 +18,7 @@ import { BranchSwitcherStore } from './branch-switcher-store';
       <button
         class="trigger"
         type="button"
-        title="Switch branch (Ctrl+B)"
+        title="Switch branch (Ctrl+Shift+B)"
         aria-haspopup="listbox"
         [attr.aria-expanded]="store.isOpen()"
         [class.open]="store.isOpen()"

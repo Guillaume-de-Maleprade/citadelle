@@ -11,7 +11,7 @@ import { RunStore } from '../runs/run-store';
 import { moveActive } from './switcher-list';
 
 /**
- * The top bar's branch switcher (spec §18.1, Ctrl+B): the current branch or
+ * The top bar's branch switcher (spec §18.1, Ctrl+Shift+B): the current branch or
  * "Detached at `a1b2c3d`", and a list of local branches with a fuzzy filter
  * where Enter or a click checks one out with `git switch`.
  */

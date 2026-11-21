@@ -1,7 +1,8 @@
 export const RESERVED_KEYS = [
   ['ctrl+p', 'palette'],
   ['f5', 'refresh'],
-  ['ctrl+b', 'switch-branch'],
+  ['ctrl+b', 'toggle-branch-tree'],
+  ['ctrl+shift+b', 'switch-branch'],
   ['ctrl+o', 'switch-repo'],
   ['ctrl+enter', 'commit'],
   ['ctrl+1', 'focus-branches'],
