@@ -32,6 +32,7 @@ pub struct Layout {
     /// before the divider (0 to 1). A divider not in the map is at its default.
     pub dividers: BTreeMap<String, f64>,
     pub zone_orientation: ZoneOrientation,
+    pub diff_view: DiffView,
 }
 
 /// Native window bounds in physical pixels: outer position and inner size.
@@ -63,6 +64,16 @@ pub enum ZoneOrientation {
     #[default]
     SideBySide,
     Stacked,
+}
+
+/// How the diffs show a file's changes (see `GLOSSARY.md`): one column, or
+/// the old file on the left and the new file on the right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DiffView {
+    Unified,
+    #[default]
+    Split,
 }
 
 /// The saved layout, or the default when the file is missing or unreadable.

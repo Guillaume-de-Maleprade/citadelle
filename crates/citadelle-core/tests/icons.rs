@@ -26,7 +26,7 @@ fn without_a_pack_searches_the_clients_own_icons() {
         list_icons(None, " Che ").unwrap(),
         ["chevron", "check", "checkout", "cherry-pick"]
     );
-    assert_eq!(list_icons(None, "").unwrap().len(), 37);
+    assert_eq!(list_icons(None, "").unwrap().len(), 39);
 }
 
 #[test]

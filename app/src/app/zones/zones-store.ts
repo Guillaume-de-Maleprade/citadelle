@@ -10,6 +10,7 @@ import { DiffCollapse } from '../diff/collapse';
 import {
   LineSelection,
   LinePoint,
+  LineSide,
   extendLines,
   hasLinesIn,
   linePicks,
@@ -145,20 +146,36 @@ export class ZonesStore {
     return [path];
   }
 
-  /** Mouse down in the gutter: one line, or Shift extends from the anchor. */
-  pressLine(zone: Zone, file: ZoneFile, at: LinePoint, shift: boolean): void {
+  /**
+   * Mouse down in the gutter: one line, or Shift extends from the anchor.
+   * `side` is the split gutter pressed, `null` in the unified view.
+   */
+  pressLine(
+    zone: Zone,
+    file: ZoneFile,
+    at: LinePoint,
+    shift: boolean,
+    side: LineSide | null = null,
+  ): void {
     this.focusHunk(zone, { path: file.path, hunk: at.hunk });
     this.caret = at;
     this.currentSelection.set({ kind: 'files', files: [file.path], sha: null }, zone);
     // Refreshes wait until the drag ends (spec §23.5).
     this.releaseDrag ??= this.sync.hold();
-    this.lines.set(shift ? extendLines(this.lines(), zone, file, at) : pickLine(zone, file, at));
+    this.lines.set(
+      shift ? extendLines(this.lines(), zone, file, at, side) : pickLine(zone, file, at, side),
+    );
   }
 
-  /** The pointer drags over a line with the button down. */
+  /**
+   * The pointer drags over a line with the button down. The drag stays in
+   * its file, in the view it started in.
+   */
   dragLine(zone: Zone, file: ZoneFile, at: LinePoint): void {
+    const selection = this.lines();
+    if (!selection || selection.zone !== zone || selection.path !== file.path) return;
     this.caret = at;
-    if (this.lines()) this.lines.set(extendLines(this.lines(), zone, file, at));
+    this.lines.set(extendLines(selection, zone, file, at, selection.side));
   }
 
   /** The pointer came up: the gutter drag is over. */

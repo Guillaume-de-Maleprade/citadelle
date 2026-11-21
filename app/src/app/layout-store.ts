@@ -5,7 +5,7 @@ import { Commands, Layout } from './commands/commands';
 /** A divider never leaves a pane smaller than this share of its container. */
 const MIN_SHARE = 0.15;
 
-const DEFAULT_LAYOUT: Layout = { dividers: {}, zoneOrientation: 'sideBySide' };
+const DEFAULT_LAYOUT: Layout = { dividers: {}, zoneOrientation: 'sideBySide', diffView: 'split' };
 
 /** Keeps a divider share inside the container, leaving room on both sides. */
 export function clampShare(share: number): number {
@@ -13,8 +13,8 @@ export function clampShare(share: number): number {
 }
 
 /**
- * The window layout (spec §12): divider positions and the zone orientation,
- * read from app state at launch and saved back on every change. Shared by
+ * The window layout (spec §12): divider positions, the zone orientation and
+ * the Diff view, read from app state at launch and saved back on every change. Shared by
  * all repos.
  */
 @Service()
@@ -60,6 +60,11 @@ export class LayoutStore {
   toggleZoneOrientation(): void {
     const next = this.layout().zoneOrientation === 'sideBySide' ? 'stacked' : 'sideBySide';
     this.update({ zoneOrientation: next });
+  }
+
+  /** Unified or split, for every diff (spec §15). */
+  toggleDiffView(): void {
+    this.update({ diffView: this.layout().diffView === 'split' ? 'unified' : 'split' });
   }
 
   private update(change: Partial<Layout>): void {

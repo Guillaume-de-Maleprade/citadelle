@@ -1,12 +1,14 @@
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 
 import { DiffLine, FileDiff, Zone } from '../commands/commands';
 import { ConfirmButton } from '../confirm/confirm-button';
 import { Icon } from '../icon/icon';
 import { ConflictTint, conflictTints } from '../operation/conflict-lines';
-import { LinePoint, lineKey } from '../zones/line-selection';
+import { LayoutStore } from '../layout-store';
+import { LinePoint, LineSide, lineKey } from '../zones/line-selection';
 import { binaryLabel } from './binary-label';
 import { DiffCollapse } from './collapse';
+import { rowLine, showsSplit, splitRows } from './split-rows';
 import { Token, highlight } from './syntax';
 
 interface Row {
@@ -15,12 +17,16 @@ interface Row {
   tint: ConflictTint;
 }
 
+const SIDES: readonly LineSide[] = ['removed', 'added'];
+
 const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−' };
 
 /**
  * One file card (spec §15, shared with the zones in §16): a header with the
- * status letter, path and `+N −M`, then the unified diff, or the binary sizes,
- * or "Show diff" while a large diff is collapsed.
+ * status letter, path and `+N −M`, then the diff in the Diff view (unified,
+ * or split with old on the left and new on the right), or the binary sizes,
+ * or "Show diff" while a large diff is collapsed. Added, deleted and
+ * untracked and conflicted files always show unified.
  *
  * In a zone (spec §16) it also carries the Stage/Unstage buttons on its file
  * and hunk headers, header clicks for file selection, and the gutter for
@@ -109,7 +115,13 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       } @else if (file().hunks.length === 0) {
         <div class="note">No content changes</div>
       } @else {
-        <div class="diff" role="table">
+        <div
+          class="diff"
+          role="table"
+          [class.split]="split()"
+          [attr.data-select]="split() ? selectSide() : null"
+          (copy)="copy($event)"
+        >
           @for (hunk of hunks(); track $index; let h = $index) {
             <div
               class="hunk-head"
@@ -133,33 +145,67 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
                 </span>
               }
             </div>
-            @for (row of hunk.rows; track $index; let l = $index) {
-              <div
-                class="line {{ row.line.kind }}"
-                [class.sel]="isPicked(h, l)"
-                role="row"
-                (pointerdown)="hunkFocus.emit(h)"
-                [class.marker]="row.tint === 'marker'"
-                [class.ours]="row.tint === 'ours'"
-                [class.theirs]="row.tint === 'theirs'"
-                role="row"
-              >
-                <span
-                  class="gutter"
-                  [class.pickable]="!!zone() && row.line.kind !== 'context'"
-                  (pointerdown)="press($event, h, l)"
-                  (pointerenter)="zone() && lineDrag.emit({ hunk: h, line: l })"
-                >
-                  <span class="num">{{ row.line.oldLine }}</span>
-                  <span class="num">{{ row.line.newLine }}</span>
-                </span>
-                <span class="sign">{{ SIGN[row.line.kind] }}</span>
-                <span class="code">
-                  @for (token of row.tokens; track $index) {
-                    <span class="t-{{ token.kind }}">{{ token.text }}</span>
+            @if (split()) {
+              @for (pair of hunk.pairs; track $index) {
+                <div class="pair" role="row" (pointerdown)="hunkFocus.emit(h)">
+                  @for (side of SIDES; track side) {
+                    @let index = rowLine(pair, side);
+                    @let row = index === null ? null : hunk.rows[index];
+                    @let at = index ?? pair.left ?? pair.right ?? 0;
+                    <span
+                      class="half {{ side === 'removed' ? 'left' : 'right' }} {{
+                        row ? row.line.kind : 'filler'
+                      }}"
+                      [class.sel]="index !== null && isPicked(h, index)"
+                    >
+                      <span
+                        class="gutter"
+                        [class.pickable]="!!zone() && row?.line?.kind === side"
+                        (pointerdown)="press($event, h, at, side)"
+                        (pointerenter)="zone() && lineDrag.emit({ hunk: h, line: at })"
+                      >
+                        <span class="num">{{
+                          side === 'removed' ? row?.line?.oldLine : row?.line?.newLine
+                        }}</span>
+                      </span>
+                      <span class="sign">{{ row ? SIGN[row.line.kind] : '' }}</span>
+                      <span class="code" (pointerdown)="selectSide.set(side)">
+                        @for (token of row?.tokens ?? []; track $index) {
+                          <span class="t-{{ token.kind }}">{{ token.text }}</span>
+                        }
+                      </span>
+                    </span>
                   }
-                </span>
-              </div>
+                </div>
+              }
+            } @else {
+              @for (row of hunk.rows; track $index; let l = $index) {
+                <div
+                  class="line {{ row.line.kind }}"
+                  [class.sel]="isPicked(h, l)"
+                  (pointerdown)="hunkFocus.emit(h)"
+                  [class.marker]="row.tint === 'marker'"
+                  [class.ours]="row.tint === 'ours'"
+                  [class.theirs]="row.tint === 'theirs'"
+                  role="row"
+                >
+                  <span
+                    class="gutter"
+                    [class.pickable]="!!zone() && row.line.kind !== 'context'"
+                    (pointerdown)="press($event, h, l, null)"
+                    (pointerenter)="zone() && lineDrag.emit({ hunk: h, line: l })"
+                  >
+                    <span class="num">{{ row.line.oldLine }}</span>
+                    <span class="num">{{ row.line.newLine }}</span>
+                  </span>
+                  <span class="sign">{{ SIGN[row.line.kind] }}</span>
+                  <span class="code">
+                    @for (token of row.tokens; track $index) {
+                      <span class="t-{{ token.kind }}">{{ token.text }}</span>
+                    }
+                  </span>
+                </div>
+              }
             }
           }
         </div>
@@ -396,6 +442,51 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     .code {
       padding-right: 12px;
     }
+    /* Split (spec §15): one grid for the whole file, so both columns keep
+       their rows aligned and scroll sideways together. */
+    .diff.split {
+      display: grid;
+      grid-template-columns:
+        auto auto minmax(max-content, 1fr)
+        auto auto minmax(max-content, 1fr);
+      container-type: inline-size;
+    }
+    .split .hunk-head {
+      grid-column: 1 / -1;
+      position: sticky;
+      left: 0;
+      width: 100cqw;
+      box-sizing: border-box;
+    }
+    .pair,
+    .half {
+      display: contents;
+    }
+    .half > span {
+      white-space: pre;
+    }
+    .half.added > * {
+      background: var(--add);
+    }
+    .half.removed > * {
+      background: var(--del);
+    }
+    .half.filler > * {
+      background: var(--panel2);
+    }
+    .half.sel > * {
+      background: var(--sel);
+    }
+    .half.right > .gutter {
+      border-left: 1px solid var(--line);
+    }
+    .split .num {
+      width: 40px;
+    }
+    .split[data-select='removed'] .half.right .code,
+    .split[data-select='added'] .half.left .code {
+      user-select: none;
+    }
     .t-keyword {
       color: var(--accent);
       font-weight: 600;
@@ -436,12 +527,27 @@ export class FileDiffCard {
   readonly headerClick = output<MouseEvent>();
   /** Right-click on the header: the file's context menu (spec §6.2 `file`). */
   readonly headerMenu = output<MouseEvent>();
-  readonly linePress = output<{ at: LinePoint; shift: boolean }>();
+  /** `side` is the split gutter pressed, `null` in the unified view. */
+  readonly linePress = output<{ at: LinePoint; shift: boolean; side: LineSide | null }>();
   readonly lineDrag = output<LinePoint>();
 
   private readonly collapse = inject(DiffCollapse);
+  private readonly layout = inject(LayoutStore);
 
   protected readonly SIGN = SIGN;
+  protected readonly SIDES = SIDES;
+  protected readonly rowLine = rowLine;
+  /**
+   * The column the last text selection started in: the other one turns
+   * unselectable, and a copy gives that side's code only.
+   */
+  protected readonly selectSide = signal<LineSide>('removed');
+  protected readonly split = computed(
+    () =>
+      this.layout.layout().diffView === 'split' &&
+      this.conflicts() === null &&
+      showsSplit(this.file(), this.untracked()),
+  );
   protected readonly binaryLabel = binaryLabel;
   protected readonly collapsed = computed(
     () => !this.file().binary && this.collapse.isCollapsed(this.file()),
@@ -459,6 +565,7 @@ export class FileDiffCard {
           tokens: highlight(line.text, path),
           tint: tints[index] ?? '',
         })),
+        pairs: this.split() ? splitRows(hunk.lines) : [],
       };
     });
   });
@@ -484,11 +591,34 @@ export class FileDiffCard {
     return lines ? 'lines' : 'hunk';
   }
 
-  protected press(event: PointerEvent, hunk: number, line: number): void {
+  /** In split, copies the selected text of one column, a line per row (spec §15). */
+  protected copy(event: ClipboardEvent): void {
+    const selection = document.getSelection();
+    if (!this.split() || !selection?.rangeCount || selection.isCollapsed) return;
+    const range = selection.getRangeAt(0);
+    const column = this.selectSide() === 'removed' ? 'left' : 'right';
+    const host = event.currentTarget as HTMLElement;
+    const lines = [...host.querySelectorAll(`.half.${column}:not(.filler) .code`)]
+      .filter((code) => range.intersectsNode(code))
+      .map((code) => {
+        const part = document.createRange();
+        part.selectNodeContents(code);
+        if (code.contains(range.startContainer)) {
+          part.setStart(range.startContainer, range.startOffset);
+        }
+        if (code.contains(range.endContainer)) part.setEnd(range.endContainer, range.endOffset);
+        return part.toString();
+      });
+    if (!lines.length || !event.clipboardData) return;
+    event.clipboardData.setData('text/plain', lines.join('\n'));
+    event.preventDefault();
+  }
+
+  protected press(event: PointerEvent, hunk: number, line: number, side: LineSide | null): void {
     if (!this.zone() || event.button !== 0) return;
     // Keep the drag from selecting text.
     event.preventDefault();
-    this.linePress.emit({ at: { hunk, line }, shift: event.shiftKey });
+    this.linePress.emit({ at: { hunk, line }, shift: event.shiftKey, side });
   }
 
   protected toggle(): void {

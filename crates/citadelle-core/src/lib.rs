@@ -46,7 +46,7 @@ pub use schema::{FieldSchema, IconPackSchema, InputTypeSchema, PlaceSchema, Sche
 pub use set::ConfigSet;
 pub use shortcut::{KeyStroke, shortcut_matches};
 pub use state::{
-    Layout, RecentRepo, WindowGeometry, ZoneOrientation, forget_repo, load_layout,
+    DiffView, Layout, RecentRepo, WindowGeometry, ZoneOrientation, forget_repo, load_layout,
     load_recent_repos, load_window_geometry, remember_repo, save_layout, save_window_geometry,
     user_folder,
 };

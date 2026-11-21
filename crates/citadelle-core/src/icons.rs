@@ -43,6 +43,8 @@ pub(crate) const BUILT_IN: &[&str] = &[
     "reset",
     "trash",
     "unstash",
+    "diff-unified",
+    "diff-split",
 ];
 
 /// One icon pack the client ships.

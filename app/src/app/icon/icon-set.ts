@@ -145,6 +145,14 @@ const ICONS = {
     d: '<path d="M4 6h16v4H4z"/><path d="M5.5 10v9h13v-9"/><path d="M12 17.5v-5"/><path d="m9.8 14.5 2.2-2.2 2.2 2.2"/>',
     duo: '<path d="M5.5 10h13v9h-13z"/>',
   },
+  'diff-unified': {
+    d: '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 12h8M8 15h5"/>',
+    duo: '<path d="M4 10.5h16v3H4z"/>',
+  },
+  'diff-split': {
+    d: '<rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M12 4v16"/><path d="M6.5 9h3M6.5 12h3M14.5 9h3M14.5 15h3"/>',
+    duo: '<path d="M12 4h6a2.5 2.5 0 0 1 2.5 2.5v11A2.5 2.5 0 0 1 18 20h-6z"/>',
+  },
 } satisfies Record<string, { d: string; duo: string }>;
 
 /** A name the icon set draws; the names `icon =` accepts. */

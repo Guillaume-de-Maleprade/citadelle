@@ -2,6 +2,7 @@ import { Component, ElementRef, afterRenderEffect, computed, inject } from '@ang
 import { isTextField } from '../keyboard/keymap';
 
 import { Zone, ZoneFile } from '../commands/commands';
+import { DiffViewToggle } from '../diff/diff-view-toggle';
 import { FileDiffCard } from '../diff/file-diff';
 import { Divider } from '../divider/divider';
 import { Icon } from '../icon/icon';
@@ -27,7 +28,7 @@ interface ZoneView {
  */
 @Component({
   selector: 'app-zones-pane',
-  imports: [FileDiffCard, Divider, Icon],
+  imports: [DiffViewToggle, FileDiffCard, Divider, Icon],
   host: {
     tabindex: '-1',
     'aria-label': 'Working-directory changes',
@@ -40,6 +41,7 @@ interface ZoneView {
   template: `
     <header class="pane-head">
       <h2>Changes</h2>
+      <app-diff-view-toggle class="diff-view" />
       <button
         class="icon-button"
         type="button"
@@ -128,7 +130,8 @@ interface ZoneView {
                 (fileDiscard)="zones.discardFile(file)"
                 (hunkDiscard)="zones.discardHunk(file, $event)"
                 (linePress)="
-                  dragging = true; zones.pressLine(view.zone, file, $event.at, $event.shift)
+                  dragging = true;
+                  zones.pressLine(view.zone, file, $event.at, $event.shift, $event.side)
                 "
                 (lineDrag)="dragging && zones.dragLine(view.zone, file, $event)"
               />
@@ -156,6 +159,10 @@ interface ZoneView {
     h2 {
       margin: 0;
       font-size: 13px;
+    }
+    .diff-view {
+      margin-left: auto;
+      margin-right: 8px;
     }
     .icon-button {
       display: inline-flex;

@@ -6,11 +6,11 @@ const SPEC_NAMES = [
   'tag', 'stage', 'unstage', 'discard', 'file', 'repo', 'search', 'run',
   'shield', 'warning', 'copy', 'undo', 'edit', 'ai', 'sparkles', 'history',
   'settings', 'sun', 'moon', 'chevron', 'check', 'close', 'external', 'terminal',
-  'checkout', 'cherry-pick', 'reset', 'trash', 'unstash',
+  'checkout', 'cherry-pick', 'reset', 'trash', 'unstash', 'diff-unified', 'diff-split',
 ];
 
 describe('icon set', () => {
-  it('has exactly the 37 icons the spec names', () => {
+  it('has exactly the 39 icons the spec names', () => {
     expect([...ICON_NAMES].sort()).toEqual([...SPEC_NAMES].sort());
   });
 

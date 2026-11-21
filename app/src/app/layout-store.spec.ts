@@ -14,13 +14,25 @@ describe('LayoutStore', () => {
   });
 
   it('restores the saved layout at launch', async () => {
-    mock.layout = { dividers: { history: 0.3 }, zoneOrientation: 'stacked' };
+    mock.layout = { dividers: { history: 0.3 }, zoneOrientation: 'stacked', diffView: 'unified' };
 
     await store.start();
 
     expect(store.share('history', 0.42)).toBe(0.3);
     expect(store.share('zones', 0.5)).toBe(0.5);
     expect(store.layout().zoneOrientation).toBe('stacked');
+    expect(store.layout().diffView).toBe('unified');
+  });
+
+  it('shows split diffs until told otherwise, and saves the toggle', () => {
+    expect(store.layout().diffView).toBe('split');
+
+    store.toggleDiffView();
+    expect(mock.layout.diffView).toBe('unified');
+    store.toggleDiffView();
+
+    expect(mock.layout.diffView).toBe('split');
+    expect(mock.calls).toEqual(['saveLayout', 'saveLayout']);
   });
 
   it('saves a moved divider, kept inside its container, and resets it', async () => {
