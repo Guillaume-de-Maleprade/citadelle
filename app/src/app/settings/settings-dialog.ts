@@ -108,6 +108,42 @@ import { SettingsDialogStore } from './settings-dialog-store';
             <button type="button" (click)="store.openFile(null)">
               <app-icon name="external" /> Open user file
             </button>
+            <div class="snippets">
+              <h3>CSS snippets</h3>
+              @if (store.snippets.bypassed()) {
+                <p class="muted">
+                  Started with <code>--no-snippets</code>: no snippet applies this session. Your
+                  choices are kept.
+                </p>
+              }
+              <ul class="snippet-list" aria-label="CSS snippets">
+                @for (snippet of store.snippets.snippets(); track snippet.name) {
+                  <li class="switch-line">
+                    <span [id]="'snippet-' + $index">{{ snippet.name }}</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      [attr.aria-labelledby]="'snippet-' + $index"
+                      [attr.aria-checked]="snippet.enabled"
+                      (click)="store.toggleSnippet(snippet)"
+                    >
+                      {{ snippet.enabled ? 'On' : 'Off' }}
+                    </button>
+                  </li>
+                } @empty {
+                  <li class="muted">No CSS files in the snippets folder</li>
+                }
+              </ul>
+              <button type="button" (click)="store.snippets.openFolder()">
+                <app-icon name="external" /> Open snippets folder
+              </button>
+              @for (error of store.snippets.errors(); track error.file) {
+                <p class="error" role="alert">{{ error.message }}</p>
+              }
+              @if (store.snippets.saveError(); as error) {
+                <p class="error" role="alert">{{ error }}</p>
+              }
+            </div>
             <div class="command-line">
               <div class="switch-line">
                 <h3 id="path-label">Command line</h3>

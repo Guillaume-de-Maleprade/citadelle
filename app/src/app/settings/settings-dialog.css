@@ -181,6 +181,21 @@ pre {
 .command-line .folder {
   overflow-wrap: anywhere;
 }
+.snippets {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.snippet-list {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  max-height: 200px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .licenses {
   align-self: flex-start;
   padding: 0;

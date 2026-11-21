@@ -4,12 +4,14 @@ import {
   configView,
   placedAction,
   provideMockCommands,
+  snippetsView,
 } from '../commands/mock-commands';
 import { ConfigStore } from '../config-store';
 import { CurrentSelection } from '../current-selection';
 import { ActionEditorStore } from '../editor/action-editor-store';
 import { UiCommandHooks } from '../keyboard/ui-command-hooks';
 import { ViewSync } from '../refresh/view-sync';
+import { SnippetsStore } from '../snippets/snippets-store';
 import { SettingsDialogStore } from './settings-dialog-store';
 
 describe('SettingsDialogStore', () => {
@@ -125,6 +127,33 @@ describe('SettingsDialogStore', () => {
 
       expect(store.error()).toBe('Access is denied. (os error 5)');
       expect(store.commandLine()?.onPath).toBe(false);
+    });
+  });
+
+  describe('CSS snippets', () => {
+    it('lists the snippets, toggles one and opens their folder', async () => {
+      const mock = new MockCommands();
+      mock.snippetCss = { 'new.css': 'a { color: red; }' };
+      mock.snippets = snippetsView({ snippets: [{ name: 'new.css', enabled: false }] });
+      TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
+      await TestBed.inject(SnippetsStore).start();
+      const store = TestBed.inject(SettingsDialogStore);
+
+      await store.toggleSnippet({ name: 'new.css', enabled: false });
+      expect(store.snippets.snippets()).toEqual([{ name: 'new.css', enabled: true }]);
+
+      await store.toggleSnippet({ name: 'new.css', enabled: true });
+      expect(store.snippets.snippets()).toEqual([{ name: 'new.css', enabled: false }]);
+
+      await store.snippets.openFolder();
+      expect(mock.calls).toEqual(
+        expect.arrayContaining([
+          'setSnippetEnabled new.css true',
+          'setSnippetEnabled new.css false',
+          'openSnippetsFolder',
+        ]),
+      );
+      TestBed.resetTestingModule();
     });
   });
 

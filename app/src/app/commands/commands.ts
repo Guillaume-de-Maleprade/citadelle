@@ -368,6 +368,32 @@ export interface ConfigView {
   unreviewed: string[];
 }
 
+/** A CSS snippet in the Settings list; its filename is its identity. */
+export interface SnippetEntry {
+  name: string;
+  enabled: boolean;
+}
+
+/** One snippet's CSS as the window applies it, after the resource policy. */
+export interface AppliedSnippet {
+  name: string;
+  css: string;
+}
+
+/** The CSS snippets as the backend has them (Rust: `SnippetsView`). */
+export interface SnippetsView {
+  /** The snippets folder, which Open snippets folder opens. */
+  folder: string;
+  /** The discovered snippets in effective order. */
+  snippets: SnippetEntry[];
+  /** The CSS to apply after the built-in styles, in order; empty when bypassed. */
+  applied: AppliedSnippet[];
+  /** Started with the snippet bypass: no snippet styling this session. */
+  bypassed: boolean;
+  /** One per enabled snippet that fails to read. */
+  errors: ConfigFileError[];
+}
+
 /** Where a repo file stands (spec §8; Rust: `citadelle_core::Trust`). */
 export type Trust = 'trusted' | 'untrusted' | 'ignored';
 
@@ -591,6 +617,14 @@ export abstract class Commands {
   abstract openConfigFile(id: string | null): Promise<void>;
   /** Opens the third-party notices file the installer ships. */
   abstract openLicenses(): Promise<void>;
+  /** Discovers the CSS snippets and loads the enabled ones. */
+  abstract loadSnippets(): Promise<SnippetsView>;
+  /** Calls `listener` with the snippets after every change; resolves to an unsubscribe. */
+  abstract onSnippetsChanged(listener: (view: SnippetsView) => void): Promise<() => void>;
+  /** Saves a snippet's activation; the change comes back through `onSnippetsChanged`. */
+  abstract setSnippetEnabled(name: string, enabled: boolean): Promise<void>;
+  /** Opens the snippets folder in the file manager. */
+  abstract openSnippetsFolder(): Promise<void>;
   /** The Command line section of Settings (spec §28.3). */
   abstract commandLineState(): Promise<CommandLineState>;
   /** Add to PATH (`true`) or Remove from PATH on the user PATH; answers the new state. */

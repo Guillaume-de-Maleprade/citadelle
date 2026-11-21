@@ -31,6 +31,7 @@ import type {
   RunEnded,
   RunOutput,
   RunStarted,
+  SnippetsView,
   StartRunOptions,
   TestDraft,
   Selection,
@@ -168,6 +169,22 @@ export class TauriCommands implements Commands {
 
   openLicenses(): Promise<void> {
     return invoke('open_licenses');
+  }
+
+  loadSnippets(): Promise<SnippetsView> {
+    return invoke<SnippetsView>('load_snippets');
+  }
+
+  onSnippetsChanged(listener: (view: SnippetsView) => void): Promise<() => void> {
+    return listen<SnippetsView>('snippets-changed', (event) => listener(event.payload));
+  }
+
+  setSnippetEnabled(name: string, enabled: boolean): Promise<void> {
+    return invoke<void>('set_snippet_enabled', { name, enabled });
+  }
+
+  openSnippetsFolder(): Promise<void> {
+    return invoke<void>('open_snippets_folder');
   }
 
   commandLineState(): Promise<CommandLineState> {

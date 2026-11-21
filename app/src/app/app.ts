@@ -5,6 +5,7 @@ import { CommitBox } from './commit-box/commit-box';
 import { CommitBoxStore } from './commit-box/commit-box-store';
 import { CommitDetailsPane } from './commit-details/commit-details';
 import { ConfigStore } from './config-store';
+import { SnippetsStore } from './snippets/snippets-store';
 import { Divider } from './divider/divider';
 import { HistoryList } from './history-list/history-list';
 import { Row, WORKING_DIR, click, rightClick } from './history-list/history-selection';
@@ -465,6 +466,7 @@ export class App implements OnInit {
   // ConfigStore then sets the one from [settings].
   protected readonly theme = inject(ThemeStore);
   protected readonly config = inject(ConfigStore);
+  private readonly snippets = inject(SnippetsStore);
   protected readonly layout = inject(LayoutStore);
   protected readonly zones = inject(ZonesStore);
   protected readonly HISTORY_DIVIDER = HISTORY_DIVIDER;
@@ -541,6 +543,7 @@ export class App implements OnInit {
     void this.sync.start();
     void this.store.start();
     void this.config.start();
+    void this.snippets.start();
     void this.layout.start();
     void this.runs.start();
   }
