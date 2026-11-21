@@ -91,6 +91,43 @@ pub fn save_layout(path: &Path, layout: &Layout) -> io::Result<()> {
     write_key(path, LAYOUT_KEY, layout)
 }
 
+/// The key the CSS snippet preferences live under.
+const SNIPPETS_KEY: &str = "cssSnippets";
+
+/// The CSS snippet preferences, shared by all repos (see `GLOSSARY.md`).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SnippetPrefs {
+    /// The enabled snippets by filename. A missing file keeps its entry, for
+    /// when it comes back under the same name.
+    pub enabled: std::collections::BTreeSet<String>,
+}
+
+/// The saved snippet preferences, or the default when there are none.
+pub fn load_snippet_prefs(path: &Path) -> SnippetPrefs {
+    read_key(path, SNIPPETS_KEY)
+        .and_then(|prefs| serde_json::from_value(prefs).ok())
+        .unwrap_or_default()
+}
+
+/// Changes the saved snippet preferences in one read-modify-write, keeping
+/// every other key of the file; answers the saved preferences.
+pub fn update_snippet_prefs(
+    path: &Path,
+    change: impl FnOnce(&mut SnippetPrefs),
+) -> io::Result<SnippetPrefs> {
+    let mut saved = SnippetPrefs::default();
+    update_key(path, SNIPPETS_KEY, |value| {
+        let mut prefs: SnippetPrefs = value
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default();
+        change(&mut prefs);
+        saved = prefs.clone();
+        serde_json::to_value(prefs).map_err(io::Error::other)
+    })?;
+    Ok(saved)
+}
+
 /// The value under `key`, if the file has it.
 pub(crate) fn read_key(path: &Path, key: &str) -> Option<Value> {
     read(path).remove(key)

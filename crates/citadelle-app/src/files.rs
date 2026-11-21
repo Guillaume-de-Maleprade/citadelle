@@ -13,7 +13,24 @@ pub struct OpenFiles(Mutex<Vec<Process>>);
 impl OpenFiles {
     pub fn open(&self, path: &Path, line: usize) -> Result<(), String> {
         let mut command = open_command(path, line, find_code().as_deref())?;
-        let process = Process::spawn(&mut command).map_err(|error| error.to_string())?;
+        self.spawn(&mut command)
+    }
+
+    /// Opens `folder` in the system file manager, creating it when missing.
+    pub fn open_folder(&self, folder: &Path) -> Result<(), String> {
+        std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+        #[cfg(windows)]
+        let mut command = process::command("explorer.exe", folder);
+        #[cfg(target_os = "macos")]
+        let mut command = process::command("open", folder);
+        #[cfg(all(not(windows), not(target_os = "macos")))]
+        let mut command = process::command("xdg-open", folder);
+        command.arg(folder);
+        self.spawn(&mut command)
+    }
+
+    fn spawn(&self, command: &mut Command) -> Result<(), String> {
+        let process = Process::spawn(command).map_err(|error| error.to_string())?;
         // A code/explorer launcher can exit before its editor. Keep the job
         // alive until app shutdown rather than killing that editor on return.
         let mut jobs = self.0.lock().unwrap();

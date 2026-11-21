@@ -1,0 +1,260 @@
+//! CSS snippets (see `GLOSSARY.md`, `docs/spec/user-css.md`): personal
+//! stylesheets in the `snippets` folder beside the user file. This module
+//! owns their discovery, the activation choices saved in app state, the
+//! startup bypass and the resource policy (`policy`) each snippet passes
+//! before it reaches the window. The frontend gets a `SnippetsView` and
+//! applies its `applied` list as `<style>` elements after the built-in
+//! styles. Repos never supply snippets: nothing here depends on the open repo.
+
+pub mod policy;
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use citadelle_core::SnippetPrefs;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Runtime};
+
+use crate::config::FileError;
+
+/// The frontend listens for this event: the snippets changed.
+pub const CHANGED_EVENT: &str = "snippets-changed";
+/// The snippets folder, in the user folder.
+pub const FOLDER: &str = "snippets";
+
+/// A snippet in the Settings list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnippetEntry {
+    /// The filename, which is the snippet's identity.
+    pub name: String,
+    pub enabled: bool,
+}
+
+/// What the frontend sees of the snippets.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnippetsView {
+    /// The snippets folder, for Open snippets folder.
+    pub folder: String,
+    /// The discovered snippets in effective order.
+    pub snippets: Vec<SnippetEntry>,
+    /// The CSS to apply, in order: the enabled snippets that loaded, after
+    /// the resource policy. Empty when bypassed.
+    pub applied: Vec<AppliedSnippet>,
+    /// The startup bypass is on: no snippet styling this session.
+    pub bypassed: bool,
+    /// One per enabled snippet that fails to read.
+    pub errors: Vec<FileError>,
+}
+
+/// One snippet's CSS as the window applies it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppliedSnippet {
+    pub name: String,
+    pub css: String,
+}
+
+struct Inner {
+    folder: PathBuf,
+    state_path: PathBuf,
+    bypassed: bool,
+    /// The discovered snippets, in effective order.
+    names: Vec<String>,
+    prefs: SnippetPrefs,
+    /// By name, the last version that loaded, after the resource policy.
+    loaded: BTreeMap<String, String>,
+    /// By name, why the current version can't be read.
+    errors: BTreeMap<String, String>,
+}
+
+/// The snippets of the window, shared with the commands.
+#[derive(Clone)]
+pub struct Snippets {
+    inner: Arc<Mutex<Inner>>,
+}
+
+impl Snippets {
+    /// `bypassed` is the startup bypass: nothing is read or applied this
+    /// session, and the saved preferences stay as they are.
+    pub fn new(folder: PathBuf, state_path: PathBuf, bypassed: bool) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(Inner {
+                folder,
+                state_path,
+                bypassed,
+                names: Vec::new(),
+                prefs: SnippetPrefs::default(),
+                loaded: BTreeMap::new(),
+                errors: BTreeMap::new(),
+            })),
+        }
+    }
+
+    pub fn folder(&self) -> PathBuf {
+        self.inner.lock().unwrap().folder.clone()
+    }
+
+    /// Discovers the snippets, reads the preferences and loads the enabled
+    /// snippets.
+    pub fn load(&self) -> SnippetsView {
+        let mut inner = self.inner.lock().unwrap();
+        inner.prefs = citadelle_core::load_snippet_prefs(&inner.state_path);
+        inner.reload();
+        drop(inner);
+        self.view()
+    }
+
+    /// Enables or disables snippet `name`, saves the choice and sends the
+    /// frontend the new view.
+    pub fn set_enabled<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        name: &str,
+        enabled: bool,
+    ) -> Result<(), String> {
+        {
+            let mut inner = self.inner.lock().unwrap();
+            if !inner.names.iter().any(|known| known == name) {
+                return Err(format!("No snippet \"{name}\""));
+            }
+            inner.prefs = citadelle_core::update_snippet_prefs(&inner.state_path, |prefs| {
+                if enabled {
+                    prefs.enabled.insert(name.to_owned());
+                } else {
+                    prefs.enabled.remove(name);
+                }
+            })
+            .map_err(|error| format!("Snippet choice not saved: {error}"))?;
+            inner.reload();
+        }
+        let _ = app.emit(CHANGED_EVENT, self.view());
+        Ok(())
+    }
+
+    pub fn view(&self) -> SnippetsView {
+        let inner = self.inner.lock().unwrap();
+        let enabled = |name: &String| inner.prefs.enabled.contains(name);
+        let applied = if inner.bypassed {
+            Vec::new()
+        } else {
+            inner
+                .names
+                .iter()
+                .filter(|name| enabled(name))
+                .filter_map(|name| {
+                    let css = inner.loaded.get(name)?;
+                    Some(AppliedSnippet {
+                        name: name.clone(),
+                        css: css.clone(),
+                    })
+                })
+                .collect()
+        };
+        SnippetsView {
+            folder: inner.folder.display().to_string(),
+            snippets: inner
+                .names
+                .iter()
+                .map(|name| SnippetEntry {
+                    name: name.clone(),
+                    enabled: enabled(name),
+                })
+                .collect(),
+            applied,
+            bypassed: inner.bypassed,
+            errors: inner
+                .names
+                .iter()
+                .filter_map(|name| {
+                    Some(FileError {
+                        file: inner.folder.join(name).display().to_string(),
+                        message: inner.errors.get(name)?.clone(),
+                    })
+                })
+                .collect(),
+        }
+    }
+}
+
+impl Inner {
+    /// Rediscovers the snippets and reads the enabled ones. A snippet that
+    /// can't be read keeps its last loaded version; one that is gone or
+    /// disabled keeps nothing.
+    fn reload(&mut self) {
+        self.names = discover(&self.folder);
+        if self.bypassed {
+            return;
+        }
+        let wanted: Vec<String> = self
+            .names
+            .iter()
+            .filter(|name| self.prefs.enabled.contains(*name))
+            .cloned()
+            .collect();
+        self.loaded.retain(|name, _| wanted.contains(name));
+        self.errors.retain(|name, _| wanted.contains(name));
+        for name in wanted {
+            match read(&self.folder.join(&name)) {
+                Ok(Some(bytes)) => {
+                    let css = policy::filter_resources(&String::from_utf8_lossy(&bytes)).css;
+                    self.loaded.insert(name.clone(), css);
+                    self.errors.remove(&name);
+                }
+                Ok(None) => {
+                    self.loaded.remove(&name);
+                    self.errors.remove(&name);
+                }
+                Err(error) => {
+                    self.errors
+                        .insert(name.clone(), format!("Could not read {name}: {error}"));
+                }
+            }
+        }
+    }
+}
+
+/// The CSS files directly in `folder`, in alphabetical order.
+fn discover(folder: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| {
+            Path::new(name)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("css"))
+        })
+        .collect();
+    names.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()).then(a.cmp(b)));
+    names
+}
+
+/// The file's bytes, `None` when it doesn't exist; a file held by another
+/// program gets a few tries.
+fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    let mut attempt = 0;
+    loop {
+        match fs::read(path) {
+            Ok(bytes) => return Ok(Some(bytes)),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(_) if attempt < 4 => {
+                attempt += 1;
+                thread::sleep(Duration::from_millis(50));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

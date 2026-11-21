@@ -546,6 +546,7 @@ version = "0.1.0"
 dependencies = [
  "citadelle-core",
  "citadelle-git",
+ "cssparser 0.38.0",
  "notify",
  "notify-debouncer-mini",
  "serde",

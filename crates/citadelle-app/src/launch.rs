@@ -12,10 +12,26 @@ pub const OPEN_PATH_EVENT: &str = "open-path";
 #[derive(Default)]
 pub struct LaunchPath(pub Mutex<Option<String>>);
 
+/// The startup option that bypasses CSS snippets for one session, a recovery
+/// path when a snippet makes the window unusable; saved choices stay as they are.
+pub const BYPASS_SNIPPETS: &str = "--no-snippets";
+
+/// Whether a launch's arguments ask for the snippet bypass.
+pub fn bypasses_snippets<S: AsRef<str>>(args: &[S]) -> bool {
+    args.iter()
+        .skip(1)
+        .any(|arg| arg.as_ref() == BYPASS_SNIPPETS)
+}
+
 /// The folder named by a launch's arguments (the program first), resolved
-/// against the launch's working folder `cwd`; `None` without one.
+/// against the launch's working folder `cwd`; `None` without one. The
+/// snippet bypass may come before or after it.
 pub fn requested_path<S: AsRef<str>>(args: &[S], cwd: &Path) -> Option<String> {
-    let path = args.get(1)?.as_ref();
+    let path = args
+        .iter()
+        .skip(1)
+        .map(AsRef::as_ref)
+        .find(|arg| *arg != BYPASS_SNIPPETS)?;
     if path.is_empty() || path.starts_with('-') {
         return None;
     }
@@ -46,6 +62,23 @@ mod tests {
         let arg = absolute.display().to_string();
         let path = requested_path(&["citadelle-app", &arg], Path::new("/work")).unwrap();
         assert_eq!(Path::new(&path), absolute);
+    }
+
+    #[test]
+    fn the_snippet_bypass_flag_goes_with_or_without_a_path() {
+        let args = ["citadelle-app", BYPASS_SNIPPETS, "repo"];
+        assert!(bypasses_snippets(&args));
+        let path = requested_path(&args, Path::new("/work")).unwrap();
+        assert_eq!(Path::new(&path), Path::new("/work").join("repo"));
+        let args = ["citadelle-app", "repo", BYPASS_SNIPPETS];
+        assert!(bypasses_snippets(&args));
+        assert!(requested_path(&args, Path::new("/work")).is_some());
+        assert!(bypasses_snippets(&["citadelle-app", BYPASS_SNIPPETS]));
+        assert!(!bypasses_snippets(&["citadelle-app", "repo"]));
+        assert_eq!(
+            requested_path(&["citadelle-app", BYPASS_SNIPPETS], Path::new("/work")),
+            None
+        );
     }
 
     #[test]

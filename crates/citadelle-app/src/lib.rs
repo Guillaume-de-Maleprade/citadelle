@@ -7,6 +7,7 @@ mod editor;
 mod files;
 mod launch;
 mod runs;
+mod snippets;
 mod watcher;
 mod window;
 
@@ -19,6 +20,7 @@ use citadelle_git::{
 };
 use config::{Config, ConfigView, ReviewView};
 use runs::{InputValues, PlacedAction, RunRequest, RunStarted, Runs};
+use snippets::{Snippets, SnippetsView};
 use tauri::{AppHandle, Emitter, Manager, State};
 use watcher::RepoWatch;
 
@@ -249,6 +251,37 @@ async fn open_config_file(
     let (path, line) = config.file_target(id.as_deref())?;
     let files = files.inner().clone();
     blocking(move || files.open(&path, line)).await
+}
+
+/// Discovers the CSS snippets and loads the enabled ones, for the window to
+/// apply (an empty `applied` list under the startup bypass).
+#[tauri::command]
+async fn load_snippets(snippets: State<'_, Snippets>) -> Result<SnippetsView, String> {
+    let snippets = snippets.inner().clone();
+    blocking(move || Ok(snippets.load())).await
+}
+
+/// Enables or disables a snippet; the new view comes back as `snippets-changed`.
+#[tauri::command]
+async fn set_snippet_enabled(
+    name: String,
+    enabled: bool,
+    app: AppHandle,
+    snippets: State<'_, Snippets>,
+) -> Result<(), String> {
+    let snippets = snippets.inner().clone();
+    blocking(move || snippets.set_enabled(&app, &name, enabled)).await
+}
+
+/// Settings' Open snippets folder.
+#[tauri::command]
+async fn open_snippets_folder(
+    snippets: State<'_, Snippets>,
+    files: State<'_, Arc<files::OpenFiles>>,
+) -> Result<(), String> {
+    let folder = snippets.folder();
+    let files = files.inner().clone();
+    blocking(move || files.open_folder(&folder)).await
 }
 
 /// Opens the third-party notices the installer ships: Settings' Licenses link (§27).
@@ -741,6 +774,12 @@ pub fn run() {
     let started_on = std::env::current_dir()
         .ok()
         .and_then(|cwd| launch::requested_path(&args, &cwd));
+    // Decided before the window exists, so a bypassed session never sees a snippet.
+    let snippets = Snippets::new(
+        config::user_folder().join(snippets::FOLDER),
+        state_path(),
+        launch::bypasses_snippets(&args),
+    );
     tauri::Builder::default()
         // First, so a second launch hands its path to this one and exits
         // before anything else starts (spec §28.2).
@@ -759,6 +798,7 @@ pub fn run() {
         .manage(launch::LaunchPath(Mutex::new(started_on)))
         .manage(Arc::new(files::OpenFiles::default()))
         .manage(Config::new(state_path()))
+        .manage(snippets)
         .manage(Writes::default())
         .manage(Runs::default())
         .manage(RepoWatch::default())
@@ -795,6 +835,9 @@ pub fn run() {
             action_detail,
             open_config_file,
             open_licenses,
+            load_snippets,
+            set_snippet_enabled,
+            open_snippets_folder,
             place_actions,
             commit_box_actions,
             resolve_command,
