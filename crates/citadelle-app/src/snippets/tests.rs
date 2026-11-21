@@ -276,3 +276,169 @@ fn choices_follow_filenames_and_keep_unrelated_app_state() {
     let state = fs::read_to_string(setup.state()).unwrap();
     assert!(state.contains("C:/repo"));
 }
+
+fn names(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+fn order(view: &SnippetsView) -> Vec<&str> {
+    view.snippets
+        .iter()
+        .map(|snippet| snippet.name.as_str())
+        .collect()
+}
+
+#[test]
+fn dragging_sets_a_manual_order_that_survives_restart_until_reset() {
+    let setup = Setup::new();
+    setup.write("a.css", "body { color: red; }");
+    setup.write("b.css", "body { color: blue; }");
+    setup.write("c.css", "body { color: green; }");
+    let app = tauri::test::mock_app();
+    let (sent, changed) = std::sync::mpsc::channel();
+    app.listen_any(CHANGED_EVENT, move |event| {
+        let _ = sent.send(event.payload().to_owned());
+    });
+    let snippets = setup.snippets(false);
+    assert!(!snippets.load().manual_order);
+    snippets.set_enabled(app.handle(), "a.css", true).unwrap();
+    snippets.set_enabled(app.handle(), "c.css", true).unwrap();
+    while changed.try_recv().is_ok() {}
+
+    snippets
+        .set_order(app.handle(), names(&["c.css", "b.css", "a.css"]))
+        .unwrap();
+
+    let sent = changed
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap();
+    assert!(sent.contains("\"manualOrder\":true"));
+    let view = snippets.view();
+    assert!(view.manual_order);
+    assert_eq!(
+        listed(&view),
+        [("c.css", true), ("b.css", false), ("a.css", true)]
+    );
+    assert_eq!(applied(&view), ["c.css", "a.css"]);
+
+    // A restart keeps the order.
+    let view = setup.snippets(false).load();
+    assert!(view.manual_order);
+    assert_eq!(
+        listed(&view),
+        [("c.css", true), ("b.css", false), ("a.css", true)]
+    );
+
+    // An order that isn't the discovered list is refused.
+    for wrong in [
+        names(&["c.css", "a.css"]),
+        names(&["c.css", "b.css", "x.css"]),
+        names(&["c.css", "b.css", "a.css", "a.css"]),
+    ] {
+        assert!(snippets.set_order(app.handle(), wrong).is_err());
+    }
+    assert_eq!(order(&snippets.view()), ["c.css", "b.css", "a.css"]);
+
+    snippets.reset_order(app.handle()).unwrap();
+    let view = snippets.view();
+    assert!(!view.manual_order);
+    assert_eq!(
+        listed(&view),
+        [("a.css", true), ("b.css", false), ("c.css", true)]
+    );
+    assert_eq!(applied(&view), ["a.css", "c.css"]);
+    let view = setup.snippets(false).load();
+    assert!(!view.manual_order);
+    assert_eq!(order(&view), ["a.css", "b.css", "c.css"]);
+}
+
+#[test]
+fn new_files_append_disabled_in_manual_order_and_take_alphabetical_places_otherwise() {
+    let setup = Setup::new();
+    setup.write("b.css", "a {}");
+    setup.write("d.css", "a {}");
+    let app = tauri::test::mock_app();
+    let snippets = setup.snippets(false);
+    snippets.load();
+
+    // Alphabetical: a new file takes its place at a rescan.
+    setup.write("c.css", "a {}");
+    assert_eq!(order(&snippets.load()), ["b.css", "c.css", "d.css"]);
+
+    snippets
+        .set_order(app.handle(), names(&["d.css", "b.css", "c.css"]))
+        .unwrap();
+
+    // Manual: a new file appends disabled at a rescan of the running window,
+    // existing entries staying put...
+    setup.write("a.css", "a {}");
+    let view = snippets.load();
+    assert_eq!(
+        listed(&view),
+        [
+            ("d.css", false),
+            ("b.css", false),
+            ("c.css", false),
+            ("a.css", false)
+        ]
+    );
+    // ...and at a startup rescan, a later file appending after it.
+    setup.write("0.css", "a {}");
+    let view = setup.snippets(false).load();
+    assert_eq!(order(&view), ["d.css", "b.css", "c.css", "a.css", "0.css"]);
+    assert!(view.snippets.iter().all(|snippet| !snippet.enabled));
+
+    // A missing file keeps its place for when it comes back.
+    fs::remove_file(setup.folder().join("b.css")).unwrap();
+    assert_eq!(
+        order(&snippets.load()),
+        ["d.css", "c.css", "a.css", "0.css"]
+    );
+    setup.write("b.css", "a {}");
+    assert_eq!(
+        order(&snippets.load()),
+        ["d.css", "b.css", "c.css", "a.css", "0.css"]
+    );
+
+    // After a reset, later discoveries take alphabetical places again.
+    snippets.reset_order(app.handle()).unwrap();
+    setup.write("bb.css", "a {}");
+    assert_eq!(
+        order(&setup.snippets(false).load()),
+        ["0.css", "a.css", "b.css", "bb.css", "c.css", "d.css"]
+    );
+}
+
+#[test]
+fn ordering_keeps_unrelated_app_state_and_a_bypassed_launch_changes_nothing() {
+    let setup = Setup::new();
+    fs::write(setup.state(), r#"{"recentRepos":["C:/repo"]}"#).unwrap();
+    setup.write("a.css", "a {}");
+    setup.write("b.css", "a {}");
+    let app = tauri::test::mock_app();
+    let snippets = setup.snippets(false);
+    snippets.load();
+    snippets.set_enabled(app.handle(), "a.css", true).unwrap();
+    snippets
+        .set_order(app.handle(), names(&["b.css", "a.css"]))
+        .unwrap();
+    let state = fs::read_to_string(setup.state()).unwrap();
+    assert!(state.contains("C:/repo"));
+
+    // A bypassed launch shows the remembered order, and a new file there
+    // leaves the saved preferences alone.
+    setup.write("c.css", "a {}");
+    let view = setup.snippets(true).load();
+    assert!(view.bypassed);
+    assert_eq!(
+        listed(&view),
+        [("b.css", false), ("a.css", true), ("c.css", false)]
+    );
+    assert_eq!(fs::read_to_string(setup.state()).unwrap(), state);
+
+    snippets.reset_order(app.handle()).unwrap();
+    let state = fs::read_to_string(setup.state()).unwrap();
+    assert!(state.contains("C:/repo"));
+    assert!(state.contains("a.css"));
+    assert_eq!(applied(&setup.snippets(false).load()), ["a.css"]);
+}

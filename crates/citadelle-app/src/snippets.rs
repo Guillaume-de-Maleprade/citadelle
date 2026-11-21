@@ -49,6 +49,8 @@ pub struct SnippetsView {
     pub applied: Vec<AppliedSnippet>,
     /// The startup bypass is on: no snippet styling this session.
     pub bypassed: bool,
+    /// The list is in a dragged order rather than alphabetical order.
+    pub manual_order: bool,
     /// One per enabled snippet that fails to read.
     pub errors: Vec<FileError>,
 }
@@ -138,6 +140,55 @@ impl Snippets {
         Ok(())
     }
 
+    /// Puts the snippets in the dragged order `names`, which must list every
+    /// discovered snippet once, saves it and sends the frontend the new view.
+    /// Activation choices stay as they are.
+    pub fn set_order<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        names: Vec<String>,
+    ) -> Result<(), String> {
+        {
+            let mut inner = self.inner.lock().unwrap();
+            let mut given = names.clone();
+            given.sort();
+            let mut known = inner.names.clone();
+            known.sort();
+            if given != known {
+                return Err("The new order doesn't list the current snippets".to_owned());
+            }
+            inner.prefs = citadelle_core::update_snippet_prefs(&inner.state_path, |prefs| {
+                // Missing files keep their entries, after the listed ones.
+                let missing = prefs
+                    .order
+                    .take()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|name| !names.contains(name));
+                prefs.order = Some(names.iter().cloned().chain(missing).collect());
+            })
+            .map_err(|error| format!("Snippet order not saved: {error}"))?;
+            inner.reload();
+        }
+        let _ = app.emit(CHANGED_EVENT, self.view());
+        Ok(())
+    }
+
+    /// Returns to alphabetical order, saves it and sends the frontend the new
+    /// view.
+    pub fn reset_order<R: Runtime>(&self, app: &AppHandle<R>) -> Result<(), String> {
+        {
+            let mut inner = self.inner.lock().unwrap();
+            inner.prefs = citadelle_core::update_snippet_prefs(&inner.state_path, |prefs| {
+                prefs.order = None;
+            })
+            .map_err(|error| format!("Snippet order not saved: {error}"))?;
+            inner.reload();
+        }
+        let _ = app.emit(CHANGED_EVENT, self.view());
+        Ok(())
+    }
+
     pub fn view(&self) -> SnippetsView {
         let inner = self.inner.lock().unwrap();
         let enabled = |name: &String| inner.prefs.enabled.contains(name);
@@ -169,6 +220,7 @@ impl Snippets {
                 .collect(),
             applied,
             bypassed: inner.bypassed,
+            manual_order: inner.prefs.order.is_some(),
             errors: inner
                 .names
                 .iter()
@@ -188,7 +240,56 @@ impl Inner {
     /// can't be read keeps its last loaded version; one that is gone or
     /// disabled keeps nothing.
     fn reload(&mut self) {
-        self.names = discover(&self.folder);
+        let discovered = discover(&self.folder);
+        let Some(order) = &self.prefs.order else {
+            self.names = discovered;
+            return self.load_enabled();
+        };
+        // In manual order, new files come last, in alphabetical order.
+        let newcomers: Vec<String> = discovered
+            .iter()
+            .filter(|name| !order.contains(name))
+            .cloned()
+            .collect();
+        self.names = order
+            .iter()
+            .filter(|name| discovered.contains(name))
+            .chain(&newcomers)
+            .cloned()
+            .collect();
+        if !newcomers.is_empty() && !self.bypassed {
+            self.remember(&newcomers);
+        }
+        self.load_enabled();
+    }
+
+    /// Appends new files to the saved manual order, so later ones come after
+    /// them; the session keeps them even when the save fails.
+    fn remember(&mut self, newcomers: &[String]) {
+        let append = |order: &mut Vec<String>| {
+            for name in newcomers {
+                if !order.contains(name) {
+                    order.push(name.clone());
+                }
+            }
+        };
+        let saved = citadelle_core::update_snippet_prefs(&self.state_path, |prefs| {
+            if let Some(order) = &mut prefs.order {
+                append(order);
+            }
+        });
+        match saved {
+            Ok(prefs) => self.prefs = prefs,
+            Err(_) => {
+                if let Some(order) = &mut self.prefs.order {
+                    append(order);
+                }
+            }
+        }
+    }
+
+    /// Reads the enabled snippets among `names`.
+    fn load_enabled(&mut self) {
         if self.bypassed {
             return;
         }
