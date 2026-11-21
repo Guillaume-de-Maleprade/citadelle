@@ -129,6 +129,8 @@ export class UiCommands {
         () => this.layout.toggleZoneOrientation(),
         noRepo,
       ),
+      entry('diff-view', 'Toggle diff view', null, () => this.layout.toggleDiffView()),
+      entry('wrap-lines', 'Toggle line wrap', null, () => this.layout.toggleWrapLines()),
       entry(
         'toggle-branch-tree',
         'Toggle branch tree',

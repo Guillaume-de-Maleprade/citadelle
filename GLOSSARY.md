@@ -177,6 +177,10 @@ _Avoid_: Area, list, column
 One block of nearby changed lines in a file's diff; the unit a change is staged, unstaged or discarded by, unless single lines are picked.
 _Avoid_: Chunk, block
 
+**Diff view**:
+How the diffs show a file's changes: _unified_ (removed and added lines in one column) or _split_ (old file on the left, new file on the right). One global choice shared by the working-directory and commit details diffs; a pane too narrow for split shows unified until it widens.
+_Avoid_: Diff layout (layout is a button's icon-and-label arrangement), diff mode, side-by-side (that word also names a zone orientation)
+
 **Discard**:
 Throwing away an unstaged change (a file, hunk or lines) in the working directory; Git cannot bring it back.
 _Avoid_: Revert (that adds a commit), reset

@@ -2,6 +2,8 @@ import { Component, ElementRef, afterRenderEffect, computed, inject } from '@ang
 import { isTextField } from '../keyboard/keymap';
 
 import { Zone, ZoneFile } from '../commands/commands';
+import { DiffViewToggle } from '../diff/diff-view-toggle';
+import { WrapToggle } from '../diff/wrap-toggle';
 import { FileDiffCard } from '../diff/file-diff';
 import { Divider } from '../divider/divider';
 import { Icon } from '../icon/icon';
@@ -27,7 +29,7 @@ interface ZoneView {
  */
 @Component({
   selector: 'app-zones-pane',
-  imports: [FileDiffCard, Divider, Icon],
+  imports: [DiffViewToggle, FileDiffCard, Divider, Icon, WrapToggle],
   host: {
     tabindex: '-1',
     'aria-label': 'Working-directory changes',
@@ -40,16 +42,10 @@ interface ZoneView {
   template: `
     <header class="pane-head">
       <h2>Changes</h2>
-      <button
-        class="icon-button"
-        type="button"
-        [title]="stacked() ? 'Show zones side by side' : 'Stack the zones'"
-        aria-label="Toggle zone orientation"
-        (click)="layout.toggleZoneOrientation()"
-      >
-        <app-icon name="chevron" [class.side]="!stacked()" />
-        {{ stacked() ? 'Stacked' : 'Side by side' }}
-      </button>
+      <span class="view-toggles">
+        <app-wrap-toggle />
+        <app-diff-view-toggle />
+      </span>
     </header>
     <div class="zones" [class.stacked]="stacked()">
       @for (view of views(); track view.zone; let first = $first) {
@@ -128,7 +124,8 @@ interface ZoneView {
                 (fileDiscard)="zones.discardFile(file)"
                 (hunkDiscard)="zones.discardHunk(file, $event)"
                 (linePress)="
-                  dragging = true; zones.pressLine(view.zone, file, $event.at, $event.shift)
+                  dragging = true;
+                  zones.pressLine(view.zone, file, $event.at, $event.shift, $event.side)
                 "
                 (lineDrag)="dragging && zones.dragLine(view.zone, file, $event)"
               />
@@ -157,18 +154,9 @@ interface ZoneView {
       margin: 0;
       font-size: 13px;
     }
-    .icon-button {
+    .view-toggles {
       display: inline-flex;
-      align-items: center;
       gap: 4px;
-      border: 0;
-      background: transparent;
-      color: var(--muted);
-      font: 12px var(--font);
-      cursor: pointer;
-    }
-    .side {
-      transform: rotate(-90deg);
     }
     .zones {
       flex: 1;

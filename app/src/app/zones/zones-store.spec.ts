@@ -143,6 +143,17 @@ describe('ZonesStore', () => {
     expect(zones.lines()).toBeNull();
   });
 
+  it("keeps a split gutter drag in its file, on the anchor's side", () => {
+    const [a, b] = zones.changes()!.unstaged;
+    zones.pressLine('unstaged', a, { hunk: 0, line: 0 }, false, 'removed');
+
+    zones.dragLine('unstaged', b, { hunk: 0, line: 1 });
+    expect(zones.lines()?.path).toBe('a.txt');
+    zones.dragLine('unstaged', a, { hunk: 1, line: 1 });
+
+    expect([...zones.lines()!.lines].sort()).toEqual(['0:0', '1:0']);
+  });
+
   it('unstages a renamed file from both its paths', async () => {
     await zones.moveFile('staged', zones.changes()!.staged[0]);
 

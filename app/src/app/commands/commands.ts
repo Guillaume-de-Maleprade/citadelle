@@ -175,6 +175,9 @@ export interface HunkPick {
 /** How the zones sit in the changes pane (Rust: `citadelle_core::ZoneOrientation`). */
 export type ZoneOrientation = 'sideBySide' | 'stacked';
 
+/** How the diffs show a file's changes (see `GLOSSARY.md`; Rust: `citadelle_core::DiffView`). */
+export type DiffView = 'unified' | 'split';
+
 /** The command line on PATH (spec §28.3): the folder holding `citadelle.exe`. */
 export interface CommandLineState {
   folder: string;
@@ -189,6 +192,9 @@ export interface Layout {
   /** Divider positions by name, each the share before the divider (0 to 1). */
   dividers: Record<string, number>;
   zoneOrientation: ZoneOrientation;
+  diffView: DiffView;
+  /** Long diff lines wrap instead of scrolling sideways. */
+  wrapLines: boolean;
 }
 
 /**

@@ -16,6 +16,7 @@ import { TrustStore } from '../trust/trust-store';
 import { BranchTreeStore } from '../branch-tree/branch-tree-store';
 import { BranchSwitcherStore } from '../switchers/branch-switcher-store';
 import { UiCommands } from './ui-commands';
+import { LayoutStore } from '../layout-store';
 
 describe('keyboard routing', () => {
   let mock: MockCommands;
@@ -119,5 +120,31 @@ describe('keyboard routing', () => {
       greyed: null,
     });
     expect(entries.find((entry) => entry.id === 'switch-branch')?.shortcut).toBe('ctrl+shift+b');
+  });
+  it('lists Toggle diff view in the palette, unbound, and saves the new view', async () => {
+    const commands = TestBed.inject(UiCommands);
+    expect(commands.entries().find((entry) => entry.id === 'diff-view')).toMatchObject({
+      label: 'Toggle diff view',
+      shortcut: null,
+      greyed: null,
+    });
+
+    await commands.run('diff-view');
+
+    expect(TestBed.inject(LayoutStore).layout().diffView).toBe('unified');
+    expect(mock.layout.diffView).toBe('unified');
+  });
+
+  it('lists Toggle line wrap in the palette, unbound, and saves the new choice', async () => {
+    const commands = TestBed.inject(UiCommands);
+    expect(commands.entries().find((entry) => entry.id === 'wrap-lines')).toMatchObject({
+      label: 'Toggle line wrap',
+      shortcut: null,
+      greyed: null,
+    });
+
+    await commands.run('wrap-lines');
+
+    expect(mock.layout.wrapLines).toBe(true);
   });
 });
