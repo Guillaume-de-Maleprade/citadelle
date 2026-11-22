@@ -160,23 +160,24 @@ impl Snippets {
         name: &str,
         enabled: bool,
     ) -> Result<(), String> {
-        {
-            let mut inner = self.inner.lock().unwrap();
-            if !inner.names.iter().any(|known| known == name) {
-                return Err(format!("No snippet \"{name}\""));
-            }
-            inner.prefs = citadelle_core::update_snippet_prefs(&inner.state_path, |prefs| {
+        self.save_prefs(
+            app,
+            "Snippet choice",
+            |inner| {
+                if inner.names.iter().any(|known| known == name) {
+                    Ok(())
+                } else {
+                    Err(format!("No snippet \"{name}\""))
+                }
+            },
+            |prefs| {
                 if enabled {
                     prefs.enabled.insert(name.to_owned());
                 } else {
                     prefs.enabled.remove(name);
                 }
-            })
-            .map_err(|error| format!("Snippet choice not saved: {error}"))?;
-            inner.reload();
-        }
-        let _ = app.emit(CHANGED_EVENT, self.view());
-        Ok(())
+            },
+        )
     }
 
     /// Suspends or resumes all snippets, saves it and sends the frontend the
@@ -186,16 +187,12 @@ impl Snippets {
         app: &AppHandle<R>,
         suspended: bool,
     ) -> Result<(), String> {
-        {
-            let mut inner = self.inner.lock().unwrap();
-            inner.prefs = citadelle_core::update_snippet_prefs(&inner.state_path, |prefs| {
-                prefs.suspended = suspended;
-            })
-            .map_err(|error| format!("Snippet suspension not saved: {error}"))?;
-            inner.reload();
-        }
-        let _ = app.emit(CHANGED_EVENT, self.view());
-        Ok(())
+        self.save_prefs(
+            app,
+            "Snippet suspension",
+            |_| Ok(()),
+            |prefs| prefs.suspended = suspended,
+        )
     }
 
     /// Puts the snippets in the dragged order `names`, which must list every
@@ -206,16 +203,21 @@ impl Snippets {
         app: &AppHandle<R>,
         names: Vec<String>,
     ) -> Result<(), String> {
-        {
-            let mut inner = self.inner.lock().unwrap();
-            let mut given = names.clone();
-            given.sort();
-            let mut known = inner.names.clone();
-            known.sort();
-            if given != known {
-                return Err("The new order doesn't list the current snippets".to_owned());
-            }
-            inner.prefs = citadelle_core::update_snippet_prefs(&inner.state_path, |prefs| {
+        self.save_prefs(
+            app,
+            "Snippet order",
+            |inner| {
+                let mut given = names.clone();
+                given.sort();
+                let mut known = inner.names.clone();
+                known.sort();
+                if given == known {
+                    Ok(())
+                } else {
+                    Err("The new order doesn't list the current snippets".to_owned())
+                }
+            },
+            |prefs| {
                 // Missing files keep their entries, after the listed ones.
                 let missing = prefs
                     .order
@@ -224,23 +226,33 @@ impl Snippets {
                     .into_iter()
                     .filter(|name| !names.contains(name));
                 prefs.order = Some(names.iter().cloned().chain(missing).collect());
-            })
-            .map_err(|error| format!("Snippet order not saved: {error}"))?;
-            inner.reload();
-        }
-        let _ = app.emit(CHANGED_EVENT, self.view());
-        Ok(())
+            },
+        )
     }
 
     /// Returns to alphabetical order, saves it and sends the frontend the new
     /// view.
     pub fn reset_order<R: Runtime>(&self, app: &AppHandle<R>) -> Result<(), String> {
+        self.save_prefs(app, "Snippet order", |_| Ok(()), |prefs| prefs.order = None)
+    }
+
+    /// The shape of every explicit preference change: once `check` accepts
+    /// the current snippets, saves `change` (reporting a failure as "`what`
+    /// not saved"), rereads the snippets and sends the frontend the new view.
+    /// It saves in a bypassed session too: an explicit action is the user's
+    /// choice, and suspending from a recovery launch is the way out.
+    fn save_prefs<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        what: &str,
+        check: impl FnOnce(&Inner) -> Result<(), String>,
+        change: impl FnOnce(&mut SnippetPrefs),
+    ) -> Result<(), String> {
         {
             let mut inner = self.inner.lock().unwrap();
-            inner.prefs = citadelle_core::update_snippet_prefs(&inner.state_path, |prefs| {
-                prefs.order = None;
-            })
-            .map_err(|error| format!("Snippet order not saved: {error}"))?;
+            check(&inner)?;
+            inner.prefs = citadelle_core::update_snippet_prefs(&inner.state_path, change)
+                .map_err(|error| format!("{what} not saved: {error}"))?;
             inner.reload();
         }
         let _ = app.emit(CHANGED_EVENT, self.view());

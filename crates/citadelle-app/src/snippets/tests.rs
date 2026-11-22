@@ -813,6 +813,33 @@ fn the_startup_bypass_never_overwrites_the_suspension_and_works_alongside_it() {
 }
 
 #[test]
+fn launching_bypassed_writes_nothing_but_an_explicit_suspend_saves() {
+    let setup = Setup::new();
+    setup.write("a.css", "body { color: red; }");
+    let app = tauri::test::mock_app();
+    let snippets = setup.snippets(false);
+    snippets.load();
+    snippets.set_enabled(app.handle(), "a.css", true).unwrap();
+    snippets
+        .set_order(app.handle(), vec!["a.css".to_owned()])
+        .unwrap();
+    let saved = fs::read_to_string(setup.state()).unwrap();
+    // A newcomer in manual order would be remembered by an ordinary launch.
+    setup.write("b.css", "body { color: blue; }");
+
+    let live = Live::start(&setup, true);
+
+    assert_eq!(fs::read_to_string(setup.state()).unwrap(), saved);
+    // The way out of a recovery launch: suspend, then relaunch normally.
+    live.snippets
+        .set_suspended(live.app.handle(), true)
+        .unwrap();
+    let view = setup.snippets(false).load();
+    assert!(view.suspended);
+    assert!(view.applied.is_empty());
+}
+
+#[test]
 fn while_suspended_live_file_updates_apply_nothing() {
     let setup = Setup::new();
     setup.write("a.css", "body { color: red; }");
