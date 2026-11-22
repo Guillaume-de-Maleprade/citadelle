@@ -12,6 +12,7 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
   selector: 'app-branch-tree',
   imports: [Icon, Divider, NgTemplateOutlet],
   host: {
+    'data-ui': 'branch-tree',
     '[class.pinned]': 'tree.pinned()',
     '[class.operation]': '!!tree.branches.operation()',
     '[style.width.px]': 'tree.pinned() ? tree.width() : 44',
@@ -31,7 +32,7 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
       </button>
     </ng-template>
     @if (!tree.pinned()) {
-      <div class="rail">
+      <div class="rail" data-ui="branch-rail">
         <ng-container *ngTemplateOutlet="toggle" />
         @for (section of tree.tree(); track section.id) {
           <button
@@ -53,7 +54,7 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
       </div>
     }
     @if (tree.visible()) {
-      <section class="tree card" [class.overlay]="!tree.pinned()" [style.width.px]="tree.width()">
+      <section class="tree card" data-ui="branch-panel" [class.overlay]="!tree.pinned()" [style.width.px]="tree.width()">
         <header>
           <ng-container *ngTemplateOutlet="toggle" />
           <h2>Branches</h2>
@@ -84,6 +85,9 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
               [id]="'branch-tree-row-' + i"
               [attr.data-node]="row.node.id"
               class="row"
+              data-ui="branch-row"
+              [attr.data-ui-selected]="row.node.id === tree.selected() ? '' : null"
+              [attr.data-ui-current]="row.node.ref?.current ? '' : null"
               [class.focused]="row.node.id === tree.active()"
               [class.selected]="row.node.id === tree.selected()"
               [class.current]="row.node.ref?.current"

@@ -11,7 +11,7 @@ import { bannerStatus, conflictStatus, continueLabel } from './operation-text';
   host: { '(document:keydown.escape)': 'store.disarm()' },
   template: `
     @if (store.operation(); as op) {
-      <section class="banner" aria-label="Operation in progress">
+      <section class="banner" data-ui="operation-banner" aria-label="Operation in progress">
         <app-icon [name]="op.kind === 'rebase' ? 'rebase' : 'merge'" />
         <span class="status" role="status">
           @for (segment of status(); track $index) {

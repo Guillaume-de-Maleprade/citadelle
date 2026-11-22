@@ -35,6 +35,7 @@ const LOAD_MORE_MARGIN = 600;
 @Component({
   selector: 'app-history-list',
   host: {
+    'data-ui': 'history',
     tabindex: '0',
     role: 'listbox',
     'aria-label': 'History',
@@ -53,6 +54,8 @@ const LOAD_MORE_MARGIN = 600;
     <div
       class="row working"
       role="option"
+      data-ui="history-row"
+      [attr.data-ui-selected]="isSelected(selection(), WORKING_DIR) ? '' : null"
       [attr.data-row]="WORKING_DIR"
       [attr.aria-selected]="isSelected(selection(), WORKING_DIR)"
       [class.selected]="isSelected(selection(), WORKING_DIR)"
@@ -67,6 +70,8 @@ const LOAD_MORE_MARGIN = 600;
       <div
         class="row"
         role="option"
+        data-ui="history-row"
+        [attr.data-ui-selected]="isSelected(selection(), row) ? '' : null"
         [attr.data-row]="row"
         [attr.data-sha]="commit.sha"
         [attr.aria-selected]="isSelected(selection(), row)"

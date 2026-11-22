@@ -8,6 +8,7 @@ import { Component, ElementRef, inject, input, output } from '@angular/core';
 @Component({
   selector: 'app-divider',
   host: {
+    'data-ui': 'divider',
     role: 'separator',
     '[attr.aria-orientation]': "axis() === 'x' ? 'vertical' : 'horizontal'",
     '[class.y]': "axis() === 'y'",

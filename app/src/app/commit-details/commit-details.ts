@@ -22,13 +22,15 @@ import { Tooltip } from '../tooltip/tooltip';
 @Component({
   selector: 'app-commit-details',
   imports: [ActionFace, DiffViewToggle, FileDiffCard, Icon, Tooltip, WrapToggle],
-  host: { tabindex: '-1', 'aria-label': 'Commit details' },
+  host: { 'data-ui': 'commit-details', tabindex: '-1', 'aria-label': 'Commit details' },
   template: `
     @if (details(); as commit) {
       <nav class="actions" aria-label="Commit actions">
         @for (action of actions(); track action.id) {
           <button
             type="button"
+            data-ui="action"
+            [attr.data-ui-greyed]="runs.reason(action) !== null ? '' : null"
             [class.greyed]="runs.reason(action) !== null"
             [attr.aria-disabled]="runs.reason(action) !== null"
             [attr.aria-label]="action.layout === 'icon-only' ? action.label : null"

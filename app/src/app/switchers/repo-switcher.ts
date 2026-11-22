@@ -16,7 +16,7 @@ export function folderName(path: string): string {
 @Component({
   selector: 'app-repo-switcher',
   imports: [Icon],
-  host: { '(document:pointerdown)': 'onPointerDown($event)' },
+  host: { 'data-ui': 'repo-switcher', '(document:pointerdown)': 'onPointerDown($event)' },
   template: `
     <button
       class="trigger"

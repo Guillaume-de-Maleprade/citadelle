@@ -12,7 +12,7 @@ import { RunLogEntry, RunStore, outcomeText } from './run-store';
   selector: 'app-run-log',
   imports: [Icon],
   template: `
-    <section class="drawer" role="dialog" aria-label="Run log">
+    <section class="drawer" data-ui="run-log" role="dialog" aria-label="Run log">
       <header>
         <h2>Run log</h2>
         <button type="button" aria-label="Close the Run log" (click)="runs.closeLog()">

@@ -16,7 +16,7 @@ import { TooltipStore } from './tooltip-store';
   },
   template: `
     @if (store.shown(); as shown) {
-      <div class="tip" role="tooltip" [style.left.px]="at().x" [style.top.px]="at().y">
+      <div class="tip" data-ui="tooltip" role="tooltip" [style.left.px]="at().x" [style.top.px]="at().y">
         @for (line of shown.lines; track $index) {
           @if (line.startsWith('Runs: ')) {
             <div class="runs"><span class="key">Runs</span><code>{{ line.slice(6) }}</code></div>
