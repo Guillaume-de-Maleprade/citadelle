@@ -5,6 +5,8 @@
 //! before it reaches the window. The frontend gets a `SnippetsView` and
 //! applies its `applied` list as `<style>` elements after the built-in
 //! styles. Repos never supply snippets: nothing here depends on the open repo.
+//! The folder is watched on its own, like the user file (`config`), so edits
+//! apply live whatever the repo refreshes do.
 
 pub mod policy;
 
@@ -17,10 +19,12 @@ use std::thread;
 use std::time::Duration;
 
 use citadelle_core::SnippetPrefs;
+use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
+use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Runtime};
 
-use crate::config::FileError;
+use crate::config::{DEBOUNCE, FileError};
 
 /// The frontend listens for this event: the snippets changed.
 pub const CHANGED_EVENT: &str = "snippets-changed";
@@ -78,6 +82,8 @@ struct Inner {
 #[derive(Clone)]
 pub struct Snippets {
     inner: Arc<Mutex<Inner>>,
+    /// Keeps the folder watch alive.
+    watcher: Arc<Mutex<Option<Debouncer<RecommendedWatcher>>>>,
 }
 
 impl Snippets {
@@ -94,6 +100,7 @@ impl Snippets {
                 loaded: BTreeMap::new(),
                 errors: BTreeMap::new(),
             })),
+            watcher: Arc::default(),
         }
     }
 
@@ -109,6 +116,32 @@ impl Snippets {
         inner.reload();
         drop(inner);
         self.view()
+    }
+
+    /// Loads the snippets and starts watching their folder, creating it so
+    /// the first file is seen: each debounced burst of changes rediscovers
+    /// and rereads the snippets and sends the frontend the new view. A save
+    /// that replaces the file lands in one burst, so only a file still gone
+    /// once the burst settles counts as deleted.
+    pub fn start<R: Runtime>(&self, app: &AppHandle<R>) -> SnippetsView {
+        let folder = self.folder();
+        let _ = fs::create_dir_all(&folder);
+        let snippets = self.clone();
+        let app = app.clone();
+        let debouncer = new_debouncer(DEBOUNCE, move |_: DebounceEventResult| {
+            // Any change, overflow or watch error: reread everything.
+            snippets.inner.lock().unwrap().reload();
+            let _ = app.emit(CHANGED_EVENT, snippets.view());
+        });
+        let watcher = debouncer.ok().and_then(|mut debouncer| {
+            debouncer
+                .watcher()
+                .watch(&folder, RecursiveMode::NonRecursive)
+                .ok()?;
+            Some(debouncer)
+        });
+        *self.watcher.lock().unwrap() = watcher;
+        self.load()
     }
 
     /// Enables or disables snippet `name`, saves the choice and sends the
