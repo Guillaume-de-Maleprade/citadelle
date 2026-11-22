@@ -254,11 +254,15 @@ async fn open_config_file(
 }
 
 /// Discovers the CSS snippets and loads the enabled ones, for the window to
-/// apply (an empty `applied` list under the startup bypass).
+/// apply (an empty `applied` list under the startup bypass), and watches
+/// their folder: later changes come as `snippets-changed`.
 #[tauri::command]
-async fn load_snippets(snippets: State<'_, Snippets>) -> Result<SnippetsView, String> {
+async fn load_snippets(
+    app: AppHandle,
+    snippets: State<'_, Snippets>,
+) -> Result<SnippetsView, String> {
     let snippets = snippets.inner().clone();
-    blocking(move || Ok(snippets.load())).await
+    blocking(move || Ok(snippets.start(&app))).await
 }
 
 /// Enables or disables a snippet; the new view comes back as `snippets-changed`.

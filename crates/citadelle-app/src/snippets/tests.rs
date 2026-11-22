@@ -277,6 +277,237 @@ fn choices_follow_filenames_and_keep_unrelated_app_state() {
     assert!(state.contains("C:/repo"));
 }
 
+/// A started `Snippets` whose change events arrive on `changed`.
+struct Live {
+    app: tauri::App<tauri::test::MockRuntime>,
+    snippets: Snippets,
+    changed: std::sync::mpsc::Receiver<()>,
+}
+
+impl Live {
+    fn start(setup: &Setup, bypassed: bool) -> Self {
+        let app = tauri::test::mock_app();
+        let (sent, changed) = std::sync::mpsc::channel();
+        app.listen_any(CHANGED_EVENT, move |_| {
+            let _ = sent.send(());
+        });
+        let snippets = setup.snippets(bypassed);
+        snippets.start(app.handle());
+        Self {
+            app,
+            snippets,
+            changed,
+        }
+    }
+
+    fn enable(&self, name: &str) {
+        self.snippets
+            .set_enabled(self.app.handle(), name, true)
+            .unwrap();
+    }
+
+    /// Waits until `done` holds for the current view, through change events,
+    /// for at most 5 seconds.
+    fn wait_for(&self, what: &str, done: impl Fn(&SnippetsView) -> bool) {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !done(&self.snippets.view()) {
+            let left = end.saturating_duration_since(std::time::Instant::now());
+            if self.changed.recv_timeout(left).is_err() {
+                panic!("timed out waiting for {what}: {:?}", self.snippets.view());
+            }
+        }
+    }
+}
+
+fn css_of<'a>(view: &'a SnippetsView, name: &str) -> Option<&'a str> {
+    view.applied
+        .iter()
+        .find(|snippet| snippet.name == name)
+        .map(|snippet| snippet.css.as_str())
+}
+
+#[test]
+fn saved_edits_apply_live_including_replace_saves_and_resource_prevention() {
+    let setup = Setup::new();
+    setup.write("a.css", "body { color: red; }");
+    setup.write("b.css", "body { margin: 1px; }");
+    let live = Live::start(&setup, false);
+    live.enable("a.css");
+    live.enable("b.css");
+
+    setup.write("a.css", "body { color: green; }");
+    live.wait_for("the edit", |view| {
+        css_of(view, "a.css") == Some("body { color: green; }")
+    });
+
+    // An editor's replace save: write a temporary file, then move it over.
+    fs::write(setup.folder().join("a.css.tmp"), "body { color: blue; }").unwrap();
+    fs::rename(
+        setup.folder().join("a.css.tmp"),
+        setup.folder().join("a.css"),
+    )
+    .unwrap();
+    live.wait_for("the replace save", |view| {
+        css_of(view, "a.css") == Some("body { color: blue; }")
+    });
+
+    setup.write(
+        "a.css",
+        "body { color: teal; background: url(https://example.com/x.png); }\n.broken { color: ; }",
+    );
+    live.wait_for("the filtered edit", |view| {
+        css_of(view, "a.css").is_some_and(|css| css.contains("teal"))
+    });
+    let view = live.snippets.view();
+    let css = css_of(&view, "a.css").unwrap();
+    assert!(
+        !css.contains("url") && !css.contains("example.com"),
+        "{css}"
+    );
+    assert_eq!(applied(&view), ["a.css", "b.css"]);
+    assert_eq!(css_of(&view, "b.css"), Some("body { margin: 1px; }"));
+    assert!(view.errors.is_empty());
+}
+
+#[test]
+fn new_files_appear_disabled_and_deleting_a_file_removes_its_styling_and_entry() {
+    let setup = Setup::new();
+    setup.write("a.css", "body { color: red; }");
+    let live = Live::start(&setup, false);
+    live.enable("a.css");
+
+    setup.write("new.css", "body { color: blue; }");
+    live.wait_for("the new file", |view| {
+        listed(view) == [("a.css", true), ("new.css", false)]
+    });
+    assert_eq!(applied(&live.snippets.view()), ["a.css"]);
+
+    // Editing a disabled file never applies it.
+    setup.write("new.css", "body { color: green; }");
+    setup.write("a.css", "body { color: teal; }");
+    live.wait_for("the later edit", |view| {
+        css_of(view, "a.css") == Some("body { color: teal; }")
+    });
+    assert_eq!(applied(&live.snippets.view()), ["a.css"]);
+
+    fs::remove_file(setup.folder().join("a.css")).unwrap();
+    live.wait_for("the deletion", |view| listed(view) == [("new.css", false)]);
+    assert!(live.snippets.view().applied.is_empty());
+}
+
+#[test]
+fn renaming_makes_a_new_disabled_snippet_and_the_old_name_regains_its_choice_on_return() {
+    let setup = Setup::new();
+    setup.write("old.css", "body { color: red; }");
+    let live = Live::start(&setup, false);
+    live.enable("old.css");
+
+    fs::rename(
+        setup.folder().join("old.css"),
+        setup.folder().join("new.css"),
+    )
+    .unwrap();
+    live.wait_for("the rename", |view| listed(view) == [("new.css", false)]);
+    assert!(live.snippets.view().applied.is_empty());
+
+    fs::rename(
+        setup.folder().join("new.css"),
+        setup.folder().join("old.css"),
+    )
+    .unwrap();
+    live.wait_for("the return", |view| listed(view) == [("old.css", true)]);
+    assert_eq!(
+        css_of(&live.snippets.view(), "old.css"),
+        Some("body { color: red; }")
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn an_unreadable_edit_keeps_the_last_version_until_the_file_is_corrected() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let setup = Setup::new();
+    setup.write("a.css", "body { color: red; }");
+    setup.write("b.css", "body { margin: 1px; }");
+    setup.write("c.css", "body { padding: 1px; }");
+    let live = Live::start(&setup, false);
+    live.enable("a.css");
+    live.enable("b.css");
+    let lock = |name: &str| {
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(setup.folder().join(name))
+            .unwrap()
+    };
+
+    let held = lock("a.css");
+    // A newly unreadable snippet with no previous version adds nothing.
+    let held_c = lock("c.css");
+    live.enable("c.css");
+    setup.write("b.css", "body { margin: 2px; }");
+    live.wait_for("the read error", |view| {
+        css_of(view, "b.css") == Some("body { margin: 2px; }")
+            && view
+                .errors
+                .iter()
+                .any(|error| error.file.ends_with("a.css"))
+    });
+    let view = live.snippets.view();
+    assert_eq!(applied(&view), ["a.css", "b.css"]);
+    assert_eq!(css_of(&view, "a.css"), Some("body { color: red; }"));
+    assert_eq!(view.errors.len(), 2);
+    assert!(view.errors[0].message.contains("a.css"));
+    assert!(view.errors[1].file.ends_with("c.css"));
+
+    drop(held);
+    drop(held_c);
+    setup.write("a.css", "body { color: green; }");
+    live.wait_for("the recovery", |view| {
+        css_of(view, "a.css") == Some("body { color: green; }") && view.errors.is_empty()
+    });
+    assert_eq!(applied(&live.snippets.view()), ["a.css", "b.css", "c.css"]);
+
+    // A deleted file never keeps its stale CSS.
+    let held = lock("a.css");
+    setup.write("b.css", "body { margin: 3px; }");
+    live.wait_for("the second read error", |view| !view.errors.is_empty());
+    drop(held);
+    fs::remove_file(setup.folder().join("a.css")).unwrap();
+    live.wait_for("the deletion", |view| {
+        css_of(view, "a.css").is_none() && view.errors.is_empty()
+    });
+    assert_eq!(applied(&live.snippets.view()), ["b.css", "c.css"]);
+}
+
+#[test]
+fn a_bypassed_session_lists_file_changes_but_never_applies_them() {
+    let setup = Setup::new();
+    setup.write("a.css", "body { color: red; }");
+    let app = tauri::test::mock_app();
+    let snippets = setup.snippets(false);
+    snippets.load();
+    snippets.set_enabled(app.handle(), "a.css", true).unwrap();
+    let live = Live::start(&setup, true);
+
+    setup.write("a.css", "body { color: green; }");
+    setup.write("b.css", "body { color: blue; }");
+    live.wait_for("the new file", |view| {
+        listed(view) == [("a.css", true), ("b.css", false)]
+    });
+    assert!(live.snippets.view().applied.is_empty());
+}
+
+#[test]
+fn starting_creates_a_missing_snippets_folder_and_watches_it() {
+    let setup = Setup::new();
+    fs::remove_dir(setup.folder()).unwrap();
+    let live = Live::start(&setup, false);
+
+    setup.write("a.css", "body { color: red; }");
+    live.wait_for("the first file", |view| listed(view) == [("a.css", false)]);
+}
+
 fn names(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
@@ -441,4 +672,27 @@ fn ordering_keeps_unrelated_app_state_and_a_bypassed_launch_changes_nothing() {
     assert!(state.contains("C:/repo"));
     assert!(state.contains("a.css"));
     assert_eq!(applied(&setup.snippets(false).load()), ["a.css"]);
+}
+
+#[test]
+fn a_file_appearing_while_running_appends_in_manual_order_and_sorts_in_alphabetical() {
+    let setup = Setup::new();
+    setup.write("b.css", "a {}");
+    setup.write("d.css", "a {}");
+    let live = Live::start(&setup, false);
+    live.snippets
+        .set_order(live.app.handle(), names(&["d.css", "b.css"]))
+        .unwrap();
+
+    setup.write("a.css", "a {}");
+    live.wait_for("the new file", |view| {
+        order(view) == ["d.css", "b.css", "a.css"]
+    });
+    assert!(!live.snippets.view().snippets[2].enabled);
+
+    live.snippets.reset_order(live.app.handle()).unwrap();
+    setup.write("c.css", "a {}");
+    live.wait_for("the next file", |view| {
+        order(view) == ["a.css", "b.css", "c.css", "d.css"]
+    });
 }

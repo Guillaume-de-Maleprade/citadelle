@@ -227,6 +227,34 @@ describe('SettingsDialogStore', () => {
       expect(store.snippets.snippets().map((snippet) => snippet.name)).toEqual(['a.css', 'b.css']);
       TestBed.resetTestingModule();
     });
+
+    it('updates the list and errors from file changes while repo refreshes are held', async () => {
+      const mock = new MockCommands();
+      mock.snippets = snippetsView({ snippets: [{ name: 'a.css', enabled: true }] });
+      TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
+      await TestBed.inject(SnippetsStore).start();
+      const store = TestBed.inject(SettingsDialogStore);
+      TestBed.inject(UiCommandHooks).dialog.set('settings');
+      TestBed.tick();
+      const error = { file: 'C:/Citadelle/snippets/a.css', message: 'Could not read a.css' };
+
+      mock.emitSnippets(
+        snippetsView({
+          snippets: [
+            { name: 'a.css', enabled: true },
+            { name: 'b.css', enabled: false },
+          ],
+          errors: [error],
+        }),
+      );
+
+      expect(store.snippets.snippets()).toEqual([
+        { name: 'a.css', enabled: true },
+        { name: 'b.css', enabled: false },
+      ]);
+      expect(store.snippets.errors()).toEqual([error]);
+      TestBed.resetTestingModule();
+    });
   });
 
   it('opens a blank editor from New action', () => {
