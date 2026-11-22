@@ -241,7 +241,7 @@ describe('customization surface', () => {
 
   it('applies snippets through the supported names without changing the theme or actions', async () => {
     await start(`
-      :root, :root[data-theme] { --accent: rgb(1, 2, 3); }
+      :root { --accent: rgb(1, 2, 3); }
       :root[data-theme='light'] { --accent: rgb(4, 5, 6); }
       [data-ui~="branch-tree"] { display: none; }
       [data-ui~="history-row"][data-ui-selected] { font-weight: 700; }

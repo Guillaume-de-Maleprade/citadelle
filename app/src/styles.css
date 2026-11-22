@@ -1,4 +1,6 @@
-/* The Crest look (spec §13). ThemeStore sets <html data-theme>. */
+/* The Crest look (spec §13). ThemeStore sets <html data-theme>.
+   The tokens sit under :where() so a CSS snippet's plain :root rule
+   overrides them in both modes (docs/css-surface.md). */
 :root,
 ::backdrop {
   --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
@@ -11,8 +13,7 @@
   --backdrop: rgb(0 0 0 / 0.35); /* behind a modal dialog */
 }
 
-:root,
-:root[data-theme='dark'] {
+:where(:root, :root[data-theme='dark']) {
   --bg: #100e22;
   --panel: #1a1834;
   --panel2: #221f40;
@@ -35,7 +36,7 @@
   color-scheme: dark;
 }
 
-:root[data-theme='light'] {
+:where(:root[data-theme='light']) {
   --bg: #ecebf4;
   --panel: #ffffff;
   --panel2: #f2f0f8;

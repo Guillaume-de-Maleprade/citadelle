@@ -42,7 +42,7 @@ Set per mode (`:root[data-theme='dark']`, `:root[data-theme='light']`):
 | `--sel` | picked diff lines |
 | `--shadow`, `--shadow-card` | floating overlays, cards |
 
-A snippet's `:root { … }` rule overrides both modes' values only when it is at least as specific as the built-in one; to override one mode, use the mode selector, and to override both, use `:root, :root[data-theme] { … }`.
+Snippets load after the built-in styles and the per-mode built-in values sit under `:where()` (no specificity), so a snippet's plain `:root { … }` overrides them in both modes, and `:root[data-theme='light'] { … }` or `:root[data-theme='dark'] { … }` overrides one mode, winning over the snippet's own `:root` rule.
 
 ## Parts
 
@@ -100,8 +100,7 @@ Each one is a complete snippet file.
 Colours for both modes, then one mode only:
 
 ```css
-:root,
-:root[data-theme] {
+:root {
   --accent: #4cc2ff;
   --radius: 2px;
 }
