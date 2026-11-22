@@ -246,6 +246,37 @@ fn the_policy_names_each_ignored_construct_with_its_position() {
     assert_eq!(filtered.ignored[2].column, 29);
 }
 
+/// What browsers skip at the top of a stylesheet, or take as a malformed
+/// rule, never hides an import from the policy.
+#[test]
+fn an_import_behind_cdo_cdc_or_a_stray_token_is_still_ignored() {
+    let css = concat!(
+        "<!-- @import \"https://example.com/a.css\";\n",
+        "--> <!-- /* c */ @import url(https://example.com/b.css);\n",
+        "} @import 'c.css';\n",
+        "<!-- body { color: red; } -->\n",
+    );
+
+    let filtered = policy::filter_resources(css);
+
+    assert!(!filtered.css.contains("import"), "{}", filtered.css);
+    assert!(!filtered.css.contains("example.com"), "{}", filtered.css);
+    assert!(
+        filtered.css.contains("body { color: red; }"),
+        "{}",
+        filtered.css
+    );
+    let ignored: Vec<(u32, u32, &str)> = filtered
+        .ignored
+        .iter()
+        .map(|ignored| (ignored.line, ignored.column, ignored.construct.as_str()))
+        .collect();
+    assert_eq!(
+        ignored,
+        [(1, 6, "@import"), (2, 18, "@import"), (3, 1, "@import")]
+    );
+}
+
 #[test]
 fn choices_follow_filenames_and_keep_unrelated_app_state() {
     let setup = Setup::new();

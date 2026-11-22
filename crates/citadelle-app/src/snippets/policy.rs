@@ -3,7 +3,8 @@
 //! reaches the window, while the rest of its CSS applies as written.
 //!
 //! The CSS goes through `cssparser`'s tokenizer, item by item: a statement
-//! or declaration that imports or names a resource (`url()`, `src()`,
+//! or declaration that holds an `@import` (wherever it sits in the item) or
+//! names a resource (`url()`, `src()`,
 //! `image-set()`, ...) is left out, anywhere it nests. Escapes are decoded
 //! before the check, and custom properties are checked like any other
 //! declaration, so `var()` can't bring a resource back in. Everything else
@@ -77,11 +78,21 @@ fn filter_items(input: &mut Parser, out: &mut Filtered) {
                 break End::Eof;
             };
             let token = token.clone();
-            if first.is_none() && !matches!(token, Token::WhiteSpace(_) | Token::Comment(_)) {
+            // Browsers skip CDO and CDC at the top of a stylesheet, so they
+            // can't hide the statement that follows.
+            let skipped = matches!(
+                token,
+                Token::WhiteSpace(_) | Token::Comment(_) | Token::CDO | Token::CDC
+            );
+            if first.is_none() && !skipped {
                 first = Some(location);
-                if matches!(&token, Token::AtKeyword(name) if name.eq_ignore_ascii_case("import")) {
-                    found = Some("@import".to_owned());
-                }
+            }
+            // Anywhere in the item, not only first: whatever a browser makes
+            // of what precedes it, an import never reaches the window.
+            if found.is_none()
+                && matches!(&token, Token::AtKeyword(name) if name.eq_ignore_ascii_case("import"))
+            {
+                found = Some("@import".to_owned());
             }
             match token {
                 Token::Semicolon => break End::Semicolon,

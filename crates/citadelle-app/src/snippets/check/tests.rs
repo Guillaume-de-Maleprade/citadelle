@@ -158,3 +158,18 @@ fn check_reports_an_unclosed_block_and_stray_brackets() {
         ]
     );
 }
+
+#[test]
+fn check_reports_an_import_hidden_behind_cdo_as_ignored() {
+    let setup = Setup::new();
+    setup.write(
+        "cdo.css",
+        "<!-- @import \"https://example.com/x.css\";\na { color: red; }\n",
+    );
+    let snippets = setup.snippets(&["cdo.css"]);
+
+    let checks = snippets.check();
+
+    assert_eq!(summary(&checks)[0].1, ["ignored 1:6"]);
+    assert!(checks[0].diagnostics[0].message.contains("@import"));
+}
