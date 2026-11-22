@@ -390,6 +390,8 @@ export interface SnippetsView {
   applied: AppliedSnippet[];
   /** Started with the snippet bypass: no snippet styling this session. */
   bypassed: boolean;
+  /** The list is in a dragged order rather than alphabetical order. */
+  manualOrder: boolean;
   /** One per enabled snippet that fails to read. */
   errors: ConfigFileError[];
 }
@@ -623,6 +625,10 @@ export abstract class Commands {
   abstract onSnippetsChanged(listener: (view: SnippetsView) => void): Promise<() => void>;
   /** Saves a snippet's activation; the change comes back through `onSnippetsChanged`. */
   abstract setSnippetEnabled(name: string, enabled: boolean): Promise<void>;
+  /** Saves a dragged order listing every snippet once; the change comes back through `onSnippetsChanged`. */
+  abstract setSnippetOrder(names: string[]): Promise<void>;
+  /** Returns the snippets to alphabetical order; the change comes back through `onSnippetsChanged`. */
+  abstract resetSnippetOrder(): Promise<void>;
   /** Opens the snippets folder in the file manager. */
   abstract openSnippetsFolder(): Promise<void>;
   /** The Command line section of Settings (spec §28.3). */
