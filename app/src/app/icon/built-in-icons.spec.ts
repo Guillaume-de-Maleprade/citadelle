@@ -1,4 +1,4 @@
-import { ICON_NAMES, iconSvg, iconsMatching, isIconName } from './icon-set';
+import { ICON_NAMES, iconSvg, iconsMatching, isIconName } from './built-in-icons';
 
 // The starting list from spec §13.4: the names `icon =` accepts.
 const SPEC_NAMES = [
@@ -9,7 +9,7 @@ const SPEC_NAMES = [
   'checkout', 'cherry-pick', 'reset', 'trash', 'unstash', 'diff-unified', 'diff-split', 'wrap',
 ];
 
-describe('icon set', () => {
+describe('built-in icons', () => {
   it('has exactly the 40 icons the spec names', () => {
     expect([...ICON_NAMES].sort()).toEqual([...SPEC_NAMES].sort());
   });

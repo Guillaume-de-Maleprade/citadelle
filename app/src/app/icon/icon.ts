@@ -2,7 +2,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
 import { iconMarkup } from './icon-pack';
-import { iconSvg } from './icon-set';
+import { iconSvg } from './built-in-icons';
 
 /**
  * One icon (spec §13.4): `<app-icon name="push" />` from the client's own

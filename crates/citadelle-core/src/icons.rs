@@ -4,7 +4,7 @@
 //! from `assets/icon-packs/`.
 
 /// The client's own icons: the bare names `icon =` accepts. Keep in sync with
-/// `app/src/app/icon/icon-set.ts`.
+/// `app/src/app/icon/built-in-icons.ts`.
 pub(crate) const BUILT_IN: &[&str] = &[
     "fetch",
     "pull",

@@ -1,6 +1,6 @@
 import type { Action } from '../commands/commands';
 import { isPackName, splitIcon } from './icon-pack';
-import { isIconName } from './icon-set';
+import { isIconName } from './built-in-icons';
 
 /**
  * The icon an action shows (spec §13.4): its own, a bare name or

@@ -21,7 +21,7 @@ import {
   packIconsMatching,
   splitIcon,
 } from '../icon/icon-pack';
-import { iconsMatching } from '../icon/icon-set';
+import { iconsMatching } from '../icon/built-in-icons';
 import { placeBelow } from '../tooltip/place';
 import { Tooltip } from '../tooltip/tooltip';
 import { ActionEditorStore } from './action-editor-store';

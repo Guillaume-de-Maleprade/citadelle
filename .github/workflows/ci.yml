@@ -43,6 +43,10 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
+      # Code identifiers must not use the terms GLOSSARY.md says to avoid.
+      - name: Glossary terms
+        run: node scripts/check-glossary.mjs
+
       - name: Install frontend dependencies
         working-directory: app
         run: npm ci
