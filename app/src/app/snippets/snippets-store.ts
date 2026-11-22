@@ -1,6 +1,6 @@
 import { DOCUMENT, DestroyRef, Service, computed, inject, signal } from '@angular/core';
 
-import { Commands, ConfigFileError, SnippetsView } from '../commands/commands';
+import { Commands, ConfigFileError, SnippetCheck, SnippetsView } from '../commands/commands';
 
 /** The attribute naming the snippet a `<style>` element holds. */
 const SNIPPET_ATTRIBUTE = 'data-snippet';
@@ -28,6 +28,9 @@ export class SnippetsStore {
   /** The list is in a dragged order; Reset order goes back to alphabetical. */
   readonly manualOrder = computed(() => this.view()?.manualOrder ?? false);
   readonly errors = computed<ConfigFileError[]>(() => this.view()?.errors ?? []);
+  /** The last Check enabled snippets, by file; `null` before one, or after one failed. */
+  readonly checks = signal<SnippetCheck[] | null>(null);
+  readonly checking = signal(false);
 
   constructor() {
     // Styles added later (a component's on first render) would otherwise
@@ -85,6 +88,20 @@ export class SnippetsStore {
       this.saveError.set(null);
     } catch (message) {
       this.saveError.set(String(message));
+    }
+  }
+
+  /** Check enabled snippets: replaces the shown diagnostics; changes nothing else. */
+  async check(): Promise<void> {
+    this.checking.set(true);
+    try {
+      this.checks.set(await this.commands.checkSnippets());
+      this.saveError.set(null);
+    } catch (message) {
+      this.checks.set(null);
+      this.saveError.set(String(message));
+    } finally {
+      this.checking.set(false);
     }
   }
 

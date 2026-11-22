@@ -8,7 +8,10 @@
 //! The folder is watched on its own, like the user file (`config`), so edits
 //! apply live whatever the repo refreshes do.
 
+mod check;
 pub mod policy;
+
+pub use check::SnippetCheck;
 
 use std::collections::BTreeMap;
 use std::fs;

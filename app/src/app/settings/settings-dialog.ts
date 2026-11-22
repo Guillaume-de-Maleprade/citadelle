@@ -182,7 +182,40 @@ import { SettingsDialogStore } from './settings-dialog-store';
                     <app-icon name="undo" /> Reset to alphabetical order
                   </button>
                 }
+                <button
+                  type="button"
+                  [disabled]="store.snippets.checking()"
+                  (click)="store.snippets.check()"
+                >
+                  Check enabled snippets
+                </button>
               </div>
+              @if (store.snippets.checks(); as checks) {
+                <div class="snippet-checks" aria-label="Snippet check results">
+                  @for (check of checks; track check.name) {
+                    <section class="snippet-check">
+                      <h4 [title]="check.file">{{ check.name }}</h4>
+                      <ul>
+                        @for (diagnostic of check.diagnostics; track $index) {
+                          <li [class]="'diagnostic ' + diagnostic.kind">
+                            <span class="kind">{{ diagnosticKinds[diagnostic.kind] }}</span>
+                            @if (diagnostic.line !== null) {
+                              <span class="position">
+                                {{ diagnostic.line }}:{{ diagnostic.column }}
+                              </span>
+                            }
+                            <span>{{ diagnostic.message }}</span>
+                          </li>
+                        } @empty {
+                          <li class="muted">No problems found</li>
+                        }
+                      </ul>
+                    </section>
+                  } @empty {
+                    <p class="muted">No enabled snippets to check</p>
+                  }
+                </div>
+              }
               @for (error of store.snippets.errors(); track error.file) {
                 <p class="error" role="alert">{{ error.message }}</p>
               }
@@ -245,6 +278,12 @@ import { SettingsDialogStore } from './settings-dialog-store';
 })
 export class SettingsDialog {
   protected readonly store = inject(SettingsDialogStore);
+  /** How Check enabled snippets labels each kind of diagnostic. */
+  protected readonly diagnosticKinds = {
+    read: 'Read error',
+    syntax: 'Syntax',
+    ignored: 'Ignored',
+  } as const;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /** The snippet row being dragged, and the row it would drop on. */
   protected readonly dragFrom = signal<number | null>(null);
