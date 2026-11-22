@@ -94,6 +94,14 @@ _Avoid_: Global config, settings file
 A personal stylesheet for customizing Citadelle's appearance, enabled or disabled independently of other snippets in Settings.
 _Avoid_: User stylesheet, user file (that holds actions and settings), repo theme
 
+**Snippet suspension**:
+A saved switch in Settings that removes all CSS snippet styling until resumed, across restarts, while each snippet keeps its own enabled choice and its place in the order.
+_Avoid_: Disable all (that would change each snippet's choice), safe mode
+
+**Startup bypass**:
+Starting Citadelle with `--no-snippets`, so that session applies no CSS snippet and the launch saves nothing; the recovery path when a snippet hides the controls needed to suspend it.
+_Avoid_: Safe mode, snippet suspension (that one is saved)
+
 **Repo file**:
 The config file committed at the root of a repo; holds actions shared by everyone who clones it.
 _Avoid_: Project config, local config

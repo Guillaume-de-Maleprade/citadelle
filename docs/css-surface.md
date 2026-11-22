@@ -11,6 +11,14 @@ The names a [CSS snippet](../GLOSSARY.md) can rely on, following [ADR 0003](adr/
 - **Theme choice stays the app's.** Snippets style each mode through `:root[data-theme='dark']` and `:root[data-theme='light']`; they never change which mode is saved. CSS can hide or move a control but doesn't change what an action does.
 - **Resources:** `@import`, `url(...)`, `image-set(...)` and similar resource loads are ignored in this first delivery (the rest of the snippet still applies). Installed fonts are available by family name.
 
+## When a snippet breaks the window
+
+- **Suspend all snippets** in Settings removes every snippet's styling and stays saved across restarts; each snippet keeps its own choice and the order, and resuming brings them back.
+- **Start with `--no-snippets`** when a snippet hides the controls you'd need: that session applies no snippet and the launch itself saves nothing. Changes you make in Settings during that session (toggling, reordering, resetting the order, suspending) are saved as usual, so suspending all snippets there is the way to keep them off for the next ordinary launch.
+- `--no-snippets` counts only for the launch that starts Citadelle. A second launch while Citadelle already runs hands its repo path to the running window and ignores the option: quit Citadelle first.
+
+The release smoke for snippets is in [snippets-integration.md](agents/snippets-integration.md).
+
 ## Appearance variables
 
 Set on `:root`. Shared by both modes:
