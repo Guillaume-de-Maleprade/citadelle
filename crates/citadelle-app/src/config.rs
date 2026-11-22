@@ -26,7 +26,7 @@ const USER_FILE: &str = "config.toml";
 const REPO_FILE: &str = ".citadelle.toml";
 /// The frontend listens for this event.
 const CHANGED_EVENT: &str = "config-changed";
-const DEBOUNCE: Duration = Duration::from_millis(300);
+pub(crate) const DEBOUNCE: Duration = Duration::from_millis(300);
 /// How often a reload re-reads when the history moves under it.
 const SETTLE_TRIES: usize = 5;
 

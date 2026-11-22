@@ -184,6 +184,14 @@ export class TauriCommands implements Commands {
     return invoke<void>('set_snippet_enabled', { name, enabled });
   }
 
+  setSnippetOrder(names: string[]): Promise<void> {
+    return invoke<void>('set_snippet_order', { names });
+  }
+
+  resetSnippetOrder(): Promise<void> {
+    return invoke<void>('reset_snippet_order');
+  }
+
   openSnippetsFolder(): Promise<void> {
     return invoke<void>('open_snippets_folder');
   }

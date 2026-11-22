@@ -236,6 +236,30 @@ pre {
   font-family: var(--mono);
   color: var(--muted);
 }
+.snippet-row {
+  border-top: 2px solid transparent;
+}
+.snippet-row.dragging {
+  opacity: 0.5;
+}
+.snippet-row.drop-target {
+  border-top-color: var(--accent);
+}
+.snippet-name {
+  flex: 1;
+}
+.drag-handle {
+  padding: 0 4px;
+  cursor: grab;
+  touch-action: none;
+  color: var(--muted);
+  letter-spacing: -2px;
+}
+.snippet-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .licenses {
   align-self: flex-start;
   padding: 0;

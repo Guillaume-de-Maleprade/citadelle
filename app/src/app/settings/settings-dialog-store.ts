@@ -73,6 +73,11 @@ export class SettingsDialogStore {
     return this.snippets.setEnabled(snippet.name, !snippet.enabled);
   }
 
+  /** A dragged snippet row dropped at `to`: the new precedence order. */
+  dropSnippet(from: number, to: number): Promise<void> {
+    return this.snippets.move(from, to);
+  }
+
   /** Picking an action opens the action editor on it (spec §26, §33.1). */
   pick(id: string): void {
     this.editor.openEdit(id, this.selection.snapshot(), { fromList: true });
