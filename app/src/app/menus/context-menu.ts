@@ -29,12 +29,14 @@ const EDGE = 8;
       <div
         class="menu"
         role="menu"
+        data-ui="context-menu"
         [style.left.px]="position().x"
         [style.top.px]="position().y"
         (contextmenu)="$event.preventDefault()"
       >
         @for (entry of menu.entries; track entry.label) {
           <button class="item" type="button" role="menuitem" (click)="menus.chooseEntry(entry)"
+            data-ui="menu-item" [attr.data-ui-greyed]="entry.greyed?.() ? '' : null"
             [class.greyed]="!!entry.greyed?.()" [attr.aria-disabled]="!!entry.greyed?.()"
             [class.armed]="menus.armedEntry() === entry && menus.entryConfirm.armed()"
             [title]="entry.greyed?.() ?? entry.label" (pointerleave)="menus.disarmEntry()">
@@ -52,6 +54,8 @@ const EDGE = 8;
               class="item"
               type="button"
               role="menuitem"
+              data-ui="menu-item action"
+              [attr.data-ui-greyed]="menus.reason(action) !== null ? '' : null"
               [class.greyed]="menus.reason(action) !== null"
               [attr.aria-disabled]="menus.reason(action) !== null"
               [appTooltip]="tip(action)"
@@ -79,7 +83,7 @@ const EDGE = 8;
           }
         }
         <div class="separator" role="separator"></div>
-        <button class="item new" type="button" role="menuitem" (click)="menus.chooseEntry(menu.footer)">
+        <button class="item new" type="button" role="menuitem" data-ui="menu-item" (click)="menus.chooseEntry(menu.footer)">
           <app-icon name="edit" />
           <span class="label">{{ menu.footer.label }}</span>
         </button>

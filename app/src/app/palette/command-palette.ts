@@ -12,6 +12,7 @@ import { PaletteStore } from './palette-store';
         <section
           class="palette"
           role="dialog"
+          data-ui="command-palette"
           aria-modal="true"
           aria-label="Command palette"
           (keydown)="onKey($event)"
@@ -58,6 +59,9 @@ import { PaletteStore } from './palette-store';
                 type="button"
                 role="option"
                 [id]="'palette-row-' + i"
+                data-ui="palette-entry"
+                [attr.data-ui-selected]="store.active() === i ? '' : null"
+                [attr.data-ui-greyed]="entry.greyed !== null ? '' : null"
                 [class.active]="store.active() === i"
                 [class.greyed]="entry.greyed !== null"
                 [attr.aria-selected]="store.active() === i"

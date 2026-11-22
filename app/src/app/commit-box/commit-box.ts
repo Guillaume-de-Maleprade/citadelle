@@ -18,7 +18,7 @@ import { subjectOverflow } from './commit-text';
 @Component({
   selector: 'app-commit-box',
   imports: [Icon, ActionFace, Tooltip],
-  host: { 'aria-label': 'Commit box' },
+  host: { 'data-ui': 'commit-box', 'aria-label': 'Commit box' },
   template: `
     <textarea
       class="message"
@@ -54,6 +54,8 @@ import { subjectOverflow } from './commit-text';
           <button
             class="box-action running"
             type="button"
+            data-ui="action"
+            data-ui-running
             [class.armed]="runs.cancelArmed()"
             [title]="runs.cancelArmed() ? 'Click again to stop the run' : 'Cancel ' + action.label"
             (click)="runs.cancel()"
@@ -69,6 +71,8 @@ import { subjectOverflow } from './commit-text';
           <button
             class="box-action"
             type="button"
+            data-ui="action"
+            [attr.data-ui-greyed]="box.reason(action) !== null ? '' : null"
             [class.greyed]="box.reason(action) !== null"
             [attr.aria-disabled]="box.reason(action) !== null"
             [attr.aria-label]="action.layout === 'icon-only' ? action.label : null"
@@ -85,6 +89,8 @@ import { subjectOverflow } from './commit-text';
       <button
         class="primary commit"
         type="button"
+        data-ui="commit-button"
+        [attr.data-ui-greyed]="box.commitReason() !== null ? '' : null"
         [class.greyed]="box.commitReason() !== null"
         [attr.aria-disabled]="box.commitReason() !== null"
         [title]="commitTip()"

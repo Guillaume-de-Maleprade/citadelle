@@ -50,7 +50,10 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
   selector: 'app-file-diff',
   imports: [ConfirmButton, Icon, NgTemplateOutlet],
   host: {
+    'data-ui': 'file-diff',
     '[class.picked]': 'selected()',
+    '[attr.data-ui-selected]': "selected() ? '' : null",
+    '[attr.data-ui-conflicted]': "conflicts() !== null ? '' : null",
     '[attr.data-focused-hunk]':
       'focusedHunk() === 0 && (collapsed() || file().binary || !file().hunks.length) ? true : null',
   },

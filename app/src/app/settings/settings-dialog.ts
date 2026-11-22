@@ -9,6 +9,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
   template: `
     @if (store.hooks.dialog(); as kind) {
       <dialog
+        [attr.data-ui]="kind === 'actions' ? 'actions-list' : 'settings-dialog'"
         [class.actions-dialog]="kind === 'actions'"
         [attr.aria-label]="kind === 'actions' ? 'Actions list' : 'Settings'"
         (cancel)="$event.preventDefault(); store.hooks.closeDialog()"
