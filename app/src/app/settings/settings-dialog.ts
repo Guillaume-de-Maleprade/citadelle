@@ -1,11 +1,12 @@
 import { Component, ElementRef, afterRenderEffect, inject, signal } from '@angular/core';
 import { Icon } from '../icon/icon';
+import { SnippetReference } from '../snippets/snippet-reference';
 import { SettingsDialogStore } from './settings-dialog-store';
 
 /** The actions list (§26, picking opens the action editor §33.1) and the minimal Settings dialog (§27). */
 @Component({
   selector: 'app-settings-dialog',
-  imports: [Icon],
+  imports: [Icon, SnippetReference],
   template: `
     @if (store.hooks.dialog(); as kind) {
       <dialog
@@ -199,6 +200,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
                   Inspect interface
                 </button>
               </div>
+              <app-snippet-reference />
               @if (store.snippets.checks(); as checks) {
                 <div class="snippet-checks" aria-label="Snippet check results">
                   @for (check of checks; track check.name) {

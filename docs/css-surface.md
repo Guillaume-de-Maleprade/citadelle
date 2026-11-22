@@ -2,6 +2,11 @@
 
 The names a [CSS snippet](../GLOSSARY.md) can rely on, following [ADR 0003](adr/0003-explicit-css-customization-surface.md). Snippets live in `%APPDATA%\Citadelle\snippets`, are enabled in Settings and apply after every built-in style ([spec](spec/user-css.md)).
 
+## Finding names while writing a snippet
+
+- **Supported names** in Settings, under the snippet list, lists every variable with its current value, every part and every state below. Click a name to copy what a snippet writes for it (`var(--accent)`, `[data-ui~="history"]`, `[data-ui-selected]`). The list comes from `app/src/app/snippets/css-surface.ts`; keep it and this page in step.
+- **Inspect interface** (Settings, or the palette) opens the WebView2 developer tools, in release builds too. Pick an element to see its `data-ui` part, its states and the rules that style it, including your snippets' `<style data-snippet="…">` elements at the end of `<head>`. F12 and Ctrl+Shift+I open them as well.
+
 ## What is guaranteed
 
 - **Supported:** the appearance variables, the `data-ui` parts and the `data-ui-*` states listed below, plus `:root[data-theme]` for the dark/light mode. A supported name keeps its meaning across releases.

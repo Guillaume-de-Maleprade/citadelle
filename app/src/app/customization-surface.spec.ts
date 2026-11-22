@@ -11,6 +11,7 @@ import {
 import { ActionEditorStore } from './editor/action-editor-store';
 import { UiCommandHooks } from './keyboard/ui-command-hooks';
 import { MenuStore } from './menus/menu-store';
+import { PARTS } from './snippets/css-surface';
 import { PaletteStore } from './palette/palette-store';
 import { RunStore } from './runs/run-store';
 
@@ -147,6 +148,18 @@ describe('customization surface', () => {
     expect(part('action').map(label)).toEqual(
       expect.arrayContaining([expect.stringContaining('Fetch'), expect.stringContaining('Push')]),
     );
+  });
+
+  it("lists every part the window renders in Settings' reference", async () => {
+    await start();
+    TestBed.inject(UiCommandHooks).dialog.set('settings');
+    await settle();
+    const listed = new Set(PARTS.map((part) => part.name));
+    const rendered = [...document.querySelectorAll<HTMLElement>('[data-ui]')].flatMap((element) =>
+      element.dataset['ui']!.split(/\s+/),
+    );
+
+    expect(rendered.filter((name) => !listed.has(name))).toEqual([]);
   });
 
   it('marks selected, current, greyed-out and conflicted states', async () => {
