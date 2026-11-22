@@ -6,7 +6,10 @@
 //! applies its `applied` list as `<style>` elements after the built-in
 //! styles. Repos never supply snippets: nothing here depends on the open repo.
 
+mod check;
 pub mod policy;
+
+pub use check::SnippetCheck;
 
 use std::collections::BTreeMap;
 use std::fs;

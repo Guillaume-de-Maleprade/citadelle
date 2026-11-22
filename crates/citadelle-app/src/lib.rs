@@ -20,7 +20,7 @@ use citadelle_git::{
 };
 use config::{Config, ConfigView, ReviewView};
 use runs::{InputValues, PlacedAction, RunRequest, RunStarted, Runs};
-use snippets::{Snippets, SnippetsView};
+use snippets::{SnippetCheck, Snippets, SnippetsView};
 use tauri::{AppHandle, Emitter, Manager, State};
 use watcher::RepoWatch;
 
@@ -271,6 +271,14 @@ async fn set_snippet_enabled(
 ) -> Result<(), String> {
     let snippets = snippets.inner().clone();
     blocking(move || snippets.set_enabled(&app, &name, enabled)).await
+}
+
+/// Settings' Check enabled snippets: per-file diagnostics of the enabled
+/// snippets as saved now. Changes nothing.
+#[tauri::command]
+async fn check_snippets(snippets: State<'_, Snippets>) -> Result<Vec<SnippetCheck>, String> {
+    let snippets = snippets.inner().clone();
+    blocking(move || Ok(snippets.check())).await
 }
 
 /// Settings' Open snippets folder.
@@ -838,6 +846,7 @@ pub fn run() {
             load_snippets,
             set_snippet_enabled,
             open_snippets_folder,
+            check_snippets,
             place_actions,
             commit_box_actions,
             resolve_command,

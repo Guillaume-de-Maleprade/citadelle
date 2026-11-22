@@ -31,6 +31,7 @@ import type {
   RunEnded,
   RunOutput,
   RunStarted,
+  SnippetCheck,
   SnippetsView,
   StartRunOptions,
   TestDraft,
@@ -185,6 +186,10 @@ export class TauriCommands implements Commands {
 
   openSnippetsFolder(): Promise<void> {
     return invoke<void>('open_snippets_folder');
+  }
+
+  checkSnippets(): Promise<SnippetCheck[]> {
+    return invoke<SnippetCheck[]>('check_snippets');
   }
 
   commandLineState(): Promise<CommandLineState> {

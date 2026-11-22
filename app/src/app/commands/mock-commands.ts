@@ -12,6 +12,7 @@ import {
   Commit,
   CommitDetails,
   ConfigView,
+  SnippetCheck,
   SnippetsView,
   GitCheck,
   HeadState,
@@ -301,6 +302,17 @@ export class MockCommands implements Commands {
 
   async openSnippetsFolder(): Promise<void> {
     this.calls.push('openSnippetsFolder');
+  }
+
+  /** What `checkSnippets` answers. */
+  snippetChecks: SnippetCheck[] = [];
+  /** When set, `checkSnippets` fails with this message. */
+  snippetCheckError: string | null = null;
+
+  async checkSnippets(): Promise<SnippetCheck[]> {
+    this.calls.push('checkSnippets');
+    if (this.snippetCheckError) throw this.snippetCheckError;
+    return this.snippetChecks;
   }
 
   /** What `commandLineState` answers; `setOnPath` and `setCitAlias` change it. */
