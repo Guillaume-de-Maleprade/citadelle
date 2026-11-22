@@ -273,6 +273,17 @@ async fn set_snippet_enabled(
     blocking(move || snippets.set_enabled(&app, &name, enabled)).await
 }
 
+/// Suspends or resumes all snippets; the new view comes back as `snippets-changed`.
+#[tauri::command]
+async fn set_snippets_suspended(
+    suspended: bool,
+    app: AppHandle,
+    snippets: State<'_, Snippets>,
+) -> Result<(), String> {
+    let snippets = snippets.inner().clone();
+    blocking(move || snippets.set_suspended(&app, suspended)).await
+}
+
 /// Settings' Open snippets folder.
 #[tauri::command]
 async fn open_snippets_folder(
@@ -837,6 +848,7 @@ pub fn run() {
             open_licenses,
             load_snippets,
             set_snippet_enabled,
+            set_snippets_suspended,
             open_snippets_folder,
             place_actions,
             commit_box_actions,

@@ -45,10 +45,13 @@ pub struct SnippetsView {
     /// The discovered snippets in effective order.
     pub snippets: Vec<SnippetEntry>,
     /// The CSS to apply, in order: the enabled snippets that loaded, after
-    /// the resource policy. Empty when bypassed.
+    /// the resource policy. Empty when suspended or bypassed.
     pub applied: Vec<AppliedSnippet>,
     /// The startup bypass is on: no snippet styling this session.
     pub bypassed: bool,
+    /// All snippets are suspended, a saved preference: no snippet styling
+    /// until resumed.
+    pub suspended: bool,
     /// One per enabled snippet that fails to read.
     pub errors: Vec<FileError>,
 }
@@ -138,10 +141,29 @@ impl Snippets {
         Ok(())
     }
 
+    /// Suspends or resumes all snippets, saves it and sends the frontend the
+    /// new view. The activation choices and the order stay as they are.
+    pub fn set_suspended<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        suspended: bool,
+    ) -> Result<(), String> {
+        {
+            let mut inner = self.inner.lock().unwrap();
+            inner.prefs = citadelle_core::update_snippet_prefs(&inner.state_path, |prefs| {
+                prefs.suspended = suspended;
+            })
+            .map_err(|error| format!("Snippet suspension not saved: {error}"))?;
+            inner.reload();
+        }
+        let _ = app.emit(CHANGED_EVENT, self.view());
+        Ok(())
+    }
+
     pub fn view(&self) -> SnippetsView {
         let inner = self.inner.lock().unwrap();
         let enabled = |name: &String| inner.prefs.enabled.contains(name);
-        let applied = if inner.bypassed {
+        let applied = if inner.off() {
             Vec::new()
         } else {
             inner
@@ -169,6 +191,7 @@ impl Snippets {
                 .collect(),
             applied,
             bypassed: inner.bypassed,
+            suspended: inner.prefs.suspended,
             errors: inner
                 .names
                 .iter()
@@ -184,12 +207,20 @@ impl Snippets {
 }
 
 impl Inner {
+    /// No snippet styling: bypassed this session or suspended.
+    fn off(&self) -> bool {
+        self.bypassed || self.prefs.suspended
+    }
+
     /// Rediscovers the snippets and reads the enabled ones. A snippet that
     /// can't be read keeps its last loaded version; one that is gone or
-    /// disabled keeps nothing.
+    /// disabled keeps nothing. Suspended or bypassed, nothing is read or kept,
+    /// so resuming never falls back on a version from before.
     fn reload(&mut self) {
         self.names = discover(&self.folder);
-        if self.bypassed {
+        if self.off() {
+            self.loaded.clear();
+            self.errors.clear();
             return;
         }
         let wanted: Vec<String> = self

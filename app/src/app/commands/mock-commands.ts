@@ -95,13 +95,14 @@ export function configView(changes: Partial<ConfigView> = {}): ConfigView {
   };
 }
 
-/** A snippets view with no snippets, not bypassed. */
+/** A snippets view with no snippets, neither bypassed nor suspended. */
 export function snippetsView(changes: Partial<SnippetsView> = {}): SnippetsView {
   return {
     folder: 'C:/Citadelle/snippets',
     snippets: [],
     applied: [],
     bypassed: false,
+    suspended: false,
     errors: [],
     ...changes,
   };
@@ -291,12 +292,23 @@ export class MockCommands implements Commands {
     const snippets = this.snippets.snippets.map((snippet) =>
       snippet.name === name ? { ...snippet, enabled } : snippet,
     );
-    const applied = this.snippets.bypassed
-      ? []
-      : snippets
-          .filter((snippet) => snippet.enabled && snippet.name in this.snippetCss)
-          .map((snippet) => ({ name: snippet.name, css: this.snippetCss[snippet.name] }));
+    const applied = this.snippetsApplied({ ...this.snippets, snippets });
     this.emitSnippets({ ...this.snippets, snippets, applied });
+  }
+
+  async setSnippetsSuspended(suspended: boolean): Promise<void> {
+    this.calls.push(`setSnippetsSuspended ${suspended}`);
+    if (this.snippetError) throw this.snippetError;
+    const applied = this.snippetsApplied({ ...this.snippets, suspended });
+    this.emitSnippets({ ...this.snippets, suspended, applied });
+  }
+
+  /** What the backend applies for `view`: the enabled snippets in list order. */
+  private snippetsApplied(view: SnippetsView): SnippetsView['applied'] {
+    if (view.bypassed || view.suspended) return [];
+    return view.snippets
+      .filter((snippet) => snippet.enabled && snippet.name in this.snippetCss)
+      .map((snippet) => ({ name: snippet.name, css: this.snippetCss[snippet.name] }));
   }
 
   async openSnippetsFolder(): Promise<void> {

@@ -101,6 +101,8 @@ pub struct SnippetPrefs {
     /// The enabled snippets by filename. A missing file keeps its entry, for
     /// when it comes back under the same name.
     pub enabled: std::collections::BTreeSet<String>,
+    /// All snippets are suspended: none applies, the choices stay as they are.
+    pub suspended: bool,
 }
 
 /// The saved snippet preferences, or the default when there are none.

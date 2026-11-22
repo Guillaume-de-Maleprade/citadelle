@@ -155,6 +155,25 @@ describe('SettingsDialogStore', () => {
       );
       TestBed.resetTestingModule();
     });
+
+    it('suspends and resumes all snippets from the global switch', async () => {
+      const mock = new MockCommands();
+      mock.snippets = snippetsView({ snippets: [{ name: 'a.css', enabled: true }] });
+      TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
+      await TestBed.inject(SnippetsStore).start();
+      const store = TestBed.inject(SettingsDialogStore);
+
+      await store.toggleSuspended();
+      expect(store.snippets.suspended()).toBe(true);
+      expect(store.snippets.snippets()).toEqual([{ name: 'a.css', enabled: true }]);
+
+      await store.toggleSuspended();
+      expect(store.snippets.suspended()).toBe(false);
+      expect(mock.calls).toEqual(
+        expect.arrayContaining(['setSnippetsSuspended true', 'setSnippetsSuspended false']),
+      );
+      TestBed.resetTestingModule();
+    });
   });
 
   it('opens a blank editor from New action', () => {

@@ -183,6 +183,10 @@ export class TauriCommands implements Commands {
     return invoke<void>('set_snippet_enabled', { name, enabled });
   }
 
+  setSnippetsSuspended(suspended: boolean): Promise<void> {
+    return invoke<void>('set_snippets_suspended', { suspended });
+  }
+
   openSnippetsFolder(): Promise<void> {
     return invoke<void>('open_snippets_folder');
   }

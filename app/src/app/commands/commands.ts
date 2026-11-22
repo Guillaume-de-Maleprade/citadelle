@@ -386,10 +386,12 @@ export interface SnippetsView {
   folder: string;
   /** The discovered snippets in effective order. */
   snippets: SnippetEntry[];
-  /** The CSS to apply after the built-in styles, in order; empty when bypassed. */
+  /** The CSS to apply after the built-in styles, in order; empty when suspended or bypassed. */
   applied: AppliedSnippet[];
   /** Started with the snippet bypass: no snippet styling this session. */
   bypassed: boolean;
+  /** All snippets are suspended (saved): no snippet styling until resumed. */
+  suspended: boolean;
   /** One per enabled snippet that fails to read. */
   errors: ConfigFileError[];
 }
@@ -623,6 +625,8 @@ export abstract class Commands {
   abstract onSnippetsChanged(listener: (view: SnippetsView) => void): Promise<() => void>;
   /** Saves a snippet's activation; the change comes back through `onSnippetsChanged`. */
   abstract setSnippetEnabled(name: string, enabled: boolean): Promise<void>;
+  /** Suspends or resumes all snippets; the change comes back through `onSnippetsChanged`. */
+  abstract setSnippetsSuspended(suspended: boolean): Promise<void>;
   /** Opens the snippets folder in the file manager. */
   abstract openSnippetsFolder(): Promise<void>;
   /** The Command line section of Settings (spec §28.3). */

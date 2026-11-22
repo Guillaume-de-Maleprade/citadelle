@@ -23,6 +23,8 @@ export class SnippetsStore {
   readonly saveError = signal<string | null>(null);
   readonly snippets = computed(() => this.view()?.snippets ?? []);
   readonly bypassed = computed(() => this.view()?.bypassed ?? false);
+  /** All snippets are suspended, a saved choice; each snippet keeps its own. */
+  readonly suspended = computed(() => this.view()?.suspended ?? false);
   readonly errors = computed<ConfigFileError[]>(() => this.view()?.errors ?? []);
 
   constructor() {
@@ -52,6 +54,16 @@ export class SnippetsStore {
     }
   }
 
+  /** Suspends or resumes all snippets; the change event applies it. */
+  async setSuspended(suspended: boolean): Promise<void> {
+    try {
+      await this.commands.setSnippetsSuspended(suspended);
+      this.saveError.set(null);
+    } catch (message) {
+      this.saveError.set(String(message));
+    }
+  }
+
   async openFolder(): Promise<void> {
     try {
       await this.commands.openSnippetsFolder();
@@ -64,7 +76,9 @@ export class SnippetsStore {
   private apply(view: SnippetsView): void {
     this.view.set(view);
     for (const style of this.styles) style.remove();
-    this.styles = view.applied.map((snippet) => {
+    // Suspended or bypassed, no update brings snippet styling back.
+    const applied = view.suspended || view.bypassed ? [] : view.applied;
+    this.styles = applied.map((snippet) => {
       const style = this.head.ownerDocument.createElement('style');
       style.setAttribute(SNIPPET_ATTRIBUTE, snippet.name);
       // Text, never markup: the CSS can't end the element.

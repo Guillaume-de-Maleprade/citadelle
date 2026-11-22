@@ -116,6 +116,26 @@ import { SettingsDialogStore } from './settings-dialog-store';
                   choices are kept.
                 </p>
               }
+              <div class="switch-line">
+                <span id="snippets-suspended">Suspend all snippets</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-labelledby="snippets-suspended"
+                  aria-describedby="snippets-suspended-help"
+                  [attr.aria-checked]="store.snippets.suspended()"
+                  (click)="store.toggleSuspended()"
+                >
+                  {{ store.snippets.suspended() ? 'On' : 'Off' }}
+                </button>
+              </div>
+              <p id="snippets-suspended-help" class="muted">
+                @if (store.snippets.suspended()) {
+                  Suspended: the built-in appearance is back. Each snippet keeps its choice.
+                } @else {
+                  Returns to the built-in appearance without changing each snippet's choice
+                }
+              </p>
               <ul class="snippet-list" aria-label="CSS snippets">
                 @for (snippet of store.snippets.snippets(); track snippet.name) {
                   <li class="switch-line">
