@@ -191,6 +191,13 @@ import { SettingsDialogStore } from './settings-dialog-store';
                 >
                   Check enabled snippets
                 </button>
+                <button
+                  type="button"
+                  title="Opens the developer tools: pick an element to see its parts and styles"
+                  (click)="store.snippets.inspect()"
+                >
+                  Inspect interface
+                </button>
               </div>
               @if (store.snippets.checks(); as checks) {
                 <div class="snippet-checks" aria-label="Snippet check results">

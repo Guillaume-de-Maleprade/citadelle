@@ -220,4 +220,11 @@ describe('SnippetsStore', () => {
 
     expect(mock.calls).toContain('openSnippetsFolder');
   });
+
+  it('opens the developer tools to inspect the interface', async () => {
+    await store.inspect();
+
+    expect(mock.calls).toContain('openDevtools');
+    expect(store.actionError()).toBeNull();
+  });
 });

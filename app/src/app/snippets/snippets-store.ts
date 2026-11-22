@@ -83,6 +83,11 @@ export class SnippetsStore {
     return this.run(() => this.commands.openSnippetsFolder());
   }
 
+  /** Opens the developer tools, to find the part under the pointer. */
+  inspect(): Promise<void> {
+    return this.run(() => this.commands.openDevtools());
+  }
+
   /** Runs `action`, reporting its failure in `actionError`. */
   private async run(action: () => Promise<void>): Promise<void> {
     try {

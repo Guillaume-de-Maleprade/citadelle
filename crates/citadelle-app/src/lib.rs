@@ -327,6 +327,14 @@ async fn open_snippets_folder(
     blocking(move || files.open_folder(&folder)).await
 }
 
+/// Opens the WebView developer tools: Settings' Inspect interface, to find
+/// the parts and values a CSS snippet targets. Enabled in release builds by
+/// the `devtools` feature.
+#[tauri::command]
+fn open_devtools(window: tauri::WebviewWindow) {
+    window.open_devtools();
+}
+
 /// Opens the third-party notices the installer ships: Settings' Licenses link (§27).
 #[tauri::command]
 async fn open_licenses(
@@ -884,6 +892,7 @@ pub fn run() {
             reset_snippet_order,
             set_snippets_suspended,
             open_snippets_folder,
+            open_devtools,
             check_snippets,
             place_actions,
             commit_box_actions,

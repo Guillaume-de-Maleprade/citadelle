@@ -341,6 +341,10 @@ export class MockCommands implements Commands {
     this.calls.push('openSnippetsFolder');
   }
 
+  async openDevtools(): Promise<void> {
+    this.calls.push('openDevtools');
+  }
+
   /** What `checkSnippets` answers. */
   snippetChecks: SnippetCheck[] = [];
   /** When set, `checkSnippets` fails with this message. */

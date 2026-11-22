@@ -200,6 +200,10 @@ export class TauriCommands implements Commands {
     return invoke<void>('open_snippets_folder');
   }
 
+  openDevtools(): Promise<void> {
+    return invoke<void>('open_devtools');
+  }
+
   checkSnippets(): Promise<SnippetCheck[]> {
     return invoke<SnippetCheck[]>('check_snippets');
   }

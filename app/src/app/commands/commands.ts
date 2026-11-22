@@ -663,6 +663,8 @@ export abstract class Commands {
   abstract setSnippetsSuspended(suspended: boolean): Promise<void>;
   /** Opens the snippets folder in the file manager. */
   abstract openSnippetsFolder(): Promise<void>;
+  /** Opens the WebView developer tools, to inspect the parts a snippet targets. */
+  abstract openDevtools(): Promise<void>;
   /** Checks the enabled snippets as saved now, one entry per file; changes nothing. */
   abstract checkSnippets(): Promise<SnippetCheck[]>;
   /** The Command line section of Settings (spec §28.3). */
