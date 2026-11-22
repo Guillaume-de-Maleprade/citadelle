@@ -398,6 +398,15 @@ export interface SnippetsView {
   errors: ConfigFileError[];
 }
 
+/**
+ * Suspended or bypassed, no snippet styling applies, whatever `applied`
+ * holds. The backend's `view()` already leaves `applied` empty then; the
+ * window checks again as a second guard.
+ */
+export function snippetStylingOff(view: Pick<SnippetsView, 'bypassed' | 'suspended'>): boolean {
+  return view.bypassed || view.suspended;
+}
+
 /** A problem Check enabled snippets found (Rust: `snippets::check::Diagnostic`). */
 export interface SnippetDiagnostic {
   /** The file can't be read, CSS the WebView skips, or an ignored import/resource. */

@@ -223,7 +223,7 @@ describe('SettingsDialogStore', () => {
 
       await store.dropSnippet(0, 1);
 
-      expect(store.snippets.saveError()).toBe('Snippet order not saved: denied');
+      expect(store.snippets.actionError()).toBe('Snippet order not saved: denied');
       expect(store.snippets.snippets().map((snippet) => snippet.name)).toEqual(['a.css', 'b.css']);
       TestBed.resetTestingModule();
     });

@@ -1,6 +1,12 @@
 import { DOCUMENT, DestroyRef, Service, computed, inject, signal } from '@angular/core';
 
-import { Commands, ConfigFileError, SnippetCheck, SnippetsView } from '../commands/commands';
+import {
+  Commands,
+  ConfigFileError,
+  SnippetCheck,
+  SnippetsView,
+  snippetStylingOff,
+} from '../commands/commands';
 
 /** The attribute naming the snippet a `<style>` element holds. */
 const SNIPPET_ATTRIBUTE = 'data-snippet';
@@ -19,8 +25,8 @@ export class SnippetsStore {
   private readonly view = signal<SnippetsView | null>(null);
   private styles: HTMLStyleElement[] = [];
 
-  /** A snippet choice that failed to save, shown in Settings. */
-  readonly saveError = signal<string | null>(null);
+  /** The last snippet action that failed (a save, Open folder, Check), shown in Settings. */
+  readonly actionError = signal<string | null>(null);
   readonly snippets = computed(() => this.view()?.snippets ?? []);
   readonly bypassed = computed(() => this.view()?.bypassed ?? false);
   /** All snippets are suspended, a saved choice; each snippet keeps its own. */
@@ -50,18 +56,13 @@ export class SnippetsStore {
   }
 
   /** Saves a snippet's activation; the change event applies it. */
-  async setEnabled(name: string, enabled: boolean): Promise<void> {
-    try {
-      await this.commands.setSnippetEnabled(name, enabled);
-      this.saveError.set(null);
-    } catch (message) {
-      this.saveError.set(String(message));
-    }
+  setEnabled(name: string, enabled: boolean): Promise<void> {
+    return this.run(() => this.commands.setSnippetEnabled(name, enabled));
   }
 
   /** Suspends or resumes all snippets; the change event applies it. */
   setSuspended(suspended: boolean): Promise<void> {
-    return this.save(() => this.commands.setSnippetsSuspended(suspended));
+    return this.run(() => this.commands.setSnippetsSuspended(suspended));
   }
 
   /** Moves the snippet at `from` to `to` and saves that order; the change event applies it. */
@@ -70,24 +71,25 @@ export class SnippetsStore {
     if (from === to || !(from in names) || !(to in names)) return;
     const [moved] = names.splice(from, 1);
     names.splice(to, 0, moved);
-    await this.save(() => this.commands.setSnippetOrder(names));
+    await this.run(() => this.commands.setSnippetOrder(names));
   }
 
   /** Returns to alphabetical order. */
   resetOrder(): Promise<void> {
-    return this.save(() => this.commands.resetSnippetOrder());
+    return this.run(() => this.commands.resetSnippetOrder());
   }
 
   openFolder(): Promise<void> {
-    return this.save(() => this.commands.openSnippetsFolder());
+    return this.run(() => this.commands.openSnippetsFolder());
   }
 
-  private async save(write: () => Promise<void>): Promise<void> {
+  /** Runs `action`, reporting its failure in `actionError`. */
+  private async run(action: () => Promise<void>): Promise<void> {
     try {
-      await write();
-      this.saveError.set(null);
+      await action();
+      this.actionError.set(null);
     } catch (message) {
-      this.saveError.set(String(message));
+      this.actionError.set(String(message));
     }
   }
 
@@ -96,10 +98,10 @@ export class SnippetsStore {
     this.checking.set(true);
     try {
       this.checks.set(await this.commands.checkSnippets());
-      this.saveError.set(null);
+      this.actionError.set(null);
     } catch (message) {
       this.checks.set(null);
-      this.saveError.set(String(message));
+      this.actionError.set(String(message));
     } finally {
       this.checking.set(false);
     }
@@ -109,7 +111,7 @@ export class SnippetsStore {
     this.view.set(view);
     for (const style of this.styles) style.remove();
     // Suspended or bypassed, no update brings snippet styling back.
-    const applied = view.suspended || view.bypassed ? [] : view.applied;
+    const applied = snippetStylingOff(view) ? [] : view.applied;
     this.styles = applied.map((snippet) => {
       const style = this.head.ownerDocument.createElement('style');
       style.setAttribute(SNIPPET_ATTRIBUTE, snippet.name);

@@ -114,7 +114,8 @@ import { SettingsDialogStore } from './settings-dialog-store';
               @if (store.snippets.bypassed()) {
                 <p class="muted">
                   Started with <code>--no-snippets</code>: no snippet applies this session. Your
-                  choices are kept.
+                  choices are kept, but changes you make here are saved: suspend all snippets to
+                  keep them off on the next launch.
                 </p>
               }
               <div class="switch-line">
@@ -220,7 +221,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
               @for (error of store.snippets.errors(); track error.file) {
                 <p class="error" role="alert">{{ error.message }}</p>
               }
-              @if (store.snippets.saveError(); as error) {
+              @if (store.snippets.actionError(); as error) {
                 <p class="error" role="alert">{{ error }}</p>
               }
             </div>

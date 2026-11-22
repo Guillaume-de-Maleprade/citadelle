@@ -89,6 +89,6 @@ describe('Check enabled snippets', () => {
     await store.check();
 
     expect(store.checks()).toBeNull();
-    expect(store.saveError()).toBe('Check failed');
+    expect(store.actionError()).toBe('Check failed');
   });
 });

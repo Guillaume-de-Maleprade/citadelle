@@ -15,6 +15,7 @@ import {
   SnippetCheck,
   SnippetEntry,
   SnippetsView,
+  snippetStylingOff,
   GitCheck,
   HeadState,
   HISTORY_PAGE_SIZE,
@@ -330,7 +331,7 @@ export class MockCommands implements Commands {
 
   /** What the backend applies for `view`: the enabled snippets in list order. */
   private snippetsApplied(view: SnippetsView): SnippetsView['applied'] {
-    if (view.bypassed || view.suspended) return [];
+    if (snippetStylingOff(view)) return [];
     return view.snippets
       .filter((snippet) => snippet.enabled && snippet.name in this.snippetCss)
       .map((snippet) => ({ name: snippet.name, css: this.snippetCss[snippet.name] }));

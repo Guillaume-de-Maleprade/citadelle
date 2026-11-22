@@ -103,7 +103,7 @@ describe('SnippetsStore', () => {
 
     mock.snippetError = 'Snippet choice not saved: denied';
     await store.setEnabled('a.css', false);
-    expect(store.saveError()).toBe('Snippet choice not saved: denied');
+    expect(store.actionError()).toBe('Snippet choice not saved: denied');
   });
 
   it('follows file changes: edits, new files, read errors, recovery and deletion', async () => {
@@ -210,7 +210,7 @@ describe('SnippetsStore', () => {
 
     await store.setSuspended(true);
 
-    expect(store.saveError()).toBe('Snippet suspension not saved: denied');
+    expect(store.actionError()).toBe('Snippet suspension not saved: denied');
     expect(store.suspended()).toBe(false);
     expect(applied()).toEqual(['a.css: body { color: red; }']);
   });
