@@ -17,3 +17,8 @@ The five default triage labels, unchanged: `needs-triage`, `needs-info`, `ready-
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Working in the repo
+
+- Launch the app with `scripts/run-app.ps1` (header lists its flags); run every CI check with `scripts/check.ps1`.
+- `docs/spec/v1.md` is over 100 KB: list its headings with `grep -n "^#"` and read only the sections the task names.
