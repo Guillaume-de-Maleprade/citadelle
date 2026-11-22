@@ -25,6 +25,8 @@ export class SnippetsStore {
   readonly bypassed = computed(() => this.view()?.bypassed ?? false);
   /** All snippets are suspended, a saved choice; each snippet keeps its own. */
   readonly suspended = computed(() => this.view()?.suspended ?? false);
+  /** The list is in a dragged order; Reset order goes back to alphabetical. */
+  readonly manualOrder = computed(() => this.view()?.manualOrder ?? false);
   readonly errors = computed<ConfigFileError[]>(() => this.view()?.errors ?? []);
 
   constructor() {
@@ -55,18 +57,31 @@ export class SnippetsStore {
   }
 
   /** Suspends or resumes all snippets; the change event applies it. */
-  async setSuspended(suspended: boolean): Promise<void> {
-    try {
-      await this.commands.setSnippetsSuspended(suspended);
-      this.saveError.set(null);
-    } catch (message) {
-      this.saveError.set(String(message));
-    }
+  setSuspended(suspended: boolean): Promise<void> {
+    return this.save(() => this.commands.setSnippetsSuspended(suspended));
   }
 
-  async openFolder(): Promise<void> {
+  /** Moves the snippet at `from` to `to` and saves that order; the change event applies it. */
+  async move(from: number, to: number): Promise<void> {
+    const names = this.snippets().map((snippet) => snippet.name);
+    if (from === to || !(from in names) || !(to in names)) return;
+    const [moved] = names.splice(from, 1);
+    names.splice(to, 0, moved);
+    await this.save(() => this.commands.setSnippetOrder(names));
+  }
+
+  /** Returns to alphabetical order. */
+  resetOrder(): Promise<void> {
+    return this.save(() => this.commands.resetSnippetOrder());
+  }
+
+  openFolder(): Promise<void> {
+    return this.save(() => this.commands.openSnippetsFolder());
+  }
+
+  private async save(write: () => Promise<void>): Promise<void> {
     try {
-      await this.commands.openSnippetsFolder();
+      await write();
       this.saveError.set(null);
     } catch (message) {
       this.saveError.set(String(message));

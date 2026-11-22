@@ -12,6 +12,7 @@ import {
   Commit,
   CommitDetails,
   ConfigView,
+  SnippetEntry,
   SnippetsView,
   GitCheck,
   HeadState,
@@ -103,6 +104,7 @@ export function snippetsView(changes: Partial<SnippetsView> = {}): SnippetsView 
     applied: [],
     bypassed: false,
     suspended: false,
+    manualOrder: false,
     errors: [],
     ...changes,
   };
@@ -292,8 +294,30 @@ export class MockCommands implements Commands {
     const snippets = this.snippets.snippets.map((snippet) =>
       snippet.name === name ? { ...snippet, enabled } : snippet,
     );
+    this.emitSnippetList(snippets, this.snippets.manualOrder);
+  }
+
+  async setSnippetOrder(names: string[]): Promise<void> {
+    this.calls.push(`setSnippetOrder ${names.join(',')}`);
+    if (this.snippetError) throw this.snippetError;
+    const byName = new Map(this.snippets.snippets.map((snippet) => [snippet.name, snippet]));
+    const snippets = names.map((name) => byName.get(name)!);
+    this.emitSnippetList(snippets, true);
+  }
+
+  async resetSnippetOrder(): Promise<void> {
+    this.calls.push('resetSnippetOrder');
+    if (this.snippetError) throw this.snippetError;
+    const snippets = [...this.snippets.snippets].sort((a, b) =>
+      a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
+    );
+    this.emitSnippetList(snippets, false);
+  }
+
+  /** Emits `snippets` in that order, applying the enabled ones that have CSS. */
+  private emitSnippetList(snippets: SnippetEntry[], manualOrder: boolean): void {
     const applied = this.snippetsApplied({ ...this.snippets, snippets });
-    this.emitSnippets({ ...this.snippets, snippets, applied });
+    this.emitSnippets({ ...this.snippets, snippets, applied, manualOrder });
   }
 
   async setSnippetsSuspended(suspended: boolean): Promise<void> {

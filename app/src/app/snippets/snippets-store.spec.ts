@@ -106,6 +106,53 @@ describe('SnippetsStore', () => {
     expect(store.saveError()).toBe('Snippet choice not saved: denied');
   });
 
+  it('follows file changes: edits, new files, read errors, recovery and deletion', async () => {
+    await store.start();
+    const readError = { file: `${FOLDER}\\a.css`, message: 'Could not read a.css: locked' };
+
+    // A saved edit and a new file, which arrives disabled.
+    mock.emitSnippets(
+      snippetsView({
+        folder: FOLDER,
+        snippets: [
+          { name: 'a.css', enabled: true },
+          { name: 'b.css', enabled: false },
+          { name: 'new.css', enabled: false },
+        ],
+        applied: [{ name: 'a.css', css: 'body { color: green; }' }],
+      }),
+    );
+    expect(store.snippets().map((snippet) => snippet.name)).toEqual(['a.css', 'b.css', 'new.css']);
+    expect(applied()).toEqual(['a.css: body { color: green; }']);
+
+    // The file became unreadable: its last version stays, with its error.
+    mock.emitSnippets({ ...mock.snippets, errors: [readError] });
+    expect(store.errors()).toEqual([readError]);
+    expect(applied()).toEqual(['a.css: body { color: green; }']);
+
+    // Corrected: the error clears and the latest CSS applies.
+    mock.emitSnippets({
+      ...mock.snippets,
+      applied: [{ name: 'a.css', css: 'body { color: teal; }' }],
+      errors: [],
+    });
+    expect(store.errors()).toEqual([]);
+    expect(applied()).toEqual(['a.css: body { color: teal; }']);
+
+    // Deleted: the entry and its styling go.
+    mock.emitSnippets(
+      snippetsView({
+        folder: FOLDER,
+        snippets: [
+          { name: 'b.css', enabled: false },
+          { name: 'new.css', enabled: false },
+        ],
+      }),
+    );
+    expect(store.snippets().map((snippet) => snippet.name)).toEqual(['b.css', 'new.css']);
+    expect(applied()).toEqual([]);
+  });
+
   it('suspends all styling and resumes the enabled snippets in order under the active mode', async () => {
     const themes = TestBed.inject(ThemeStore);
     themes.set('light');
@@ -119,6 +166,7 @@ describe('SnippetsStore', () => {
         { name: 'b.css', css: 'body { color: blue; }' },
         { name: 'a.css', css: 'body { color: red; }' },
       ],
+      manualOrder: true,
     });
     await store.start();
 
@@ -129,6 +177,7 @@ describe('SnippetsStore', () => {
       { name: 'b.css', enabled: true },
       { name: 'a.css', enabled: true },
     ]);
+    expect(store.manualOrder()).toBe(true);
 
     await store.setSuspended(false);
     expect(store.suspended()).toBe(false);

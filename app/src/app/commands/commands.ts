@@ -392,6 +392,8 @@ export interface SnippetsView {
   bypassed: boolean;
   /** All snippets are suspended (saved): no snippet styling until resumed. */
   suspended: boolean;
+  /** The list is in a dragged order rather than alphabetical order. */
+  manualOrder: boolean;
   /** One per enabled snippet that fails to read. */
   errors: ConfigFileError[];
 }
@@ -625,6 +627,10 @@ export abstract class Commands {
   abstract onSnippetsChanged(listener: (view: SnippetsView) => void): Promise<() => void>;
   /** Saves a snippet's activation; the change comes back through `onSnippetsChanged`. */
   abstract setSnippetEnabled(name: string, enabled: boolean): Promise<void>;
+  /** Saves a dragged order listing every snippet once; the change comes back through `onSnippetsChanged`. */
+  abstract setSnippetOrder(names: string[]): Promise<void>;
+  /** Returns the snippets to alphabetical order; the change comes back through `onSnippetsChanged`. */
+  abstract resetSnippetOrder(): Promise<void>;
   /** Suspends or resumes all snippets; the change comes back through `onSnippetsChanged`. */
   abstract setSnippetsSuspended(suspended: boolean): Promise<void>;
   /** Opens the snippets folder in the file manager. */

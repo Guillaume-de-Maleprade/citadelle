@@ -5,6 +5,8 @@
 //! before it reaches the window. The frontend gets a `SnippetsView` and
 //! applies its `applied` list as `<style>` elements after the built-in
 //! styles. Repos never supply snippets: nothing here depends on the open repo.
+//! The folder is watched on its own, like the user file (`config`), so edits
+//! apply live whatever the repo refreshes do.
 
 pub mod policy;
 
@@ -17,10 +19,12 @@ use std::thread;
 use std::time::Duration;
 
 use citadelle_core::SnippetPrefs;
+use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
+use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Runtime};
 
-use crate::config::FileError;
+use crate::config::{DEBOUNCE, FileError};
 
 /// The frontend listens for this event: the snippets changed.
 pub const CHANGED_EVENT: &str = "snippets-changed";
@@ -52,6 +56,8 @@ pub struct SnippetsView {
     /// All snippets are suspended, a saved preference: no snippet styling
     /// until resumed.
     pub suspended: bool,
+    /// The list is in a dragged order rather than alphabetical order.
+    pub manual_order: bool,
     /// One per enabled snippet that fails to read.
     pub errors: Vec<FileError>,
 }
@@ -81,6 +87,8 @@ struct Inner {
 #[derive(Clone)]
 pub struct Snippets {
     inner: Arc<Mutex<Inner>>,
+    /// Keeps the folder watch alive.
+    watcher: Arc<Mutex<Option<Debouncer<RecommendedWatcher>>>>,
 }
 
 impl Snippets {
@@ -97,6 +105,7 @@ impl Snippets {
                 loaded: BTreeMap::new(),
                 errors: BTreeMap::new(),
             })),
+            watcher: Arc::default(),
         }
     }
 
@@ -112,6 +121,32 @@ impl Snippets {
         inner.reload();
         drop(inner);
         self.view()
+    }
+
+    /// Loads the snippets and starts watching their folder, creating it so
+    /// the first file is seen: each debounced burst of changes rediscovers
+    /// and rereads the snippets and sends the frontend the new view. A save
+    /// that replaces the file lands in one burst, so only a file still gone
+    /// once the burst settles counts as deleted.
+    pub fn start<R: Runtime>(&self, app: &AppHandle<R>) -> SnippetsView {
+        let folder = self.folder();
+        let _ = fs::create_dir_all(&folder);
+        let snippets = self.clone();
+        let app = app.clone();
+        let debouncer = new_debouncer(DEBOUNCE, move |_: DebounceEventResult| {
+            // Any change, overflow or watch error: reread everything.
+            snippets.inner.lock().unwrap().reload();
+            let _ = app.emit(CHANGED_EVENT, snippets.view());
+        });
+        let watcher = debouncer.ok().and_then(|mut debouncer| {
+            debouncer
+                .watcher()
+                .watch(&folder, RecursiveMode::NonRecursive)
+                .ok()?;
+            Some(debouncer)
+        });
+        *self.watcher.lock().unwrap() = watcher;
+        self.load()
     }
 
     /// Enables or disables snippet `name`, saves the choice and sends the
@@ -160,6 +195,55 @@ impl Snippets {
         Ok(())
     }
 
+    /// Puts the snippets in the dragged order `names`, which must list every
+    /// discovered snippet once, saves it and sends the frontend the new view.
+    /// Activation choices stay as they are.
+    pub fn set_order<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        names: Vec<String>,
+    ) -> Result<(), String> {
+        {
+            let mut inner = self.inner.lock().unwrap();
+            let mut given = names.clone();
+            given.sort();
+            let mut known = inner.names.clone();
+            known.sort();
+            if given != known {
+                return Err("The new order doesn't list the current snippets".to_owned());
+            }
+            inner.prefs = citadelle_core::update_snippet_prefs(&inner.state_path, |prefs| {
+                // Missing files keep their entries, after the listed ones.
+                let missing = prefs
+                    .order
+                    .take()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|name| !names.contains(name));
+                prefs.order = Some(names.iter().cloned().chain(missing).collect());
+            })
+            .map_err(|error| format!("Snippet order not saved: {error}"))?;
+            inner.reload();
+        }
+        let _ = app.emit(CHANGED_EVENT, self.view());
+        Ok(())
+    }
+
+    /// Returns to alphabetical order, saves it and sends the frontend the new
+    /// view.
+    pub fn reset_order<R: Runtime>(&self, app: &AppHandle<R>) -> Result<(), String> {
+        {
+            let mut inner = self.inner.lock().unwrap();
+            inner.prefs = citadelle_core::update_snippet_prefs(&inner.state_path, |prefs| {
+                prefs.order = None;
+            })
+            .map_err(|error| format!("Snippet order not saved: {error}"))?;
+            inner.reload();
+        }
+        let _ = app.emit(CHANGED_EVENT, self.view());
+        Ok(())
+    }
+
     pub fn view(&self) -> SnippetsView {
         let inner = self.inner.lock().unwrap();
         let enabled = |name: &String| inner.prefs.enabled.contains(name);
@@ -192,6 +276,7 @@ impl Snippets {
             applied,
             bypassed: inner.bypassed,
             suspended: inner.prefs.suspended,
+            manual_order: inner.prefs.order.is_some(),
             errors: inner
                 .names
                 .iter()
@@ -217,7 +302,56 @@ impl Inner {
     /// disabled keeps nothing. Suspended or bypassed, nothing is read or kept,
     /// so resuming never falls back on a version from before.
     fn reload(&mut self) {
-        self.names = discover(&self.folder);
+        let discovered = discover(&self.folder);
+        let Some(order) = &self.prefs.order else {
+            self.names = discovered;
+            return self.load_enabled();
+        };
+        // In manual order, new files come last, in alphabetical order.
+        let newcomers: Vec<String> = discovered
+            .iter()
+            .filter(|name| !order.contains(name))
+            .cloned()
+            .collect();
+        self.names = order
+            .iter()
+            .filter(|name| discovered.contains(name))
+            .chain(&newcomers)
+            .cloned()
+            .collect();
+        if !newcomers.is_empty() && !self.bypassed {
+            self.remember(&newcomers);
+        }
+        self.load_enabled();
+    }
+
+    /// Appends new files to the saved manual order, so later ones come after
+    /// them; the session keeps them even when the save fails.
+    fn remember(&mut self, newcomers: &[String]) {
+        let append = |order: &mut Vec<String>| {
+            for name in newcomers {
+                if !order.contains(name) {
+                    order.push(name.clone());
+                }
+            }
+        };
+        let saved = citadelle_core::update_snippet_prefs(&self.state_path, |prefs| {
+            if let Some(order) = &mut prefs.order {
+                append(order);
+            }
+        });
+        match saved {
+            Ok(prefs) => self.prefs = prefs,
+            Err(_) => {
+                if let Some(order) = &mut self.prefs.order {
+                    append(order);
+                }
+            }
+        }
+    }
+
+    /// Reads the enabled snippets among `names`.
+    fn load_enabled(&mut self) {
         if self.off() {
             self.loaded.clear();
             self.errors.clear();

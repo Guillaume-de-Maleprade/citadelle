@@ -101,6 +101,11 @@ pub struct SnippetPrefs {
     /// The enabled snippets by filename. A missing file keeps its entry, for
     /// when it comes back under the same name.
     pub enabled: std::collections::BTreeSet<String>,
+    /// The manual order by filename, set by dragging in Settings; `None` is
+    /// alphabetical order. Missing files keep their place, and newly
+    /// discovered ones are appended.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<Vec<String>>,
     /// All snippets are suspended: none applies, the choices stay as they are.
     pub suspended: bool,
 }
