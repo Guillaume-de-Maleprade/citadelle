@@ -5,6 +5,7 @@ import { CommitBox } from './commit-box/commit-box';
 import { CommitBoxStore } from './commit-box/commit-box-store';
 import { CommitDetailsPane } from './commit-details/commit-details';
 import { ConfigStore } from './config-store';
+import { SnippetsStore } from './snippets/snippets-store';
 import { Divider } from './divider/divider';
 import { HistoryList } from './history-list/history-list';
 import { Row, WORKING_DIR, click, rightClick } from './history-list/history-selection';
@@ -87,7 +88,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     @if (store.repo()) {
       <app-trust-banner />
     }
-    <main class="body">
+    <main class="body" data-ui="workspace">
       @if (store.gitProblem(); as problem) {
         <section class="card message" role="alert">{{ problem }}</section>
       } @else if (store.repo()) {
@@ -179,11 +180,11 @@ const COMMIT_BOX_DEFAULT = 0.78;
     <app-settings-dialog />
     <app-action-editor />
     <app-tooltip />
-    <div class="toasts">
+    <div class="toasts" data-ui="toasts">
       @for (toast of runs.toasts(); track toast.id) {
         @switch (toast.kind) {
           @case ('success') {
-            <div class="toast success" role="status">
+            <div class="toast success" data-ui="toast" role="status">
               <span class="toast-body">{{ toast.text }}</span>
               <button type="button" aria-label="Dismiss" (click)="runs.dismiss(toast.id)">
                 <app-icon name="close" />
@@ -191,7 +192,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
             </div>
           }
           @case ('failure') {
-            <div class="toast" role="alert">
+            <div class="toast" data-ui="toast" role="alert">
               <div class="toast-body">
                 <strong>{{ toast.title }}</strong> · {{ toast.detail }}
                 @if (toast.stderrTail.length) {
@@ -224,7 +225,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
             </div>
           }
           @case ('lock') {
-            <div class="toast" role="alert">
+            <div class="toast" data-ui="toast" role="alert">
               <div class="toast-body">
                 <span>{{ toast.text }}</span>
                 <div class="toast-actions">
@@ -244,7 +245,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
         }
       }
       @for (error of config.errors(); track error.file) {
-        <div class="toast" role="alert">
+        <div class="toast" data-ui="toast" role="alert">
           <div class="toast-body">
             <strong>Config error</strong>
             <pre>{{ error.message }}</pre>
@@ -252,7 +253,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
         </div>
       }
       @if (config.saveError(); as message) {
-        <div class="toast" role="alert">
+        <div class="toast" data-ui="toast" role="alert">
           <pre class="toast-body">{{ message }}</pre>
           <button type="button" aria-label="Dismiss" (click)="config.dismissSaveError()">
             <app-icon name="close" />
@@ -260,7 +261,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
         </div>
       }
       @if (sync.problem(); as problem) {
-        <div class="toast" role="alert">
+        <div class="toast" data-ui="toast" role="alert">
           <span class="toast-body">{{ problem }}</span>
           <button type="button" aria-label="Dismiss" (click)="sync.dismissProblem()">
             <app-icon name="close" />
@@ -268,7 +269,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
         </div>
       }
       @if (store.toast(); as toast) {
-        <div class="toast" role="status">
+        <div class="toast" data-ui="toast" role="status">
           <span class="toast-body">{{ toast }}</span>
           <button type="button" aria-label="Dismiss" (click)="store.dismissToast()">
             <app-icon name="close" />
@@ -465,6 +466,7 @@ export class App implements OnInit {
   // ConfigStore then sets the one from [settings].
   protected readonly theme = inject(ThemeStore);
   protected readonly config = inject(ConfigStore);
+  private readonly snippets = inject(SnippetsStore);
   protected readonly layout = inject(LayoutStore);
   protected readonly zones = inject(ZonesStore);
   protected readonly HISTORY_DIVIDER = HISTORY_DIVIDER;
@@ -541,6 +543,7 @@ export class App implements OnInit {
     void this.sync.start();
     void this.store.start();
     void this.config.start();
+    void this.snippets.start();
     void this.layout.start();
     void this.runs.start();
   }

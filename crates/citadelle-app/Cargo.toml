@@ -15,12 +15,13 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 citadelle-core.workspace = true
 citadelle-git.workspace = true
+cssparser = "0.38"
 notify = "8"
 notify-debouncer-mini = "0.6"
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["devtools"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 

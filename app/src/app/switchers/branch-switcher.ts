@@ -12,7 +12,7 @@ import { BranchSwitcherStore } from './branch-switcher-store';
 @Component({
   selector: 'app-branch-switcher',
   imports: [Icon],
-  host: { '(document:pointerdown)': 'onPointerDown($event)' },
+  host: { 'data-ui': 'branch-switcher', '(document:pointerdown)': 'onPointerDown($event)' },
   template: `
     @if (store.label(); as label) {
       <button

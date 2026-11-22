@@ -17,6 +17,7 @@ import { BranchTreeStore } from '../branch-tree/branch-tree-store';
 import { BranchSwitcherStore } from '../switchers/branch-switcher-store';
 import { UiCommands } from './ui-commands';
 import { LayoutStore } from '../layout-store';
+import { SnippetsStore } from '../snippets/snippets-store';
 
 describe('keyboard routing', () => {
   let mock: MockCommands;
@@ -146,5 +147,24 @@ describe('keyboard routing', () => {
     await commands.run('wrap-lines');
 
     expect(mock.layout.wrapLines).toBe(true);
+  });
+
+  it('lists Suspend CSS snippets in the palette, then Resume once suspended', async () => {
+    const snippets = TestBed.inject(SnippetsStore);
+    await snippets.start();
+    const commands = TestBed.inject(UiCommands);
+    expect(commands.entries().find((entry) => entry.id === 'snippets-suspend')).toMatchObject({
+      label: 'Suspend CSS snippets',
+      shortcut: null,
+      greyed: null,
+    });
+
+    await commands.run('snippets-suspend');
+
+    expect(snippets.suspended()).toBe(true);
+    expect(mock.calls).toContain('setSnippetsSuspended true');
+    expect(commands.entries().find((entry) => entry.id === 'snippets-suspend')?.label).toBe(
+      'Resume CSS snippets',
+    );
   });
 });

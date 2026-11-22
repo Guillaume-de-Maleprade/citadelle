@@ -25,6 +25,7 @@ const BRANCHES_SHOWN = 8;
         <form
           class="dialog"
           role="dialog"
+          data-ui="action-dialog"
           aria-modal="true"
           [attr.aria-label]="dialog.title"
           (submit)="$event.preventDefault(); starter.confirm()"

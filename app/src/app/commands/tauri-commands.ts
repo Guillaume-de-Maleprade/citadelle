@@ -31,6 +31,8 @@ import type {
   RunEnded,
   RunOutput,
   RunStarted,
+  SnippetCheck,
+  SnippetsView,
   StartRunOptions,
   TestDraft,
   Selection,
@@ -168,6 +170,42 @@ export class TauriCommands implements Commands {
 
   openLicenses(): Promise<void> {
     return invoke('open_licenses');
+  }
+
+  loadSnippets(): Promise<SnippetsView> {
+    return invoke<SnippetsView>('load_snippets');
+  }
+
+  onSnippetsChanged(listener: (view: SnippetsView) => void): Promise<() => void> {
+    return listen<SnippetsView>('snippets-changed', (event) => listener(event.payload));
+  }
+
+  setSnippetEnabled(name: string, enabled: boolean): Promise<void> {
+    return invoke<void>('set_snippet_enabled', { name, enabled });
+  }
+
+  setSnippetOrder(names: string[]): Promise<void> {
+    return invoke<void>('set_snippet_order', { names });
+  }
+
+  resetSnippetOrder(): Promise<void> {
+    return invoke<void>('reset_snippet_order');
+  }
+
+  setSnippetsSuspended(suspended: boolean): Promise<void> {
+    return invoke<void>('set_snippets_suspended', { suspended });
+  }
+
+  openSnippetsFolder(): Promise<void> {
+    return invoke<void>('open_snippets_folder');
+  }
+
+  openDevtools(): Promise<void> {
+    return invoke<void>('open_devtools');
+  }
+
+  checkSnippets(): Promise<SnippetCheck[]> {
+    return invoke<SnippetCheck[]>('check_snippets');
   }
 
   commandLineState(): Promise<CommandLineState> {

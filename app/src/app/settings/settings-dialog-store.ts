@@ -1,16 +1,19 @@
 import { Service, computed, effect, inject, signal } from '@angular/core';
-import { CommandLineState, Commands } from '../commands/commands';
+import { CommandLineState, Commands, SnippetEntry } from '../commands/commands';
 import { ConfigStore } from '../config-store';
 import { CurrentSelection } from '../current-selection';
 import { ActionEditorStore } from '../editor/action-editor-store';
 import { UiCommandHooks } from '../keyboard/ui-command-hooks';
 import { ViewSync } from '../refresh/view-sync';
+import { SnippetsStore } from '../snippets/snippets-store';
 import { actionGroups } from './actions-list';
 
 @Service()
 export class SettingsDialogStore {
   readonly hooks = inject(UiCommandHooks);
   readonly config = inject(ConfigStore);
+  /** The CSS snippets section. */
+  readonly snippets = inject(SnippetsStore);
   private readonly commands = inject(Commands);
   private readonly selection = inject(CurrentSelection);
   private readonly sync = inject(ViewSync);
@@ -63,6 +66,21 @@ export class SettingsDialogStore {
     } catch (error) {
       this.error.set(String(error));
     }
+  }
+
+  /** A snippet's switch: enables or disables it. */
+  toggleSnippet(snippet: SnippetEntry): Promise<void> {
+    return this.snippets.setEnabled(snippet.name, !snippet.enabled);
+  }
+
+  /** A dragged snippet row dropped at `to`: the new precedence order. */
+  dropSnippet(from: number, to: number): Promise<void> {
+    return this.snippets.move(from, to);
+  }
+
+  /** The Suspend all snippets switch. */
+  toggleSuspended(): Promise<void> {
+    return this.snippets.setSuspended(!this.snippets.suspended());
   }
 
   /** Picking an action opens the action editor on it (spec §26, §33.1). */

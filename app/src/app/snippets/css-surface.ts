@@ -1,0 +1,103 @@
+/**
+ * The supported customization surface (ADR 0003), as Settings' snippet
+ * reference lists it. `docs/css-surface.md` publishes the same names with
+ * the compatibility rules; keep the two in step.
+ */
+
+/** One supported name and what it styles. */
+export interface SurfaceName {
+  name: string;
+  use: string;
+}
+
+/** Variables set on `:root`, shared by both modes. */
+export const SHARED_VARIABLES: readonly SurfaceName[] = [
+  { name: '--font', use: 'UI text font family' },
+  { name: '--head', use: 'heading font family' },
+  { name: '--mono', use: 'code, SHAs, diffs, logs' },
+  { name: '--radius', use: 'controls and hunks' },
+  { name: '--radius-lg', use: 'panes, banners, dialogs' },
+  { name: '--gap', use: "space between boxes: panes, zones, file diffs, a card's edge" },
+  { name: '--row', use: 'history row height' },
+  { name: '--backdrop', use: 'behind a modal dialog' },
+];
+
+/** Variables with a value per mode (`:root[data-theme='dark' | 'light']`). */
+export const MODE_VARIABLES: readonly SurfaceName[] = [
+  { name: '--bg', use: 'window background' },
+  { name: '--panel', use: 'pane background' },
+  { name: '--panel2', use: 'raised or hovered surfaces' },
+  { name: '--line', use: 'borders and separators' },
+  { name: '--text', use: 'body text' },
+  { name: '--muted', use: 'secondary text' },
+  { name: '--accent', use: 'accent colour' },
+  { name: '--on-accent', use: 'text on the accent colour' },
+  { name: '--accent-soft', use: 'soft accent tint (selection)' },
+  { name: '--accent2', use: 'second accent (HEAD chip, markers)' },
+  { name: '--warn', use: 'warnings, operation banner, conflicts' },
+  { name: '--warn-soft', use: 'soft warning tint' },
+  { name: '--add', use: 'added lines background' },
+  { name: '--add-text', use: 'added lines text' },
+  { name: '--del', use: 'removed lines background' },
+  { name: '--del-text', use: 'removed lines text, errors' },
+  { name: '--sel', use: 'picked diff lines' },
+  { name: '--shadow', use: 'floating overlays' },
+  { name: '--shadow-card', use: 'cards' },
+];
+
+/** Parts, matched with `[data-ui~="<name>"]`. */
+export const PARTS: readonly SurfaceName[] = [
+  { name: 'title-bar', use: 'the top bar' },
+  { name: 'repo-switcher', use: 'the repo switcher in the top bar' },
+  { name: 'branch-switcher', use: 'the branch switcher in the top bar' },
+  { name: 'toolbar', use: 'the toolbar actions in the top bar' },
+  { name: 'action', use: 'an action button anywhere' },
+  { name: 'operation-banner', use: 'the merge/rebase/… banner' },
+  { name: 'trust-banner', use: 'the "repo file not trusted" banner' },
+  { name: 'workspace', use: 'the area holding the panes' },
+  { name: 'branch-tree', use: 'the branch tree, rail and panel together' },
+  { name: 'branch-rail', use: 'the rail shown while the tree is unpinned' },
+  { name: 'branch-panel', use: 'the tree panel with its filter and rows' },
+  { name: 'branch-row', use: 'one branch tree row' },
+  { name: 'history', use: 'the history pane' },
+  { name: 'history-row', use: 'one history row' },
+  { name: 'divider', use: 'a draggable divider' },
+  { name: 'commit-details', use: 'the commit details pane' },
+  { name: 'changes', use: 'the working-directory changes pane' },
+  { name: 'zone', use: 'one zone (data-zone="unstaged" or "staged")' },
+  { name: 'file-diff', use: "one file's diff card" },
+  { name: 'commit-box', use: 'the commit box' },
+  { name: 'commit-button', use: 'the Commit button' },
+  { name: 'context-menu', use: 'a context menu' },
+  { name: 'menu-item', use: 'a context menu entry' },
+  { name: 'command-palette', use: 'the command palette' },
+  { name: 'palette-entry', use: 'a palette entry' },
+  { name: 'action-dialog', use: "an action's inputs or confirm dialog" },
+  { name: 'settings-dialog', use: 'Settings' },
+  { name: 'actions-list', use: 'the actions list dialog' },
+  { name: 'action-editor', use: 'the action editor' },
+  { name: 'trust-review', use: 'the repo file review dialog' },
+  { name: 'run-log', use: 'the Run log drawer' },
+  { name: 'toasts', use: 'the notification stack' },
+  { name: 'toast', use: 'one notification' },
+  { name: 'tooltip', use: 'an action tooltip' },
+];
+
+/** States, boolean attributes on a part, matched with `[data-ui-<state>]`. */
+export const STATES: readonly SurfaceName[] = [
+  { name: 'data-ui-selected', use: 'selected: history-row, branch-row, file-diff, palette-entry' },
+  { name: 'data-ui-current', use: 'the checked-out branch: branch-row' },
+  { name: 'data-ui-greyed', use: "can't run now: action, commit-button, menu-item, palette-entry" },
+  { name: 'data-ui-conflicted', use: 'unresolved conflict: file-diff' },
+  { name: 'data-ui-running', use: 'run in progress: action in the commit box' },
+];
+
+/** What the reference copies for a part. */
+export function partSelector(name: string): string {
+  return `[data-ui~="${name}"]`;
+}
+
+/** What the reference copies for a state. */
+export function stateSelector(name: string): string {
+  return `[${name}]`;
+}

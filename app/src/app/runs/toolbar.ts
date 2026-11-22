@@ -17,11 +17,14 @@ import { RunStore, buttonTooltip } from './run-store';
 @Component({
   selector: 'app-toolbar',
   imports: [Icon, ActionFace, Tooltip],
+  host: { 'data-ui': 'toolbar' },
   template: `
     @for (action of runs.toolbar(); track action.id) {
       <button
         class="action"
         type="button"
+        data-ui="action"
+        [attr.data-ui-greyed]="runs.reason(action) !== null ? '' : null"
         [class.greyed]="runs.reason(action) !== null"
         [attr.aria-disabled]="runs.reason(action) !== null"
         [class.icon-only]="action.layout === 'icon-only'"

@@ -15,6 +15,7 @@ import { continueLabel, stepLabel } from '../operation/operation-text';
 import { ActionEditorStore } from '../editor/action-editor-store';
 import { CurrentSelection } from '../current-selection';
 import { BranchTreeStore } from '../branch-tree/branch-tree-store';
+import { SnippetsStore } from '../snippets/snippets-store';
 
 export interface UiCommand {
   id: string;
@@ -45,6 +46,7 @@ export class UiCommands {
   private readonly editor = inject(ActionEditorStore);
   private readonly selection = inject(CurrentSelection);
   private readonly tree = inject(BranchTreeStore);
+  private readonly snippets = inject(SnippetsStore);
 
   readonly dialog = this.hooks.dialog;
   readonly operationCommands = this.hooks.operationCommands;
@@ -94,6 +96,15 @@ export class UiCommands {
       entry('run-log', 'Open Run log', null, () => this.runs.openLog()),
       entry('settings', 'Open settings', null, () => this.dialog.set('settings')),
       entry('theme', 'Toggle theme', null, () => this.config.toggleTheme()),
+      entry(
+        'snippets-suspend',
+        `${this.snippets.suspended() ? 'Resume' : 'Suspend'} CSS snippets`,
+        null,
+        () => this.snippets.setSuspended(!this.snippets.suspended()),
+      ),
+      entry('inspect', 'Inspect interface (developer tools)', null, () =>
+        this.snippets.inspect(),
+      ),
       entry('ai', `Turn AI actions ${this.config.aiActions() ? 'off' : 'on'}`, null, () =>
         this.config.toggleAiActions(),
       ),

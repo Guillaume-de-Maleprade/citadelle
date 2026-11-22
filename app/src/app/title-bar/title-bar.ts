@@ -14,6 +14,7 @@ import { Theme } from '../theme';
 @Component({
   selector: 'app-title-bar',
   imports: [Icon, RepoSwitcher, BranchSwitcher],
+  host: { 'data-ui': 'title-bar' },
   template: `
     <header class="bar" data-tauri-drag-region>
       <img class="icon" src="icon.svg" width="16" height="16" alt="" />

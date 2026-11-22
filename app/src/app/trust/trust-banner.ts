@@ -12,7 +12,7 @@ import { TrustStore } from './trust-store';
   imports: [Icon],
   template: `
     @if (trust.banner(); as text) {
-      <div class="banner" role="status">
+      <div class="banner" data-ui="trust-banner" role="status">
         <app-icon name="shield" />
         <span>{{ text }} —</span>
         <button type="button" class="link" (click)="trust.openReview()">Review</button>

@@ -31,6 +31,7 @@ interface ZoneView {
   selector: 'app-zones-pane',
   imports: [DiffViewToggle, FileDiffCard, Divider, Icon, WrapToggle],
   host: {
+    'data-ui': 'changes',
     tabindex: '-1',
     'aria-label': 'Working-directory changes',
     '(document:pointerup)': 'endDrag()',
@@ -59,6 +60,7 @@ interface ZoneView {
         }
         <section
           class="zone"
+          data-ui="zone"
           [class.zone-active]="zones.activeZone() === view.zone"
           [attr.data-zone]="view.zone"
           (pointerdown)="zones.activeZone.set(view.zone)"

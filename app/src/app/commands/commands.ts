@@ -368,6 +368,64 @@ export interface ConfigView {
   unreviewed: string[];
 }
 
+/** A CSS snippet in the Settings list; its filename is its identity. */
+export interface SnippetEntry {
+  name: string;
+  enabled: boolean;
+}
+
+/** One snippet's CSS as the window applies it, after the resource policy. */
+export interface AppliedSnippet {
+  name: string;
+  css: string;
+}
+
+/** The CSS snippets as the backend has them (Rust: `SnippetsView`). */
+export interface SnippetsView {
+  /** The snippets folder, which Open snippets folder opens. */
+  folder: string;
+  /** The discovered snippets in effective order. */
+  snippets: SnippetEntry[];
+  /** The CSS to apply after the built-in styles, in order; empty when suspended or bypassed. */
+  applied: AppliedSnippet[];
+  /** Started with the snippet bypass: no snippet styling this session. */
+  bypassed: boolean;
+  /** All snippets are suspended (saved): no snippet styling until resumed. */
+  suspended: boolean;
+  /** The list is in a dragged order rather than alphabetical order. */
+  manualOrder: boolean;
+  /** One per enabled snippet that fails to read. */
+  errors: ConfigFileError[];
+}
+
+/**
+ * Suspended or bypassed, no snippet styling applies, whatever `applied`
+ * holds. The backend's `view()` already leaves `applied` empty then; the
+ * window checks again as a second guard.
+ */
+export function snippetStylingOff(view: Pick<SnippetsView, 'bypassed' | 'suspended'>): boolean {
+  return view.bypassed || view.suspended;
+}
+
+/** A problem Check enabled snippets found (Rust: `snippets::check::Diagnostic`). */
+export interface SnippetDiagnostic {
+  /** The file can't be read, CSS the WebView skips, or an ignored import/resource. */
+  kind: 'read' | 'syntax' | 'ignored';
+  /** 1-based; `null` when the problem is the whole file. */
+  line: number | null;
+  column: number | null;
+  message: string;
+}
+
+/** The diagnostics of one enabled snippet (Rust: `SnippetCheck`). */
+export interface SnippetCheck {
+  name: string;
+  /** The full path, to find the file in an editor. */
+  file: string;
+  /** In file order; empty when the check found nothing. */
+  diagnostics: SnippetDiagnostic[];
+}
+
 /** Where a repo file stands (spec §8; Rust: `citadelle_core::Trust`). */
 export type Trust = 'trusted' | 'untrusted' | 'ignored';
 
@@ -591,6 +649,24 @@ export abstract class Commands {
   abstract openConfigFile(id: string | null): Promise<void>;
   /** Opens the third-party notices file the installer ships. */
   abstract openLicenses(): Promise<void>;
+  /** Discovers the CSS snippets and loads the enabled ones. */
+  abstract loadSnippets(): Promise<SnippetsView>;
+  /** Calls `listener` with the snippets after every change; resolves to an unsubscribe. */
+  abstract onSnippetsChanged(listener: (view: SnippetsView) => void): Promise<() => void>;
+  /** Saves a snippet's activation; the change comes back through `onSnippetsChanged`. */
+  abstract setSnippetEnabled(name: string, enabled: boolean): Promise<void>;
+  /** Saves a dragged order listing every snippet once; the change comes back through `onSnippetsChanged`. */
+  abstract setSnippetOrder(names: string[]): Promise<void>;
+  /** Returns the snippets to alphabetical order; the change comes back through `onSnippetsChanged`. */
+  abstract resetSnippetOrder(): Promise<void>;
+  /** Suspends or resumes all snippets; the change comes back through `onSnippetsChanged`. */
+  abstract setSnippetsSuspended(suspended: boolean): Promise<void>;
+  /** Opens the snippets folder in the file manager. */
+  abstract openSnippetsFolder(): Promise<void>;
+  /** Opens the WebView developer tools, to inspect the parts a snippet targets. */
+  abstract openDevtools(): Promise<void>;
+  /** Checks the enabled snippets as saved now, one entry per file; changes nothing. */
+  abstract checkSnippets(): Promise<SnippetCheck[]>;
   /** The Command line section of Settings (spec §28.3). */
   abstract commandLineState(): Promise<CommandLineState>;
   /** Add to PATH (`true`) or Remove from PATH on the user PATH; answers the new state. */

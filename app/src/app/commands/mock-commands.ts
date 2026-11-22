@@ -12,6 +12,10 @@ import {
   Commit,
   CommitDetails,
   ConfigView,
+  SnippetCheck,
+  SnippetEntry,
+  SnippetsView,
+  snippetStylingOff,
   GitCheck,
   HeadState,
   HISTORY_PAGE_SIZE,
@@ -90,6 +94,20 @@ export function configView(changes: Partial<ConfigView> = {}): ConfigView {
     warnings: [],
     repoFile: null,
     unreviewed: [],
+    ...changes,
+  };
+}
+
+/** A snippets view with no snippets, neither bypassed nor suspended. */
+export function snippetsView(changes: Partial<SnippetsView> = {}): SnippetsView {
+  return {
+    folder: 'C:/Citadelle/snippets',
+    snippets: [],
+    applied: [],
+    bypassed: false,
+    suspended: false,
+    manualOrder: false,
+    errors: [],
     ...changes,
   };
 }
@@ -244,6 +262,98 @@ export class MockCommands implements Commands {
 
   async openLicenses(): Promise<void> {
     this.calls.push('openLicenses');
+  }
+
+  /** What `loadSnippets` answers; `setSnippetEnabled` changes it and emits it. */
+  snippets: SnippetsView = snippetsView();
+  /** By name, the CSS a snippet applies once enabled. */
+  snippetCss: Record<string, string> = {};
+  /** When set, `setSnippetEnabled` fails with this message. */
+  snippetError: string | null = null;
+  private snippetListeners: ((view: SnippetsView) => void)[] = [];
+
+  async loadSnippets(): Promise<SnippetsView> {
+    this.calls.push('loadSnippets');
+    return this.snippets;
+  }
+
+  async onSnippetsChanged(listener: (view: SnippetsView) => void): Promise<() => void> {
+    this.snippetListeners.push(listener);
+    return () => {
+      this.snippetListeners = this.snippetListeners.filter((known) => known !== listener);
+    };
+  }
+
+  /** Acts as the backend: sends every listener new snippets. */
+  emitSnippets(view: SnippetsView): void {
+    this.snippets = view;
+    for (const listener of this.snippetListeners) listener(view);
+  }
+
+  async setSnippetEnabled(name: string, enabled: boolean): Promise<void> {
+    this.calls.push(`setSnippetEnabled ${name} ${enabled}`);
+    if (this.snippetError) throw this.snippetError;
+    const snippets = this.snippets.snippets.map((snippet) =>
+      snippet.name === name ? { ...snippet, enabled } : snippet,
+    );
+    this.emitSnippetList(snippets, this.snippets.manualOrder);
+  }
+
+  async setSnippetOrder(names: string[]): Promise<void> {
+    this.calls.push(`setSnippetOrder ${names.join(',')}`);
+    if (this.snippetError) throw this.snippetError;
+    const byName = new Map(this.snippets.snippets.map((snippet) => [snippet.name, snippet]));
+    const snippets = names.map((name) => byName.get(name)!);
+    this.emitSnippetList(snippets, true);
+  }
+
+  async resetSnippetOrder(): Promise<void> {
+    this.calls.push('resetSnippetOrder');
+    if (this.snippetError) throw this.snippetError;
+    const snippets = [...this.snippets.snippets].sort((a, b) =>
+      a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
+    );
+    this.emitSnippetList(snippets, false);
+  }
+
+  /** Emits `snippets` in that order, applying the enabled ones that have CSS. */
+  private emitSnippetList(snippets: SnippetEntry[], manualOrder: boolean): void {
+    const applied = this.snippetsApplied({ ...this.snippets, snippets });
+    this.emitSnippets({ ...this.snippets, snippets, applied, manualOrder });
+  }
+
+  async setSnippetsSuspended(suspended: boolean): Promise<void> {
+    this.calls.push(`setSnippetsSuspended ${suspended}`);
+    if (this.snippetError) throw this.snippetError;
+    const applied = this.snippetsApplied({ ...this.snippets, suspended });
+    this.emitSnippets({ ...this.snippets, suspended, applied });
+  }
+
+  /** What the backend applies for `view`: the enabled snippets in list order. */
+  private snippetsApplied(view: SnippetsView): SnippetsView['applied'] {
+    if (snippetStylingOff(view)) return [];
+    return view.snippets
+      .filter((snippet) => snippet.enabled && snippet.name in this.snippetCss)
+      .map((snippet) => ({ name: snippet.name, css: this.snippetCss[snippet.name] }));
+  }
+
+  async openSnippetsFolder(): Promise<void> {
+    this.calls.push('openSnippetsFolder');
+  }
+
+  async openDevtools(): Promise<void> {
+    this.calls.push('openDevtools');
+  }
+
+  /** What `checkSnippets` answers. */
+  snippetChecks: SnippetCheck[] = [];
+  /** When set, `checkSnippets` fails with this message. */
+  snippetCheckError: string | null = null;
+
+  async checkSnippets(): Promise<SnippetCheck[]> {
+    this.calls.push('checkSnippets');
+    if (this.snippetCheckError) throw this.snippetCheckError;
+    return this.snippetChecks;
   }
 
   /** What `commandLineState` answers; `setOnPath` and `setCitAlias` change it. */
