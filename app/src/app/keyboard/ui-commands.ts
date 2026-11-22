@@ -102,9 +102,7 @@ export class UiCommands {
         null,
         () => this.snippets.setSuspended(!this.snippets.suspended()),
       ),
-      entry('inspect', 'Inspect interface (developer tools)', null, () =>
-        this.snippets.inspect(),
-      ),
+      entry('inspect', 'Inspect interface (developer tools)', null, () => this.snippets.inspect()),
       entry('ai', `Turn AI actions ${this.config.aiActions() ? 'off' : 'on'}`, null, () =>
         this.config.toggleAiActions(),
       ),

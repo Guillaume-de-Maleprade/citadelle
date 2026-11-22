@@ -212,10 +212,22 @@ export interface TreeRef {
   ahead: number;
   behind: number;
 }
-export interface Stash { name: string; sha: string; subject: string }
-export interface BranchTreeSnapshot { refs: TreeRef[]; stashes: Stash[] }
-export interface BranchTreeState { pinned: boolean; width: number; pins: string[] }
-export type TreeWrite = 'checkoutRemote' | 'checkoutTag' | 'deleteTag' | 'applyStash' | 'popStash' | 'dropStash';
+export interface Stash {
+  name: string;
+  sha: string;
+  subject: string;
+}
+export interface BranchTreeSnapshot {
+  refs: TreeRef[];
+  stashes: Stash[];
+}
+export interface BranchTreeState {
+  pinned: boolean;
+  width: number;
+  pins: string[];
+}
+export type TreeWrite =
+  'checkoutRemote' | 'checkoutTag' | 'deleteTag' | 'applyStash' | 'popStash' | 'dropStash';
 
 /** The default history scope: `git log HEAD`. */
 export const HEAD_SCOPE: HistoryScope = { kind: 'head' };

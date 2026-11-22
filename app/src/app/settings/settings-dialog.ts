@@ -156,8 +156,12 @@ import { SettingsDialogStore } from './settings-dialog-store';
                       (pointermove)="dragTo($event)"
                       (pointerup)="endDrag()"
                       (pointercancel)="cancelDrag()"
-                      (keydown.arrowup)="$event.preventDefault(); store.dropSnippet($index, $index - 1)"
-                      (keydown.arrowdown)="$event.preventDefault(); store.dropSnippet($index, $index + 1)"
+                      (keydown.arrowup)="
+                        $event.preventDefault(); store.dropSnippet($index, $index - 1)
+                      "
+                      (keydown.arrowdown)="
+                        $event.preventDefault(); store.dropSnippet($index, $index + 1)
+                      "
                     >
                       ⋮⋮
                     </button>

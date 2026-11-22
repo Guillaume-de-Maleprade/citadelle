@@ -63,7 +63,9 @@ describe('ActionEditor', () => {
 
   it('shows each check error next to its field and the rest at the end', async () => {
     mock.answerEditorView = () =>
-      editorViewWith({ errors: { label: 'A label is required', icon: 'unknown icon', form: 'Broken' } });
+      editorViewWith({
+        errors: { label: 'A label is required', icon: 'unknown icon', form: 'Broken' },
+      });
     editor.openEdit('deploy', COMMIT);
     await settle();
 

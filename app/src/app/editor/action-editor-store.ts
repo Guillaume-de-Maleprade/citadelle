@@ -90,7 +90,8 @@ export class ActionEditorStore {
    * newest one over MCP, singled out in History when the bar opened it.
    */
   readonly linkedChange = computed(() => {
-    if (!this.unreviewed() || this.tab() !== 'history' || !this.editing()?.seeingChange) return null;
+    if (!this.unreviewed() || this.tab() !== 'history' || !this.editing()?.seeingChange)
+      return null;
     return this.history().find((change) => change.writer === 'mcp')?.id ?? null;
   });
   /** The check's errors and warnings, by field. */
@@ -109,7 +110,11 @@ export class ActionEditorStore {
     effect(() => {
       const editing = this.editing();
       if (!editing) return;
-      const edit: EditorState = { fields: editing.fields, isNew: editing.isNew, toRepo: this.toRepo() };
+      const edit: EditorState = {
+        fields: editing.fields,
+        isNew: editing.isNew,
+        toRepo: this.toRepo(),
+      };
       const check = ++this.checks;
       untracked(() => {
         void this.commands

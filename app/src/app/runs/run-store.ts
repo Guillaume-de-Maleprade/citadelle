@@ -225,19 +225,12 @@ export class RunStore {
         }
       },
       async (runId) => {
-        const started = await this.commands.startRun(
-          runId,
-          place,
-          action.id,
-          selection,
-          values,
-          {
-            draft: test?.draft ?? null,
-            expectedCommand: shown,
-            confirmed: command !== undefined,
-            expectedFingerprint: action.fingerprint,
-          },
-        );
+        const started = await this.commands.startRun(runId, place, action.id, selection, values, {
+          draft: test?.draft ?? null,
+          expectedCommand: shown,
+          confirmed: command !== undefined,
+          expectedFingerprint: action.fingerprint,
+        });
         this.actionStarted.next({ id: action.id, place });
         return started;
       },

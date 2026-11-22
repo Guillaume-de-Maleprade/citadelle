@@ -480,8 +480,8 @@ export class App implements OnInit {
     this.layout.share(HISTORY_DIVIDER, HISTORY_DEFAULT),
   );
   /** The working-directory row selected: the right side shows the changes pane (§12). */
-  protected readonly workingDirSelected = computed(() =>
-    this.store.selection().rows.has(WORKING_DIR) && this.store.externalDetailsSha() === null,
+  protected readonly workingDirSelected = computed(
+    () => this.store.selection().rows.has(WORKING_DIR) && this.store.externalDetailsSha() === null,
   );
 
   protected readonly runs = inject(RunStore);

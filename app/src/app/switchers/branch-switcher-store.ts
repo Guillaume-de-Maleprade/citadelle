@@ -125,7 +125,10 @@ export class BranchSwitcherStore {
     if (this.checkoutBlocked()) return;
     this.close();
     if (!this.repos.repo()) return;
-    if (branch === this.current()) { await this.repos.returnToHead(); return; }
+    if (branch === this.current()) {
+      await this.repos.returnToHead();
+      return;
+    }
     this.checkingOut.set(true);
     const end = this.sync.suspend();
     const before = this.label();

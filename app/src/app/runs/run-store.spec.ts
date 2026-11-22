@@ -291,7 +291,7 @@ describe('tooltip', () => {
     );
   });
 
-  it("puts the label first on a button that hides it, not in menus or the palette", () => {
+  it('puts the label first on a button that hides it, not in menus or the palette', () => {
     const action = placedAction({
       label: 'Draft',
       description: 'Write a message',

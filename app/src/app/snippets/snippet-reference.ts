@@ -57,7 +57,9 @@ interface Row {
         </ul>
       }
       @if (copied(); as text) {
-        <p class="copied" role="status">Copied <code>{{ text }}</code></p>
+        <p class="copied" role="status">
+          Copied <code>{{ text }}</code>
+        </p>
       }
     </details>
   `,

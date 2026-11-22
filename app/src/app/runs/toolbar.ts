@@ -216,5 +216,4 @@ export class Toolbar implements OnDestroy {
   protected tip(action: PlacedAction): string {
     return buttonTooltip(action, this.runs.reason(action));
   }
-
 }

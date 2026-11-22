@@ -7,6 +7,8 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "format": "prettier --write src",
+    "format:check": "prettier --check src",
     "tauri": "cd .. && tauri"
   },
   "private": true,

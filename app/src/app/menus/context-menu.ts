@@ -35,12 +35,24 @@ const EDGE = 8;
         (contextmenu)="$event.preventDefault()"
       >
         @for (entry of menu.entries; track entry.label) {
-          <button class="item" type="button" role="menuitem" (click)="menus.chooseEntry(entry)"
-            data-ui="menu-item" [attr.data-ui-greyed]="entry.greyed?.() ? '' : null"
-            [class.greyed]="!!entry.greyed?.()" [attr.aria-disabled]="!!entry.greyed?.()"
+          <button
+            class="item"
+            type="button"
+            role="menuitem"
+            (click)="menus.chooseEntry(entry)"
+            data-ui="menu-item"
+            [attr.data-ui-greyed]="entry.greyed?.() ? '' : null"
+            [class.greyed]="!!entry.greyed?.()"
+            [attr.aria-disabled]="!!entry.greyed?.()"
             [class.armed]="menus.armedEntry() === entry && menus.entryConfirm.armed()"
-            [title]="entry.greyed?.() ?? entry.label" (pointerleave)="menus.disarmEntry()">
-            <span class="label">{{ menus.armedEntry() === entry && menus.entryConfirm.armed() ? 'Confirm ' + entry.label : entry.label }}</span>
+            [title]="entry.greyed?.() ?? entry.label"
+            (pointerleave)="menus.disarmEntry()"
+          >
+            <span class="label">{{
+              menus.armedEntry() === entry && menus.entryConfirm.armed()
+                ? 'Confirm ' + entry.label
+                : entry.label
+            }}</span>
           </button>
         }
         @if (menu.entries.length && menu.actions?.length) {
@@ -60,7 +72,11 @@ const EDGE = 8;
               [attr.aria-disabled]="menus.reason(action) !== null"
               [appTooltip]="tip(action)"
               (click)="menus.choose(action)"
-              (contextmenu)="$event.preventDefault(); $event.stopPropagation(); menus.openEntry({ x: $event.clientX, y: $event.clientY }, action)"
+              (contextmenu)="
+                $event.preventDefault();
+                $event.stopPropagation();
+                menus.openEntry({ x: $event.clientX, y: $event.clientY }, action)
+              "
             >
               @if (side(action) === 'left') {
                 <app-icon [name]="icon(action)" />
@@ -83,7 +99,13 @@ const EDGE = 8;
           }
         }
         <div class="separator" role="separator"></div>
-        <button class="item new" type="button" role="menuitem" data-ui="menu-item" (click)="menus.chooseEntry(menu.footer)">
+        <button
+          class="item new"
+          type="button"
+          role="menuitem"
+          data-ui="menu-item"
+          (click)="menus.chooseEntry(menu.footer)"
+        >
           <app-icon name="edit" />
           <span class="label">{{ menu.footer.label }}</span>
         </button>
@@ -124,7 +146,10 @@ const EDGE = 8;
       opacity: 0.45;
       cursor: default;
     }
-    .item.armed { background: var(--del-text); color: white; }
+    .item.armed {
+      background: var(--del-text);
+      color: white;
+    }
     .item.greyed:hover {
       background: transparent;
     }

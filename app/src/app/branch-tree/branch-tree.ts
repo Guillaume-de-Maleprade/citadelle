@@ -54,7 +54,12 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
       </div>
     }
     @if (tree.visible()) {
-      <section class="tree card" data-ui="branch-panel" [class.overlay]="!tree.pinned()" [style.width.px]="tree.width()">
+      <section
+        class="tree card"
+        data-ui="branch-panel"
+        [class.overlay]="!tree.pinned()"
+        [style.width.px]="tree.width()"
+      >
         <header>
           <ng-container *ngTemplateOutlet="toggle" />
           <h2>Branches</h2>

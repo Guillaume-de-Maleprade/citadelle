@@ -75,9 +75,7 @@ describe('Check enabled snippets', () => {
     mock.snippetChecks = [{ name: 'b.css', file: 'C:/snippets/b.css', diagnostics: [] }];
     await store.check();
 
-    expect(store.checks()).toEqual([
-      { name: 'b.css', file: 'C:/snippets/b.css', diagnostics: [] },
-    ]);
+    expect(store.checks()).toEqual([{ name: 'b.css', file: 'C:/snippets/b.css', diagnostics: [] }]);
   });
 
   it('reports a check that fails without keeping older results', async () => {

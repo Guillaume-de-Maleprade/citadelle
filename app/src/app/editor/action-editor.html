@@ -1,6 +1,12 @@
 @if (editor.fields(); as fields) {
   <div class="overlay" (pointerdown)="$event.stopPropagation()">
-    <section class="dialog" data-ui="action-editor" role="dialog" aria-modal="true" [attr.aria-label]="editor.title()">
+    <section
+      class="dialog"
+      data-ui="action-editor"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-label]="editor.title()"
+    >
       <header>
         <h2>{{ editor.title() }}</h2>
         @if (editor.original(); as original) {
