@@ -277,6 +277,37 @@ async fn set_snippet_enabled(
     blocking(move || snippets.set_enabled(&app, &name, enabled)).await
 }
 
+/// Puts the snippets in a dragged order; the new view comes back as
+/// `snippets-changed`.
+#[tauri::command]
+async fn set_snippet_order(
+    names: Vec<String>,
+    app: AppHandle,
+    snippets: State<'_, Snippets>,
+) -> Result<(), String> {
+    let snippets = snippets.inner().clone();
+    blocking(move || snippets.set_order(&app, names)).await
+}
+
+/// Returns the snippets to alphabetical order; the new view comes back as
+/// `snippets-changed`.
+#[tauri::command]
+async fn reset_snippet_order(app: AppHandle, snippets: State<'_, Snippets>) -> Result<(), String> {
+    let snippets = snippets.inner().clone();
+    blocking(move || snippets.reset_order(&app)).await
+}
+
+/// Suspends or resumes all snippets; the new view comes back as `snippets-changed`.
+#[tauri::command]
+async fn set_snippets_suspended(
+    suspended: bool,
+    app: AppHandle,
+    snippets: State<'_, Snippets>,
+) -> Result<(), String> {
+    let snippets = snippets.inner().clone();
+    blocking(move || snippets.set_suspended(&app, suspended)).await
+}
+
 /// Settings' Open snippets folder.
 #[tauri::command]
 async fn open_snippets_folder(
@@ -841,6 +872,9 @@ pub fn run() {
             open_licenses,
             load_snippets,
             set_snippet_enabled,
+            set_snippet_order,
+            reset_snippet_order,
+            set_snippets_suspended,
             open_snippets_folder,
             place_actions,
             commit_box_actions,

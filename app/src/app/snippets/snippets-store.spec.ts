@@ -153,6 +153,68 @@ describe('SnippetsStore', () => {
     expect(applied()).toEqual([]);
   });
 
+  it('suspends all styling and resumes the enabled snippets in order under the active mode', async () => {
+    const themes = TestBed.inject(ThemeStore);
+    themes.set('light');
+    TestBed.tick();
+    mock.snippets = snippetsView({
+      snippets: [
+        { name: 'b.css', enabled: true },
+        { name: 'a.css', enabled: true },
+      ],
+      applied: [
+        { name: 'b.css', css: 'body { color: blue; }' },
+        { name: 'a.css', css: 'body { color: red; }' },
+      ],
+      manualOrder: true,
+    });
+    await store.start();
+
+    await store.setSuspended(true);
+    expect(store.suspended()).toBe(true);
+    expect(applied()).toEqual([]);
+    expect(store.snippets()).toEqual([
+      { name: 'b.css', enabled: true },
+      { name: 'a.css', enabled: true },
+    ]);
+    expect(store.manualOrder()).toBe(true);
+
+    await store.setSuspended(false);
+    expect(store.suspended()).toBe(false);
+    expect(applied()).toEqual(['b.css: body { color: blue; }', 'a.css: body { color: red; }']);
+    expect(document.documentElement.dataset['theme']).toBe('light');
+    expect(mock.calls).toEqual(
+      expect.arrayContaining(['setSnippetsSuspended true', 'setSnippetsSuspended false']),
+    );
+  });
+
+  it('applies no incoming update while suspended or bypassed', async () => {
+    await store.start();
+    const css = [{ name: 'a.css', css: 'body { color: green; }' }];
+
+    mock.emitSnippets(snippetsView({ snippets: store.snippets(), applied: css, suspended: true }));
+    expect(store.suspended()).toBe(true);
+    expect(applied()).toEqual([]);
+
+    mock.emitSnippets(snippetsView({ snippets: store.snippets(), applied: css, bypassed: true }));
+    expect(store.bypassed()).toBe(true);
+    expect(applied()).toEqual([]);
+
+    mock.emitSnippets(snippetsView({ snippets: store.snippets(), applied: css }));
+    expect(applied()).toEqual(['a.css: body { color: green; }']);
+  });
+
+  it('shows a suspension that failed to save', async () => {
+    await store.start();
+    mock.snippetError = 'Snippet suspension not saved: denied';
+
+    await store.setSuspended(true);
+
+    expect(store.saveError()).toBe('Snippet suspension not saved: denied');
+    expect(store.suspended()).toBe(false);
+    expect(applied()).toEqual(['a.css: body { color: red; }']);
+  });
+
   it('opens the snippets folder', async () => {
     await store.openFolder();
 

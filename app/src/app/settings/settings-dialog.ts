@@ -1,4 +1,4 @@
-import { Component, ElementRef, afterRenderEffect, inject } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, inject, signal } from '@angular/core';
 import { Icon } from '../icon/icon';
 import { SettingsDialogStore } from './settings-dialog-store';
 
@@ -117,10 +117,49 @@ import { SettingsDialogStore } from './settings-dialog-store';
                   choices are kept.
                 </p>
               }
+              <div class="switch-line">
+                <span id="snippets-suspended">Suspend all snippets</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-labelledby="snippets-suspended"
+                  aria-describedby="snippets-suspended-help"
+                  [attr.aria-checked]="store.snippets.suspended()"
+                  (click)="store.toggleSuspended()"
+                >
+                  {{ store.snippets.suspended() ? 'On' : 'Off' }}
+                </button>
+              </div>
+              <p id="snippets-suspended-help" class="muted">
+                @if (store.snippets.suspended()) {
+                  Suspended: the built-in appearance is back. Each snippet keeps its choice.
+                } @else {
+                  Returns to the built-in appearance without changing each snippet's choice
+                }
+              </p>
               <ul class="snippet-list" aria-label="CSS snippets">
                 @for (snippet of store.snippets.snippets(); track snippet.name) {
-                  <li class="switch-line">
-                    <span [id]="'snippet-' + $index">{{ snippet.name }}</span>
+                  <li
+                    class="switch-line snippet-row"
+                    [attr.data-index]="$index"
+                    [class.dragging]="dragFrom() === $index"
+                    [class.drop-target]="dragFrom() !== null && dragOver() === $index"
+                  >
+                    <button
+                      type="button"
+                      class="drag-handle"
+                      title="Drag to change precedence; later snippets win ties"
+                      [attr.aria-label]="'Move ' + snippet.name + ' (arrow keys)'"
+                      (pointerdown)="startDrag($event, $index)"
+                      (pointermove)="dragTo($event)"
+                      (pointerup)="endDrag()"
+                      (pointercancel)="cancelDrag()"
+                      (keydown.arrowup)="$event.preventDefault(); store.dropSnippet($index, $index - 1)"
+                      (keydown.arrowdown)="$event.preventDefault(); store.dropSnippet($index, $index + 1)"
+                    >
+                      ⋮⋮
+                    </button>
+                    <span class="snippet-name" [id]="'snippet-' + $index">{{ snippet.name }}</span>
                     <button
                       type="button"
                       role="switch"
@@ -135,9 +174,16 @@ import { SettingsDialogStore } from './settings-dialog-store';
                   <li class="muted">No CSS files in the snippets folder</li>
                 }
               </ul>
-              <button type="button" (click)="store.snippets.openFolder()">
-                <app-icon name="external" /> Open snippets folder
-              </button>
+              <div class="snippet-tools">
+                <button type="button" (click)="store.snippets.openFolder()">
+                  <app-icon name="external" /> Open snippets folder
+                </button>
+                @if (store.snippets.manualOrder()) {
+                  <button type="button" (click)="store.snippets.resetOrder()">
+                    <app-icon name="undo" /> Reset to alphabetical order
+                  </button>
+                }
+              </div>
               @for (error of store.snippets.errors(); track error.file) {
                 <p class="error" role="alert">{{ error.message }}</p>
               }
@@ -201,6 +247,36 @@ import { SettingsDialogStore } from './settings-dialog-store';
 export class SettingsDialog {
   protected readonly store = inject(SettingsDialogStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /** The snippet row being dragged, and the row it would drop on. */
+  protected readonly dragFrom = signal<number | null>(null);
+  protected readonly dragOver = signal<number | null>(null);
+
+  protected startDrag(event: PointerEvent, index: number): void {
+    if (event.button !== 0) return;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    this.dragFrom.set(index);
+    this.dragOver.set(index);
+  }
+
+  protected dragTo(event: PointerEvent): void {
+    if (this.dragFrom() === null) return;
+    const row = this.host.ownerDocument
+      .elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>('.snippet-row');
+    if (row?.dataset['index'] !== undefined) this.dragOver.set(Number(row.dataset['index']));
+  }
+
+  protected endDrag(): void {
+    const from = this.dragFrom();
+    const to = this.dragOver();
+    this.cancelDrag();
+    if (from !== null && to !== null) void this.store.dropSnippet(from, to);
+  }
+
+  protected cancelDrag(): void {
+    this.dragFrom.set(null);
+    this.dragOver.set(null);
+  }
 
   constructor() {
     afterRenderEffect(() => {

@@ -156,6 +156,78 @@ describe('SettingsDialogStore', () => {
       TestBed.resetTestingModule();
     });
 
+    it('drops a dragged row in its new place, restyles in that order and resets to alphabetical', async () => {
+      const mock = new MockCommands();
+      mock.snippetCss = { 'a.css': 'a {}', 'b.css': 'b {}', 'c.css': 'c {}' };
+      mock.snippets = snippetsView({
+        snippets: [
+          { name: 'a.css', enabled: true },
+          { name: 'b.css', enabled: false },
+          { name: 'c.css', enabled: true },
+        ],
+        applied: [
+          { name: 'a.css', css: 'a {}' },
+          { name: 'c.css', css: 'c {}' },
+        ],
+      });
+      TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
+      await TestBed.inject(SnippetsStore).start();
+      const store = TestBed.inject(SettingsDialogStore);
+      const styles = () =>
+        [...document.head.querySelectorAll('style[data-snippet]')].map((style) =>
+          style.getAttribute('data-snippet'),
+        );
+      expect(store.snippets.manualOrder()).toBe(false);
+
+      await store.dropSnippet(2, 0);
+
+      expect(mock.calls).toContain('setSnippetOrder c.css,a.css,b.css');
+      expect(store.snippets.snippets()).toEqual([
+        { name: 'c.css', enabled: true },
+        { name: 'a.css', enabled: true },
+        { name: 'b.css', enabled: false },
+      ]);
+      expect(store.snippets.manualOrder()).toBe(true);
+      expect(styles()).toEqual(['c.css', 'a.css']);
+
+      // Dropping a row where it was saves nothing.
+      await store.dropSnippet(1, 1);
+      expect(mock.calls.filter((call) => call.startsWith('setSnippetOrder'))).toHaveLength(1);
+
+      await store.dropSnippet(0, 2);
+      expect(store.snippets.snippets().map((snippet) => snippet.name)).toEqual([
+        'a.css',
+        'b.css',
+        'c.css',
+      ]);
+
+      await store.snippets.resetOrder();
+      expect(mock.calls).toContain('resetSnippetOrder');
+      expect(store.snippets.manualOrder()).toBe(false);
+      expect(styles()).toEqual(['a.css', 'c.css']);
+      TestBed.resetTestingModule();
+    });
+
+    it('shows a reorder that fails to save', async () => {
+      const mock = new MockCommands();
+      mock.snippets = snippetsView({
+        snippets: [
+          { name: 'a.css', enabled: false },
+          { name: 'b.css', enabled: false },
+        ],
+      });
+      mock.snippetError = 'Snippet order not saved: denied';
+      TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
+      await TestBed.inject(SnippetsStore).start();
+      const store = TestBed.inject(SettingsDialogStore);
+
+      await store.dropSnippet(0, 1);
+
+      expect(store.snippets.saveError()).toBe('Snippet order not saved: denied');
+      expect(store.snippets.snippets().map((snippet) => snippet.name)).toEqual(['a.css', 'b.css']);
+      TestBed.resetTestingModule();
+    });
+
     it('updates the list and errors from file changes while repo refreshes are held', async () => {
       const mock = new MockCommands();
       mock.snippets = snippetsView({ snippets: [{ name: 'a.css', enabled: true }] });
@@ -181,6 +253,25 @@ describe('SettingsDialogStore', () => {
         { name: 'b.css', enabled: false },
       ]);
       expect(store.snippets.errors()).toEqual([error]);
+      TestBed.resetTestingModule();
+    });
+
+    it('suspends and resumes all snippets from the global switch', async () => {
+      const mock = new MockCommands();
+      mock.snippets = snippetsView({ snippets: [{ name: 'a.css', enabled: true }] });
+      TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
+      await TestBed.inject(SnippetsStore).start();
+      const store = TestBed.inject(SettingsDialogStore);
+
+      await store.toggleSuspended();
+      expect(store.snippets.suspended()).toBe(true);
+      expect(store.snippets.snippets()).toEqual([{ name: 'a.css', enabled: true }]);
+
+      await store.toggleSuspended();
+      expect(store.snippets.suspended()).toBe(false);
+      expect(mock.calls).toEqual(
+        expect.arrayContaining(['setSnippetsSuspended true', 'setSnippetsSuspended false']),
+      );
       TestBed.resetTestingModule();
     });
   });

@@ -507,3 +507,342 @@ fn starting_creates_a_missing_snippets_folder_and_watches_it() {
     setup.write("a.css", "body { color: red; }");
     live.wait_for("the first file", |view| listed(view) == [("a.css", false)]);
 }
+
+fn names(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+fn order(view: &SnippetsView) -> Vec<&str> {
+    view.snippets
+        .iter()
+        .map(|snippet| snippet.name.as_str())
+        .collect()
+}
+
+#[test]
+fn dragging_sets_a_manual_order_that_survives_restart_until_reset() {
+    let setup = Setup::new();
+    setup.write("a.css", "body { color: red; }");
+    setup.write("b.css", "body { color: blue; }");
+    setup.write("c.css", "body { color: green; }");
+    let app = tauri::test::mock_app();
+    let (sent, changed) = std::sync::mpsc::channel();
+    app.listen_any(CHANGED_EVENT, move |event| {
+        let _ = sent.send(event.payload().to_owned());
+    });
+    let snippets = setup.snippets(false);
+    assert!(!snippets.load().manual_order);
+    snippets.set_enabled(app.handle(), "a.css", true).unwrap();
+    snippets.set_enabled(app.handle(), "c.css", true).unwrap();
+    while changed.try_recv().is_ok() {}
+
+    snippets
+        .set_order(app.handle(), names(&["c.css", "b.css", "a.css"]))
+        .unwrap();
+
+    let sent = changed
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap();
+    assert!(sent.contains("\"manualOrder\":true"));
+    let view = snippets.view();
+    assert!(view.manual_order);
+    assert_eq!(
+        listed(&view),
+        [("c.css", true), ("b.css", false), ("a.css", true)]
+    );
+    assert_eq!(applied(&view), ["c.css", "a.css"]);
+
+    // A restart keeps the order.
+    let view = setup.snippets(false).load();
+    assert!(view.manual_order);
+    assert_eq!(
+        listed(&view),
+        [("c.css", true), ("b.css", false), ("a.css", true)]
+    );
+
+    // An order that isn't the discovered list is refused.
+    for wrong in [
+        names(&["c.css", "a.css"]),
+        names(&["c.css", "b.css", "x.css"]),
+        names(&["c.css", "b.css", "a.css", "a.css"]),
+    ] {
+        assert!(snippets.set_order(app.handle(), wrong).is_err());
+    }
+    assert_eq!(order(&snippets.view()), ["c.css", "b.css", "a.css"]);
+
+    snippets.reset_order(app.handle()).unwrap();
+    let view = snippets.view();
+    assert!(!view.manual_order);
+    assert_eq!(
+        listed(&view),
+        [("a.css", true), ("b.css", false), ("c.css", true)]
+    );
+    assert_eq!(applied(&view), ["a.css", "c.css"]);
+    let view = setup.snippets(false).load();
+    assert!(!view.manual_order);
+    assert_eq!(order(&view), ["a.css", "b.css", "c.css"]);
+}
+
+#[test]
+fn new_files_append_disabled_in_manual_order_and_take_alphabetical_places_otherwise() {
+    let setup = Setup::new();
+    setup.write("b.css", "a {}");
+    setup.write("d.css", "a {}");
+    let app = tauri::test::mock_app();
+    let snippets = setup.snippets(false);
+    snippets.load();
+
+    // Alphabetical: a new file takes its place at a rescan.
+    setup.write("c.css", "a {}");
+    assert_eq!(order(&snippets.load()), ["b.css", "c.css", "d.css"]);
+
+    snippets
+        .set_order(app.handle(), names(&["d.css", "b.css", "c.css"]))
+        .unwrap();
+
+    // Manual: a new file appends disabled at a rescan of the running window,
+    // existing entries staying put...
+    setup.write("a.css", "a {}");
+    let view = snippets.load();
+    assert_eq!(
+        listed(&view),
+        [
+            ("d.css", false),
+            ("b.css", false),
+            ("c.css", false),
+            ("a.css", false)
+        ]
+    );
+    // ...and at a startup rescan, a later file appending after it.
+    setup.write("0.css", "a {}");
+    let view = setup.snippets(false).load();
+    assert_eq!(order(&view), ["d.css", "b.css", "c.css", "a.css", "0.css"]);
+    assert!(view.snippets.iter().all(|snippet| !snippet.enabled));
+
+    // A missing file keeps its place for when it comes back.
+    fs::remove_file(setup.folder().join("b.css")).unwrap();
+    assert_eq!(
+        order(&snippets.load()),
+        ["d.css", "c.css", "a.css", "0.css"]
+    );
+    setup.write("b.css", "a {}");
+    assert_eq!(
+        order(&snippets.load()),
+        ["d.css", "b.css", "c.css", "a.css", "0.css"]
+    );
+
+    // After a reset, later discoveries take alphabetical places again.
+    snippets.reset_order(app.handle()).unwrap();
+    setup.write("bb.css", "a {}");
+    assert_eq!(
+        order(&setup.snippets(false).load()),
+        ["0.css", "a.css", "b.css", "bb.css", "c.css", "d.css"]
+    );
+}
+
+#[test]
+fn ordering_keeps_unrelated_app_state_and_a_bypassed_launch_changes_nothing() {
+    let setup = Setup::new();
+    fs::write(setup.state(), r#"{"recentRepos":["C:/repo"]}"#).unwrap();
+    setup.write("a.css", "a {}");
+    setup.write("b.css", "a {}");
+    let app = tauri::test::mock_app();
+    let snippets = setup.snippets(false);
+    snippets.load();
+    snippets.set_enabled(app.handle(), "a.css", true).unwrap();
+    snippets
+        .set_order(app.handle(), names(&["b.css", "a.css"]))
+        .unwrap();
+    let state = fs::read_to_string(setup.state()).unwrap();
+    assert!(state.contains("C:/repo"));
+
+    // A bypassed launch shows the remembered order, and a new file there
+    // leaves the saved preferences alone.
+    setup.write("c.css", "a {}");
+    let view = setup.snippets(true).load();
+    assert!(view.bypassed);
+    assert_eq!(
+        listed(&view),
+        [("b.css", false), ("a.css", true), ("c.css", false)]
+    );
+    assert_eq!(fs::read_to_string(setup.state()).unwrap(), state);
+
+    snippets.reset_order(app.handle()).unwrap();
+    let state = fs::read_to_string(setup.state()).unwrap();
+    assert!(state.contains("C:/repo"));
+    assert!(state.contains("a.css"));
+    assert_eq!(applied(&setup.snippets(false).load()), ["a.css"]);
+}
+
+#[test]
+fn a_file_appearing_while_running_appends_in_manual_order_and_sorts_in_alphabetical() {
+    let setup = Setup::new();
+    setup.write("b.css", "a {}");
+    setup.write("d.css", "a {}");
+    let live = Live::start(&setup, false);
+    live.snippets
+        .set_order(live.app.handle(), names(&["d.css", "b.css"]))
+        .unwrap();
+
+    setup.write("a.css", "a {}");
+    live.wait_for("the new file", |view| {
+        order(view) == ["d.css", "b.css", "a.css"]
+    });
+    assert!(!live.snippets.view().snippets[2].enabled);
+
+    live.snippets.reset_order(live.app.handle()).unwrap();
+    setup.write("c.css", "a {}");
+    live.wait_for("the next file", |view| {
+        order(view) == ["a.css", "b.css", "c.css", "d.css"]
+    });
+}
+
+#[test]
+fn suspending_removes_all_styling_survives_restart_and_resuming_restores_the_choices() {
+    let setup = Setup::new();
+    setup.write("a.css", "body { color: red; }");
+    setup.write("b.css", "body { color: blue; }");
+    setup.write("c.css", "body { color: green; }");
+    let app = tauri::test::mock_app();
+    let (sent, changed) = std::sync::mpsc::channel();
+    app.listen_any(CHANGED_EVENT, move |event| {
+        let _ = sent.send(event.payload().to_owned());
+    });
+    let snippets = setup.snippets(false);
+    snippets.load();
+    snippets.set_enabled(app.handle(), "a.css", true).unwrap();
+    snippets.set_enabled(app.handle(), "c.css", true).unwrap();
+    let dragged = vec!["c.css".to_owned(), "b.css".to_owned(), "a.css".to_owned()];
+    snippets.set_order(app.handle(), dragged).unwrap();
+    while changed.try_recv().is_ok() {}
+
+    snippets.set_suspended(app.handle(), true).unwrap();
+
+    let sent = changed
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap();
+    assert!(sent.contains("\"suspended\":true"));
+    let view = snippets.view();
+    assert!(view.suspended);
+    assert!(view.applied.is_empty());
+    assert_eq!(
+        listed(&view),
+        [("c.css", true), ("b.css", false), ("a.css", true)]
+    );
+
+    // A restart stays suspended with the choices and the order intact.
+    let view = setup.snippets(false).load();
+    assert!(view.suspended);
+    assert!(view.applied.is_empty());
+    assert!(view.manual_order);
+    assert_eq!(
+        listed(&view),
+        [("c.css", true), ("b.css", false), ("a.css", true)]
+    );
+
+    // Resuming applies what is there now, in the remembered order.
+    setup.write("a.css", "body { color: orange; }");
+    let restarted = setup.snippets(false);
+    restarted.load();
+    restarted.set_suspended(app.handle(), false).unwrap();
+    let view = restarted.view();
+    assert!(!view.suspended);
+    assert_eq!(applied(&view), ["c.css", "a.css"]);
+    assert_eq!(view.applied[1].css, "body { color: orange; }");
+    assert!(!setup.snippets(false).load().suspended);
+}
+
+#[test]
+fn the_startup_bypass_never_overwrites_the_suspension_and_works_alongside_it() {
+    let setup = Setup::new();
+    setup.write("a.css", "body { color: red; }");
+    let app = tauri::test::mock_app();
+    let snippets = setup.snippets(false);
+    snippets.load();
+    snippets.set_enabled(app.handle(), "a.css", true).unwrap();
+    snippets.set_suspended(app.handle(), true).unwrap();
+    let saved = fs::read_to_string(setup.state()).unwrap();
+
+    let view = setup.snippets(true).load();
+
+    assert!(view.bypassed);
+    assert!(view.suspended);
+    assert!(view.applied.is_empty());
+    assert_eq!(fs::read_to_string(setup.state()).unwrap(), saved);
+
+    // Resuming in a bypassed session saves the choice but applies nothing.
+    let bypassed = setup.snippets(true);
+    bypassed.load();
+    bypassed.set_suspended(app.handle(), false).unwrap();
+    assert!(bypassed.view().applied.is_empty());
+    // The next ordinary launch observes the saved preferences.
+    let view = setup.snippets(false).load();
+    assert!(!view.suspended);
+    assert_eq!(applied(&view), ["a.css"]);
+}
+
+#[test]
+fn while_suspended_live_file_updates_apply_nothing() {
+    let setup = Setup::new();
+    setup.write("a.css", "body { color: red; }");
+    let live = Live::start(&setup, false);
+    live.enable("a.css");
+    live.snippets
+        .set_suspended(live.app.handle(), true)
+        .unwrap();
+
+    setup.write("a.css", "body { color: blue; }");
+    setup.write("b.css", "body { color: green; }");
+    live.wait_for("the new file", |view| view.snippets.len() == 2);
+
+    let view = live.snippets.view();
+    assert!(view.applied.is_empty());
+    assert!(view.errors.is_empty());
+
+    live.snippets
+        .set_suspended(live.app.handle(), false)
+        .unwrap();
+    assert_eq!(
+        css_of(&live.snippets.view(), "a.css"),
+        Some("body { color: blue; }")
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn while_suspended_file_updates_and_the_read_error_fallback_apply_nothing() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let setup = Setup::new();
+    setup.write("a.css", "body { color: red; }");
+    let app = tauri::test::mock_app();
+    let snippets = setup.snippets(false);
+    snippets.load();
+    snippets.set_enabled(app.handle(), "a.css", true).unwrap();
+    assert_eq!(applied(&snippets.view()), ["a.css"]);
+    snippets.set_suspended(app.handle(), true).unwrap();
+
+    // An update on disk while suspended.
+    setup.write("a.css", "body { color: blue; }");
+    let view = snippets.load();
+    assert!(view.applied.is_empty());
+
+    // The file becomes unreadable: no last version comes back.
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(setup.folder().join("a.css"))
+        .unwrap();
+    let view = snippets.load();
+    assert!(view.applied.is_empty());
+    assert!(view.errors.is_empty());
+
+    // Resuming while it is still unreadable has no stale version to fall back on.
+    snippets.set_suspended(app.handle(), false).unwrap();
+    let view = snippets.view();
+    assert!(view.applied.is_empty());
+    assert_eq!(view.errors.len(), 1);
+    drop(held);
+    let view = snippets.load();
+    assert_eq!(applied(&view), ["a.css"]);
+    assert_eq!(view.applied[0].css, "body { color: blue; }");
+}
