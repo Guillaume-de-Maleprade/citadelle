@@ -9,9 +9,10 @@ use crate::error::{ConfigError, line_and_column};
 use crate::icons;
 use crate::model::{
     Action, ActionEntry, ActionLayout, Confirm, Input, InputKind, Layer, LayerFile, Output, Place,
-    SettingsEntry, Theme,
 };
 use crate::shortcut;
+
+mod settings;
 
 /// Variables every command may use, whatever its place (spec §6.2, §6.3).
 pub(crate) const BUILT_IN_VARIABLES: &[&str] =
@@ -96,40 +97,6 @@ impl Parser<'_> {
             }
         }
         Ok(file)
-    }
-
-    fn settings(&self, table: &Table) -> Result<SettingsEntry> {
-        let mut settings = SettingsEntry::default();
-        for (key, item) in table.iter() {
-            let span = table.key(key).and_then(|k| k.span());
-            let value = item.as_value();
-            match key {
-                "theme" => {
-                    let name = value.and_then(Value::as_str).ok_or_else(|| {
-                        self.error(
-                            span.clone(),
-                            "settings: theme: expected \"dark\" or \"light\"",
-                        )
-                    })?;
-                    settings.theme = Some(Theme::from_name(name).ok_or_else(|| {
-                        self.error(
-                            span.clone(),
-                            format!("settings: theme: unknown theme \"{name}\", expected \"dark\" or \"light\""),
-                        )
-                    })?);
-                }
-                "ai_actions" => {
-                    settings.ai_actions =
-                        Some(value.and_then(Value::as_bool).ok_or_else(|| {
-                            self.error(span.clone(), "settings: ai_actions: expected true or false")
-                        })?);
-                }
-                other => {
-                    return Err(self.error(span, format!("settings: unknown key \"{other}\"")));
-                }
-            }
-        }
-        Ok(settings)
     }
 
     fn action(

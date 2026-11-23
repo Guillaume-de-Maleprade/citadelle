@@ -167,6 +167,18 @@ impl ConfigSet {
             if let Some(ai_actions) = entry.ai_actions {
                 settings.ai_actions = ai_actions;
             }
+            if let Some(time_format) = entry.time_format {
+                settings.time_format = time_format;
+            }
+            if let Some(graph) = entry.graph {
+                settings.graph = graph;
+            }
+            if let Some(graph_width) = entry.graph_width {
+                settings.graph_width = graph_width;
+            }
+            if let Some(collapse_merges) = entry.collapse_merges {
+                settings.collapse_merges = collapse_merges;
+            }
         }
         settings
     }

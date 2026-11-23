@@ -18,7 +18,10 @@ const commit = (sha: string): Commit => ({
   subject: sha,
   authorName: 'Ada',
   authorTime: 0,
+  parents: [],
   refs: [],
+  head: false,
+  files: 0,
 });
 
 const file = (path: string): ZoneFile => ({

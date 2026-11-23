@@ -9,7 +9,7 @@
   --radius: 6px; /* controls and hunks */
   --radius-lg: 9px; /* panes and banners */
   --gap: 5px; /* between boxes: cards, zones, file diffs, and a card's edge */
-  --row: 32px; /* history rows */
+  --row: 44px; /* history rows: two lines */
   --backdrop: rgb(0 0 0 / 0.35); /* behind a modal dialog */
 }
 
@@ -33,6 +33,15 @@
   --sel: #4a4220;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 4px rgba(0, 0, 0, 0.25);
+  /* Commit graph lanes: HEAD's first-parent chain, then lanes in the order they open. */
+  --lane-0: var(--accent);
+  --lane-1: #5aa9ff;
+  --lane-2: #3fc98a;
+  --lane-3: #ff9a5c;
+  --lane-4: #ff6fa8;
+  --lane-5: #4ad0d6;
+  --lane-6: #a8d84a;
+  --lane-7: #c0bcd8;
   color-scheme: dark;
 }
 
@@ -56,6 +65,14 @@
   --sel: #fbefc0;
   --shadow: 0 1px 2px rgba(30, 20, 80, 0.06), 0 6px 20px rgba(30, 20, 80, 0.07);
   --shadow-card: 0 1px 2px rgba(30, 20, 80, 0.06), 0 1px 4px rgba(30, 20, 80, 0.06);
+  --lane-0: var(--accent);
+  --lane-1: #1f6fd1;
+  --lane-2: #17875c;
+  --lane-3: #c45a1c;
+  --lane-4: #c23a78;
+  --lane-5: #0f8790;
+  --lane-6: #5f8a12;
+  --lane-7: #6e6a90;
   color-scheme: light;
 }
 

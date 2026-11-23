@@ -12,6 +12,7 @@ import {
   Commit,
   CommitDetails,
   ConfigView,
+  DEFAULT_SETTINGS,
   SnippetCheck,
   SnippetEntry,
   SnippetsView,
@@ -37,6 +38,11 @@ import {
   StartRunOptions,
   Selection,
   Theme,
+  TimeFormat,
+  DateLocale,
+  GraphWidth,
+  HistoryOrder,
+  SideChain,
   TrustReviewView,
   WorkingDirChanges,
   WorkingDirCounts,
@@ -88,7 +94,7 @@ export function editorViewWith(changes: Partial<EditorView> = {}): EditorView {
 /** A config view with defaults and no actions or errors. */
 export function configView(changes: Partial<ConfigView> = {}): ConfigView {
   return {
-    settings: { theme: 'dark', aiActions: false },
+    settings: { ...DEFAULT_SETTINGS },
     actions: [],
     errors: [],
     warnings: [],
@@ -255,6 +261,33 @@ export class MockCommands implements Commands {
   async setAiActions(enabled: boolean): Promise<void> {
     this.calls.push(`setAiActions ${enabled}`);
     if (this.saveError) throw this.saveError;
+  }
+
+  async setTimeFormat(format: TimeFormat): Promise<void> {
+    this.calls.push(`setTimeFormat ${format}`);
+    if (this.saveError) throw this.saveError;
+  }
+
+  async setGraph(enabled: boolean): Promise<void> {
+    this.calls.push(`setGraph ${enabled}`);
+    if (this.saveError) throw this.saveError;
+  }
+
+  async setCollapseMerges(enabled: boolean): Promise<void> {
+    this.calls.push(`setCollapseMerges ${enabled}`);
+    if (this.saveError) throw this.saveError;
+  }
+
+  async setGraphWidth(width: GraphWidth): Promise<void> {
+    this.calls.push(`setGraphWidth ${width}`);
+    if (this.saveError) throw this.saveError;
+  }
+
+  /** What `dateLocale` answers. */
+  osDateLocale: DateLocale = { locale: 'en-GB', hour12: false };
+
+  async dateLocale(): Promise<DateLocale> {
+    return this.osDateLocale;
   }
 
   async actionDetail(id: string, selection: Selection): Promise<PlacedAction> {
@@ -631,8 +664,28 @@ export class MockCommands implements Commands {
     this.head = { kind: 'branch', name: branch };
   }
 
-  async historyPage(scope: HistoryScope, skip: number): Promise<Commit[]> {
+  /** The order the last `historyPage` asked for. */
+  historyOrder: HistoryOrder | null = null;
+
+  /** What `mergeSides` answers, by the merge's SHA; no sides when absent. */
+  sides = new Map<string, SideChain[]>();
+
+  async mergeSides(merge: Commit): Promise<SideChain[]> {
+    this.calls.push(`mergeSides ${merge.sha}`);
+    return this.sides.get(merge.sha) ?? [];
+  }
+
+  /** What `hidingMerges` answers, by SHA; `[]` for a commit in `history`, `null` otherwise. */
+  hiding = new Map<string, string[]>();
+
+  async hidingMerges(scope: HistoryScope, sha: string): Promise<string[] | null> {
+    this.calls.push(`hidingMerges ${scope.kind} ${sha}`);
+    return this.hiding.get(sha) ?? (this.history.some((commit) => commit.sha === sha) ? [] : null);
+  }
+
+  async historyPage(scope: HistoryScope, order: HistoryOrder, skip: number): Promise<Commit[]> {
     this.calls.push(`historyPage ${scope.kind} ${skip}`);
+    this.historyOrder = order;
     if (this.historyError) throw this.historyError;
     return this.history.slice(skip, skip + HISTORY_PAGE_SIZE);
   }

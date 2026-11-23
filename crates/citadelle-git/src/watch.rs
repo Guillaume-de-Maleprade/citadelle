@@ -157,6 +157,7 @@ mod tests {
             git_dir: git_dir.to_owned(),
             common_dir: common_dir.to_owned(),
             markers: Default::default(),
+            starts: Default::default(),
         })
     }
 

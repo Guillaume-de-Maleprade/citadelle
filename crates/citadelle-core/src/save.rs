@@ -14,7 +14,7 @@ use toml_edit::{DocumentMut, Item, Table, value};
 use crate::builtins;
 use crate::error::ConfigError;
 use crate::lock::{Lock, RETRY_EVERY};
-use crate::model::{Action, Layer, Theme};
+use crate::model::{Action, GraphWidth, Layer, Theme, TimeFormat};
 use crate::parse::parse_layer;
 
 const RENAME_WAIT: Duration = Duration::from_secs(1);
@@ -38,6 +38,26 @@ pub fn save_theme(path: &Path, theme: Theme) -> Result<(), SaveError> {
 /// Sets `[settings] ai_actions` through the same atomic save procedure.
 pub fn save_ai_actions(path: &Path, enabled: bool) -> Result<(), SaveError> {
     save_setting(path, "ai_actions", value(enabled))
+}
+
+/// Sets `[settings] time_format` through the same atomic save procedure.
+pub fn save_time_format(path: &Path, format: TimeFormat) -> Result<(), SaveError> {
+    save_setting(path, "time_format", value(format.as_str()))
+}
+
+/// Sets `[settings] graph` through the same atomic save procedure.
+pub fn save_graph(path: &Path, enabled: bool) -> Result<(), SaveError> {
+    save_setting(path, "graph", value(enabled))
+}
+
+/// Sets `[settings] graph_width` through the same atomic save procedure.
+pub fn save_graph_width(path: &Path, width: GraphWidth) -> Result<(), SaveError> {
+    save_setting(path, "graph_width", value(width.as_str()))
+}
+
+/// Sets `[settings] collapse_merges` through the same atomic save procedure.
+pub fn save_collapse_merges(path: &Path, enabled: bool) -> Result<(), SaveError> {
+    save_setting(path, "collapse_merges", value(enabled))
 }
 
 fn save_setting(path: &Path, key: &str, new: Item) -> Result<(), SaveError> {

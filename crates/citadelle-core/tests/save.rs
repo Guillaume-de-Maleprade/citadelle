@@ -92,3 +92,50 @@ fn fails_when_another_process_holds_the_lock() {
     );
     assert!(!path.exists());
 }
+
+#[test]
+fn saves_the_time_format_next_to_the_other_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    fs::write(&path, "[settings]\ntheme = \"light\"\n").unwrap();
+    citadelle_core::save_time_format(&path, citadelle_core::TimeFormat::H24).unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "[settings]\ntheme = \"light\"\ntime_format = \"24h\"\n"
+    );
+}
+
+#[test]
+fn saves_the_graph_switch_and_its_width() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    fs::write(
+        &path,
+        "[settings]
+theme = \"light\"
+",
+    )
+    .unwrap();
+    citadelle_core::save_graph(&path, false).unwrap();
+    citadelle_core::save_graph_width(&path, citadelle_core::GraphWidth::Fixed).unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "[settings]
+theme = \"light\"
+graph = false
+graph_width = \"fixed\"
+"
+    );
+}
+
+#[test]
+fn saves_the_merge_collapse_switch() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    fs::write(&path, "[settings]\ngraph = true\n").unwrap();
+    citadelle_core::save_collapse_merges(&path, false).unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "[settings]\ngraph = true\ncollapse_merges = false\n"
+    );
+}

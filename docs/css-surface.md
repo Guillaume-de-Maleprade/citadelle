@@ -36,7 +36,7 @@ Set on `:root`. Shared by both modes:
 | `--radius` | controls and hunks |
 | `--radius-lg` | panes, banners, dialogs |
 | `--gap` | space between boxes: panes, zones, file diffs, a card's edge |
-| `--row` | history row height |
+| `--row` | history row height (two lines) |
 | `--backdrop` | behind a modal dialog |
 
 Set per mode (`:root[data-theme='dark']`, `:root[data-theme='light']`):
@@ -54,6 +54,8 @@ Set per mode (`:root[data-theme='dark']`, `:root[data-theme='light']`):
 | `--del`, `--del-text` | removed lines background and text, errors |
 | `--sel` | picked diff lines |
 | `--shadow`, `--shadow-card` | floating overlays, cards |
+| `--lane-0` | commit graph lane 0: HEAD's first-parent chain (the accent by default) |
+| `--lane-1` … `--lane-7` | the other commit graph lanes, in the order they open |
 
 Snippets load after the built-in styles and the per-mode built-in values sit under `:where()` (no specificity), so a snippet's plain `:root { … }` overrides them in both modes, and `:root[data-theme='light'] { … }` or `:root[data-theme='dark'] { … }` overrides one mode, winning over the snippet's own `:root` rule.
 
@@ -76,6 +78,12 @@ Match with `[data-ui~="<name>"]`.
 | `branch-row` | one row: section, folder, branch, tag or stash |
 | `history` | the history pane |
 | `history-row` | one row, the Working directory row first |
+| `file-count` | a commit row's count of changed files, on its first line |
+| `ref-chip` | a branch or tag chip on a commit row |
+| `chip-pill` | the `⑂ +N` pill holding the chips a narrow row folded |
+| `history-scope` | the bar at the top of the history: the "Viewing" chip and the All branches toggle |
+| `history-graph` | a history row's slice of the commit graph, the working-directory row's square included |
+| `graph-dot` | a commit's dot in the graph: filled, or a ring for a merge; clicking a merge's dot expands or collapses it |
 | `divider` | a draggable divider between panes or zones |
 | `commit-details` | the commit details pane |
 | `changes` | the working-directory changes pane |
@@ -101,9 +109,10 @@ Boolean attributes on a part; match with `[data-ui-<state>]`.
 | State | On | Meaning |
 | --- | --- | --- |
 | `data-ui-selected` | `history-row`, `branch-row`, `file-diff`, `palette-entry` | selected (the active entry in the palette) |
-| `data-ui-current` | `branch-row` | the checked-out branch |
+| `data-ui-current` | `branch-row`, `ref-chip` | the checked-out branch |
 | `data-ui-greyed` | `action`, `commit-button`, `menu-item`, `palette-entry` | greyed out: can't run now (the tooltip says why) |
 | `data-ui-conflicted` | `file-diff` | a file with an unresolved conflict |
+| `data-ui-collapsed` | `graph-dot` | a collapsed merge, drawn as a ring with a dash |
 | `data-ui-running` | `action` in the commit box | its run is in progress |
 
 ## Examples

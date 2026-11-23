@@ -1,4 +1,4 @@
-import { Service, computed, inject, signal } from '@angular/core';
+import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
 
 import {
   Commands,
@@ -7,6 +7,7 @@ import {
   HEAD_SCOPE,
   HISTORY_PAGE_SIZE,
   HeadState,
+  HistoryOrder,
   HistoryScope,
   RecentRepo,
   Repo,
@@ -19,7 +20,10 @@ import {
   keepBySha,
   selectedShas,
 } from './history-list/history-selection';
+import { Layout, extendLayout } from './history-list/lane-layout';
+import { MergeStore } from './history-list/merge-store';
 import { touchesHistory, touchesZones } from './refresh/repo-changes';
+import { ConfigStore } from './config-store';
 import { ViewSync } from './refresh/view-sync';
 import { CurrentSelection } from './current-selection';
 
@@ -35,6 +39,7 @@ export class RepoStore {
   private readonly currentSelection = inject(CurrentSelection);
   private readonly commands = inject(Commands);
   private readonly sync = inject(ViewSync);
+  private readonly config = inject(ConfigStore);
 
   /** False until the startup git check has answered; nothing opens before. */
   readonly gitChecked = signal(false);
@@ -45,10 +50,45 @@ export class RepoStore {
   readonly recent = signal<RecentRepo[]>([]);
   /** The open repo's current branch or detached commit; `null` until read. */
   readonly head = signal<HeadState | null>(null);
-  /** The one value the history list is built from: HEAD or one branch (spec §14). */
+  /** The one value the history list is built from: HEAD, one branch or all branches (spec §14). */
   readonly scope = signal<HistoryScope>(HEAD_SCOPE);
-  /** The loaded commits of the scope, in git's order (newest first). */
-  readonly commits = signal<Commit[]>([]);
+  /**
+   * Topological with the graph on, so children stay above their parents,
+   * and along first parents only with merges collapsed (spec §14).
+   */
+  readonly order = computed<HistoryOrder>(() => {
+    if (!this.config.graph()) return 'default';
+    return this.config.collapseMerges() ? 'firstParent' : 'topo';
+  });
+  /** The scope's pages read so far, in `order` (newest first). */
+  private readonly pages = signal<Commit[]>([]);
+  /** The merges expanded now and their sides (spec §14). */
+  private readonly merges: MergeStore = new MergeStore({
+    commands: this.commands,
+    order: this.order,
+    scope: this.scope,
+    pages: this.pages,
+    commits: computed(() => this.commits()),
+    selectedShas: computed(() => this.selectedShas()),
+    generation: () => this.generation,
+    fail: (message) => this.toast.set(String(message)),
+    changeRows: (change) => this.changeRows(change),
+    select: (selection) => this.select(selection),
+  });
+  /** The history list's rows (newest first): the pages, expanded merges' sides under them. */
+  readonly commits = computed(() => this.merges.rows()?.commits ?? this.pages());
+  /**
+   * The graph's rows, one per row of `commits`, `null` with the graph off.
+   * Lays out only from where the rows changed: a new page, an expanded or
+   * collapsed merge. Lane 0 follows HEAD's first-parent chain, or the
+   * viewed branch's.
+   */
+  readonly graph = computed(() => {
+    if (this.order() === 'default') return null;
+    const main = this.scope().kind === 'branch' ? 'first' : 'head';
+    this.layout = extendLayout(this.layout, this.merges.rows()?.lanes ?? this.pages(), main);
+    return this.layout.rows;
+  });
   /** True once a page came back short: the scope has no more commits. */
   readonly historyComplete = signal(false);
   /** The counts on the working-directory row; `null` until read. */
@@ -80,8 +120,21 @@ export class RepoStore {
   /** Bumped on every refresh, so a page read before it is dropped. */
   private refreshes = 0;
   private scopeRequest = 0;
+  /** The graph laid out so far, which the next page continues. */
+  private layout: Layout | null = null;
 
   constructor() {
+    // A change of order reads the loaded history again in the new one.
+    let order = untracked(this.order);
+    effect(() => {
+      const next = this.order();
+      if (next === order) return;
+      order = next;
+      untracked(() => {
+        this.merges.collapseAll();
+        void this.refresh();
+      });
+    });
     // The history and the working-directory row follow the repo (spec §23.3).
     // A ref change also moves the branch switcher.
     this.sync.addView((changes) => {
@@ -162,7 +215,8 @@ export class RepoStore {
     this.scope.set(HEAD_SCOPE);
     this.externalDetailsSha.set(null);
     this.scopeRequest++;
-    this.commits.set([]);
+    this.pages.set([]);
+    this.merges.reset();
     this.historyComplete.set(false);
     this.counts.set(null);
     this.head.set(null);
@@ -223,17 +277,17 @@ export class RepoStore {
     const refresh = ++this.refreshes;
     this.loading = null;
     const current = () => generation === this.generation && refresh === this.refreshes;
-    const pages = Math.max(1, Math.ceil(this.commits().length / HISTORY_PAGE_SIZE));
+    const pages = Math.max(1, Math.ceil(this.pages().length / HISTORY_PAGE_SIZE));
     const [history, counts] = await Promise.all([
       this.readPages(pages),
       this.commands.workingDirCounts(),
     ]);
     if (!current()) return;
     const before = this.commits();
-    this.commits.set(history.commits);
+    this.pages.set(history.commits);
     this.historyComplete.set(history.complete);
     this.counts.set(counts);
-    this.selection.set(keepBySha(this.selection(), before, history.commits));
+    this.selection.set(keepBySha(this.selection(), before, this.commits()));
     if (this.currentSelection.source() === 'history') this.publishSelection();
     await this.loadDetails();
   }
@@ -243,7 +297,7 @@ export class RepoStore {
     const scope = this.scope();
     const commits: Commit[] = [];
     for (let i = 0; i < pages; i++) {
-      const page = await this.commands.historyPage(scope, commits.length);
+      const page = await this.commands.historyPage(scope, this.order(), commits.length);
       commits.push(...page);
       if (page.length < HISTORY_PAGE_SIZE) return { commits, complete: true };
     }
@@ -267,6 +321,13 @@ export class RepoStore {
     await this.showCommit(sha, false);
   }
 
+  /** The All branches scope, switched from the top of the history list. */
+  async viewAll(): Promise<void> {
+    ++this.scopeRequest;
+    this.currentSelection.set({ kind: 'nothing' }, 'history');
+    await this.changeScope({ kind: 'all' });
+  }
+
   async returnToHead(): Promise<void> {
     ++this.scopeRequest;
     this.currentSelection.set({ kind: 'nothing' }, 'history');
@@ -277,7 +338,8 @@ export class RepoStore {
     this.refreshes++;
     this.loading = null;
     this.scope.set(scope);
-    this.commits.set([]);
+    this.pages.set([]);
+    this.merges.collapseAll();
     this.historyComplete.set(false);
     this.externalDetailsSha.set(null);
     this.selection.set(click(WORKING_DIR));
@@ -285,10 +347,20 @@ export class RepoStore {
     await this.loadMore();
   }
 
-  /** Tags and stashes can show details without replacing the current scope. */
+  /**
+   * Tags and stashes can show details without replacing the current scope.
+   * A loaded commit is selected in the list, the merges hiding it expanded
+   * first (spec §14).
+   */
   async showCommit(sha: string, publish = true): Promise<void> {
-    ++this.scopeRequest;
-    const row = this.commits().findIndex((commit) => commit.sha === sha);
+    const request = ++this.scopeRequest;
+    const merges = this.rowOf(sha) < 0 ? await this.merges.hidingMerges(sha) : [];
+    if (request !== this.scopeRequest) return;
+    if (merges?.length && this.rowOf(merges[0]) >= 0) {
+      for (const merge of merges) if (!(await this.merges.expand(merge))) break;
+      if (request !== this.scopeRequest) return;
+    }
+    const row = this.rowOf(sha);
     if (row >= 0) return this.select(click(row), publish);
     this.externalDetailsSha.set(sha);
     if (publish) this.currentSelection.set({ kind: 'commits', shas: [sha] }, 'branches');
@@ -305,17 +377,60 @@ export class RepoStore {
 
   /**
    * Selects the commit with this SHA (a clicked parent, spec §15), reading
-   * more history pages until it is loaded; does nothing if the scope lacks it.
+   * more history pages until it is loaded and expanding the merges hiding
+   * it (spec §14); does nothing if the scope lacks it.
    */
   async selectSha(sha: string): Promise<void> {
     const generation = this.generation;
-    for (;;) {
-      const row = this.commits().findIndex((commit) => commit.sha === sha);
-      if (row >= 0) return this.select(click(row));
-      if (this.historyComplete()) return;
-      await this.loadMore();
-      if (generation !== this.generation) return;
+    const merges = this.rowOf(sha) < 0 ? await this.merges.hidingMerges(sha) : [];
+    if (merges === null || generation !== this.generation) return;
+    for (const merge of merges) {
+      if (!(await this.loadUntil(merge)) || !(await this.merges.expand(merge))) return;
     }
+    if (await this.loadUntil(sha)) await this.select(click(this.rowOf(sha)));
+  }
+
+  /** Reads history pages until commit `sha` is a row; false when it never comes. */
+  private async loadUntil(sha: string): Promise<boolean> {
+    const generation = this.generation;
+    while (this.rowOf(sha) < 0) {
+      if (this.historyComplete()) return false;
+      await this.loadMore();
+      if (generation !== this.generation) return false;
+    }
+    return true;
+  }
+
+  private rowOf(sha: string): number {
+    return this.commits().findIndex((commit) => commit.sha === sha);
+  }
+
+  /**
+   * Expands or collapses a merge (spec §14): its dot, or → / ← on its row.
+   * Expanding reads its sides the first time; collapsing hides every merge
+   * expanded inside it too, and selects it when the selection was inside.
+   */
+  async setMergeOpen(sha: string, open: boolean): Promise<void> {
+    if (!open) return this.merges.collapse(sha);
+    await this.merges.expand(sha);
+  }
+
+  /**
+   * Changes the rows, the selection following its commits by SHA: rows
+   * come and go above and below it. Set only when its rows moved, so the
+   * list does not scroll to it again for nothing.
+   */
+  private changeRows(change: () => void): void {
+    const before = this.commits();
+    change();
+    const selection = this.selection();
+    const kept = keepBySha(selection, before, this.commits());
+    const same =
+      kept.anchor === selection.anchor &&
+      kept.cursor === selection.cursor &&
+      kept.rows.size === selection.rows.size &&
+      [...kept.rows].every((row) => selection.rows.has(row));
+    if (!same) this.selection.set(kept);
   }
 
   dismissToast(): void {
@@ -326,9 +441,10 @@ export class RepoStore {
     const generation = this.generation;
     const refresh = this.refreshes;
     try {
-      const page = await this.commands.historyPage(this.scope(), this.commits().length);
+      const page = await this.commands.historyPage(this.scope(), this.order(), this.pages().length);
       if (generation !== this.generation || refresh !== this.refreshes) return;
-      this.commits.update((commits) => [...commits, ...page]);
+      // A side commit a new page lists moves there from under its merge.
+      this.changeRows(() => this.pages.update((pages) => [...pages, ...page]));
       if (page.length < HISTORY_PAGE_SIZE) this.historyComplete.set(true);
     } catch (message) {
       if (generation !== this.generation) return;

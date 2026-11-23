@@ -37,7 +37,14 @@ export interface Commit {
   authorName: string;
   /** Author date, seconds since the Unix epoch. */
   authorTime: number;
+  /** Parent SHAs, first parent first; none for a root commit. */
+  parents: string[];
+  /** Current branch, other local branches, remote branches, tags; never HEAD itself. */
   refs: RefChip[];
+  /** HEAD points to this commit, through a branch or detached. */
+  head: boolean;
+  /** Files changed, against the first parent for a merge. */
+  files: number;
 }
 
 /** Who authored or committed, and when (Rust: `citadelle_git::Signature`). */
@@ -201,7 +208,25 @@ export interface Layout {
  * Which commits the history list shows (spec §14; Rust: `citadelle_git::HistoryScope`).
  * One value the history view is built from; new scopes are new variants.
  */
-export type HistoryScope = { kind: 'head' } | { kind: 'branch'; name: string };
+export type HistoryScope = { kind: 'head' } | { kind: 'branch'; name: string } | { kind: 'all' };
+
+/**
+ * The order of a history page (Rust: `citadelle_git::HistoryOrder`): git's
+ * default for the flat list, `--topo-order` for the graph, and with
+ * `--first-parent` too for the graph with merges collapsed.
+ */
+export type HistoryOrder = 'default' | 'topo' | 'firstParent';
+
+/**
+ * One side of a merge, read when it expands (spec §14; Rust:
+ * `citadelle_git::SideChain`): the first-parent chain of a later parent,
+ * newest first, down to where it meets the merge's first-parent chain.
+ */
+export interface SideChain {
+  commits: Commit[];
+  /** The first commit of the merge's first-parent chain the side descends from; `null` when none. */
+  meets: string | null;
+}
 
 export interface TreeRef {
   kind: 'local' | 'remote' | 'tag';
@@ -235,7 +260,7 @@ export const HEAD_SCOPE: HistoryScope = { kind: 'head' };
 /** Commits per history page (spec §3); matches `HISTORY_PAGE_SIZE` in the app crate. */
 export const HISTORY_PAGE_SIZE = 500;
 
-import type { Theme } from '../theme';
+import { DEFAULT_THEME, type Theme } from '../theme';
 
 export type { Theme };
 
@@ -243,6 +268,38 @@ export type { Theme };
 export interface Settings {
   theme: Theme;
   aiActions: boolean;
+  timeFormat: TimeFormat;
+  /** The commit graph in the history list. */
+  graph: boolean;
+  graphWidth: GraphWidth;
+  /** Merges collapsed in the history list, with the graph on. */
+  collapseMerges: boolean;
+}
+
+/**
+ * The settings until the config first loads; every loaded view carries its
+ * own, defaults filled in. Twin of `Settings::default()` in
+ * `crates/citadelle-core/src/model.rs`: change both together.
+ */
+export const DEFAULT_SETTINGS: Readonly<Settings> = {
+  theme: DEFAULT_THEME,
+  aiActions: false,
+  timeFormat: 'system',
+  graph: true,
+  graphWidth: 'per-row',
+  collapseMerges: true,
+};
+
+/** How wide the graph column is (Rust: `citadelle_core::GraphWidth`). */
+export type GraphWidth = 'per-row' | 'fixed';
+
+/** How history dates show the time of day (Rust: `citadelle_core::TimeFormat`). */
+export type TimeFormat = 'system' | '24h' | '12h';
+
+/** The OS regional format; null falls back to the WebView's (Rust: `DateLocale`). */
+export interface DateLocale {
+  locale: string | null;
+  hour12: boolean | null;
 }
 
 /** Where an action shows (spec §6.2; Rust: `citadelle_core::Place`). */
@@ -616,8 +673,16 @@ export abstract class Commands {
   abstract headState(): Promise<HeadState>;
   /** Checks out a local branch with `git switch` (spec §18.1); rejects with git's message. */
   abstract switchBranch(branch: string): Promise<void>;
-  /** One page (`HISTORY_PAGE_SIZE` commits) of the open repo's history in `scope`, from commit `skip` on. */
-  abstract historyPage(scope: HistoryScope, skip: number): Promise<Commit[]>;
+  /** One page (`HISTORY_PAGE_SIZE` commits) of the open repo's history in `scope` and `order`, from commit `skip` on. */
+  abstract historyPage(scope: HistoryScope, order: HistoryOrder, skip: number): Promise<Commit[]>;
+  /** The side chains `merge` shows when it expands, one per later parent. */
+  abstract mergeSides(merge: Commit): Promise<SideChain[]>;
+  /**
+   * The merges to expand, outermost first, so the collapsed history of
+   * `scope` shows commit `sha`: empty when it shows already, `null` when the
+   * scope lacks it.
+   */
+  abstract hidingMerges(scope: HistoryScope, sha: string): Promise<string[] | null>;
   /** How many files sit in each zone of the open repo. */
   abstract workingDirCounts(): Promise<WorkingDirCounts>;
   /** One commit of the open repo: its header and file diffs (spec §15). */
@@ -655,6 +720,16 @@ export abstract class Commands {
   /** Saves `[settings] theme`; the change comes back through `onConfigChanged`. */
   abstract setTheme(theme: Theme): Promise<void>;
   abstract setAiActions(enabled: boolean): Promise<void>;
+  /** Saves `[settings] time_format`; the change comes back through `onConfigChanged`. */
+  abstract setTimeFormat(format: TimeFormat): Promise<void>;
+  /** Saves `[settings] graph`; the change comes back through `onConfigChanged`. */
+  abstract setGraph(enabled: boolean): Promise<void>;
+  /** Saves `[settings] collapse_merges`; the change comes back through `onConfigChanged`. */
+  abstract setCollapseMerges(enabled: boolean): Promise<void>;
+  /** Saves `[settings] graph_width`; the change comes back through `onConfigChanged`. */
+  abstract setGraphWidth(width: GraphWidth): Promise<void>;
+  /** The OS regional format history dates follow. */
+  abstract dateLocale(): Promise<DateLocale>;
   /** Read-only resolution of any effective action, even off or untrusted. Never a run path. */
   abstract actionDetail(id: string, selection: Selection): Promise<PlacedAction>;
   /** Null opens the user file; an id opens its latest applied file entry. */

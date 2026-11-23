@@ -1,6 +1,15 @@
 import { Service, computed, inject, signal } from '@angular/core';
 
-import { Commands, ConfigFileError, ConfigView } from './commands/commands';
+import {
+  Commands,
+  ConfigFileError,
+  ConfigView,
+  DEFAULT_SETTINGS,
+  DateLocale,
+  GraphWidth,
+  TimeFormat,
+} from './commands/commands';
+import { DateStyle, dateStyle } from './history-list/row-date';
 import { Theme, ThemeStore } from './theme';
 
 /**
@@ -20,7 +29,19 @@ export class ConfigStore {
   readonly theme = this.themes.theme;
   readonly actions = computed(() => this.view()?.actions ?? []);
   readonly unreviewedChanges = computed(() => this.view()?.unreviewedChanges ?? {});
-  readonly aiActions = computed(() => this.view()?.settings.aiActions ?? false);
+  /** The effective `[settings]`, the defaults until the config first loads. */
+  private readonly settings = computed(() => this.view()?.settings ?? DEFAULT_SETTINGS);
+  readonly aiActions = computed(() => this.settings().aiActions);
+  readonly timeFormat = computed<TimeFormat>(() => this.settings().timeFormat);
+  /** The commit graph in the history list. */
+  readonly graph = computed(() => this.settings().graph);
+  readonly graphWidth = computed<GraphWidth>(() => this.settings().graphWidth);
+  /** Merges collapsed in the history list, with the graph on. */
+  readonly collapseMerges = computed(() => this.settings().collapseMerges);
+  /** The OS regional format, read once at start. */
+  private readonly osDateLocale = signal<DateLocale>({ locale: null, hour12: null });
+  /** How history dates read: `time_format` over the OS regional format. */
+  readonly dateStyle = computed<DateStyle>(() => dateStyle(this.timeFormat(), this.osDateLocale()));
   readonly warnings = computed(() => this.view()?.warnings ?? []);
   /** The ids of the unreviewed actions (spec §32.2). */
   readonly unreviewed = computed<ReadonlySet<string>>(() => new Set(this.view()?.unreviewed));
@@ -36,6 +57,7 @@ export class ConfigStore {
   async start(): Promise<void> {
     await this.commands.onConfigChanged((view) => this.apply(view));
     this.apply(await this.commands.loadConfig());
+    this.osDateLocale.set(await this.commands.dateLocale());
   }
 
   /** Saves the other theme (spec §13.5); the reload applies it. */
@@ -64,6 +86,32 @@ export class ConfigStore {
   async setAiActions(enabled: boolean): Promise<void> {
     try {
       await this.commands.setAiActions(enabled);
+      this.saveError.set(null);
+    } catch (message) {
+      this.saveError.set(String(message));
+    }
+  }
+
+  async setTimeFormat(format: TimeFormat): Promise<void> {
+    await this.save(() => this.commands.setTimeFormat(format));
+  }
+
+  async setGraph(enabled: boolean): Promise<void> {
+    await this.save(() => this.commands.setGraph(enabled));
+  }
+
+  async setGraphWidth(width: GraphWidth): Promise<void> {
+    await this.save(() => this.commands.setGraphWidth(width));
+  }
+
+  async setCollapseMerges(enabled: boolean): Promise<void> {
+    await this.save(() => this.commands.setCollapseMerges(enabled));
+  }
+
+  /** Runs one settings save; a failure shows until the next save or dismissal. */
+  private async save(write: () => Promise<void>): Promise<void> {
+    try {
+      await write();
       this.saveError.set(null);
     } catch (message) {
       this.saveError.set(String(message));

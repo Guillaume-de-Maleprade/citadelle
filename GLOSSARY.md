@@ -158,8 +158,16 @@ Reloading the window's views from the repo after it changed, whether the change 
 _Avoid_: Reload, sync, poll
 
 **History scope**:
-Which commits the history list shows: the current branch's history by default, or one other branch's while the user is viewing it from the branch tree.
+Which commits the history list shows: the current branch's history by default, one other branch's while the user is viewing it from the branch tree, or all branches, remote branches and tags together. The commit graph follows it.
 _Avoid_: Filter, view, log range
+
+**Collapsed merge**:
+A merge in the history list that hides every commit only its second or later parents brought in, nested merges included; its dot is a ring with a dash. Merges start collapsed; expanding one shows its side chains under it, and collapsing it again hides everything inside.
+_Avoid_: Folded merge (chips fold), hidden merge
+
+**Side chain**:
+What an expanded merge shows of one later parent: that parent's first-parent chain, down to where it meets the merge's own first-parent chain. A merge inside it stays collapsed until expanded on its own.
+_Avoid_: Side branch (a branch is a ref), merged commits
 
 **Pane**:
 A self-contained part of the main window with its own divider: the branch tree, the history list, the commit details, the working-directory changes, or the commit box. The top bar and the repo file banner are not panes.

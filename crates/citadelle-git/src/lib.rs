@@ -1,6 +1,7 @@
 //! Every call to `git` (spec §3).
 
 mod branch_tree;
+mod collapse;
 mod details;
 mod diff;
 mod error;
@@ -18,6 +19,7 @@ pub mod watch;
 mod zones;
 
 pub use branch_tree::{BranchTree, Stash, TreeRef, TreeRefKind, TreeWrite};
+pub use collapse::SideChain;
 pub use details::{CommitDetails, Signature};
 pub use diff::{BinarySizes, DiffLine, FileDiff, FileStatus, Hunk, LineKind};
 pub use error::GitError;
@@ -26,7 +28,7 @@ pub use operation::{
     Markers, Operation, OperationKind, OperationRun, OperationStep, Step, StoppedAt,
 };
 pub use repo::{HeadState, Repo};
-pub use scope::HistoryScope;
+pub use scope::{HistoryOrder, HistoryScope};
 pub use status::WorkingDirCounts;
 pub use trash::{Trash, recycle};
 pub use version::{GitVersion, check_git};

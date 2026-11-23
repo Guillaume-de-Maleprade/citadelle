@@ -1,4 +1,5 @@
 import { Component, ElementRef, afterRenderEffect, inject, signal } from '@angular/core';
+import { GraphWidth, TimeFormat } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { SnippetReference } from '../snippets/snippet-reference';
 import { SettingsDialogStore } from './settings-dialog-store';
@@ -88,6 +89,59 @@ import { SettingsDialogStore } from './settings-dialog-store';
                   (click)="store.config.setTheme('light')"
                 >
                   Light
+                </button>
+              </div>
+            </div>
+            <div>
+              <h3>Time format</h3>
+              <div class="theme-choices" role="group" aria-label="Time format">
+                @for (choice of TIME_FORMATS; track choice.value) {
+                  <button
+                    type="button"
+                    [attr.aria-pressed]="store.config.timeFormat() === choice.value"
+                    (click)="store.config.setTimeFormat(choice.value)"
+                  >
+                    {{ choice.label }}
+                  </button>
+                }
+              </div>
+            </div>
+            <div>
+              <div class="switch-line">
+                <h3 id="graph-label">Commit graph</h3>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-labelledby="graph-label"
+                  [attr.aria-checked]="store.config.graph()"
+                  (click)="store.config.setGraph(!store.config.graph())"
+                >
+                  {{ store.config.graph() ? 'On' : 'Off' }}
+                </button>
+              </div>
+              <div class="theme-choices" role="group" aria-label="Graph width">
+                @for (choice of GRAPH_WIDTHS; track choice.value) {
+                  <button
+                    type="button"
+                    [disabled]="!store.config.graph()"
+                    [attr.aria-pressed]="store.config.graphWidth() === choice.value"
+                    (click)="store.config.setGraphWidth(choice.value)"
+                  >
+                    {{ choice.label }}
+                  </button>
+                }
+              </div>
+              <div class="switch-line">
+                <h3 id="collapse-merges-label">Collapse merges</h3>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-labelledby="collapse-merges-label"
+                  [disabled]="!store.config.graph()"
+                  [attr.aria-checked]="store.config.collapseMerges()"
+                  (click)="store.config.setCollapseMerges(!store.config.collapseMerges())"
+                >
+                  {{ store.config.collapseMerges() ? 'On' : 'Off' }}
                 </button>
               </div>
             </div>
@@ -293,6 +347,18 @@ import { SettingsDialogStore } from './settings-dialog-store';
 })
 export class SettingsDialog {
   protected readonly store = inject(SettingsDialogStore);
+  /**
+   * One label per time format, so a new `TimeFormat` fails to compile until
+   * it has one; listed in the order of its twin `TimeFormat::ALL` in
+   * `crates/citadelle-core/src/model.rs`.
+   */
+  protected readonly TIME_FORMATS = choices<TimeFormat>({
+    system: 'System',
+    '24h': '24-hour',
+    '12h': '12-hour',
+  });
+  /** One label per graph width, in the order of its twin `GraphWidth::ALL`. */
+  protected readonly GRAPH_WIDTHS = choices<GraphWidth>({ 'per-row': 'Per row', fixed: 'Fixed' });
   /** How Check enabled snippets labels each kind of diagnostic. */
   protected readonly diagnosticKinds = {
     read: 'Read error',
@@ -344,4 +410,9 @@ export class SettingsDialog {
       }
     });
   }
+}
+
+/** A setting's choices, one button each, from a label for every value. */
+function choices<T extends string>(labels: Record<T, string>): { value: T; label: string }[] {
+  return (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 }

@@ -118,6 +118,7 @@ fn branch_scope_is_unambiguous_when_a_tag_shares_its_name() {
             &citadelle_git::HistoryScope::Branch {
                 name: "refs/heads/main".into(),
             },
+            citadelle_git::HistoryOrder::Default,
             0,
             500,
         )

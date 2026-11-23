@@ -21,28 +21,106 @@ pub enum Theme {
 }
 
 impl Theme {
+    pub const ALL: [Theme; 2] = [Theme::Dark, Theme::Light];
+
+    /// The value as `[settings] theme` writes it.
     pub fn as_str(self) -> &'static str {
         match self {
             Theme::Dark => "dark",
             Theme::Light => "light",
         }
     }
+}
 
-    pub(crate) fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "dark" => Some(Theme::Dark),
-            "light" => Some(Theme::Light),
-            _ => None,
+/// How history dates show the time of day (spec §27): the OS choice, or
+/// forced to 24-hour or 12-hour.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub enum TimeFormat {
+    #[default]
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "24h")]
+    H24,
+    #[serde(rename = "12h")]
+    H12,
+}
+
+impl TimeFormat {
+    /// Twin of the `TIME_FORMATS` labels in
+    /// `app/src/app/settings/settings-dialog.ts`, which list them in this order.
+    pub const ALL: [TimeFormat; 3] = [TimeFormat::System, TimeFormat::H24, TimeFormat::H12];
+
+    /// The value as `[settings] time_format` writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TimeFormat::System => "system",
+            TimeFormat::H24 => "24h",
+            TimeFormat::H12 => "12h",
         }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|format| format.as_str() == name)
+    }
+}
+
+/// How wide the history list's graph column is (spec §27): each row only as
+/// wide as its own lanes, or as wide as the widest loaded row.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub enum GraphWidth {
+    #[default]
+    #[serde(rename = "per-row")]
+    PerRow,
+    #[serde(rename = "fixed")]
+    Fixed,
+}
+
+impl GraphWidth {
+    /// Twin of the `GRAPH_WIDTHS` labels in
+    /// `app/src/app/settings/settings-dialog.ts`, which list them in this order.
+    pub const ALL: [GraphWidth; 2] = [GraphWidth::PerRow, GraphWidth::Fixed];
+
+    /// The value as `[settings] graph_width` writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GraphWidth::PerRow => "per-row",
+            GraphWidth::Fixed => "fixed",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|width| width.as_str() == name)
     }
 }
 
 /// The effective `[settings]`, defaults filled in (spec §5.2).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub theme: Theme,
     pub ai_actions: bool,
+    pub time_format: TimeFormat,
+    /// The commit graph in the history list (spec §14), on by default.
+    pub graph: bool,
+    pub graph_width: GraphWidth,
+    /// Merges collapsed in the history list (spec §14), on by default; only
+    /// with the graph on.
+    pub collapse_merges: bool,
+}
+
+/// Twin of `DEFAULT_SETTINGS` in `app/src/app/commands/commands.ts`, the
+/// settings before the config first loads: change both together.
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            theme: Theme::default(),
+            ai_actions: false,
+            time_format: TimeFormat::default(),
+            graph: true,
+            graph_width: GraphWidth::default(),
+            collapse_merges: true,
+        }
+    }
 }
 
 /// `[settings]` as one file writes it: only the keys it sets.
@@ -50,6 +128,10 @@ pub struct Settings {
 pub struct SettingsEntry {
     pub theme: Option<Theme>,
     pub ai_actions: Option<bool>,
+    pub time_format: Option<TimeFormat>,
+    pub graph: Option<bool>,
+    pub graph_width: Option<GraphWidth>,
+    pub collapse_merges: Option<bool>,
 }
 
 /// Where an action shows (spec §6.2).

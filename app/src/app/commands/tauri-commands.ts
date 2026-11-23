@@ -13,6 +13,11 @@ import type {
   BranchTreeState,
   TreeWrite,
   Commit,
+  DateLocale,
+  TimeFormat,
+  GraphWidth,
+  HistoryOrder,
+  SideChain,
   CommitDetails,
   ConfigView,
   GitCheck,
@@ -92,8 +97,16 @@ export class TauriCommands implements Commands {
     return invoke<void>('switch_branch', { branch });
   }
 
-  historyPage(scope: HistoryScope, skip: number): Promise<Commit[]> {
-    return invoke<Commit[]>('history_page', { scope, skip });
+  historyPage(scope: HistoryScope, order: HistoryOrder, skip: number): Promise<Commit[]> {
+    return invoke<Commit[]>('history_page', { scope, order, skip });
+  }
+
+  mergeSides(merge: Commit): Promise<SideChain[]> {
+    return invoke<SideChain[]>('merge_sides', { parents: merge.parents });
+  }
+
+  hidingMerges(scope: HistoryScope, sha: string): Promise<string[] | null> {
+    return invoke<string[] | null>('hiding_merges', { scope, sha });
   }
 
   workingDirCounts(): Promise<WorkingDirCounts> {
@@ -166,6 +179,26 @@ export class TauriCommands implements Commands {
 
   setAiActions(enabled: boolean): Promise<void> {
     return invoke<void>('set_ai_actions', { enabled });
+  }
+
+  setTimeFormat(format: TimeFormat): Promise<void> {
+    return invoke<void>('set_time_format', { format });
+  }
+
+  setGraph(enabled: boolean): Promise<void> {
+    return invoke<void>('set_graph', { enabled });
+  }
+
+  setCollapseMerges(enabled: boolean): Promise<void> {
+    return invoke<void>('set_collapse_merges', { enabled });
+  }
+
+  setGraphWidth(width: GraphWidth): Promise<void> {
+    return invoke<void>('set_graph_width', { width });
+  }
+
+  dateLocale(): Promise<DateLocale> {
+    return invoke<DateLocale>('date_locale');
   }
 
   actionDetail(id: string, selection: Selection): Promise<PlacedAction> {

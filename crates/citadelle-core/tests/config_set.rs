@@ -1,6 +1,9 @@
 //! The three layers through `ConfigSet` (spec §5.3, §5.5).
 
-use citadelle_core::{Action, ConfigErrorKind, ConfigSet, Layer, Place, Settings, Theme, Trust};
+use citadelle_core::{
+    Action, ConfigErrorKind, ConfigSet, GraphWidth, Layer, Place, Settings, Theme, TimeFormat,
+    Trust,
+};
 
 const USER: &str = "C:/Users/me/AppData/Roaming/Citadelle/config.toml";
 const REPO: &str = "C:/code/app/.citadelle.toml";
@@ -51,7 +54,11 @@ fn missing_files_leave_the_built_ins_and_default_settings() {
         set.settings(),
         Settings {
             theme: Theme::Dark,
-            ai_actions: false
+            ai_actions: false,
+            time_format: TimeFormat::System,
+            graph: true,
+            graph_width: GraphWidth::PerRow,
+            collapse_merges: true,
         }
     );
 }
@@ -61,7 +68,10 @@ fn reads_settings_from_the_user_file() {
     let mut set = ConfigSet::with_builtins(builtins());
     set.load_user(
         USER,
-        Some("[settings]\ntheme = \"light\"\nai_actions = true\n"),
+        Some(
+            "[settings]\ntheme = \"light\"\nai_actions = true\ntime_format = \"12h\"\n\
+             graph = false\ngraph_width = \"fixed\"\ncollapse_merges = false\n",
+        ),
     )
     .unwrap();
 
@@ -69,8 +79,78 @@ fn reads_settings_from_the_user_file() {
         set.settings(),
         Settings {
             theme: Theme::Light,
-            ai_actions: true
+            ai_actions: true,
+            time_format: TimeFormat::H12,
+            graph: false,
+            graph_width: GraphWidth::Fixed,
+            collapse_merges: false,
         }
+    );
+}
+
+#[test]
+fn refuses_an_unknown_time_format() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    let error = set
+        .load_user(USER, Some("[settings]\ntime_format = \"am-pm\"\n"))
+        .unwrap_err();
+
+    assert!(
+        error
+            .to_string()
+            .contains("expected \"system\", \"24h\" or \"12h\""),
+        "{error}"
+    );
+}
+
+#[test]
+fn refuses_an_unknown_graph_width_or_a_graph_that_is_not_a_switch() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    let width = set
+        .load_user(
+            USER,
+            Some(
+                "[settings]
+graph_width = \"wide\"
+",
+            ),
+        )
+        .unwrap_err();
+    let graph = set
+        .load_user(
+            USER,
+            Some(
+                "[settings]
+graph = \"yes\"
+",
+            ),
+        )
+        .unwrap_err();
+
+    assert!(
+        width
+            .to_string()
+            .contains("graph_width: unknown \"wide\", expected \"per-row\" or \"fixed\""),
+        "{width}"
+    );
+    assert!(
+        graph.to_string().contains("graph: expected true or false"),
+        "{graph}"
+    );
+}
+
+#[test]
+fn refuses_a_collapse_merges_that_is_not_a_switch() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    let error = set
+        .load_user(USER, Some("[settings]\ncollapse_merges = 1\n"))
+        .unwrap_err();
+
+    assert!(
+        error
+            .to_string()
+            .contains("collapse_merges: expected true or false"),
+        "{error}"
     );
 }
 
@@ -189,7 +269,7 @@ fn rejects_the_rules_of_spec_5_and_6() {
         ),
         (
             "[settings]\ntheme = \"blue\"\n",
-            "2: settings: theme: unknown theme \"blue\", expected \"dark\" or \"light\"",
+            "2: settings: theme: unknown \"blue\", expected \"dark\" or \"light\"",
         ),
         (
             "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nlable = \"typo\"\n",
