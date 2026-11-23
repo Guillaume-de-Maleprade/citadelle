@@ -47,8 +47,8 @@ export const MODE_VARIABLES: readonly SurfaceName[] = [
     name: `--lane-${lane}`,
     use:
       lane === 0
-        ? "commit graph lane 0: HEAD's first-parent chain"
-        : `commit graph lane colour ${lane}, in the order lanes open`,
+        ? "commit graph lane 0: HEAD's first-parent chain (the accent by default)"
+        : 'the other commit graph lanes, in the order they open',
   })),
 ];
 

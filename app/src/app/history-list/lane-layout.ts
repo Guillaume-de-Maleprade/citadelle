@@ -17,8 +17,11 @@ export interface LaneCommit {
    * A merge with merge collapse on (spec §14): `collapsed` keeps its first
    * parent alone in `parents`, `expanded` its shown sides too.
    */
-  collapse?: 'collapsed' | 'expanded';
+  collapse?: MergeState;
 }
+
+/** Whether a merge shows the commits its later parents brought in (spec §14). */
+export type MergeState = 'collapsed' | 'expanded';
 
 /**
  * Whose first-parent chain owns lane 0: HEAD's (the HEAD and All branches
@@ -58,7 +61,7 @@ export interface GraphRow {
   /** Two or more parents: drawn as a ring. */
   merge: boolean;
   /** A merge that collapses: a ring with a dash while collapsed, toggled from its dot. */
-  collapse?: 'collapsed' | 'expanded';
+  collapse?: MergeState;
   edges: Edge[];
   /** Lanes the row spans, its dot and every edge included. */
   width: number;

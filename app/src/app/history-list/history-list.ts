@@ -21,7 +21,7 @@ import {
   laneColor,
   rowGraph,
 } from './graph-paths';
-import { GraphRow } from './lane-layout';
+import { GraphRow, MergeState } from './lane-layout';
 import {
   HistorySelection,
   Row,
@@ -44,7 +44,7 @@ const CHIP_GAP = 4;
 /** The `⑂ +N` pill's width until one is measured. */
 const PILL_WIDTH = 40;
 /** The keys that toggle the selected merge (spec §22.2), by the state each acts on. */
-const MERGE_KEYS: Partial<Record<string, 'collapsed' | 'expanded'>> = {
+const MERGE_KEYS: Partial<Record<string, MergeState>> = {
   ArrowRight: 'collapsed',
   ArrowLeft: 'expanded',
 };
@@ -285,9 +285,7 @@ export class HistoryList {
   );
   protected readonly viewedBranch = computed(() => {
     const scope = this.scope();
-    return scope.kind === 'branch'
-      ? scope.name.replace('refs/heads/', '').replace('refs/remotes/', '')
-      : null;
+    return scope.kind === 'branch' ? scope.name.replace(/^refs\/(heads|remotes)\//, '') : null;
   });
 
   /** The drawings kept per row while the column width stays, so a new page only draws its own rows. */
@@ -412,7 +410,7 @@ export class HistoryList {
   }
 
   /** A merge's dot toggles it, and selects nothing. */
-  protected onDot(event: MouseEvent, sha: string, collapse: 'collapsed' | 'expanded'): void {
+  protected onDot(event: MouseEvent, sha: string, collapse: MergeState): void {
     event.stopPropagation();
     this.mergeOpen.emit({ sha, open: collapse === 'collapsed' });
   }
