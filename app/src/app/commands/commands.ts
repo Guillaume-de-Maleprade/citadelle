@@ -260,7 +260,7 @@ export const HEAD_SCOPE: HistoryScope = { kind: 'head' };
 /** Commits per history page (spec §3); matches `HISTORY_PAGE_SIZE` in the app crate. */
 export const HISTORY_PAGE_SIZE = 500;
 
-import type { Theme } from '../theme';
+import { DEFAULT_THEME, type Theme } from '../theme';
 
 export type { Theme };
 
@@ -275,6 +275,20 @@ export interface Settings {
   /** Merges collapsed in the history list, with the graph on. */
   collapseMerges: boolean;
 }
+
+/**
+ * The settings until the config first loads; every loaded view carries its
+ * own, defaults filled in. Twin of `Settings::default()` in
+ * `crates/citadelle-core/src/model.rs`: change both together.
+ */
+export const DEFAULT_SETTINGS: Readonly<Settings> = {
+  theme: DEFAULT_THEME,
+  aiActions: false,
+  timeFormat: 'system',
+  graph: true,
+  graphWidth: 'per-row',
+  collapseMerges: true,
+};
 
 /** How wide the graph column is (Rust: `citadelle_core::GraphWidth`). */
 export type GraphWidth = 'per-row' | 'fixed';

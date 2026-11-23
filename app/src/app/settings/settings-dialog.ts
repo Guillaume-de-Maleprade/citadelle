@@ -95,11 +95,11 @@ import { SettingsDialogStore } from './settings-dialog-store';
             <div>
               <h3>Time format</h3>
               <div class="theme-choices" role="group" aria-label="Time format">
-                @for (choice of TIME_FORMATS; track choice.format) {
+                @for (choice of TIME_FORMATS; track choice.value) {
                   <button
                     type="button"
-                    [attr.aria-pressed]="store.config.timeFormat() === choice.format"
-                    (click)="store.config.setTimeFormat(choice.format)"
+                    [attr.aria-pressed]="store.config.timeFormat() === choice.value"
+                    (click)="store.config.setTimeFormat(choice.value)"
                   >
                     {{ choice.label }}
                   </button>
@@ -120,12 +120,12 @@ import { SettingsDialogStore } from './settings-dialog-store';
                 </button>
               </div>
               <div class="theme-choices" role="group" aria-label="Graph width">
-                @for (choice of GRAPH_WIDTHS; track choice.width) {
+                @for (choice of GRAPH_WIDTHS; track choice.value) {
                   <button
                     type="button"
                     [disabled]="!store.config.graph()"
-                    [attr.aria-pressed]="store.config.graphWidth() === choice.width"
-                    (click)="store.config.setGraphWidth(choice.width)"
+                    [attr.aria-pressed]="store.config.graphWidth() === choice.value"
+                    (click)="store.config.setGraphWidth(choice.value)"
                   >
                     {{ choice.label }}
                   </button>
@@ -347,15 +347,18 @@ import { SettingsDialogStore } from './settings-dialog-store';
 })
 export class SettingsDialog {
   protected readonly store = inject(SettingsDialogStore);
-  protected readonly TIME_FORMATS: readonly { format: TimeFormat; label: string }[] = [
-    { format: 'system', label: 'System' },
-    { format: '24h', label: '24-hour' },
-    { format: '12h', label: '12-hour' },
-  ];
-  protected readonly GRAPH_WIDTHS: readonly { width: GraphWidth; label: string }[] = [
-    { width: 'per-row', label: 'Per row' },
-    { width: 'fixed', label: 'Fixed' },
-  ];
+  /**
+   * One label per time format, so a new `TimeFormat` fails to compile until
+   * it has one; listed in the order of its twin `TimeFormat::ALL` in
+   * `crates/citadelle-core/src/model.rs`.
+   */
+  protected readonly TIME_FORMATS = choices<TimeFormat>({
+    system: 'System',
+    '24h': '24-hour',
+    '12h': '12-hour',
+  });
+  /** One label per graph width, in the order of its twin `GraphWidth::ALL`. */
+  protected readonly GRAPH_WIDTHS = choices<GraphWidth>({ 'per-row': 'Per row', fixed: 'Fixed' });
   /** How Check enabled snippets labels each kind of diagnostic. */
   protected readonly diagnosticKinds = {
     read: 'Read error',
@@ -407,4 +410,9 @@ export class SettingsDialog {
       }
     });
   }
+}
+
+/** A setting's choices, one button each, from a label for every value. */
+function choices<T extends string>(labels: Record<T, string>): { value: T; label: string }[] {
+  return (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 }

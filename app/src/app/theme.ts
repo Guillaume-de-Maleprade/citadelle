@@ -2,7 +2,10 @@ import { DOCUMENT, Injectable, effect, inject, signal } from '@angular/core';
 
 export type Theme = 'dark' | 'light';
 
-/** The app default (spec §13.5), until `ConfigStore` reads `[settings] theme`. */
+/**
+ * The app default (spec §13.5), until `ConfigStore` reads `[settings] theme`.
+ * Twin of `Theme::default()` in `crates/citadelle-core/src/model.rs`.
+ */
 export const DEFAULT_THEME: Theme = 'dark';
 
 /**

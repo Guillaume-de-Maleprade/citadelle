@@ -4,6 +4,7 @@ import {
   Commands,
   ConfigFileError,
   ConfigView,
+  DEFAULT_SETTINGS,
   DateLocale,
   GraphWidth,
   TimeFormat,
@@ -28,13 +29,15 @@ export class ConfigStore {
   readonly theme = this.themes.theme;
   readonly actions = computed(() => this.view()?.actions ?? []);
   readonly unreviewedChanges = computed(() => this.view()?.unreviewedChanges ?? {});
-  readonly aiActions = computed(() => this.view()?.settings.aiActions ?? false);
-  readonly timeFormat = computed<TimeFormat>(() => this.view()?.settings.timeFormat ?? 'system');
-  /** The commit graph in the history list; on until the config says otherwise. */
-  readonly graph = computed(() => this.view()?.settings.graph ?? true);
-  readonly graphWidth = computed<GraphWidth>(() => this.view()?.settings.graphWidth ?? 'per-row');
-  /** Merges collapsed in the history list, with the graph on; on until the config says otherwise. */
-  readonly collapseMerges = computed(() => this.view()?.settings.collapseMerges ?? true);
+  /** The effective `[settings]`, the defaults until the config first loads. */
+  private readonly settings = computed(() => this.view()?.settings ?? DEFAULT_SETTINGS);
+  readonly aiActions = computed(() => this.settings().aiActions);
+  readonly timeFormat = computed<TimeFormat>(() => this.settings().timeFormat);
+  /** The commit graph in the history list. */
+  readonly graph = computed(() => this.settings().graph);
+  readonly graphWidth = computed<GraphWidth>(() => this.settings().graphWidth);
+  /** Merges collapsed in the history list, with the graph on. */
+  readonly collapseMerges = computed(() => this.settings().collapseMerges);
   /** The OS regional format, read once at start. */
   private readonly osDateLocale = signal<DateLocale>({ locale: null, hour12: null });
   /** How history dates read: `time_format` over the OS regional format. */
@@ -90,12 +93,7 @@ export class ConfigStore {
   }
 
   async setTimeFormat(format: TimeFormat): Promise<void> {
-    try {
-      await this.commands.setTimeFormat(format);
-      this.saveError.set(null);
-    } catch (message) {
-      this.saveError.set(String(message));
-    }
+    await this.save(() => this.commands.setTimeFormat(format));
   }
 
   async setGraph(enabled: boolean): Promise<void> {

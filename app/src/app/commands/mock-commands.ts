@@ -12,6 +12,7 @@ import {
   Commit,
   CommitDetails,
   ConfigView,
+  DEFAULT_SETTINGS,
   SnippetCheck,
   SnippetEntry,
   SnippetsView,
@@ -93,14 +94,7 @@ export function editorViewWith(changes: Partial<EditorView> = {}): EditorView {
 /** A config view with defaults and no actions or errors. */
 export function configView(changes: Partial<ConfigView> = {}): ConfigView {
   return {
-    settings: {
-      theme: 'dark',
-      aiActions: false,
-      timeFormat: 'system',
-      graph: true,
-      graphWidth: 'per-row',
-      collapseMerges: true,
-    },
+    settings: { ...DEFAULT_SETTINGS },
     actions: [],
     errors: [],
     warnings: [],

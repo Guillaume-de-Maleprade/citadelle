@@ -51,6 +51,8 @@ pub enum TimeFormat {
 }
 
 impl TimeFormat {
+    /// Twin of the `TIME_FORMATS` labels in
+    /// `app/src/app/settings/settings-dialog.ts`, which list them in this order.
     pub const ALL: [TimeFormat; 3] = [TimeFormat::System, TimeFormat::H24, TimeFormat::H12];
 
     /// The value as `[settings] time_format` writes it.
@@ -79,6 +81,8 @@ pub enum GraphWidth {
 }
 
 impl GraphWidth {
+    /// Twin of the `GRAPH_WIDTHS` labels in
+    /// `app/src/app/settings/settings-dialog.ts`, which list them in this order.
     pub const ALL: [GraphWidth; 2] = [GraphWidth::PerRow, GraphWidth::Fixed];
 
     /// The value as `[settings] graph_width` writes it.
@@ -109,6 +113,8 @@ pub struct Settings {
     pub collapse_merges: bool,
 }
 
+/// Twin of `DEFAULT_SETTINGS` in `app/src/app/commands/commands.ts`, the
+/// settings before the config first loads: change both together.
 impl Default for Settings {
     fn default() -> Self {
         Settings {
