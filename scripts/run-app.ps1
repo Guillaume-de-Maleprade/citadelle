@@ -89,18 +89,20 @@ if ($Release) {
         cargo build --release -p citadelle-app --features tauri/custom-protocol | Out-Host
         if ($LASTEXITCODE -ne 0) { exit 1 }
     } finally { Pop-Location }
-    $exe = Join-Path $root 'target\release\citadelle-app.exe'
-    $launcher = Start-Process -FilePath $exe -ArgumentList $repoArgs -WorkingDirectory $root `
-        -RedirectStandardOutput $log -RedirectStandardError $errLog -PassThru
+    $program = '"' + (Join-Path $root 'target\release\citadelle-app.exe') + '"'
 } else {
     if (Get-NetTCPConnection -LocalPort 4200 -State Listen -ErrorAction SilentlyContinue) {
         Write-Host 'Port 4200 is taken (a dev server from an earlier run?). Run with -Stop or free it first.'
         exit 1
     }
-    $tauri = Join-Path $root 'app\node_modules\.bin\tauri.cmd'
-    $launcher = Start-Process -FilePath $tauri -ArgumentList (@('dev', '--', '--') + $repoArgs) -WorkingDirectory $root `
-        -RedirectStandardOutput $log -RedirectStandardError $errLog -PassThru -WindowStyle Hidden
+    $program = '"' + (Join-Path $root 'app\node_modules\.bin\tauri.cmd') + '" dev -- --'
 }
+# cmd writes the log itself, and Start-Process without -Redirect* goes through
+# ShellExecute, so the app inherits none of this script's handles: a caller
+# that pipes or captures this script's output is not held open by the app.
+$line = ($program, ($repoArgs -join ' '), "> `"$log`" 2> `"$errLog`"") -join ' '
+$launcher = Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"$line`"" -WorkingDirectory $root `
+    -WindowStyle Hidden -PassThru
 Set-Content -Path $pidFile -Value $launcher.Id
 
 Write-Host "Log: $log"
@@ -115,7 +117,8 @@ while ((Get-Date) -lt $deadline) {
         if ($DebugPort -gt 0) { Write-Host "WebView2 debugging: http://127.0.0.1:$DebugPort" }
         exit 0
     }
-    $failed = (Test-Path $errLog) -and (Select-String -Path $errLog, $log -Pattern 'panicked|error\[E|error: ' -Quiet)
+    $logs = @($log, $errLog) | Where-Object { Test-Path $_ }
+    $failed = $logs -and (Select-String -Path $logs -Pattern 'panicked|error\[E|error: ' -Quiet)
     if ($launcher.HasExited -or $failed) {
         Write-Host 'Launch failed:'
         Show-Tail
