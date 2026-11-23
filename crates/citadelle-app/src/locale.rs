@@ -16,6 +16,7 @@ pub struct DateLocale {
 
 /// True when a Windows time format picture, such as `h:mm tt` or `HH:mm`,
 /// shows a 12-hour clock (`h`); `H` is the 24-hour one.
+#[cfg(any(windows, test))]
 pub fn is_12_hour(picture: &str) -> bool {
     // Quoted text is literal, not a format letter.
     picture
