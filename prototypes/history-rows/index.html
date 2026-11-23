@@ -1,0 +1,302 @@
+<!doctype html>
+<!-- Throwaway prototype for #86: two-line history rows, the working-directory
+     row and the commit graph. Data: 80 real commits of this repo (commits.js).
+     Open the file in a browser; nothing here ships. -->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>History rows prototype</title>
+<style>
+  :root {
+    --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+    --mono: 'Cascadia Code', Consolas, monospace;
+    --row: 44px;
+    --lane-w: 12px;
+  }
+  :root[data-theme='dark'] {
+    --bg: #100e22; --panel: #1a1834; --panel2: #221f40; --line: #2f2b52;
+    --text: #e8e5f5; --muted: #9893b8; --accent: #b6a4ff; --on-accent: #17142e;
+    --accent-soft: #2e2860; --warn: #e6b84a; color-scheme: dark;
+  }
+  :root[data-theme='light'] {
+    --bg: #ecebf4; --panel: #ffffff; --panel2: #f2f0f8; --line: #e0dcec;
+    --text: #1d1a33; --muted: #6e6a86; --accent: #463c9e; --on-accent: #fff;
+    --accent-soft: #e7e3fa; --warn: #b8861c; color-scheme: light;
+  }
+  [data-palette='vivid'] {
+    --lane-0: #4aa3ff; --lane-1: #a774ff; --lane-2: #3fc98a; --lane-3: #ff8a4a;
+    --lane-4: #ff5f9e; --lane-5: #e6c84a; --lane-6: #4ad6d6; --lane-7: #c0c0d8;
+  }
+  [data-palette='soft'] {
+    --lane-0: var(--accent); --lane-1: #8fb8e8; --lane-2: #93d1a8; --lane-3: #e8b98f;
+    --lane-4: #e89fbf; --lane-5: #d9cc8f; --lane-6: #8fd6d0; --lane-7: #b0aec8;
+  }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px var(--font); display: flex; height: 100vh; }
+  #controls { width: 250px; flex: none; padding: 12px; overflow: auto; border-right: 1px solid var(--line); }
+  #controls fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 10px; padding: 6px 10px 8px; }
+  #controls legend { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  #controls label { display: block; padding: 2px 0; cursor: pointer; }
+  #pane { flex: 1; min-width: 0; display: flex; justify-content: center; padding: 16px; }
+  #list { width: var(--pane-w, 560px); max-width: 100%; background: var(--panel); border-radius: 9px; overflow: auto; user-select: none; resize: horizontal; }
+
+  .row { display: flex; align-items: stretch; height: var(--row); border-bottom: 1px solid var(--line); cursor: default; }
+  .row:hover { background: var(--panel2); }
+  .row.selected { background: var(--accent-soft); }
+  .graph { flex: none; display: block; }
+  .body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 10px 0 6px; }
+  .line { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; }
+  .subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .subject.bold { font-weight: 650; }
+  .row.merge .graph { cursor: pointer; }
+  .author { flex: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-style: italic; font-size: 12px; }
+  .spacer { flex: 1; }
+  .line.squeezed .author { flex: 0 1 auto; }
+  .chips { display: flex; gap: 4px; flex: none; }
+  .chip.local { border-left: 3px solid var(--stripe, var(--accent)); }
+  .chip.more { flex: none; color: var(--muted); }
+  .chip.folded { border-style: dashed; opacity: .8; }
+  .chip { flex: none; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 17px; background: var(--panel2); color: var(--accent); border: 1px solid var(--line); }
+  .chip.remote { color: var(--muted); }
+  .chip.tag { color: var(--warn); }
+  .chip.head { background: var(--accent); color: var(--on-accent); font-weight: 700; border-color: var(--accent); }
+  .badge { flex: none; font-size: 11px; padding: 0 5px; border-radius: 4px; background: var(--panel2); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .date { flex: none; color: var(--muted); font-style: italic; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+  .working { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+  .working .subject.clean { color: var(--muted); }
+  .working .cta { color: var(--muted); font-style: italic; font-size: 12px; }
+  .working .branch { color: var(--accent); font-size: 12px; }
+  .note { padding: 8px 12px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body data-palette="vivid">
+<div id="controls">
+  <fieldset><legend>Row layout (Q2)</legend>
+    <label><input type="radio" name="layout" value="A"> A: line 2 = author · chips · date</label>
+    <label><input type="radio" name="layout" value="B" checked> B: chips replace date (Sublime Merge)</label>
+    <label><input type="radio" name="layout" value="C"> C: chips on line 1 after subject</label>
+    <label>Bold subject <select name="bold"><option value="head" selected>HEAD commit only</option><option value="merge">merges</option><option value="none">none</option></select></label>
+    <label><input type="checkbox" name="badge" checked> File-count badge</label>
+  </fieldset>
+  <fieldset><legend>Working-directory row (Q7)</legend>
+    <label><input type="radio" name="wd" value="1" checked> 1: counts / "Commit Changes"</label>
+    <label><input type="radio" name="wd" value="2"> 2: counts / current branch</label>
+    <label><input type="radio" name="wd" value="3"> 3: one line, "Working directory" + counts</label>
+    <label><input type="checkbox" name="dirty"> Has changes</label>
+  </fieldset>
+  <fieldset><legend>Graph (child issue)</legend>
+    <label><input type="checkbox" name="graph" checked> Show graph</label>
+    <label><input type="checkbox" name="collapsed" checked> Merges collapsed by default (click a merge dot)</label>
+    <label>Lane cap <select name="cap"><option>4</option><option selected>6</option><option>8</option></select></label>
+    <label><input type="checkbox" name="fixedW"> Fixed column width (off = per-row, like Sublime Merge)</label>
+    <label>Palette <select name="palette"><option value="vivid">vivid</option><option value="soft">soft (accent lane 0)</option></select></label>
+  </fieldset>
+  <fieldset><legend>Dates (R2.2)</legend>
+    <label>time_format <select name="time"><option value="system">system</option><option value="24h">24h</option><option value="12h">12h</option></select></label>
+  </fieldset>
+  <fieldset><legend>Look</legend>
+    <label>Theme <select name="theme"><option>dark</option><option>light</option></select></label>
+    <label>Row height <input type="range" name="rowh" min="36" max="56" value="44"> <span id="rowv">44</span>px</label>
+    <label>Pane width <input type="range" name="paneW" min="320" max="900" value="560"> <span id="panev">560</span>px</label>
+  </fieldset>
+</div>
+<div id="pane"><div id="list" tabindex="0"></div></div>
+
+<script src="commits.js"></script>
+<script>
+// Shift the real timestamps so the newest commit is 2 hours old: shows all three date forms.
+const NOW = Date.now() / 1000;
+const shift = NOW - 2 * 3600 - Math.max(...COMMITS.map(c => c.time));
+const commits = COMMITS.map(c => ({ ...c, time: c.time + shift, refs: parseRefs(c.refs) }));
+
+function parseRefs(d) {
+  if (!d) return [];
+  return d.split(', ').flatMap(r => {
+    if (r === 'HEAD' || r.endsWith('/HEAD')) return [];
+    if (r.startsWith('HEAD -> ')) return [{ kind: 'local', name: r.slice(8), head: true }];
+    if (r.startsWith('tag: ')) return [{ kind: 'tag', name: r.slice(5) }];
+    if (r.includes('/') && /^(origin|upstream)\//.test(r)) return [{ kind: 'remote', name: r }];
+    return [{ kind: 'local', name: r }];
+  });
+}
+
+// ---- Lane layout: one pass, state carried from row to row (pages would continue it).
+function layout(list) {
+  const lanes = [];       // sha expected in each lane, or null
+  const colors = [];      // colour index per lane
+  let nextColor = 1;
+  const alloc = (sha) => {
+    let k = lanes.indexOf(null);
+    if (k === -1) k = lanes.length;
+    lanes[k] = sha;
+    colors[k] = k === 0 ? 0 : (nextColor++ % 8) || (nextColor++ % 8);
+    return k;
+  };
+  return list.map(c => {
+    let idx = lanes.indexOf(c.sha);
+    if (idx === -1) idx = alloc(c.sha);
+    const before = lanes.slice(), beforeColors = colors.slice();
+    for (let i = 0; i < lanes.length; i++) if (i !== idx && lanes[i] === c.sha) lanes[i] = null;
+    lanes[idx] = c.parents[0] ?? null;
+    const branchOut = [];
+    c.parents.slice(1).forEach(p => {
+      let j = lanes.indexOf(p);
+      if (j === -1) j = alloc(p);
+      branchOut.push(j);
+    });
+    while (lanes.length && lanes[lanes.length - 1] === null) lanes.pop();
+    return { idx, color: colors[idx], before, beforeColors, after: lanes.slice(), afterColors: colors.slice(), branchOut, merge: c.parents.length > 1 };
+  });
+}
+
+function graphSvg(g, c, cap, h, fixedLanes) {
+  const W = 12, x = i => 8 + i * W, mid = h / 2;
+  const width = 8 + Math.min(fixedLanes ?? Math.max(g.before.length, g.after.length, g.idx + 1), cap) * W;
+  const col = k => `var(--lane-${k % 8})`;
+  const seg = (x1, y1, x2, y2, k) => x1 === x2
+    ? `<path d="M${x1} ${y1}V${y2}" stroke="${col(k)}"/>`
+    : `<path d="M${x1} ${y1}C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}" stroke="${col(k)}"/>`;
+  let p = '';
+  let overflow = false;
+  g.before.forEach((s, i) => {
+    if (s == null) return;
+    const to = s === c.sha ? g.idx : i;
+    if (i >= cap || to >= cap) { overflow = true; if (i >= cap && to >= cap) return; }
+    p += seg(x(i), 0, x(to), mid, g.beforeColors[i]);
+  });
+  g.after.forEach((s, j) => {
+    if (s == null) return;
+    const fromNode = j === g.idx || g.branchOut.includes(j);
+    const from = fromNode ? g.idx : j;
+    if (j >= cap) { overflow = true; if (from >= cap) return; }
+    p += seg(x(from), mid, x(j), h, g.afterColors[j]);
+    if (fromNode && j !== g.idx && g.before[j] === s) p += seg(x(j), mid, x(j), h, g.afterColors[j]);
+  });
+  const dot = g.idx < cap
+    ? (c.realMerge
+      ? !c.open ? `<circle cx="${x(g.idx)}" cy="${mid}" r="4.5" fill="var(--panel)" stroke="${col(g.color)}" stroke-width="2"/><path d="M${x(g.idx) - 2} ${mid}h4" stroke="${col(g.color)}" stroke-width="1.5"/>` : `<circle cx="${x(g.idx)}" cy="${mid}" r="4" fill="var(--panel)" stroke="${col(g.color)}" stroke-width="2"/>`
+      : `<circle cx="${x(g.idx)}" cy="${mid}" r="4.5" fill="${col(g.color)}"/>`)
+    : '';
+  const fade = overflow ? `<rect x="${width - 14}" y="0" width="14" height="${h}" fill="url(#fade)"/>` : '';
+  return `<svg class="graph" width="${width}" height="${h}" fill="none" stroke-width="2">${p}${dot}${fade}</svg>`;
+}
+
+function fmtDate(t, mode) {
+  const d = new Date(t * 1000), now = new Date();
+  const hour12 = mode === '12h' ? true : mode === '24h' ? false : undefined;
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12 });
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
+  if (t >= startToday) return time;
+  if (t >= startToday - 6 * 86400) return d.toLocaleDateString(undefined, { weekday: 'short' }) + ', ' + time;
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+}
+
+const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+let selected = null;
+
+function render() {
+  const v = n => { const el = document.querySelector(`[name=${n}]:checked`) ?? document.querySelector(`[name=${n}]`); return el.type === 'checkbox' ? el.checked : el.value; };
+  const o = { layout: v('layout'), bold: v('bold'), badge: v('badge'), wd: v('wd'), dirty: v('dirty'), graph: v('graph'), cap: +v('cap'), time: v('time'), rowh: +v('rowh'), fixedW: v('fixedW'), collapsed: v('collapsed') };
+  document.documentElement.dataset.theme = v('theme');
+  document.body.dataset.palette = v('palette');
+  document.documentElement.style.setProperty('--row', o.rowh + 'px');
+  document.documentElement.style.setProperty('--pane-w', v('paneW') + 'px');
+  document.getElementById('rowv').textContent = o.rowh;
+  document.getElementById('panev').textContent = v('paneW');
+
+  const head = commits.flatMap(c => c.refs).find(r => r.head);
+  const counts = o.dirty ? '3 unstaged · 1 staged' : 'No changes';
+  const wdGraph = o.graph ? `<svg class="graph" width="20" height="${o.rowh}" fill="none" stroke-width="2"><path d="M8 ${o.rowh / 2}V${o.rowh}" stroke="var(--lane-0)" stroke-dasharray="2 3"/><rect x="3.5" y="${o.rowh / 2 - 4.5}" width="9" height="9" rx="2" fill="var(--lane-0)"/></svg>` : '';
+  let wd;
+  if (o.wd === '1') wd = `<div class="line"><span class="subject ${o.dirty ? '' : 'clean'}">${counts}</span></div><div class="line"><span class="cta">Commit Changes</span></div>`;
+  else if (o.wd === '2') wd = `<div class="line"><span class="subject ${o.dirty ? '' : 'clean'}">${counts}</span></div><div class="line"><span class="branch">on ${esc(head?.name ?? 'HEAD')}</span></div>`;
+  else wd = `<div class="line"><span class="subject">Working directory</span><span class="date">${counts}</span></div>`;
+  let html = `<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="fade"><stop offset="0" stop-color="var(--panel)" stop-opacity="0"/><stop offset="1" stop-color="var(--panel)"/></linearGradient></defs></svg>`;
+  html += `<div class="row working ${selected === 'wd' ? 'selected' : ''}" data-sha="wd" ${o.wd === '3' ? `style="height:32px"` : ''}>${o.graph ? wdGraph : ''}<div class="body">${wd}</div></div>`;
+
+  const shown = visibleShas(o.collapsed);
+  const vis = commits.filter(c => shown.has(c.sha)).map(c => ({ ...c, realMerge: c.parents.length > 1,
+    open: isOpen(c, o.collapsed),
+    parents: (isOpen(c, o.collapsed) ? c.parents : c.parents.slice(0, 1)).filter(p => shown.has(p)) }));
+  const lay = layout(vis);
+  const folded = new Map();
+  for (const c of vis) {
+    if (!c.realMerge || c.open) continue;
+    const main = reach(bySha.get(c.sha).parents[0], new Set());
+    for (const p of bySha.get(c.sha).parents.slice(1))
+      for (const s of reach(p, main)) if (!shown.has(s)) folded.set(c.sha, [...(folded.get(c.sha) ?? []), ...bySha.get(s).refs]);
+  }
+  const maxLanes = Math.max(...lay.map(g => Math.max(g.before.length, g.after.length, g.idx + 1)));
+  vis.forEach((c, i) => {
+    const chips = c.refs.map(r => `<span class="chip ${r.kind} ${r.head ? 'head' : ''}" title="${esc(r.name)}">${esc(r.name)}</span>`).join('');
+    const fold = folded.get(c.sha) ?? [];
+    const foldPill = ''; // hidden branches show no chips (decided in #86 grilling)
+    const badge = o.badge && c.files ? `<span class="badge">${c.files}</span>` : '';
+    const date = `<span class="date" title="${new Date(c.time * 1000).toLocaleString()}">${fmtDate(c.time, o.time)}</span>`;
+    const isBold = o.bold === 'head' ? c.refs.some(r => r.head) : o.bold === 'merge' && c.realMerge;
+    const subject = `<span class="subject ${isBold ? 'bold' : ''}">${esc(c.subject)}</span>`;
+    const author = `<span class="author">${esc(c.author)}</span>`;
+    let l1, l2;
+    if (o.layout === 'A') { l1 = subject + badge; l2 = author + '<span class="spacer"></span>' + `<span class="chips">${chips}</span>` + date; }
+    else if (o.layout === 'B') { l1 = subject + badge; l2 = author + '<span class="spacer"></span>' + (chips ? `<span class="chips">${chips}${foldPill}</span>` : (foldPill ? `<span class="chips">${foldPill}</span>` + date : date)); }
+    else { l1 = subject + `<span class="chips">${chips}</span>` + badge; l2 = author + '<span class="spacer"></span>' + date; }
+    html += `<div class="row ${c.realMerge ? 'merge' : ''} ${selected === c.sha ? 'selected' : ''}" data-sha="${c.sha}" title="${c.sha}" style="--stripe: var(--lane-${lay[i].color % 8})">`
+      + (o.graph ? graphSvg(lay[i], c, o.cap, o.rowh, o.fixedW ? maxLanes : undefined) : '')
+      + `<div class="body"><div class="line">${l1}</div><div class="line">${l2}</div></div></div>`;
+  });
+  html += `<div class="note">80 commits of this repo, all branches and tags, topo order. Click a merge dot to expand or collapse it.</div>`;
+  const list = document.getElementById('list');
+  const top = list.scrollTop;
+  list.innerHTML = html;
+  list.scrollTop = top;
+  list.querySelectorAll('.subject').forEach(s => { if (s.scrollWidth > s.clientWidth) s.title = s.textContent; });
+  list.querySelectorAll('.chips').forEach(box => {
+    const chips = [...box.querySelectorAll('.chip:not(.more)')];
+    let hidden = [];
+    const more = box.querySelector('.more') ?? Object.assign(document.createElement('span'), { className: 'chip more' });
+    const base = +(more.dataset.n ?? 0), baseTitle = more.title;
+    const line = box.parentElement;
+    while (line.scrollWidth > line.clientWidth + 1 && chips.length > 0) {
+      hidden.unshift(chips.pop()); hidden[0].remove();
+      more.textContent = '⑂ +' + (base + hidden.length); more.title = [...hidden.map(c => c.textContent.trim()), baseTitle].filter(Boolean).join(', ');
+      if (!more.isConnected) box.append(more);
+    }
+    if (line.scrollWidth > line.clientWidth + 1) line.classList.add('squeezed');
+  });
+}
+const expanded = new Set(), collapsedOverride = new Set();
+function isOpen(c, collapsedDefault) { return collapsedDefault ? expanded.has(c.sha) : !collapsedOverride.has(c.sha); }
+const bySha = new Map(commits.map(c => [c.sha, c]));
+function reach(start, stop) { const seen = new Set(), st = [start]; while (st.length) { const s = st.pop(); if (!s || seen.has(s) || stop.has(s) || !bySha.has(s)) continue; seen.add(s); st.push(...bySha.get(s).parents); } return seen; }
+function visibleShas(collapsedDefault) {
+  const hasChild = new Set(commits.flatMap(c => c.parents));
+  const shown = new Set();
+  const walkFirst = s => { while (s && bySha.has(s) && !shown.has(s)) { shown.add(s); s = bySha.get(s).parents[0]; } };
+  commits.filter(c => !hasChild.has(c.sha)).forEach(c => walkFirst(c.sha));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const s of [...shown]) {
+      const c = bySha.get(s);
+      if (c.parents.length < 2 || !isOpen(c, collapsedDefault)) continue;
+      const main = reach(c.parents[0], new Set());
+      for (let s of c.parents.slice(1)) while (s && bySha.has(s) && !main.has(s) && !shown.has(s)) { shown.add(s); changed = true; s = bySha.get(s).parents[0]; }
+      // and their own first-parent chains are inside reach already
+    }
+  }
+  return shown;
+}
+
+document.getElementById('controls').addEventListener('input', render);
+document.getElementById('list').addEventListener('click', e => {
+  const row = e.target.closest('.row'); if (!row) return;
+  if (e.target.closest('.graph') && row.classList.contains('merge')) {
+    const s = row.dataset.sha, set = document.querySelector('[name=collapsed]').checked ? expanded : collapsedOverride;
+    set.has(s) ? set.delete(s) : set.add(s);
+  } else selected = row.dataset.sha;
+  render();
+});
+render();
+</script>
+</body>
+</html>
