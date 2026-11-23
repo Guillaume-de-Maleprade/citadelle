@@ -11,7 +11,6 @@ import {
   HistoryScope,
   RecentRepo,
   Repo,
-  SideChain,
   WorkingDirCounts,
 } from './commands/commands';
 import {
@@ -22,13 +21,7 @@ import {
   selectedShas,
 } from './history-list/history-selection';
 import { Layout, extendLayout } from './history-list/lane-layout';
-import {
-  OpenMerges,
-  closeMerge,
-  openMerge,
-  shownInside,
-  visibleHistory,
-} from './history-list/merge-collapse';
+import { MergeStore } from './history-list/merge-store';
 import { touchesHistory, touchesZones } from './refresh/repo-changes';
 import { ConfigStore } from './config-store';
 import { ViewSync } from './refresh/view-sync';
@@ -69,14 +62,21 @@ export class RepoStore {
   });
   /** The scope's pages read so far, in `order` (newest first). */
   private readonly pages = signal<Commit[]>([]);
-  /** The merges expanded now; never saved, so a repo opens with every merge collapsed. */
-  private readonly openMerges = signal<OpenMerges>(new Map());
-  /** The rows and their graph with merges collapsed; `null` otherwise. */
-  private readonly collapsed = computed(() =>
-    this.order() === 'firstParent' ? visibleHistory(this.pages(), this.openMerges()) : null,
-  );
+  /** The merges expanded now and their sides (spec §14). */
+  private readonly merges: MergeStore = new MergeStore({
+    commands: this.commands,
+    order: this.order,
+    scope: this.scope,
+    pages: this.pages,
+    commits: computed(() => this.commits()),
+    selectedShas: computed(() => this.selectedShas()),
+    generation: () => this.generation,
+    fail: (message) => this.toast.set(String(message)),
+    changeRows: (change) => this.changeRows(change),
+    select: (selection) => this.select(selection),
+  });
   /** The history list's rows (newest first): the pages, expanded merges' sides under them. */
-  readonly commits = computed(() => this.collapsed()?.commits ?? this.pages());
+  readonly commits = computed(() => this.merges.rows()?.commits ?? this.pages());
   /**
    * The graph's rows, one per row of `commits`, `null` with the graph off.
    * Lays out only from where the rows changed: a new page, an expanded or
@@ -86,7 +86,7 @@ export class RepoStore {
   readonly graph = computed(() => {
     if (this.order() === 'default') return null;
     const main = this.scope().kind === 'branch' ? 'first' : 'head';
-    this.layout = extendLayout(this.layout, this.collapsed()?.lanes ?? this.pages(), main);
+    this.layout = extendLayout(this.layout, this.merges.rows()?.lanes ?? this.pages(), main);
     return this.layout.rows;
   });
   /** True once a page came back short: the scope has no more commits. */
@@ -122,8 +122,6 @@ export class RepoStore {
   private scopeRequest = 0;
   /** The graph laid out so far, which the next page continues. */
   private layout: Layout | null = null;
-  /** Each merge's sides as read when it first expanded, for the open repo: commits never change. */
-  private sides = new Map<string, readonly SideChain[]>();
 
   constructor() {
     // A change of order reads the loaded history again in the new one.
@@ -133,7 +131,7 @@ export class RepoStore {
       if (next === order) return;
       order = next;
       untracked(() => {
-        this.openMerges.set(new Map());
+        this.merges.collapseAll();
         void this.refresh();
       });
     });
@@ -218,8 +216,7 @@ export class RepoStore {
     this.externalDetailsSha.set(null);
     this.scopeRequest++;
     this.pages.set([]);
-    this.openMerges.set(new Map());
-    this.sides = new Map();
+    this.merges.reset();
     this.historyComplete.set(false);
     this.counts.set(null);
     this.head.set(null);
@@ -342,7 +339,7 @@ export class RepoStore {
     this.loading = null;
     this.scope.set(scope);
     this.pages.set([]);
-    this.openMerges.set(new Map());
+    this.merges.collapseAll();
     this.historyComplete.set(false);
     this.externalDetailsSha.set(null);
     this.selection.set(click(WORKING_DIR));
@@ -357,10 +354,10 @@ export class RepoStore {
    */
   async showCommit(sha: string, publish = true): Promise<void> {
     const request = ++this.scopeRequest;
-    const merges = this.rowOf(sha) < 0 ? await this.hidingMerges(sha) : [];
+    const merges = this.rowOf(sha) < 0 ? await this.merges.hidingMerges(sha) : [];
     if (request !== this.scopeRequest) return;
     if (merges?.length && this.rowOf(merges[0]) >= 0) {
-      for (const merge of merges) if (!(await this.expand(merge))) break;
+      for (const merge of merges) if (!(await this.merges.expand(merge))) break;
       if (request !== this.scopeRequest) return;
     }
     const row = this.rowOf(sha);
@@ -385,10 +382,10 @@ export class RepoStore {
    */
   async selectSha(sha: string): Promise<void> {
     const generation = this.generation;
-    const merges = this.rowOf(sha) < 0 ? await this.hidingMerges(sha) : [];
+    const merges = this.rowOf(sha) < 0 ? await this.merges.hidingMerges(sha) : [];
     if (merges === null || generation !== this.generation) return;
     for (const merge of merges) {
-      if (!(await this.loadUntil(merge)) || !(await this.expand(merge))) return;
+      if (!(await this.loadUntil(merge)) || !(await this.merges.expand(merge))) return;
     }
     if (await this.loadUntil(sha)) await this.select(click(this.rowOf(sha)));
   }
@@ -409,60 +406,13 @@ export class RepoStore {
   }
 
   /**
-   * The merges hiding `sha`, outermost first; `[]` when nothing hides it,
-   * merge collapse off included, `null` when the scope lacks it.
-   */
-  private async hidingMerges(sha: string): Promise<string[] | null> {
-    if (this.order() !== 'firstParent') return [];
-    const generation = this.generation;
-    try {
-      return await this.commands.hidingMerges(this.scope(), sha);
-    } catch (message) {
-      if (generation === this.generation) this.toast.set(String(message));
-      return null;
-    }
-  }
-
-  /**
    * Expands or collapses a merge (spec §14): its dot, or → / ← on its row.
    * Expanding reads its sides the first time; collapsing hides every merge
    * expanded inside it too, and selects it when the selection was inside.
    */
   async setMergeOpen(sha: string, open: boolean): Promise<void> {
-    if (!open) return this.collapse(sha);
-    await this.expand(sha);
-  }
-
-  /** Expands a merge shown in the list; false when it cannot. */
-  private async expand(sha: string): Promise<boolean> {
-    const merge = this.commits()[this.rowOf(sha)];
-    if (this.order() !== 'firstParent' || !merge || merge.parents.length < 2) return false;
-    let sides = this.sides.get(sha);
-    if (!sides) {
-      const generation = this.generation;
-      try {
-        sides = await this.commands.mergeSides(merge);
-      } catch (message) {
-        if (generation === this.generation) this.toast.set(String(message));
-        return false;
-      }
-      if (generation !== this.generation) return false;
-      this.sides.set(sha, sides);
-    }
-    const read = sides;
-    if (!this.openMerges().has(sha)) {
-      this.changeRows(() => this.openMerges.update((open) => openMerge(open, sha, read)));
-    }
-    return true;
-  }
-
-  private async collapse(sha: string): Promise<void> {
-    const open = this.openMerges();
-    if (!open.has(sha)) return;
-    const inside = shownInside(this.pages(), open, sha);
-    const hidesSelection = this.selectedShas().some((selected) => inside.has(selected));
-    this.changeRows(() => this.openMerges.set(closeMerge(this.pages(), open, sha)));
-    if (hidesSelection) await this.select(click(this.rowOf(sha)));
+    if (!open) return this.merges.collapse(sha);
+    await this.merges.expand(sha);
   }
 
   /**

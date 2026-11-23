@@ -1,0 +1,111 @@
+import { Signal, computed, signal } from '@angular/core';
+
+import { Commands, Commit, HistoryOrder, HistoryScope, SideChain } from '../commands/commands';
+import { HistorySelection, click } from './history-selection';
+import { OpenMerges, closeMerge, openMerge, shownInside, visibleHistory } from './merge-collapse';
+
+/** What merge collapse needs from the history list that owns it. */
+export interface CollapsibleHistory {
+  readonly commands: Commands;
+  readonly order: Signal<HistoryOrder>;
+  readonly scope: Signal<HistoryScope>;
+  /** The scope's pages read so far, newest first. */
+  readonly pages: Signal<readonly Commit[]>;
+  /** The list's rows, which `rows` below feeds. */
+  readonly commits: Signal<readonly Commit[]>;
+  readonly selectedShas: Signal<readonly string[]>;
+  /** Bumped on every repo switch, so a late answer from the old repo is dropped. */
+  generation(): number;
+  /** Shows a failure as a toast. */
+  fail(message: unknown): void;
+  /** Changes the rows, the selection following its commits by SHA. */
+  changeRows(change: () => void): void;
+  select(selection: HistorySelection): Promise<void>;
+}
+
+/**
+ * The merges expanded in the history list and their side chains (spec §14).
+ * Never saved: a repo opens, and a scope or order starts, with every merge
+ * collapsed.
+ */
+export class MergeStore {
+  private readonly open = signal<OpenMerges>(new Map());
+  /** Each merge's sides as read when it first expanded, for the open repo: commits never change. */
+  private sides = new Map<string, readonly SideChain[]>();
+
+  /** The rows and their graph with merges collapsed; `null` otherwise. */
+  readonly rows = computed(() =>
+    this.history.order() === 'firstParent'
+      ? visibleHistory(this.history.pages(), this.open())
+      : null,
+  );
+
+  constructor(private readonly history: CollapsibleHistory) {}
+
+  /** Collapses every merge, as a new scope or order starts. */
+  collapseAll(): void {
+    this.open.set(new Map());
+  }
+
+  /** Collapses every merge and forgets their sides, as another repo opens. */
+  reset(): void {
+    this.collapseAll();
+    this.sides = new Map();
+  }
+
+  /**
+   * The merges hiding `sha`, outermost first; `[]` when nothing hides it,
+   * merge collapse off included, `null` when the scope lacks it.
+   */
+  async hidingMerges(sha: string): Promise<string[] | null> {
+    if (this.history.order() !== 'firstParent') return [];
+    const generation = this.history.generation();
+    try {
+      return await this.history.commands.hidingMerges(this.history.scope(), sha);
+    } catch (message) {
+      if (generation === this.history.generation()) this.history.fail(message);
+      return null;
+    }
+  }
+
+  /** Expands a merge shown in the list, reading its sides the first time; false when it cannot. */
+  async expand(sha: string): Promise<boolean> {
+    const merge = this.history.commits().find((commit) => commit.sha === sha);
+    if (this.history.order() !== 'firstParent' || !merge || merge.parents.length < 2) return false;
+    let sides = this.sides.get(sha);
+    if (!sides) {
+      const generation = this.history.generation();
+      try {
+        sides = await this.history.commands.mergeSides(merge);
+      } catch (message) {
+        if (generation === this.history.generation()) this.history.fail(message);
+        return false;
+      }
+      if (generation !== this.history.generation()) return false;
+      this.sides.set(sha, sides);
+    }
+    const read = sides;
+    if (!this.open().has(sha)) {
+      this.history.changeRows(() => this.open.update((open) => openMerge(open, sha, read)));
+    }
+    return true;
+  }
+
+  /**
+   * Collapses a merge and every merge expanded inside it, selecting it when
+   * the selection was inside.
+   */
+  async collapse(sha: string): Promise<void> {
+    const open = this.open();
+    if (!open.has(sha)) return;
+    const pages = this.history.pages();
+    const inside = shownInside(pages, open, sha);
+    const hidesSelection = this.history.selectedShas().some((selected) => inside.has(selected));
+    this.history.changeRows(() => this.open.set(closeMerge(pages, open, sha)));
+    if (hidesSelection) {
+      await this.history.select(
+        click(this.history.commits().findIndex((commit) => commit.sha === sha)),
+      );
+    }
+  }
+}
