@@ -8,8 +8,8 @@
 #   state and snippets are untouched. -RealAppData opts out.
 # - Opens WebView2 remote debugging on -DebugPort (0 turns it off), for
 #   chrome-devtools screenshots.
-# - -Release builds a standalone exe (frontend embedded, custom-protocol on)
-#   instead of `tauri dev`.
+# - -Release builds a standalone exe with scripts\build-release.ps1 instead
+#   of running `tauri dev`.
 # - Returns once the window is up (exit 0), or as soon as the build or app
 #   panics or exits (exit 1, with the log tail). The app keeps running;
 #   -Stop closes everything this script started.
@@ -80,15 +80,8 @@ $repoArgs = @()
 if ($Repo) { $repoArgs = @('"' + [IO.Path]::GetFullPath($Repo) + '"') }
 
 if ($Release) {
-    Write-Host '==> Building the frontend'
-    Push-Location (Join-Path $root 'app')
-    try { npm run build | Out-Host; if ($LASTEXITCODE -ne 0) { exit 1 } } finally { Pop-Location }
-    Write-Host '==> Building the release exe'
-    Push-Location $root
-    try {
-        cargo build --release -p citadelle-app --features tauri/custom-protocol | Out-Host
-        if ($LASTEXITCODE -ne 0) { exit 1 }
-    } finally { Pop-Location }
+    & (Join-Path $PSScriptRoot 'build-release.ps1') | Out-Host
+    if ($LASTEXITCODE -ne 0) { exit 1 }
     $program = '"' + (Join-Path $root 'target\release\citadelle-app.exe') + '"'
 } else {
     if (Get-NetTCPConnection -LocalPort 4200 -State Listen -ErrorAction SilentlyContinue) {
