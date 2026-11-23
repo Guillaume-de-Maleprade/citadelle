@@ -20,7 +20,7 @@ use citadelle_core::{
 };
 use citadelle_git::{
     Commit, CommitDetails, HeadState, HistoryOrder, HistoryScope, HunkPick, Operation,
-    OperationStep, Repo, WorkingDirChanges, WorkingDirCounts,
+    OperationStep, Repo, SideChain, WorkingDirChanges, WorkingDirCounts,
 };
 use config::{Config, ConfigView, ReviewView};
 use runs::{InputValues, PlacedAction, RunRequest, RunStarted, Runs};
@@ -233,6 +233,13 @@ async fn set_graph(enabled: bool, config: State<'_, Config>) -> Result<(), Strin
     blocking(move || config.save_graph(enabled)).await
 }
 
+/// Saves `[settings] collapse_merges` (spec §27); the watcher brings the change back.
+#[tauri::command]
+async fn set_collapse_merges(enabled: bool, config: State<'_, Config>) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.save_collapse_merges(enabled)).await
+}
+
 /// Saves `[settings] graph_width` (spec §27); the watcher brings the change back.
 #[tauri::command]
 async fn set_graph_width(width: String, config: State<'_, Config>) -> Result<(), String> {
@@ -396,6 +403,36 @@ async fn history_page(
     let repo = open.get()?;
     blocking(move || {
         repo.history_page(&scope, order, skip, HISTORY_PAGE_SIZE)
+            .map_err(|error| error.to_string())
+    })
+    .await
+}
+
+/// The side chains a merge with these parents shows when it expands (spec §14).
+#[tauri::command]
+async fn merge_sides(
+    parents: Vec<String>,
+    open: State<'_, OpenRepo>,
+) -> Result<Vec<SideChain>, String> {
+    let repo = open.get()?;
+    blocking(move || {
+        repo.merge_sides(&parents)
+            .map_err(|error| error.to_string())
+    })
+    .await
+}
+
+/// The merges to expand, outermost first, so the history list in `scope`
+/// shows commit `sha`; `None` when the scope lacks it (spec §14).
+#[tauri::command]
+async fn hiding_merges(
+    scope: HistoryScope,
+    sha: String,
+    open: State<'_, OpenRepo>,
+) -> Result<Option<Vec<String>>, String> {
+    let repo = open.get()?;
+    blocking(move || {
+        repo.hiding_merges(&scope, &sha)
             .map_err(|error| error.to_string())
     })
     .await
@@ -902,6 +939,8 @@ pub fn run() {
             load_branch_tree_state,
             save_branch_tree_state,
             history_page,
+            merge_sides,
+            hiding_merges,
             working_dir_counts,
             commit_details,
             working_dir_changes,
@@ -922,6 +961,7 @@ pub fn run() {
             set_time_format,
             set_graph,
             set_graph_width,
+            set_collapse_merges,
             date_locale,
             action_detail,
             open_config_file,

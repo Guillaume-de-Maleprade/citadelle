@@ -141,6 +141,15 @@ impl Parser<'_> {
                         self.error(span.clone(), "settings: graph: expected true or false")
                     })?);
                 }
+                "collapse_merges" => {
+                    settings.collapse_merges =
+                        Some(value.and_then(Value::as_bool).ok_or_else(|| {
+                            self.error(
+                                span.clone(),
+                                "settings: collapse_merges: expected true or false",
+                            )
+                        })?);
+                }
                 "graph_width" => {
                     const EXPECTED: &str = "expected \"per-row\" or \"fixed\"";
                     let name = value.and_then(Value::as_str).ok_or_else(|| {

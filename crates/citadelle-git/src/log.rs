@@ -77,6 +77,16 @@ impl RefChip {
     }
 }
 
+/// `id` when it is a commit id (4 to 64 hex digits), so it can go to git
+/// as a revision and never as an option.
+pub(crate) fn commit_id(id: &str) -> Result<&str, crate::GitError> {
+    if (4..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Ok(id)
+    } else {
+        Err(crate::GitError::Failed(format!("Not a commit: {id}")))
+    }
+}
+
 pub(crate) fn parse_log(output: &[u8]) -> Vec<Commit> {
     let text = String::from_utf8_lossy(output);
     let mut fields = text.split('\0').peekable();

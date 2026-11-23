@@ -131,6 +131,19 @@ import { SettingsDialogStore } from './settings-dialog-store';
                   </button>
                 }
               </div>
+              <div class="switch-line">
+                <h3 id="collapse-merges-label">Collapse merges</h3>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-labelledby="collapse-merges-label"
+                  [disabled]="!store.config.graph()"
+                  [attr.aria-checked]="store.config.collapseMerges()"
+                  (click)="store.config.setCollapseMerges(!store.config.collapseMerges())"
+                >
+                  {{ store.config.collapseMerges() ? 'On' : 'Off' }}
+                </button>
+              </div>
             </div>
             <div>
               <div class="switch-line">

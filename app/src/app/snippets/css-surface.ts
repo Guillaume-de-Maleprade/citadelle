@@ -73,6 +73,7 @@ export const PARTS: readonly SurfaceName[] = [
   { name: 'chip-pill', use: "the +N pill holding a history row's folded chips" },
   { name: 'history-scope', use: 'the history scope bar: Viewing chip, All branches toggle' },
   { name: 'history-graph', use: "a history row's slice of the commit graph" },
+  { name: 'graph-dot', use: "a commit's dot in the graph; a merge's toggles it" },
   { name: 'divider', use: 'a draggable divider' },
   { name: 'commit-details', use: 'the commit details pane' },
   { name: 'changes', use: 'the working-directory changes pane' },
@@ -101,6 +102,7 @@ export const STATES: readonly SurfaceName[] = [
   { name: 'data-ui-current', use: 'the checked-out branch: branch-row, ref-chip' },
   { name: 'data-ui-greyed', use: "can't run now: action, commit-button, menu-item, palette-entry" },
   { name: 'data-ui-conflicted', use: 'unresolved conflict: file-diff' },
+  { name: 'data-ui-collapsed', use: 'a collapsed merge: graph-dot' },
   { name: 'data-ui-running', use: 'run in progress: action in the commit box' },
 ];
 

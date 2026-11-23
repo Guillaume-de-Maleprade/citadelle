@@ -175,6 +175,9 @@ pre {
 .switch-line {
   margin-bottom: 6px;
 }
+.theme-choices + .switch-line {
+  margin-top: 12px;
+}
 .command-line .muted {
   margin-bottom: 8px;
 }

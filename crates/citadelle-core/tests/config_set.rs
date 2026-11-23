@@ -58,6 +58,7 @@ fn missing_files_leave_the_built_ins_and_default_settings() {
             time_format: TimeFormat::System,
             graph: true,
             graph_width: GraphWidth::PerRow,
+            collapse_merges: true,
         }
     );
 }
@@ -69,7 +70,7 @@ fn reads_settings_from_the_user_file() {
         USER,
         Some(
             "[settings]\ntheme = \"light\"\nai_actions = true\ntime_format = \"12h\"\n\
-             graph = false\ngraph_width = \"fixed\"\n",
+             graph = false\ngraph_width = \"fixed\"\ncollapse_merges = false\n",
         ),
     )
     .unwrap();
@@ -82,6 +83,7 @@ fn reads_settings_from_the_user_file() {
             time_format: TimeFormat::H12,
             graph: false,
             graph_width: GraphWidth::Fixed,
+            collapse_merges: false,
         }
     );
 }
@@ -134,6 +136,21 @@ graph = \"yes\"
     assert!(
         graph.to_string().contains("graph: expected true or false"),
         "{graph}"
+    );
+}
+
+#[test]
+fn refuses_a_collapse_merges_that_is_not_a_switch() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    let error = set
+        .load_user(USER, Some("[settings]\ncollapse_merges = 1\n"))
+        .unwrap_err();
+
+    assert!(
+        error
+            .to_string()
+            .contains("collapse_merges: expected true or false"),
+        "{error}"
     );
 }
 

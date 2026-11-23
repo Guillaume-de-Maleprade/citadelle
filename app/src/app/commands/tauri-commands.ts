@@ -17,6 +17,7 @@ import type {
   TimeFormat,
   GraphWidth,
   HistoryOrder,
+  SideChain,
   CommitDetails,
   ConfigView,
   GitCheck,
@@ -100,6 +101,14 @@ export class TauriCommands implements Commands {
     return invoke<Commit[]>('history_page', { scope, order, skip });
   }
 
+  mergeSides(merge: Commit): Promise<SideChain[]> {
+    return invoke<SideChain[]>('merge_sides', { parents: merge.parents });
+  }
+
+  hidingMerges(scope: HistoryScope, sha: string): Promise<string[] | null> {
+    return invoke<string[] | null>('hiding_merges', { scope, sha });
+  }
+
   workingDirCounts(): Promise<WorkingDirCounts> {
     return invoke<WorkingDirCounts>('working_dir_counts');
   }
@@ -178,6 +187,10 @@ export class TauriCommands implements Commands {
 
   setGraph(enabled: boolean): Promise<void> {
     return invoke<void>('set_graph', { enabled });
+  }
+
+  setCollapseMerges(enabled: boolean): Promise<void> {
+    return invoke<void>('set_collapse_merges', { enabled });
   }
 
   setGraphWidth(width: GraphWidth): Promise<void> {

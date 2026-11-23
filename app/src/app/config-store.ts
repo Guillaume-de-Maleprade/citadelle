@@ -33,6 +33,8 @@ export class ConfigStore {
   /** The commit graph in the history list; on until the config says otherwise. */
   readonly graph = computed(() => this.view()?.settings.graph ?? true);
   readonly graphWidth = computed<GraphWidth>(() => this.view()?.settings.graphWidth ?? 'per-row');
+  /** Merges collapsed in the history list, with the graph on; on until the config says otherwise. */
+  readonly collapseMerges = computed(() => this.view()?.settings.collapseMerges ?? true);
   /** The OS regional format, read once at start. */
   private readonly osDateLocale = signal<DateLocale>({ locale: null, hour12: null });
   /** How history dates read: `time_format` over the OS regional format. */
@@ -102,6 +104,10 @@ export class ConfigStore {
 
   async setGraphWidth(width: GraphWidth): Promise<void> {
     await this.save(() => this.commands.setGraphWidth(width));
+  }
+
+  async setCollapseMerges(enabled: boolean): Promise<void> {
+    await this.save(() => this.commands.setCollapseMerges(enabled));
   }
 
   /** Runs one settings save; a failure shows until the next save or dismissal. */

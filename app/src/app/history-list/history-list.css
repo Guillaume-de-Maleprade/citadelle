@@ -213,6 +213,28 @@
   border: 2px solid currentColor;
   background: var(--panel);
 }
+/* A merge that collapses: its dot toggles it (spec §14). */
+.dot[title] {
+  cursor: pointer;
+}
+/* A larger target than the ring itself. */
+.dot[title]::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+}
+/* Collapsed: a dash across the ring. */
+.dot.collapsed::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 1.5px;
+  margin: -0.75px 0 0 -2px;
+  background: currentColor;
+}
 .square {
   left: 3.5px;
   width: 9px;

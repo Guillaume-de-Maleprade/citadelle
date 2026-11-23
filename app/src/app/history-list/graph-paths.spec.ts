@@ -74,4 +74,13 @@ describe('drawing a graph row', () => {
     expect(rowGraph(row({}), 4).width).toBe(52);
     expect(rowGraph(row({ merge: true }), 1).dot).toEqual({ x: 8, color: 0, merge: true });
   });
+
+  it('marks the dot of a merge that collapses, collapsed or expanded', () => {
+    expect(rowGraph(row({ merge: true, collapse: 'collapsed' }), 1).dot).toEqual({
+      x: 8,
+      color: 0,
+      merge: true,
+      collapse: 'collapsed',
+    });
+  });
 });

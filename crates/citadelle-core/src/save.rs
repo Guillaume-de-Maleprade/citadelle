@@ -55,6 +55,11 @@ pub fn save_graph_width(path: &Path, width: GraphWidth) -> Result<(), SaveError>
     save_setting(path, "graph_width", value(width.as_str()))
 }
 
+/// Sets `[settings] collapse_merges` through the same atomic save procedure.
+pub fn save_collapse_merges(path: &Path, enabled: bool) -> Result<(), SaveError> {
+    save_setting(path, "collapse_merges", value(enabled))
+}
+
 fn save_setting(path: &Path, key: &str, new: Item) -> Result<(), SaveError> {
     let prepared = prepare(path, Layer::User, &builtins(), |document| {
         let settings = document

@@ -106,6 +106,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
           [complete]="store.historyComplete()"
           (selectionChange)="store.select($event)"
           (loadMore)="store.loadMore()"
+          (mergeOpen)="store.setMergeOpen($event.sha, $event.open)"
           (openDetails)="focusDetails()"
           (rowMenu)="onRowMenu($event.event, $event.row)"
           (refMenu)="onRefMenu($event.event, $event.ref, $event.row)"

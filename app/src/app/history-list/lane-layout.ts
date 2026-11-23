@@ -13,6 +13,11 @@ export interface LaneCommit {
   parents: readonly string[];
   /** HEAD points to this commit. */
   head: boolean;
+  /**
+   * A merge with merge collapse on (spec §14): `collapsed` keeps its first
+   * parent alone in `parents`, `expanded` its shown sides too.
+   */
+  collapse?: 'collapsed' | 'expanded';
 }
 
 /**
@@ -52,6 +57,8 @@ export interface GraphRow {
   color: number;
   /** Two or more parents: drawn as a ring. */
   merge: boolean;
+  /** A merge that collapses: a ring with a dash while collapsed, toggled from its dot. */
+  collapse?: 'collapsed' | 'expanded';
   edges: Edge[];
   /** Lanes the row spans, its dot and every edge included. */
   width: number;
@@ -140,36 +147,74 @@ export function layoutCommits(
       (most, edge) => Math.max(most, edge.from + 1, edge.to + 1),
       lane + 1,
     );
-    return { lane, color: colors[lane], merge: commit.parents.length > 1, edges, width };
+    const merge = commit.collapse !== undefined || commit.parents.length > 1;
+    return {
+      lane,
+      color: colors[lane],
+      merge,
+      ...(commit.collapse && { collapse: commit.collapse }),
+      edges,
+      width,
+    };
   });
 
   return { rows, state: { lanes, colors, nextColor, waiting } };
 }
 
-/** Laid-out commits, kept so the next page only lays out what it adds. */
+/** How many rows apart the layout keeps the state, to lay out again from there. */
+const CHECKPOINT_EVERY = 64;
+
+/** Laid-out commits, kept so the next layout only lays out what changed. */
 export interface Layout {
   readonly main: MainLine;
   readonly commits: readonly LaneCommit[];
   readonly rows: readonly GraphRow[];
-  readonly state: LaneState;
+  /**
+   * The state before row `row`: at row 0, every `CHECKPOINT_EVERY` rows
+   * and after the last row.
+   */
+  readonly checkpoints: readonly { row: number; state: LaneState }[];
 }
 
 /**
- * The layout of `commits`, reusing `previous` when they only add commits
- * after its own (a new page); otherwise laid out from the start.
+ * The layout of `commits`, reusing `previous` up to where they differ: a new
+ * page lays out only its own rows, an expanded or collapsed merge (spec §14)
+ * from the checkpoint above it. Another main line starts again.
  */
 export function extendLayout(
   previous: Layout | null,
   commits: readonly LaneCommit[],
   main: MainLine,
 ): Layout {
-  const known = previous?.commits ?? [];
-  const extends_ =
-    previous !== null &&
-    previous.main === main &&
-    known.length <= commits.length &&
-    (known.length === 0 || (commits[0] === known[0] && commits[known.length - 1] === known.at(-1)));
-  const base = extends_ ? previous : { main, commits: [], rows: [], state: startLayout(main) };
-  const added = layoutCommits(base.state, commits.slice(base.commits.length));
-  return { main, commits, rows: [...base.rows, ...added.rows], state: added.state };
+  const known = previous?.main === main ? previous : null;
+  let same = 0;
+  if (known) {
+    const most = Math.min(known.commits.length, commits.length);
+    while (same < most && sameLane(known.commits[same], commits[same])) same++;
+  }
+  const checkpoints = known
+    ? known.checkpoints.filter((checkpoint) => checkpoint.row <= same)
+    : [{ row: 0, state: startLayout(main) }];
+  // Every layout ends on a checkpoint, so a new page continues from its last row.
+  let { row, state } = checkpoints.at(-1)!;
+  const rows = known ? known.rows.slice(0, row) : [];
+  while (row < commits.length) {
+    const added = layoutCommits(state, commits.slice(row, row + CHECKPOINT_EVERY));
+    rows.push(...added.rows);
+    row += added.rows.length;
+    state = added.state;
+    checkpoints.push({ row, state });
+  }
+  return { main, commits, rows, checkpoints };
+}
+
+function sameLane(a: LaneCommit, b: LaneCommit): boolean {
+  return (
+    a === b ||
+    (a.sha === b.sha &&
+      a.head === b.head &&
+      a.collapse === b.collapse &&
+      a.parents.length === b.parents.length &&
+      a.parents.every((parent, i) => parent === b.parents[i]))
+  );
 }

@@ -41,6 +41,7 @@ import {
   DateLocale,
   GraphWidth,
   HistoryOrder,
+  SideChain,
   TrustReviewView,
   WorkingDirChanges,
   WorkingDirCounts,
@@ -98,6 +99,7 @@ export function configView(changes: Partial<ConfigView> = {}): ConfigView {
       timeFormat: 'system',
       graph: true,
       graphWidth: 'per-row',
+      collapseMerges: true,
     },
     actions: [],
     errors: [],
@@ -274,6 +276,11 @@ export class MockCommands implements Commands {
 
   async setGraph(enabled: boolean): Promise<void> {
     this.calls.push(`setGraph ${enabled}`);
+    if (this.saveError) throw this.saveError;
+  }
+
+  async setCollapseMerges(enabled: boolean): Promise<void> {
+    this.calls.push(`setCollapseMerges ${enabled}`);
     if (this.saveError) throw this.saveError;
   }
 
@@ -665,6 +672,22 @@ export class MockCommands implements Commands {
 
   /** The order the last `historyPage` asked for. */
   historyOrder: HistoryOrder | null = null;
+
+  /** What `mergeSides` answers, by the merge's SHA; no sides when absent. */
+  sides = new Map<string, SideChain[]>();
+
+  async mergeSides(merge: Commit): Promise<SideChain[]> {
+    this.calls.push(`mergeSides ${merge.sha}`);
+    return this.sides.get(merge.sha) ?? [];
+  }
+
+  /** What `hidingMerges` answers, by SHA; `[]` for a commit in `history`, `null` otherwise. */
+  hiding = new Map<string, string[]>();
+
+  async hidingMerges(scope: HistoryScope, sha: string): Promise<string[] | null> {
+    this.calls.push(`hidingMerges ${scope.kind} ${sha}`);
+    return this.hiding.get(sha) ?? (this.history.some((commit) => commit.sha === sha) ? [] : null);
+  }
 
   async historyPage(scope: HistoryScope, order: HistoryOrder, skip: number): Promise<Commit[]> {
     this.calls.push(`historyPage ${scope.kind} ${skip}`);

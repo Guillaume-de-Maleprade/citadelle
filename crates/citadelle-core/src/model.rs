@@ -104,6 +104,9 @@ pub struct Settings {
     /// The commit graph in the history list (spec §14), on by default.
     pub graph: bool,
     pub graph_width: GraphWidth,
+    /// Merges collapsed in the history list (spec §14), on by default; only
+    /// with the graph on.
+    pub collapse_merges: bool,
 }
 
 impl Default for Settings {
@@ -114,6 +117,7 @@ impl Default for Settings {
             time_format: TimeFormat::default(),
             graph: true,
             graph_width: GraphWidth::default(),
+            collapse_merges: true,
         }
     }
 }
@@ -126,6 +130,7 @@ pub struct SettingsEntry {
     pub time_format: Option<TimeFormat>,
     pub graph: Option<bool>,
     pub graph_width: Option<GraphWidth>,
+    pub collapse_merges: Option<bool>,
 }
 
 /// Where an action shows (spec §6.2).

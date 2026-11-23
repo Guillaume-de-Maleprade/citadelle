@@ -43,6 +43,11 @@ const LOAD_MORE_MARGIN = 600;
 const CHIP_GAP = 4;
 /** The `⑂ +N` pill's width until one is measured. */
 const PILL_WIDTH = 40;
+/** The keys that toggle the selected merge (spec §22.2), by the state each acts on. */
+const MERGE_KEYS: Partial<Record<string, 'collapsed' | 'expanded'>> = {
+  ArrowRight: 'collapsed',
+  ArrowLeft: 'expanded',
+};
 
 /**
  * The history list pane (spec §14): the working-directory row pinned first,
@@ -157,9 +162,20 @@ const PILL_WIDTH = 40;
             @if (drawing.dot; as dot) {
               <span
                 class="dot"
+                data-ui="graph-dot"
                 [class.merge]="dot.merge"
+                [class.collapsed]="dot.collapse === 'collapsed'"
+                [attr.data-ui-collapsed]="dot.collapse === 'collapsed' ? '' : null"
+                [attr.title]="
+                  dot.collapse
+                    ? dot.collapse === 'collapsed'
+                      ? 'Expand merge'
+                      : 'Collapse merge'
+                    : null
+                "
                 [style.left.px]="dot.x"
                 [style.color]="laneColor(dot.color)"
+                (click)="dot.collapse && onDot($event, commit.sha, dot.collapse)"
               ></span>
             }
           </div>
@@ -219,7 +235,7 @@ export class HistoryList {
   readonly clearScope = output<void>();
   /** The All branches toggle at the top of the list. */
   readonly viewAll = output<void>();
-  readonly commits = input.required<Commit[]>();
+  readonly commits = input.required<readonly Commit[]>();
   /** The graph's rows, one per commit; `null` with the graph off. */
   readonly graph = input<readonly GraphRow[] | null>(null);
   readonly counts = input.required<WorkingDirCounts | null>();
@@ -230,6 +246,8 @@ export class HistoryList {
   readonly selectionChange = output<HistorySelection>();
   /** Scrolling neared the end of the loaded commits. */
   readonly loadMore = output<void>();
+  /** A merge's dot, or → / ← on its row: expand (`open`) or collapse it (spec §14). */
+  readonly mergeOpen = output<{ sha: string; open: boolean }>();
   /** Enter: focus moves into the commit details (spec §14). */
   readonly openDetails = output<void>();
   /** Right-click on a row: its `commit` or `working` menu (spec §6.2). */
@@ -393,6 +411,12 @@ export class HistoryList {
     else this.selectionChange.emit(click(row));
   }
 
+  /** A merge's dot toggles it, and selects nothing. */
+  protected onDot(event: MouseEvent, sha: string, collapse: 'collapsed' | 'expanded'): void {
+    event.stopPropagation();
+    this.mergeOpen.emit({ sha, open: collapse === 'collapsed' });
+  }
+
   protected onMenu(event: MouseEvent, row: Row): void {
     event.preventDefault();
     this.rowMenu.emit({ event, row });
@@ -427,9 +451,18 @@ export class HistoryList {
           return null;
       }
     })();
+    // → expands the one selected merge, ← collapses it.
+    const from = MERGE_KEYS[event.key];
+    const collapse = this.graph()?.[selection.cursor]?.collapse;
     if (next) {
       event.preventDefault();
       this.selectionChange.emit(next);
+    } else if (from && collapse === from && selection.rows.size === 1 && !event.shiftKey) {
+      event.preventDefault();
+      this.mergeOpen.emit({
+        sha: this.commits()[selection.cursor].sha,
+        open: from === 'collapsed',
+      });
     } else if (event.key === 'Enter') {
       event.preventDefault();
       this.openDetails.emit();

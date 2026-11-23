@@ -42,7 +42,8 @@ pub use resolve::{
 };
 pub use review::{DiffLine, ReviewAction, TrustReview, line_diff};
 pub use save::{
-    SaveError, save_ai_actions, save_graph, save_graph_width, save_theme, save_time_format,
+    SaveError, save_ai_actions, save_collapse_merges, save_graph, save_graph_width, save_theme,
+    save_time_format,
 };
 pub use schema::{FieldSchema, IconPackSchema, InputTypeSchema, PlaceSchema, Schema, schema};
 pub use set::ConfigSet;

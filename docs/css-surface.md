@@ -83,6 +83,7 @@ Match with `[data-ui~="<name>"]`.
 | `chip-pill` | the `⑂ +N` pill holding the chips a narrow row folded |
 | `history-scope` | the bar at the top of the history: the "Viewing" chip and the All branches toggle |
 | `history-graph` | a history row's slice of the commit graph, the working-directory row's square included |
+| `graph-dot` | a commit's dot in the graph: filled, or a ring for a merge; clicking a merge's dot expands or collapses it |
 | `divider` | a draggable divider between panes or zones |
 | `commit-details` | the commit details pane |
 | `changes` | the working-directory changes pane |
@@ -111,6 +112,7 @@ Boolean attributes on a part; match with `[data-ui-<state>]`.
 | `data-ui-current` | `branch-row`, `ref-chip` | the checked-out branch |
 | `data-ui-greyed` | `action`, `commit-button`, `menu-item`, `palette-entry` | greyed out: can't run now (the tooltip says why) |
 | `data-ui-conflicted` | `file-diff` | a file with an unresolved conflict |
+| `data-ui-collapsed` | `graph-dot` | a collapsed merge, drawn as a ring with a dash |
 | `data-ui-running` | `action` in the commit box | its run is in progress |
 
 ## Examples

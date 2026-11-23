@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Commit, GraphWidth, HistoryScope } from '../commands/commands';
 import { MockCommands, configView, provideMockCommands } from '../commands/mock-commands';
 import { ConfigStore } from '../config-store';
-import { layoutCommits, startLayout } from './lane-layout';
+import { LaneCommit, layoutCommits, startLayout } from './lane-layout';
 import { HistoryList } from './history-list';
 import { WORKING_DIR, click } from './history-selection';
 
@@ -30,7 +30,12 @@ describe('history list rows', () => {
   function render(
     commits: Commit[],
     counts = { unstaged: 0, staged: 0 },
-    options: { graph?: boolean; scope?: HistoryScope; width?: GraphWidth } = {},
+    options: {
+      graph?: boolean;
+      lanes?: LaneCommit[];
+      scope?: HistoryScope;
+      width?: GraphWidth;
+    } = {},
   ): HTMLElement[] {
     const mock = new MockCommands();
     mock.config = configView({
@@ -40,6 +45,7 @@ describe('history list rows', () => {
         timeFormat: 'system',
         graph: true,
         graphWidth: options.width ?? 'per-row',
+        collapseMerges: true,
       },
     });
     TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
@@ -47,7 +53,9 @@ describe('history list rows', () => {
     fixture.componentRef.setInput('commits', commits);
     fixture.componentRef.setInput(
       'graph',
-      options.graph ? layoutCommits(startLayout('head'), commits).rows : null,
+      options.graph || options.lanes
+        ? layoutCommits(startLayout('head'), options.lanes ?? commits).rows
+        : null,
     );
     if (options.scope) fixture.componentRef.setInput('scope', options.scope);
     fixture.componentRef.setInput('counts', counts);
@@ -148,6 +156,81 @@ describe('history list rows', () => {
         '28px',
         '28px',
       ]);
+    });
+
+    describe('with merges collapsed', () => {
+      // M merges S into B, collapsed: S is hidden.
+      const rows = () => [commit('M', { parents: ['B', 'S'] }), commit('B', { parents: ['A'] })];
+      const collapsed: LaneCommit[] = [
+        { sha: 'M', parents: ['B'], head: false, collapse: 'collapsed' },
+        { sha: 'B', parents: ['A'], head: false },
+      ];
+      const expanded: LaneCommit[] = [
+        { ...collapsed[0], parents: ['B', 'S'], collapse: 'expanded' },
+        collapsed[1],
+      ];
+      const key = (key: string) =>
+        fixture.nativeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      const toggles = () => {
+        const collapse = vi.fn();
+        fixture.componentInstance.mergeOpen.subscribe(collapse);
+        return collapse;
+      };
+
+      it('draws a collapsed merge as a ring with a dash', () => {
+        const [, merge] = render(rows(), undefined, { lanes: collapsed });
+
+        expect(graphOf(merge)!.querySelector('.dot.merge.collapsed')).not.toBeNull();
+      });
+
+      it('draws an expanded merge as a plain ring', () => {
+        const [, merge] = render(rows(), undefined, { lanes: expanded });
+
+        expect(graphOf(merge)!.querySelector('.dot.merge:not(.collapsed)')).not.toBeNull();
+      });
+
+      it('expands or collapses a merge from its dot, leaving the selection alone', () => {
+        const [, merge] = render(rows(), undefined, { lanes: collapsed });
+        const collapse = toggles();
+        const select = vi.fn();
+        fixture.componentInstance.selectionChange.subscribe(select);
+
+        graphOf(merge)!.querySelector<HTMLElement>('.dot')!.click();
+
+        expect(collapse).toHaveBeenCalledWith({ sha: 'M', open: true });
+        expect(select).not.toHaveBeenCalled();
+      });
+
+      it('expands the selected merge with → and collapses it with ←', () => {
+        render(rows(), undefined, { lanes: collapsed });
+        fixture.componentRef.setInput('selection', click(0));
+        fixture.detectChanges();
+        const collapse = toggles();
+
+        key('ArrowLeft');
+        key('ArrowRight');
+        fixture.componentRef.setInput('graph', layoutCommits(startLayout('head'), expanded).rows);
+        key('ArrowRight');
+        key('ArrowLeft');
+        fixture.componentRef.setInput('selection', click(1));
+        key('ArrowLeft');
+
+        expect(collapse.mock.calls).toEqual([
+          [{ sha: 'M', open: true }],
+          [{ sha: 'M', open: false }],
+        ]);
+      });
+
+      it('offers no toggle on a merge with merge collapse off', () => {
+        const [, merge] = render(rows(), undefined, { graph: true });
+        const collapse = toggles();
+
+        graphOf(merge)!.querySelector<HTMLElement>('.dot')!.click();
+        fixture.componentRef.setInput('selection', click(0));
+        key('ArrowRight');
+
+        expect(collapse).not.toHaveBeenCalled();
+      });
     });
 
     it('draws nothing with the graph off', () => {

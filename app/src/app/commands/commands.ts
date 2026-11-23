@@ -212,9 +212,21 @@ export type HistoryScope = { kind: 'head' } | { kind: 'branch'; name: string } |
 
 /**
  * The order of a history page (Rust: `citadelle_git::HistoryOrder`): git's
- * default for the flat list, `--topo-order` for the graph.
+ * default for the flat list, `--topo-order` for the graph, and with
+ * `--first-parent` too for the graph with merges collapsed.
  */
-export type HistoryOrder = 'default' | 'topo';
+export type HistoryOrder = 'default' | 'topo' | 'firstParent';
+
+/**
+ * One side of a merge, read when it expands (spec §14; Rust:
+ * `citadelle_git::SideChain`): the first-parent chain of a later parent,
+ * newest first, down to where it meets the merge's first-parent chain.
+ */
+export interface SideChain {
+  commits: Commit[];
+  /** The first commit of the merge's first-parent chain the side descends from; `null` when none. */
+  meets: string | null;
+}
 
 export interface TreeRef {
   kind: 'local' | 'remote' | 'tag';
@@ -260,6 +272,8 @@ export interface Settings {
   /** The commit graph in the history list. */
   graph: boolean;
   graphWidth: GraphWidth;
+  /** Merges collapsed in the history list, with the graph on. */
+  collapseMerges: boolean;
 }
 
 /** How wide the graph column is (Rust: `citadelle_core::GraphWidth`). */
@@ -647,6 +661,14 @@ export abstract class Commands {
   abstract switchBranch(branch: string): Promise<void>;
   /** One page (`HISTORY_PAGE_SIZE` commits) of the open repo's history in `scope` and `order`, from commit `skip` on. */
   abstract historyPage(scope: HistoryScope, order: HistoryOrder, skip: number): Promise<Commit[]>;
+  /** The side chains `merge` shows when it expands, one per later parent. */
+  abstract mergeSides(merge: Commit): Promise<SideChain[]>;
+  /**
+   * The merges to expand, outermost first, so the collapsed history of
+   * `scope` shows commit `sha`: empty when it shows already, `null` when the
+   * scope lacks it.
+   */
+  abstract hidingMerges(scope: HistoryScope, sha: string): Promise<string[] | null>;
   /** How many files sit in each zone of the open repo. */
   abstract workingDirCounts(): Promise<WorkingDirCounts>;
   /** One commit of the open repo: its header and file diffs (spec §15). */
@@ -688,6 +710,8 @@ export abstract class Commands {
   abstract setTimeFormat(format: TimeFormat): Promise<void>;
   /** Saves `[settings] graph`; the change comes back through `onConfigChanged`. */
   abstract setGraph(enabled: boolean): Promise<void>;
+  /** Saves `[settings] collapse_merges`; the change comes back through `onConfigChanged`. */
+  abstract setCollapseMerges(enabled: boolean): Promise<void>;
   /** Saves `[settings] graph_width`; the change comes back through `onConfigChanged`. */
   abstract setGraphWidth(width: GraphWidth): Promise<void>;
   /** The OS regional format history dates follow. */

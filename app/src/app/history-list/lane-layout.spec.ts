@@ -157,17 +157,42 @@ describe('extending a layout as pages load', () => {
     expect(both.rows[0]).toBe(first.rows[0]);
   });
 
-  it('starts again when the list was read anew or the main line changed', () => {
+  it('keeps the rows of a list read anew with the same commits, and starts again for a new main line', () => {
     const first = extendLayout(null, commits, 'head');
     const reread = extendLayout(
       first,
-      commits.map((commit) => ({ ...commit })),
+      commits.map((commit) => ({ ...commit, parents: [...commit.parents] })),
       'head',
     );
     const branch = extendLayout(first, commits, 'first');
 
-    expect(reread.rows[0]).not.toBe(first.rows[0]);
-    expect(reread.rows).toEqual(first.rows);
+    expect(reread.rows[0]).toBe(first.rows[0]);
     expect(branch.rows).toEqual(layout(commits, 'first'));
+  });
+
+  it('lays out again from a change in the middle, keeping the rows well above it', () => {
+    // A long line of history, then a merge expanding near its end inserts its side.
+    const line = Array.from({ length: 200 }, (_, i) => c(`C${i}`, [`C${i + 1}`]));
+    const merge = c('C150', ['C151'], false);
+    const before = [
+      ...line.slice(0, 150),
+      { ...merge, collapse: 'collapsed' as const },
+      ...line.slice(151),
+    ];
+    const after = [
+      ...line.slice(0, 150),
+      { ...merge, parents: ['C151', 'S'], collapse: 'expanded' as const },
+      c('S', ['C151']),
+      ...line.slice(151),
+    ];
+
+    const first = extendLayout(null, before, 'first');
+    const expanded = extendLayout(first, after, 'first');
+
+    expect(expanded.rows).toEqual(layout(after, 'first'));
+    expect(expanded.rows[0]).toBe(first.rows[0]);
+    expect(expanded.rows[100]).toBe(first.rows[100]);
+    expect(expanded.rows[150].collapse).toBe('expanded');
+    expect(first.rows[150]).toMatchObject({ merge: true, collapse: 'collapsed' });
   });
 });

@@ -35,7 +35,7 @@ export interface RowGraph {
   /** Edges to or from lanes past the cap, drawn faded out. */
   fades: Stroke[];
   /** `null` when the commit's lane is past the cap. */
-  dot: { x: number; color: number; merge: boolean } | null;
+  dot: { x: number; color: number; merge: boolean; collapse?: GraphRow['collapse'] } | null;
 }
 
 export const laneX = (lane: number) => FIRST_LANE + lane * LANE_WIDTH;
@@ -72,7 +72,15 @@ export function rowGraph(row: GraphRow, columns: number): RowGraph {
     color: row.color,
     strokes: [...strokes.values()],
     fades: [...fades.values()],
-    dot: row.lane < LANE_CAP ? { x: laneX(row.lane), color: row.color, merge: row.merge } : null,
+    dot:
+      row.lane < LANE_CAP
+        ? {
+            x: laneX(row.lane),
+            color: row.color,
+            merge: row.merge,
+            ...(row.collapse && { collapse: row.collapse }),
+          }
+        : null,
   };
 }
 

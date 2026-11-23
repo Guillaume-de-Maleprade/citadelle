@@ -40,6 +40,9 @@ pub enum HistoryOrder {
     /// `--topo-order`: children always above their parents and lines of
     /// history kept apart, for the graph.
     Topo,
+    /// `--topo-order --first-parent`: the graph with merges collapsed, each
+    /// merge hiding the commits its later parents brought in.
+    FirstParent,
 }
 
 impl HistoryOrder {
@@ -48,6 +51,7 @@ impl HistoryOrder {
         match self {
             HistoryOrder::Default => &[],
             HistoryOrder::Topo => &["--topo-order"],
+            HistoryOrder::FirstParent => &["--topo-order", "--first-parent"],
         }
     }
 }

@@ -737,10 +737,7 @@ impl Repo {
     /// Three git calls (header, raw entries, patch), plus one for binary sizes
     /// when the commit has binary files.
     pub fn commit_details(&self, sha: &str) -> Result<CommitDetails, GitError> {
-        let is_sha = (4..=64).contains(&sha.len()) && sha.bytes().all(|b| b.is_ascii_hexdigit());
-        if !is_sha {
-            return Err(GitError::Failed(format!("Not a commit: {sha}")));
-        }
+        log::commit_id(sha)?;
         let commit = format!("{sha}^{{commit}}");
         let header = run(git(self.root.as_ref()).args([
             "show",

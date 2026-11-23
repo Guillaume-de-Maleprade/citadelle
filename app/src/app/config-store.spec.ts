@@ -27,6 +27,7 @@ describe('ConfigStore', () => {
         timeFormat: 'system',
         graph: true,
         graphWidth: 'per-row',
+        collapseMerges: true,
       },
     });
 
@@ -57,6 +58,7 @@ describe('ConfigStore', () => {
           timeFormat: 'system',
           graph: true,
           graphWidth: 'per-row',
+          collapseMerges: true,
         },
       }),
     );
@@ -80,6 +82,7 @@ describe('ConfigStore', () => {
           timeFormat: 'system',
           graph: true,
           graphWidth: 'per-row',
+          collapseMerges: true,
         },
       }),
     );
@@ -110,6 +113,7 @@ describe('ConfigStore', () => {
           timeFormat: 'system',
           graph: true,
           graphWidth: 'per-row',
+          collapseMerges: true,
         },
       }),
     );
@@ -133,6 +137,7 @@ describe('ConfigStore', () => {
           timeFormat: '24h',
           graph: true,
           graphWidth: 'per-row',
+          collapseMerges: true,
         },
       }),
     );
@@ -154,10 +159,20 @@ describe('ConfigStore', () => {
           timeFormat: 'system',
           graph: false,
           graphWidth: 'fixed',
+          collapseMerges: true,
         },
       }),
     );
     expect([store.graph(), store.graphWidth()]).toEqual([false, 'fixed']);
+  });
+
+  it('collapses merges until the config says otherwise, and saves the switch', async () => {
+    expect(store.collapseMerges()).toBe(true);
+    await store.start();
+    await store.setCollapseMerges(false);
+    expect(mock.calls).toEqual(['loadConfig', 'setCollapseMerges false']);
+    mock.emitConfig(configView({ settings: { ...configView().settings, collapseMerges: false } }));
+    expect(store.collapseMerges()).toBe(false);
   });
 
   it('keeps the AI setting when a write is refused and shows its error', async () => {
