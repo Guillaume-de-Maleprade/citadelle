@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::collapse::StartsCache;
 use crate::details::{self, CommitDetails};
 use crate::diff;
 use crate::log::{self, Commit};
@@ -37,6 +38,9 @@ pub struct Repo {
     /// The operation marker paths, read once when the repo opens (spec §24.1).
     #[serde(skip)]
     pub markers: Markers,
+    /// Where collapsed pages start, kept across pages (spec §14).
+    #[serde(skip)]
+    pub starts: StartsCache,
 }
 
 impl Repo {
@@ -67,10 +71,13 @@ impl Repo {
             git_dir: next()?,
             common_dir: next()?,
             markers: Markers::from_lines(|| next().ok()).ok_or_else(not_a_repo)?,
+            starts: StartsCache::default(),
         })
     }
 
-    /// One page of the scope's history in `order` (spec §14).
+    /// One page of the scope's history in `order` (spec §14). A collapsed
+    /// page starts from the scope's [start tips](Repo::collapsed_starts),
+    /// given on stdin, rather than from its revisions.
     pub fn history_page(
         &self,
         scope: &HistoryScope,
@@ -78,17 +85,28 @@ impl Repo {
         skip: usize,
         limit: usize,
     ) -> Result<Vec<Commit>, GitError> {
-        let output = run(git(self.root.as_ref())
-            .arg("log")
-            .args(log::ARGS)
-            .args(order.args())
-            .args([
-                log::FORMAT,
-                &format!("--skip={skip}"),
-                &format!("--max-count={limit}"),
-            ])
-            .args(scope.revisions())
-            .arg("--"));
+        let mut log = git(self.root.as_ref());
+        log.arg("log").args(log::ARGS).args(order.args()).args([
+            log::FORMAT,
+            &format!("--skip={skip}"),
+            &format!("--max-count={limit}"),
+        ]);
+        let output = if order == HistoryOrder::FirstParent {
+            self.collapsed_starts(scope).and_then(|starts| {
+                let input: String = starts
+                    .iter()
+                    .map(|tip| {
+                        format!(
+                            "{tip}
+"
+                        )
+                    })
+                    .collect();
+                run_with_input(log.args(["--stdin", "--"]), input.into_bytes())
+            })
+        } else {
+            run(log.args(scope.revisions()).arg("--"))
+        };
         match output {
             Ok(output) => Ok(log::parse_log(&output)),
             // An unborn HEAD (no commit yet) has an empty history, not an error.

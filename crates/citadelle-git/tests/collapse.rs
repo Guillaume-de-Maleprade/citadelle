@@ -138,6 +138,65 @@ fn a_branch_continued_after_its_merge_is_not_hidden_in_all_branches() {
     );
 }
 
+/// `main`: A, merge of `b`, C. `b` forked from A: B1, B2, and was never
+/// deleted after its merge.
+fn merged_branch_left_in_place() -> TestRepo {
+    let fixture = TestRepo::new();
+    fixture.commit("A");
+    fixture.git(&["checkout", "-q", "-b", "b"]);
+    fixture.commit("B1");
+    fixture.commit("B2");
+    fixture.git(&["checkout", "-q", "main"]);
+    fixture.git(&["merge", "-q", "--no-ff", "-m", "M", "b"]);
+    fixture.commit("C");
+    fixture
+}
+
+#[test]
+fn a_merged_branch_left_in_place_is_hidden_in_all_branches() {
+    let fixture = merged_branch_left_in_place();
+    let repo = Repo::open(fixture.path()).unwrap();
+
+    assert_eq!(collapsed(&repo, &HistoryScope::All), ["C", "M", "A"]);
+    assert_eq!(
+        repo.hiding_merges(&HistoryScope::All, &rev(&fixture, "b"))
+            .unwrap(),
+        Some(vec![rev(&fixture, "main~1")])
+    );
+}
+
+#[test]
+fn a_tag_on_a_merged_side_commit_is_hidden_in_all_branches() {
+    let fixture = merged_branch_left_in_place();
+    fixture.git(&["tag", "-a", "-m", "on the side", "v1", "b~1"]);
+    fixture.git(&["branch", "-q", "-D", "b"]);
+    let repo = Repo::open(fixture.path()).unwrap();
+
+    assert_eq!(collapsed(&repo, &HistoryScope::All), ["C", "M", "A"]);
+    assert_eq!(
+        repo.hiding_merges(&HistoryScope::All, &rev(&fixture, "v1^{commit}"))
+            .unwrap(),
+        Some(vec![rev(&fixture, "main~1")])
+    );
+}
+
+#[test]
+fn the_current_branch_shows_in_all_branches_even_once_merged() {
+    let fixture = merged_branch_left_in_place();
+    fixture.git(&["checkout", "-q", "b"]);
+    let repo = Repo::open(fixture.path()).unwrap();
+
+    let mut all = collapsed(&repo, &HistoryScope::All);
+    all.sort();
+
+    assert_eq!(all, ["A", "B1", "B2", "C", "M"]);
+    assert_eq!(
+        repo.hiding_merges(&HistoryScope::All, &rev(&fixture, "b~1"))
+            .unwrap(),
+        Some(vec![])
+    );
+}
+
 #[test]
 fn an_octopus_merge_hides_and_expands_every_side() {
     let fixture = TestRepo::new();

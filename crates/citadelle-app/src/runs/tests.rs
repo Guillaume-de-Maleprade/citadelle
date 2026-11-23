@@ -11,6 +11,7 @@ fn read_only_detail_previews_even_an_off_untrusted_action_without_a_place() {
         git_dir: "C:/repo/.git".into(),
         common_dir: "C:/repo/.git".into(),
         markers: Default::default(),
+        starts: Default::default(),
     };
     let detail = inspect(
         action,

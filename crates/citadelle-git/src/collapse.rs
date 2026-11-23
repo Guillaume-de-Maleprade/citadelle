@@ -2,16 +2,17 @@
 //! when it expands or when a hidden commit is jumped to.
 //!
 //! A collapsed page is the scope's history along first parents only
-//! ([`HistoryOrder::FirstParent`](crate::HistoryOrder::FirstParent)); a
-//! commit off every first-parent chain is hidden by the merge that brought
-//! it in.
+//! ([`HistoryOrder::FirstParent`](crate::HistoryOrder::FirstParent)), from
+//! the scope's [start tips](Repo::collapsed_starts); a commit off every
+//! first-parent chain is hidden by the merge that brought it in.
 
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
 use crate::log::{self, Commit};
-use crate::process::{git, run};
+use crate::process::{git, run, run_with_input};
 use crate::{GitError, HistoryScope, Repo};
 
 /// One side of a merge, as expanding it shows: the first-parent chain of the
@@ -28,7 +29,89 @@ pub struct SideChain {
     pub meets: Option<String>,
 }
 
+/// The start tips last worked out, keyed by the scope's tips they came from,
+/// so the later pages of a collapsed list skip the walk (about 0.5 s on
+/// git.git without a commit-graph file). Shared by every clone of a [`Repo`].
+#[derive(Debug, Clone, Default)]
+pub struct StartsCache(Arc<Mutex<Option<KeptStarts>>>);
+
+/// The scope's tips as `git rev-list --no-walk` printed them, and the start
+/// tips worked out from them.
+type KeptStarts = (String, Vec<String>);
+
+/// A cache never makes two repos different.
+impl PartialEq for StartsCache {
+    fn eq(&self, _: &StartsCache) -> bool {
+        true
+    }
+}
+
+impl Eq for StartsCache {}
+
 impl Repo {
+    /// Where the first-parent chains of a collapsed list in `scope` start:
+    /// HEAD (or the viewed branch) first, then every other tip of the scope
+    /// that is no ancestor of another. A tip that is an ancestor of another
+    /// is either on that tip's first-parent chain, and shows anyway, or only
+    /// reachable through a merge's later parent, and is hidden: a merged
+    /// branch never deleted, a tag on a side commit. HEAD always starts, so
+    /// the current branch shows in All branches even once merged elsewhere.
+    ///
+    /// One call for the scope's tips, HEAD's first, then, when there are
+    /// several, `git rev-list --stdin` over `<tip>` and `^<tip>^@` for each:
+    /// what the tips reach that no tip's parent does is exactly the tips no
+    /// other tip reaches. Fed on stdin, since git.git has about 1,000 tips.
+    pub(crate) fn collapsed_starts(&self, scope: &HistoryScope) -> Result<Vec<String>, GitError> {
+        let output = run(git(self.root.as_ref())
+            .args(["rev-list", "--no-walk=unsorted"])
+            .args(scope.revisions()))?;
+        let tips = String::from_utf8_lossy(&output).into_owned();
+        let mut lines = tips.lines().map(str::trim);
+        let Some(head) = lines.next() else {
+            return Ok(Vec::new());
+        };
+        if lines.next().is_none() {
+            return Ok(vec![head.to_owned()]);
+        }
+        let mut cache = self
+            .starts
+            .0
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        if let Some((key, starts)) = cache.as_ref()
+            && *key == tips
+        {
+            return Ok(starts.clone());
+        }
+        let input: String = tips
+            .lines()
+            .map(str::trim)
+            .map(|tip| {
+                format!(
+                    "{tip}
+^{tip}^@
+"
+                )
+            })
+            .collect();
+        let output = run_with_input(
+            git(self.root.as_ref()).args(["rev-list", "--stdin"]),
+            input.into_bytes(),
+        )?;
+        let independent = String::from_utf8_lossy(&output);
+        let starts: Vec<String> = std::iter::once(head)
+            .chain(
+                independent
+                    .lines()
+                    .map(str::trim)
+                    .filter(|tip| *tip != head),
+            )
+            .map(str::to_owned)
+            .collect();
+        *cache = Some((tips, starts.clone()));
+        Ok(starts)
+    }
+
     /// The side chains of a merge with these `parents`, first parent first:
     /// one per later parent. Each chain is `git log --first-parent
     /// <parent> ^<first parent>`; it and its meeting point are read at once.
@@ -100,12 +183,8 @@ impl Repo {
         sha: &str,
     ) -> Result<Option<Vec<String>>, GitError> {
         log::commit_id(sha)?;
-        let (tips, descendants) = std::thread::scope(|threads| {
-            let tips = threads.spawn(|| {
-                run(git(self.root.as_ref())
-                    .args(["rev-list", "--no-walk"])
-                    .args(scope.revisions()))
-            });
+        let (starts, descendants) = std::thread::scope(|threads| {
+            let starts = threads.spawn(|| self.collapsed_starts(scope));
             let descendants = threads.spawn(|| {
                 run(git(self.root.as_ref())
                     .args(["rev-list", "--parents"])
@@ -113,10 +192,11 @@ impl Repo {
                     .args(scope.revisions())
                     .arg(format!("^{sha}^@")))
             });
-            let join = |handle: std::thread::ScopedJoinHandle<'_, _>| {
-                handle.join().expect("git read thread panicked")
-            };
-            Ok::<_, GitError>((join(tips)?, join(descendants)?))
+            let panicked = "git read thread panicked";
+            Ok::<_, GitError>((
+                starts.join().expect(panicked)?,
+                descendants.join().expect(panicked)?,
+            ))
         })?;
         let descendants = String::from_utf8_lossy(&descendants);
         let parents: HashMap<&str, Vec<&str>> = descendants
@@ -126,16 +206,15 @@ impl Repo {
                 Some((ids.next()?, ids.collect()))
             })
             .collect();
-        let tips = String::from_utf8_lossy(&tips);
         Ok(hiding_path(
             &parents,
-            tips.lines().map(str::trim).collect(),
+            starts.iter().map(String::as_str).collect(),
             sha,
         ))
     }
 }
 
-/// The merges hiding `sha`, given the scope's `tips` and the parents of every
+/// The merges hiding `sha`, given the scope's start tips and the parents of every
 /// commit that descends from `sha` (itself included). A chain from any start
 /// that reaches `sha` shows it; otherwise the first chain's last commit is
 /// the merge to expand.
