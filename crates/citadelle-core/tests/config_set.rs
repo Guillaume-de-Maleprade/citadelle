@@ -269,7 +269,7 @@ fn rejects_the_rules_of_spec_5_and_6() {
         ),
         (
             "[settings]\ntheme = \"blue\"\n",
-            "2: settings: theme: unknown theme \"blue\", expected \"dark\" or \"light\"",
+            "2: settings: theme: unknown \"blue\", expected \"dark\" or \"light\"",
         ),
         (
             "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nlable = \"typo\"\n",

@@ -8,10 +8,11 @@ use toml_edit::{Document, InlineTable, Item, Table, Value};
 use crate::error::{ConfigError, line_and_column};
 use crate::icons;
 use crate::model::{
-    Action, ActionEntry, ActionLayout, Confirm, GraphWidth, Input, InputKind, Layer, LayerFile,
-    Output, Place, SettingsEntry, Theme, TimeFormat,
+    Action, ActionEntry, ActionLayout, Confirm, Input, InputKind, Layer, LayerFile, Output, Place,
 };
 use crate::shortcut;
+
+mod settings;
 
 /// Variables every command may use, whatever its place (spec §6.2, §6.3).
 pub(crate) const BUILT_IN_VARIABLES: &[&str] =
@@ -96,78 +97,6 @@ impl Parser<'_> {
             }
         }
         Ok(file)
-    }
-
-    fn settings(&self, table: &Table) -> Result<SettingsEntry> {
-        let mut settings = SettingsEntry::default();
-        for (key, item) in table.iter() {
-            let span = table.key(key).and_then(|k| k.span());
-            let value = item.as_value();
-            match key {
-                "theme" => {
-                    let name = value.and_then(Value::as_str).ok_or_else(|| {
-                        self.error(
-                            span.clone(),
-                            "settings: theme: expected \"dark\" or \"light\"",
-                        )
-                    })?;
-                    settings.theme = Some(Theme::from_name(name).ok_or_else(|| {
-                        self.error(
-                            span.clone(),
-                            format!("settings: theme: unknown theme \"{name}\", expected \"dark\" or \"light\""),
-                        )
-                    })?);
-                }
-                "ai_actions" => {
-                    settings.ai_actions =
-                        Some(value.and_then(Value::as_bool).ok_or_else(|| {
-                            self.error(span.clone(), "settings: ai_actions: expected true or false")
-                        })?);
-                }
-                "time_format" => {
-                    const EXPECTED: &str = "expected \"system\", \"24h\" or \"12h\"";
-                    let name = value.and_then(Value::as_str).ok_or_else(|| {
-                        self.error(span.clone(), format!("settings: time_format: {EXPECTED}"))
-                    })?;
-                    settings.time_format = Some(TimeFormat::from_name(name).ok_or_else(|| {
-                        self.error(
-                            span.clone(),
-                            format!("settings: time_format: unknown \"{name}\", {EXPECTED}"),
-                        )
-                    })?);
-                }
-                "graph" => {
-                    settings.graph = Some(value.and_then(Value::as_bool).ok_or_else(|| {
-                        self.error(span.clone(), "settings: graph: expected true or false")
-                    })?);
-                }
-                "collapse_merges" => {
-                    settings.collapse_merges =
-                        Some(value.and_then(Value::as_bool).ok_or_else(|| {
-                            self.error(
-                                span.clone(),
-                                "settings: collapse_merges: expected true or false",
-                            )
-                        })?);
-                }
-                "graph_width" => {
-                    const EXPECTED: &str = "expected \"per-row\" or \"fixed\"";
-                    let name = value.and_then(Value::as_str).ok_or_else(|| {
-                        self.error(span.clone(), format!("settings: graph_width: {EXPECTED}"))
-                    })?;
-                    settings.graph_width = Some(GraphWidth::from_name(name).ok_or_else(|| {
-                        self.error(
-                            span.clone(),
-                            format!("settings: graph_width: unknown \"{name}\", {EXPECTED}"),
-                        )
-                    })?);
-                }
-                other => {
-                    return Err(self.error(span, format!("settings: unknown key \"{other}\"")));
-                }
-            }
-        }
-        Ok(settings)
     }
 
     fn action(
