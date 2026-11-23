@@ -167,6 +167,9 @@ impl ConfigSet {
             if let Some(ai_actions) = entry.ai_actions {
                 settings.ai_actions = ai_actions;
             }
+            if let Some(time_format) = entry.time_format {
+                settings.time_format = time_format;
+            }
         }
         settings
     }

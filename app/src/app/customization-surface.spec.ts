@@ -26,7 +26,7 @@ const ROOT = 'C:/code/app';
 const REPO = { root: ROOT, gitDir: `${ROOT}/.git`, commonDir: `${ROOT}/.git` };
 
 function commit(sha: string, subject: string): Commit {
-  return { sha, subject, authorName: 'A', authorTime: 0, refs: [] };
+  return { sha, subject, authorName: 'A', authorTime: 0, refs: [], head: false, files: 0 };
 }
 
 function file(path: string): FileDiff {
@@ -150,7 +150,7 @@ describe('customization surface', () => {
     }
     expect(part('zone').map((zone) => zone.dataset['zone'])).toEqual(['unstaged', 'staged']);
     expect(part('history-row').map(label)).toEqual([
-      expect.stringContaining('Working directory'),
+      expect.stringContaining('Commit Changes'),
       expect.stringContaining('Second'),
       expect.stringContaining('First'),
     ]);
@@ -183,7 +183,7 @@ describe('customization surface', () => {
 
     const selectedRows = () =>
       part('history-row').filter((row) => row.hasAttribute('data-ui-selected'));
-    expect(selectedRows().map(label)).toEqual([expect.stringContaining('Working directory')]);
+    expect(selectedRows().map(label)).toEqual([expect.stringContaining('Commit Changes')]);
     part('history-row')[1].click();
     await settle();
     expect(selectedRows().map(label)).toEqual([expect.stringContaining('Second')]);

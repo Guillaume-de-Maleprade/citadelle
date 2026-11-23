@@ -37,6 +37,8 @@ import {
   StartRunOptions,
   Selection,
   Theme,
+  TimeFormat,
+  DateLocale,
   TrustReviewView,
   WorkingDirChanges,
   WorkingDirCounts,
@@ -88,7 +90,7 @@ export function editorViewWith(changes: Partial<EditorView> = {}): EditorView {
 /** A config view with defaults and no actions or errors. */
 export function configView(changes: Partial<ConfigView> = {}): ConfigView {
   return {
-    settings: { theme: 'dark', aiActions: false },
+    settings: { theme: 'dark', aiActions: false, timeFormat: 'system' },
     actions: [],
     errors: [],
     warnings: [],
@@ -255,6 +257,18 @@ export class MockCommands implements Commands {
   async setAiActions(enabled: boolean): Promise<void> {
     this.calls.push(`setAiActions ${enabled}`);
     if (this.saveError) throw this.saveError;
+  }
+
+  async setTimeFormat(format: TimeFormat): Promise<void> {
+    this.calls.push(`setTimeFormat ${format}`);
+    if (this.saveError) throw this.saveError;
+  }
+
+  /** What `dateLocale` answers. */
+  osDateLocale: DateLocale = { locale: 'en-GB', hour12: false };
+
+  async dateLocale(): Promise<DateLocale> {
+    return this.osDateLocale;
   }
 
   async actionDetail(id: string, selection: Selection): Promise<PlacedAction> {

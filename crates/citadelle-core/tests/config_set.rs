@@ -1,6 +1,8 @@
 //! The three layers through `ConfigSet` (spec §5.3, §5.5).
 
-use citadelle_core::{Action, ConfigErrorKind, ConfigSet, Layer, Place, Settings, Theme, Trust};
+use citadelle_core::{
+    Action, ConfigErrorKind, ConfigSet, Layer, Place, Settings, Theme, TimeFormat, Trust,
+};
 
 const USER: &str = "C:/Users/me/AppData/Roaming/Citadelle/config.toml";
 const REPO: &str = "C:/code/app/.citadelle.toml";
@@ -51,7 +53,8 @@ fn missing_files_leave_the_built_ins_and_default_settings() {
         set.settings(),
         Settings {
             theme: Theme::Dark,
-            ai_actions: false
+            ai_actions: false,
+            time_format: TimeFormat::System,
         }
     );
 }
@@ -61,7 +64,7 @@ fn reads_settings_from_the_user_file() {
     let mut set = ConfigSet::with_builtins(builtins());
     set.load_user(
         USER,
-        Some("[settings]\ntheme = \"light\"\nai_actions = true\n"),
+        Some("[settings]\ntheme = \"light\"\nai_actions = true\ntime_format = \"12h\"\n"),
     )
     .unwrap();
 
@@ -69,8 +72,24 @@ fn reads_settings_from_the_user_file() {
         set.settings(),
         Settings {
             theme: Theme::Light,
-            ai_actions: true
+            ai_actions: true,
+            time_format: TimeFormat::H12,
         }
+    );
+}
+
+#[test]
+fn refuses_an_unknown_time_format() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    let error = set
+        .load_user(USER, Some("[settings]\ntime_format = \"am-pm\"\n"))
+        .unwrap_err();
+
+    assert!(
+        error
+            .to_string()
+            .contains("expected \"system\", \"24h\" or \"12h\""),
+        "{error}"
     );
 }
 

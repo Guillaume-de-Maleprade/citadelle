@@ -6,6 +6,7 @@ mod config;
 mod editor;
 mod files;
 mod launch;
+mod locale;
 mod runs;
 mod snippets;
 mod watcher;
@@ -13,7 +14,9 @@ mod window;
 
 use std::sync::{Arc, Mutex};
 
-use citadelle_core::{Action, EditorFields, Layout, Place, RecentRepo, Selection, Theme, Trust};
+use citadelle_core::{
+    Action, EditorFields, Layout, Place, RecentRepo, Selection, Theme, TimeFormat, Trust,
+};
 use citadelle_git::{
     Commit, CommitDetails, HeadState, HistoryScope, HunkPick, Operation, OperationStep, Repo,
     WorkingDirChanges, WorkingDirCounts,
@@ -211,6 +214,21 @@ async fn set_theme(theme: String, config: State<'_, Config>) -> Result<(), Strin
     };
     let config = config.inner().clone();
     blocking(move || config.save_theme(theme)).await
+}
+
+/// Saves `[settings] time_format` (spec §27); the watcher brings the change back.
+#[tauri::command]
+async fn set_time_format(format: String, config: State<'_, Config>) -> Result<(), String> {
+    let format = TimeFormat::from_name(&format)
+        .ok_or_else(|| format!("Unknown time format \"{format}\""))?;
+    let config = config.inner().clone();
+    blocking(move || config.save_time_format(format)).await
+}
+
+/// The OS regional format the history dates follow (spec §14).
+#[tauri::command]
+fn date_locale() -> locale::DateLocale {
+    locale::date_locale()
 }
 
 #[tauri::command]
@@ -883,6 +901,8 @@ pub fn run() {
             load_config,
             set_theme,
             set_ai_actions,
+            set_time_format,
+            date_locale,
             action_detail,
             open_config_file,
             open_licenses,

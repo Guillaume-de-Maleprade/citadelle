@@ -20,7 +20,9 @@ describe('ConfigStore', () => {
   });
 
   it('starts with the theme from the user file', async () => {
-    mock.config = configView({ settings: { theme: 'light', aiActions: false } });
+    mock.config = configView({
+      settings: { theme: 'light', aiActions: false, timeFormat: 'system' },
+    });
 
     await store.start();
 
@@ -41,7 +43,9 @@ describe('ConfigStore', () => {
     mock.emitConfig(configView({ errors: [BROKEN] }));
     expect(store.errors()).toEqual([BROKEN]);
 
-    mock.emitConfig(configView({ settings: { theme: 'light', aiActions: false } }));
+    mock.emitConfig(
+      configView({ settings: { theme: 'light', aiActions: false, timeFormat: 'system' } }),
+    );
     expect(store.errors()).toEqual([]);
     expect(store.theme()).toBe('light');
   });
@@ -54,7 +58,9 @@ describe('ConfigStore', () => {
     expect(mock.calls).toEqual(['loadConfig', 'setTheme light']);
     // Nothing changes until the watcher reloads the saved file (spec §2).
     expect(store.theme()).toBe('dark');
-    mock.emitConfig(configView({ settings: { theme: 'light', aiActions: false } }));
+    mock.emitConfig(
+      configView({ settings: { theme: 'light', aiActions: false, timeFormat: 'system' } }),
+    );
     expect(store.theme()).toBe('light');
   });
 
@@ -74,10 +80,25 @@ describe('ConfigStore', () => {
     await store.setAiActions(true);
     expect(store.theme()).toBe('dark');
     expect(store.aiActions()).toBe(false);
-    mock.emitConfig(configView({ settings: { theme: 'light', aiActions: true } }));
+    mock.emitConfig(
+      configView({ settings: { theme: 'light', aiActions: true, timeFormat: 'system' } }),
+    );
     expect(store.theme()).toBe('light');
     expect(store.aiActions()).toBe(true);
     expect(mock.calls).toEqual(['loadConfig', 'setTheme light', 'setAiActions true']);
+  });
+
+  it('reads dates in the OS regional format, the clock forced by time_format', async () => {
+    mock.osDateLocale = { locale: 'fr-FR', hour12: true };
+    await store.start();
+    expect(store.dateStyle()).toEqual({ locale: 'fr-FR', hour12: true });
+
+    await store.setTimeFormat('24h');
+    expect(mock.calls).toContain('setTimeFormat 24h');
+    mock.emitConfig(
+      configView({ settings: { theme: 'dark', aiActions: false, timeFormat: '24h' } }),
+    );
+    expect(store.dateStyle()).toEqual({ locale: 'fr-FR', hour12: false });
   });
 
   it('keeps the AI setting when a write is refused and shows its error', async () => {

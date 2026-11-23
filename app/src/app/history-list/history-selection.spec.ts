@@ -21,6 +21,8 @@ const COMMITS: Commit[] = Array.from({ length: 6 }, (_, i) => ({
   authorName: 'Ada',
   authorTime: 100 - i,
   refs: [],
+  head: false,
+  files: 0,
 }));
 const COUNT = COMMITS.length;
 
@@ -121,6 +123,8 @@ describe('keeping the selection across a refresh', () => {
     authorName: 'Ada',
     authorTime: 0,
     refs: [],
+    head: false,
+    files: 0,
   });
   const before = ['c', 'b', 'a'].map(commit);
 

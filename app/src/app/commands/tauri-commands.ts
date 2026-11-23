@@ -13,6 +13,8 @@ import type {
   BranchTreeState,
   TreeWrite,
   Commit,
+  DateLocale,
+  TimeFormat,
   CommitDetails,
   ConfigView,
   GitCheck,
@@ -166,6 +168,14 @@ export class TauriCommands implements Commands {
 
   setAiActions(enabled: boolean): Promise<void> {
     return invoke<void>('set_ai_actions', { enabled });
+  }
+
+  setTimeFormat(format: TimeFormat): Promise<void> {
+    return invoke<void>('set_time_format', { format });
+  }
+
+  dateLocale(): Promise<DateLocale> {
+    return invoke<DateLocale>('date_locale');
   }
 
   actionDetail(id: string, selection: Selection): Promise<PlacedAction> {

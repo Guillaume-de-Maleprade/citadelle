@@ -37,12 +37,43 @@ impl Theme {
     }
 }
 
+/// How history dates show the time of day (spec §27): the OS choice, or
+/// forced to 24-hour or 12-hour.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub enum TimeFormat {
+    #[default]
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "24h")]
+    H24,
+    #[serde(rename = "12h")]
+    H12,
+}
+
+impl TimeFormat {
+    pub const ALL: [TimeFormat; 3] = [TimeFormat::System, TimeFormat::H24, TimeFormat::H12];
+
+    /// The value as `[settings] time_format` writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TimeFormat::System => "system",
+            TimeFormat::H24 => "24h",
+            TimeFormat::H12 => "12h",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|format| format.as_str() == name)
+    }
+}
+
 /// The effective `[settings]`, defaults filled in (spec §5.2).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub theme: Theme,
     pub ai_actions: bool,
+    pub time_format: TimeFormat,
 }
 
 /// `[settings]` as one file writes it: only the keys it sets.
@@ -50,6 +81,7 @@ pub struct Settings {
 pub struct SettingsEntry {
     pub theme: Option<Theme>,
     pub ai_actions: Option<bool>,
+    pub time_format: Option<TimeFormat>,
 }
 
 /// Where an action shows (spec §6.2).

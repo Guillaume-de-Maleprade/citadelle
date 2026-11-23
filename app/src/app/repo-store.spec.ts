@@ -19,6 +19,8 @@ function commit(n: number): Commit {
     authorName: 'Ada',
     authorTime: n,
     refs: [],
+    head: false,
+    files: 0,
   };
 }
 

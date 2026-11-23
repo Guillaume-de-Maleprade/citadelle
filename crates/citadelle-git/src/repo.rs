@@ -78,11 +78,9 @@ impl Repo {
         limit: usize,
     ) -> Result<Vec<Commit>, GitError> {
         let output = run(git(self.root.as_ref())
+            .arg("log")
+            .args(log::ARGS)
             .args([
-                "log",
-                "-z",
-                "--decorate=full",
-                "--no-show-signature",
                 log::FORMAT,
                 &format!("--skip={skip}"),
                 &format!("--max-count={limit}"),

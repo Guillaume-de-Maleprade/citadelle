@@ -37,7 +37,12 @@ export interface Commit {
   authorName: string;
   /** Author date, seconds since the Unix epoch. */
   authorTime: number;
+  /** Current branch, other local branches, remote branches, tags; never HEAD itself. */
   refs: RefChip[];
+  /** HEAD points to this commit, through a branch or detached. */
+  head: boolean;
+  /** Files changed, against the first parent for a merge. */
+  files: number;
 }
 
 /** Who authored or committed, and when (Rust: `citadelle_git::Signature`). */
@@ -243,6 +248,16 @@ export type { Theme };
 export interface Settings {
   theme: Theme;
   aiActions: boolean;
+  timeFormat: TimeFormat;
+}
+
+/** How history dates show the time of day (Rust: `citadelle_core::TimeFormat`). */
+export type TimeFormat = 'system' | '24h' | '12h';
+
+/** The OS regional format; null falls back to the WebView's (Rust: `DateLocale`). */
+export interface DateLocale {
+  locale: string | null;
+  hour12: boolean | null;
 }
 
 /** Where an action shows (spec §6.2; Rust: `citadelle_core::Place`). */
@@ -655,6 +670,10 @@ export abstract class Commands {
   /** Saves `[settings] theme`; the change comes back through `onConfigChanged`. */
   abstract setTheme(theme: Theme): Promise<void>;
   abstract setAiActions(enabled: boolean): Promise<void>;
+  /** Saves `[settings] time_format`; the change comes back through `onConfigChanged`. */
+  abstract setTimeFormat(format: TimeFormat): Promise<void>;
+  /** The OS regional format history dates follow. */
+  abstract dateLocale(): Promise<DateLocale>;
   /** Read-only resolution of any effective action, even off or untrusted. Never a run path. */
   abstract actionDetail(id: string, selection: Selection): Promise<PlacedAction>;
   /** Null opens the user file; an id opens its latest applied file entry. */

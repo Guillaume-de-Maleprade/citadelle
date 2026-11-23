@@ -139,7 +139,10 @@ describe('commit details actions', () => {
 
     mock.placed.commit = [ACTION];
     mock.emitConfig(
-      configView({ actions: [ACTION], settings: { theme: 'dark', aiActions: true } }),
+      configView({
+        actions: [ACTION],
+        settings: { theme: 'dark', aiActions: true, timeFormat: 'system' },
+      }),
     );
     await settle();
     expect(buttons()).toHaveLength(1);

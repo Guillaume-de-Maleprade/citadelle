@@ -36,7 +36,7 @@ Set on `:root`. Shared by both modes:
 | `--radius` | controls and hunks |
 | `--radius-lg` | panes, banners, dialogs |
 | `--gap` | space between boxes: panes, zones, file diffs, a card's edge |
-| `--row` | history row height |
+| `--row` | history row height (two lines) |
 | `--backdrop` | behind a modal dialog |
 
 Set per mode (`:root[data-theme='dark']`, `:root[data-theme='light']`):
@@ -76,6 +76,9 @@ Match with `[data-ui~="<name>"]`.
 | `branch-row` | one row: section, folder, branch, tag or stash |
 | `history` | the history pane |
 | `history-row` | one row, the Working directory row first |
+| `file-count` | a commit row's count of changed files, on its first line |
+| `ref-chip` | a branch or tag chip on a commit row |
+| `chip-pill` | the `⑂ +N` pill holding the chips a narrow row folded |
 | `divider` | a draggable divider between panes or zones |
 | `commit-details` | the commit details pane |
 | `changes` | the working-directory changes pane |
@@ -101,7 +104,7 @@ Boolean attributes on a part; match with `[data-ui-<state>]`.
 | State | On | Meaning |
 | --- | --- | --- |
 | `data-ui-selected` | `history-row`, `branch-row`, `file-diff`, `palette-entry` | selected (the active entry in the palette) |
-| `data-ui-current` | `branch-row` | the checked-out branch |
+| `data-ui-current` | `branch-row`, `ref-chip` | the checked-out branch |
 | `data-ui-greyed` | `action`, `commit-button`, `menu-item`, `palette-entry` | greyed out: can't run now (the tooltip says why) |
 | `data-ui-conflicted` | `file-diff` | a file with an unresolved conflict |
 | `data-ui-running` | `action` in the commit box | its run is in progress |

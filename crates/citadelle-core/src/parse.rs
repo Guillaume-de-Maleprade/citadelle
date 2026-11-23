@@ -9,7 +9,7 @@ use crate::error::{ConfigError, line_and_column};
 use crate::icons;
 use crate::model::{
     Action, ActionEntry, ActionLayout, Confirm, Input, InputKind, Layer, LayerFile, Output, Place,
-    SettingsEntry, Theme,
+    SettingsEntry, Theme, TimeFormat,
 };
 use crate::shortcut;
 
@@ -123,6 +123,18 @@ impl Parser<'_> {
                         Some(value.and_then(Value::as_bool).ok_or_else(|| {
                             self.error(span.clone(), "settings: ai_actions: expected true or false")
                         })?);
+                }
+                "time_format" => {
+                    const EXPECTED: &str = "expected \"system\", \"24h\" or \"12h\"";
+                    let name = value.and_then(Value::as_str).ok_or_else(|| {
+                        self.error(span.clone(), format!("settings: time_format: {EXPECTED}"))
+                    })?;
+                    settings.time_format = Some(TimeFormat::from_name(name).ok_or_else(|| {
+                        self.error(
+                            span.clone(),
+                            format!("settings: time_format: unknown \"{name}\", {EXPECTED}"),
+                        )
+                    })?);
                 }
                 other => {
                     return Err(self.error(span, format!("settings: unknown key \"{other}\"")));

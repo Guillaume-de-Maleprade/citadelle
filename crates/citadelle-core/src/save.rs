@@ -14,7 +14,7 @@ use toml_edit::{DocumentMut, Item, Table, value};
 use crate::builtins;
 use crate::error::ConfigError;
 use crate::lock::{Lock, RETRY_EVERY};
-use crate::model::{Action, Layer, Theme};
+use crate::model::{Action, Layer, Theme, TimeFormat};
 use crate::parse::parse_layer;
 
 const RENAME_WAIT: Duration = Duration::from_secs(1);
@@ -38,6 +38,11 @@ pub fn save_theme(path: &Path, theme: Theme) -> Result<(), SaveError> {
 /// Sets `[settings] ai_actions` through the same atomic save procedure.
 pub fn save_ai_actions(path: &Path, enabled: bool) -> Result<(), SaveError> {
     save_setting(path, "ai_actions", value(enabled))
+}
+
+/// Sets `[settings] time_format` through the same atomic save procedure.
+pub fn save_time_format(path: &Path, format: TimeFormat) -> Result<(), SaveError> {
+    save_setting(path, "time_format", value(format.as_str()))
 }
 
 fn save_setting(path: &Path, key: &str, new: Item) -> Result<(), SaveError> {

@@ -1,6 +1,7 @@
 import { Service, computed, inject, signal } from '@angular/core';
 
-import { Commands, ConfigFileError, ConfigView } from './commands/commands';
+import { Commands, ConfigFileError, ConfigView, DateLocale, TimeFormat } from './commands/commands';
+import { DateStyle, dateStyle } from './history-list/row-date';
 import { Theme, ThemeStore } from './theme';
 
 /**
@@ -21,6 +22,11 @@ export class ConfigStore {
   readonly actions = computed(() => this.view()?.actions ?? []);
   readonly unreviewedChanges = computed(() => this.view()?.unreviewedChanges ?? {});
   readonly aiActions = computed(() => this.view()?.settings.aiActions ?? false);
+  readonly timeFormat = computed<TimeFormat>(() => this.view()?.settings.timeFormat ?? 'system');
+  /** The OS regional format, read once at start. */
+  private readonly osDateLocale = signal<DateLocale>({ locale: null, hour12: null });
+  /** How history dates read: `time_format` over the OS regional format. */
+  readonly dateStyle = computed<DateStyle>(() => dateStyle(this.timeFormat(), this.osDateLocale()));
   readonly warnings = computed(() => this.view()?.warnings ?? []);
   /** The ids of the unreviewed actions (spec §32.2). */
   readonly unreviewed = computed<ReadonlySet<string>>(() => new Set(this.view()?.unreviewed));
@@ -36,6 +42,7 @@ export class ConfigStore {
   async start(): Promise<void> {
     await this.commands.onConfigChanged((view) => this.apply(view));
     this.apply(await this.commands.loadConfig());
+    this.osDateLocale.set(await this.commands.dateLocale());
   }
 
   /** Saves the other theme (spec §13.5); the reload applies it. */
@@ -64,6 +71,15 @@ export class ConfigStore {
   async setAiActions(enabled: boolean): Promise<void> {
     try {
       await this.commands.setAiActions(enabled);
+      this.saveError.set(null);
+    } catch (message) {
+      this.saveError.set(String(message));
+    }
+  }
+
+  async setTimeFormat(format: TimeFormat): Promise<void> {
+    try {
+      await this.commands.setTimeFormat(format);
       this.saveError.set(null);
     } catch (message) {
       this.saveError.set(String(message));

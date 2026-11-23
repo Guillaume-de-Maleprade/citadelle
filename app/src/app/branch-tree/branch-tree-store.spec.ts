@@ -28,6 +28,8 @@ const commit = (sha: string): Commit => ({
   authorName: 'Ada',
   authorTime: 0,
   refs: [],
+  head: false,
+  files: 0,
 });
 
 describe('BranchTreeStore', () => {

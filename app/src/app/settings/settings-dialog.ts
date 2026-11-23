@@ -1,4 +1,5 @@
 import { Component, ElementRef, afterRenderEffect, inject, signal } from '@angular/core';
+import { TimeFormat } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { SnippetReference } from '../snippets/snippet-reference';
 import { SettingsDialogStore } from './settings-dialog-store';
@@ -89,6 +90,20 @@ import { SettingsDialogStore } from './settings-dialog-store';
                 >
                   Light
                 </button>
+              </div>
+            </div>
+            <div>
+              <h3>Time format</h3>
+              <div class="theme-choices" role="group" aria-label="Time format">
+                @for (choice of TIME_FORMATS; track choice.format) {
+                  <button
+                    type="button"
+                    [attr.aria-pressed]="store.config.timeFormat() === choice.format"
+                    (click)="store.config.setTimeFormat(choice.format)"
+                  >
+                    {{ choice.label }}
+                  </button>
+                }
               </div>
             </div>
             <div>
@@ -293,6 +308,11 @@ import { SettingsDialogStore } from './settings-dialog-store';
 })
 export class SettingsDialog {
   protected readonly store = inject(SettingsDialogStore);
+  protected readonly TIME_FORMATS: readonly { format: TimeFormat; label: string }[] = [
+    { format: 'system', label: 'System' },
+    { format: '24h', label: '24-hour' },
+    { format: '12h', label: '12-hour' },
+  ];
   /** How Check enabled snippets labels each kind of diagnostic. */
   protected readonly diagnosticKinds = {
     read: 'Read error',

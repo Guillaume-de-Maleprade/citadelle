@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   ElementRef,
   afterRenderEffect,
   computed,
@@ -10,7 +11,8 @@ import {
 } from '@angular/core';
 
 import { Commit, HistoryScope, RefChip, WorkingDirCounts } from '../commands/commands';
-import { absoluteDate, relativeTime } from '../relative-time';
+import { ConfigStore } from '../config-store';
+import { shownChips } from './chip-fold';
 import {
   HistorySelection,
   Row,
@@ -23,14 +25,21 @@ import {
   moveBy,
   toggle,
 } from './history-selection';
+import { fullDate, rowDate } from './row-date';
 import { workingDirLabel } from './working-dir-label';
 
 /** How close to the end, in pixels, scrolling asks for the next page. */
 const LOAD_MORE_MARGIN = 600;
+/** The gap between the items of a row's second line, as its styles set it. */
+const CHIP_GAP = 4;
+/** The `⑂ +N` pill's width until one is measured. */
+const PILL_WIDTH = 40;
 
 /**
  * The history list pane (spec §14): the working-directory row pinned first,
- * then the commits of the history scope, paged as the user scrolls.
+ * then the commits of the history scope, paged as the user scrolls. Each
+ * row has two lines: the subject and file count, then the author and the
+ * ref chips, or the date when there are none.
  */
 @Component({
   selector: 'app-history-list',
@@ -59,6 +68,7 @@ const LOAD_MORE_MARGIN = 600;
       class="row working"
       role="option"
       data-ui="history-row"
+      aria-label="Working directory"
       [attr.data-ui-selected]="isSelected(selection(), WORKING_DIR) ? '' : null"
       [attr.data-row]="WORKING_DIR"
       [attr.aria-selected]="isSelected(selection(), WORKING_DIR)"
@@ -66,15 +76,19 @@ const LOAD_MORE_MARGIN = 600;
       (click)="onClick($event, WORKING_DIR)"
       (contextmenu)="onMenu($event, WORKING_DIR)"
     >
-      <span class="dot" aria-hidden="true">●</span>
-      <span class="subject">Working directory</span>
-      <span class="counts">{{ countsLabel() }}</span>
+      <div class="line">
+        <span class="subject" [class.clean]="clean()">{{ countsLabel() }}</span>
+      </div>
+      <div class="line">
+        <span class="author">Commit Changes</span>
+      </div>
     </div>
     @for (commit of commits(); track commit.sha; let row = $index) {
       <div
         class="row"
         role="option"
         data-ui="history-row"
+        [title]="commit.sha"
         [attr.data-ui-selected]="isSelected(selection(), row) ? '' : null"
         [attr.data-row]="row"
         [attr.data-sha]="commit.sha"
@@ -83,21 +97,43 @@ const LOAD_MORE_MARGIN = 600;
         (click)="onClick($event, row)"
         (contextmenu)="onMenu($event, row)"
       >
-        <span class="subject">{{ commit.subject }}</span>
-        @for (ref of commit.refs; track ref.kind + ref.name) {
-          <span
-            class="chip {{ ref.kind }}"
-            [class.head]="ref.kind === 'local' && ref.head"
-            (contextmenu)="onRefMenu($event, row, ref)"
-          >
-            {{ ref.name }}
+        <div class="line">
+          <span class="subject" [class.head]="commit.head" (mouseenter)="titleIfCut($event)">
+            {{ commit.subject }}
           </span>
-        }
-        <span class="author">{{ commit.authorName }}</span>
-        <span class="date" [title]="absoluteDate(commit.authorTime)">
-          {{ relativeTime(commit.authorTime, now) }}
-        </span>
-        <span class="sha" [title]="commit.sha">{{ commit.sha.slice(0, 7) }}</span>
+          @if (commit.files) {
+            <span
+              class="badge"
+              data-ui="file-count"
+              [title]="commit.files === 1 ? '1 file changed' : commit.files + ' files changed'"
+            >
+              {{ commit.files }}
+            </span>
+          }
+        </div>
+        <div class="line">
+          <span class="author">{{ commit.authorName }}</span>
+          @if (commit.refs.length) {
+            <span class="chips">
+              @for (ref of commit.refs; track ref.kind + ref.name) {
+                <span
+                  class="chip {{ ref.kind }}"
+                  data-ui="ref-chip"
+                  [class.current]="ref.kind === 'local' && ref.head"
+                  [attr.data-ui-current]="ref.kind === 'local' && ref.head ? '' : null"
+                  (contextmenu)="onRefMenu($event, row, ref)"
+                >
+                  {{ ref.name }}
+                </span>
+              }
+              <span class="chip more" data-ui="chip-pill" hidden></span>
+            </span>
+          } @else {
+            <span class="date" [title]="fullDate(commit.authorTime, config.dateStyle())">
+              {{ rowDate(commit.authorTime, now(), config.dateStyle()) }}
+            </span>
+          }
+        </div>
       </div>
     } @empty {
       @if (complete()) {
@@ -132,9 +168,11 @@ const LOAD_MORE_MARGIN = 600;
     }
     .row {
       display: flex;
-      align-items: center;
-      gap: 8px;
+      flex-direction: column;
+      justify-content: center;
+      gap: 1px;
       height: var(--row);
+      box-sizing: border-box;
       padding: 0 12px;
       border-bottom: 1px solid var(--line);
       white-space: nowrap;
@@ -155,13 +193,12 @@ const LOAD_MORE_MARGIN = 600;
       z-index: 1;
       background: var(--panel);
     }
-    .dot {
-      color: var(--accent);
-      font-size: 10px;
-    }
-    .counts {
-      flex: none;
-      color: var(--muted);
+    .line {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      overflow: hidden;
     }
     .subject {
       flex: 1;
@@ -169,42 +206,72 @@ const LOAD_MORE_MARGIN = 600;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .chip {
-      flex: none;
-      padding: 1px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      background: var(--accent-soft);
-      color: var(--accent);
+    .subject.head {
+      font-weight: 650;
     }
-    .chip.remote {
-      background: var(--panel2);
+    .subject.clean {
       color: var(--muted);
     }
-    .chip.tag {
-      background: var(--warn-soft);
-      color: var(--warn);
-    }
-    .chip.head {
-      font-weight: 700;
-    }
     .author {
-      flex: none;
-      width: 140px;
+      flex: 0 1 auto;
+      min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       color: var(--muted);
+      font-style: italic;
+      font-size: 12px;
+    }
+    .chips {
+      display: flex;
+      gap: 4px;
+      flex: none;
+      margin-left: auto;
+    }
+    .chip {
+      flex: none;
+      padding: 0 6px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      font-size: 11px;
+      line-height: 17px;
+      background: var(--panel2);
+      color: var(--accent);
+    }
+    .chip[hidden] {
+      display: none;
+    }
+    .chip.local {
+      border-left: 3px solid var(--accent);
+    }
+    .chip.local.current {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: var(--on-accent);
+      font-weight: 700;
+    }
+    .chip.remote,
+    .chip.more {
+      color: var(--muted);
+    }
+    .chip.tag {
+      color: var(--warn);
+    }
+    .badge {
+      flex: none;
+      padding: 0 5px;
+      border-radius: 4px;
+      font-size: 11px;
+      background: var(--panel2);
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
     }
     .date {
       flex: none;
-      width: 90px;
+      margin-left: auto;
       color: var(--muted);
-    }
-    .sha {
-      flex: none;
-      font-family: var(--mono);
+      font-style: italic;
       font-size: 12px;
-      color: var(--muted);
+      font-variant-numeric: tabular-nums;
     }
     .note {
       padding: 16px;
@@ -233,10 +300,19 @@ export class HistoryList {
 
   protected readonly WORKING_DIR = WORKING_DIR;
   protected readonly isSelected = isSelected;
-  protected readonly relativeTime = relativeTime;
-  protected readonly absoluteDate = absoluteDate;
-  protected readonly now = Math.floor(Date.now() / 1000);
+  protected readonly rowDate = rowDate;
+  protected readonly fullDate = fullDate;
+  protected readonly config = inject(ConfigStore);
+  /** Read again with every new list, so "today" moves on past midnight. */
+  protected readonly now = computed(() => {
+    this.commits();
+    return Math.floor(Date.now() / 1000);
+  });
   protected readonly countsLabel = computed(() => workingDirLabel(this.counts()));
+  protected readonly clean = computed(() => {
+    const counts = this.counts();
+    return counts !== null && counts.unstaged + counts.staged === 0;
+  });
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /**
@@ -245,6 +321,9 @@ export class HistoryList {
    * it without a jump (spec §23.4).
    */
   private anchor: { sha: string; offset: number } | null = null;
+  private readonly chipWidths = new WeakMap<HTMLElement, number>();
+  /** The pill's width, measured once one shows. */
+  private pillWidth = PILL_WIDTH;
 
   constructor() {
     afterRenderEffect(() => {
@@ -254,11 +333,61 @@ export class HistoryList {
         this.recordAnchor();
       });
     });
+    afterRenderEffect(() => {
+      this.commits();
+      untracked(() => this.foldChips());
+    });
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(() => this.foldChips());
+      observer.observe(this.host);
+      inject(DestroyRef).onDestroy(() => observer.disconnect());
+    }
     // Keep the row the keys move from in view.
     afterRenderEffect(() => {
       const cursor = this.selection().cursor;
       this.host.querySelector(`[data-row="${cursor}"]`)?.scrollIntoView({ block: 'nearest' });
     });
+  }
+
+  /** A cut subject shows in full in its tooltip; a whole one leaves the row's SHA. */
+  protected titleIfCut(event: MouseEvent): void {
+    const subject = event.target as HTMLElement;
+    if (subject.scrollWidth > subject.clientWidth) subject.title = subject.textContent!.trim();
+    else subject.removeAttribute('title');
+  }
+
+  /**
+   * Hides the chips line 2 has no room for behind the `⑂ +N` pill (spec
+   * §14). Reads every width first, then writes, so the pane lays out once.
+   */
+  private foldChips(): void {
+    const plans = [...this.host.querySelectorAll<HTMLElement>('.chips')].map((box) => {
+      const line = box.parentElement!;
+      const chips = [...box.querySelectorAll<HTMLElement>('[data-ui~="ref-chip"]')];
+      const pill = box.querySelector<HTMLElement>('[data-ui~="chip-pill"]')!;
+      if (!pill.hidden && pill.offsetWidth) this.pillWidth = pill.offsetWidth;
+      const shown = shownChips({
+        line: line.clientWidth - 1,
+        author: line.querySelector<HTMLElement>('.author')!.scrollWidth,
+        chips: chips.map((chip) => this.chipWidth(chip)),
+        pill: this.pillWidth,
+        gap: CHIP_GAP,
+      });
+      return { chips, pill, shown };
+    });
+    for (const { chips, pill, shown } of plans) {
+      chips.forEach((chip, i) => (chip.hidden = i >= shown));
+      const folded = chips.slice(shown);
+      pill.hidden = folded.length === 0;
+      pill.textContent = `⑂ +${folded.length}`;
+      pill.title = folded.map((chip) => chip.textContent!.trim()).join(', ');
+    }
+  }
+
+  /** A chip's width, kept from when it last showed. */
+  private chipWidth(chip: HTMLElement): number {
+    if (!chip.hidden) this.chipWidths.set(chip, chip.offsetWidth);
+    return this.chipWidths.get(chip) ?? 0;
   }
 
   protected onClick(event: MouseEvent, row: Row): void {

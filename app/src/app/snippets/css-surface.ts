@@ -61,6 +61,9 @@ export const PARTS: readonly SurfaceName[] = [
   { name: 'branch-row', use: 'one branch tree row' },
   { name: 'history', use: 'the history pane' },
   { name: 'history-row', use: 'one history row' },
+  { name: 'file-count', use: "a history row's count of changed files" },
+  { name: 'ref-chip', use: 'a branch or tag chip on a history row' },
+  { name: 'chip-pill', use: "the +N pill holding a history row's folded chips" },
   { name: 'divider', use: 'a draggable divider' },
   { name: 'commit-details', use: 'the commit details pane' },
   { name: 'changes', use: 'the working-directory changes pane' },
@@ -86,7 +89,7 @@ export const PARTS: readonly SurfaceName[] = [
 /** States, boolean attributes on a part, matched with `[data-ui-<state>]`. */
 export const STATES: readonly SurfaceName[] = [
   { name: 'data-ui-selected', use: 'selected: history-row, branch-row, file-diff, palette-entry' },
-  { name: 'data-ui-current', use: 'the checked-out branch: branch-row' },
+  { name: 'data-ui-current', use: 'the checked-out branch: branch-row, ref-chip' },
   { name: 'data-ui-greyed', use: "can't run now: action, commit-button, menu-item, palette-entry" },
   { name: 'data-ui-conflicted', use: 'unresolved conflict: file-diff' },
   { name: 'data-ui-running', use: 'run in progress: action in the commit box' },
