@@ -14,9 +14,9 @@ use std::thread;
 use std::time::Duration;
 
 use citadelle_core::{
-    Action, ConfigChange, ConfigSet, ConfigStore, Layer, Place, RepoFile, Settings, Target, Theme,
-    TimeFormat, Trust, TrustHistory, TrustReview, hash_repo_file, load_trust_history,
-    update_trust_history,
+    Action, ConfigChange, ConfigSet, ConfigStore, GraphWidth, Layer, Place, RepoFile, Settings,
+    Target, Theme, TimeFormat, Trust, TrustHistory, TrustReview, hash_repo_file,
+    load_trust_history, update_trust_history,
 };
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
@@ -412,6 +412,18 @@ impl Config {
     /// Saves `time_format` to the user file (spec §27), as `save_theme` does.
     pub fn save_time_format(&self, format: TimeFormat) -> Result<(), String> {
         citadelle_core::save_time_format(&self.settings_path()?, format)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Saves `graph` to the user file (spec §27), as `save_theme` does.
+    pub fn save_graph(&self, enabled: bool) -> Result<(), String> {
+        citadelle_core::save_graph(&self.settings_path()?, enabled)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Saves `graph_width` to the user file (spec §27), as `save_theme` does.
+    pub fn save_graph_width(&self, width: GraphWidth) -> Result<(), String> {
+        citadelle_core::save_graph_width(&self.settings_path()?, width)
             .map_err(|error| error.to_string())
     }
 

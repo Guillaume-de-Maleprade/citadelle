@@ -32,8 +32,8 @@ pub use editor_fields::{
 pub use error::{ConfigError, ConfigErrorKind};
 pub use icons::{IconPack, icon_packs, list_icons};
 pub use model::{
-    Action, ActionEntry, ActionLayout, Confirm, Input, InputKind, Layer, LayerFile, Output, Place,
-    Settings, SettingsEntry, Theme, TimeFormat,
+    Action, ActionEntry, ActionLayout, Confirm, GraphWidth, Input, InputKind, Layer, LayerFile,
+    Output, Place, Settings, SettingsEntry, Theme, TimeFormat,
 };
 pub use parse::parse_layer;
 pub use resolve::{
@@ -41,7 +41,9 @@ pub use resolve::{
     resolve,
 };
 pub use review::{DiffLine, ReviewAction, TrustReview, line_diff};
-pub use save::{SaveError, save_ai_actions, save_theme, save_time_format};
+pub use save::{
+    SaveError, save_ai_actions, save_graph, save_graph_width, save_theme, save_time_format,
+};
 pub use schema::{FieldSchema, IconPackSchema, InputTypeSchema, PlaceSchema, Schema, schema};
 pub use set::ConfigSet;
 pub use shortcut::{KeyStroke, shortcut_matches};

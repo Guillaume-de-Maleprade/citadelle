@@ -43,6 +43,13 @@ export const MODE_VARIABLES: readonly SurfaceName[] = [
   { name: '--sel', use: 'picked diff lines' },
   { name: '--shadow', use: 'floating overlays' },
   { name: '--shadow-card', use: 'cards' },
+  ...Array.from({ length: 8 }, (_, lane) => ({
+    name: `--lane-${lane}`,
+    use:
+      lane === 0
+        ? "commit graph lane 0: HEAD's first-parent chain"
+        : `commit graph lane colour ${lane}, in the order lanes open`,
+  })),
 ];
 
 /** Parts, matched with `[data-ui~="<name>"]`. */
@@ -64,6 +71,8 @@ export const PARTS: readonly SurfaceName[] = [
   { name: 'file-count', use: "a history row's count of changed files" },
   { name: 'ref-chip', use: 'a branch or tag chip on a history row' },
   { name: 'chip-pill', use: "the +N pill holding a history row's folded chips" },
+  { name: 'history-scope', use: 'the history scope bar: Viewing chip, All branches toggle' },
+  { name: 'history-graph', use: "a history row's slice of the commit graph" },
   { name: 'divider', use: 'a draggable divider' },
   { name: 'commit-details', use: 'the commit details pane' },
   { name: 'changes', use: 'the working-directory changes pane' },

@@ -67,13 +67,55 @@ impl TimeFormat {
     }
 }
 
-/// The effective `[settings]`, defaults filled in (spec §5.2).
+/// How wide the history list's graph column is (spec §27): each row only as
+/// wide as its own lanes, or as wide as the widest loaded row.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub enum GraphWidth {
+    #[default]
+    #[serde(rename = "per-row")]
+    PerRow,
+    #[serde(rename = "fixed")]
+    Fixed,
+}
+
+impl GraphWidth {
+    pub const ALL: [GraphWidth; 2] = [GraphWidth::PerRow, GraphWidth::Fixed];
+
+    /// The value as `[settings] graph_width` writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GraphWidth::PerRow => "per-row",
+            GraphWidth::Fixed => "fixed",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|width| width.as_str() == name)
+    }
+}
+
+/// The effective `[settings]`, defaults filled in (spec §5.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub theme: Theme,
     pub ai_actions: bool,
     pub time_format: TimeFormat,
+    /// The commit graph in the history list (spec §14), on by default.
+    pub graph: bool,
+    pub graph_width: GraphWidth,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            theme: Theme::default(),
+            ai_actions: false,
+            time_format: TimeFormat::default(),
+            graph: true,
+            graph_width: GraphWidth::default(),
+        }
+    }
 }
 
 /// `[settings]` as one file writes it: only the keys it sets.
@@ -82,6 +124,8 @@ pub struct SettingsEntry {
     pub theme: Option<Theme>,
     pub ai_actions: Option<bool>,
     pub time_format: Option<TimeFormat>,
+    pub graph: Option<bool>,
+    pub graph_width: Option<GraphWidth>,
 }
 
 /// Where an action shows (spec §6.2).

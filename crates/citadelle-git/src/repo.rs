@@ -13,7 +13,7 @@ use crate::process::{git, output, run, run_with_input};
 use crate::status::{self, WorkingDirCounts};
 use crate::trash::Trash;
 use crate::zones::{self, ConflictedFile, HunkPick, WorkingDirChanges, ZoneFile};
-use crate::{GitError, HistoryScope};
+use crate::{GitError, HistoryOrder, HistoryScope};
 
 /// Where HEAD points, as the branch switcher shows it (spec §18.1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -70,16 +70,18 @@ impl Repo {
         })
     }
 
-    /// One page of the scope's history, in git's default order (spec §14).
+    /// One page of the scope's history in `order` (spec §14).
     pub fn history_page(
         &self,
         scope: &HistoryScope,
+        order: HistoryOrder,
         skip: usize,
         limit: usize,
     ) -> Result<Vec<Commit>, GitError> {
         let output = run(git(self.root.as_ref())
             .arg("log")
             .args(log::ARGS)
+            .args(order.args())
             .args([
                 log::FORMAT,
                 &format!("--skip={skip}"),

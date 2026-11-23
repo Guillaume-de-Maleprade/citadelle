@@ -15,11 +15,12 @@ mod window;
 use std::sync::{Arc, Mutex};
 
 use citadelle_core::{
-    Action, EditorFields, Layout, Place, RecentRepo, Selection, Theme, TimeFormat, Trust,
+    Action, EditorFields, GraphWidth, Layout, Place, RecentRepo, Selection, Theme, TimeFormat,
+    Trust,
 };
 use citadelle_git::{
-    Commit, CommitDetails, HeadState, HistoryScope, HunkPick, Operation, OperationStep, Repo,
-    WorkingDirChanges, WorkingDirCounts,
+    Commit, CommitDetails, HeadState, HistoryOrder, HistoryScope, HunkPick, Operation,
+    OperationStep, Repo, WorkingDirChanges, WorkingDirCounts,
 };
 use config::{Config, ConfigView, ReviewView};
 use runs::{InputValues, PlacedAction, RunRequest, RunStarted, Runs};
@@ -225,6 +226,22 @@ async fn set_time_format(format: String, config: State<'_, Config>) -> Result<()
     blocking(move || config.save_time_format(format)).await
 }
 
+/// Saves `[settings] graph` (spec §27); the watcher brings the change back.
+#[tauri::command]
+async fn set_graph(enabled: bool, config: State<'_, Config>) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.save_graph(enabled)).await
+}
+
+/// Saves `[settings] graph_width` (spec §27); the watcher brings the change back.
+#[tauri::command]
+async fn set_graph_width(width: String, config: State<'_, Config>) -> Result<(), String> {
+    let width =
+        GraphWidth::from_name(&width).ok_or_else(|| format!("Unknown graph width \"{width}\""))?;
+    let config = config.inner().clone();
+    blocking(move || config.save_graph_width(width)).await
+}
+
 /// The OS regional format the history dates follow (spec §14).
 #[tauri::command]
 fn date_locale() -> locale::DateLocale {
@@ -368,16 +385,17 @@ async fn open_licenses(
     blocking(move || files.open(&path, 1)).await
 }
 
-/// One page of the open repo's history in `scope`, from commit `skip` on.
+/// One page of the open repo's history in `scope` and `order`, from commit `skip` on.
 #[tauri::command]
 async fn history_page(
     scope: HistoryScope,
+    order: HistoryOrder,
     skip: usize,
     open: State<'_, OpenRepo>,
 ) -> Result<Vec<Commit>, String> {
     let repo = open.get()?;
     blocking(move || {
-        repo.history_page(&scope, skip, HISTORY_PAGE_SIZE)
+        repo.history_page(&scope, order, skip, HISTORY_PAGE_SIZE)
             .map_err(|error| error.to_string())
     })
     .await
@@ -902,6 +920,8 @@ pub fn run() {
             set_theme,
             set_ai_actions,
             set_time_format,
+            set_graph,
+            set_graph_width,
             date_locale,
             action_detail,
             open_config_file,

@@ -21,7 +21,13 @@ describe('ConfigStore', () => {
 
   it('starts with the theme from the user file', async () => {
     mock.config = configView({
-      settings: { theme: 'light', aiActions: false, timeFormat: 'system' },
+      settings: {
+        theme: 'light',
+        aiActions: false,
+        timeFormat: 'system',
+        graph: true,
+        graphWidth: 'per-row',
+      },
     });
 
     await store.start();
@@ -44,7 +50,15 @@ describe('ConfigStore', () => {
     expect(store.errors()).toEqual([BROKEN]);
 
     mock.emitConfig(
-      configView({ settings: { theme: 'light', aiActions: false, timeFormat: 'system' } }),
+      configView({
+        settings: {
+          theme: 'light',
+          aiActions: false,
+          timeFormat: 'system',
+          graph: true,
+          graphWidth: 'per-row',
+        },
+      }),
     );
     expect(store.errors()).toEqual([]);
     expect(store.theme()).toBe('light');
@@ -59,7 +73,15 @@ describe('ConfigStore', () => {
     // Nothing changes until the watcher reloads the saved file (spec §2).
     expect(store.theme()).toBe('dark');
     mock.emitConfig(
-      configView({ settings: { theme: 'light', aiActions: false, timeFormat: 'system' } }),
+      configView({
+        settings: {
+          theme: 'light',
+          aiActions: false,
+          timeFormat: 'system',
+          graph: true,
+          graphWidth: 'per-row',
+        },
+      }),
     );
     expect(store.theme()).toBe('light');
   });
@@ -81,7 +103,15 @@ describe('ConfigStore', () => {
     expect(store.theme()).toBe('dark');
     expect(store.aiActions()).toBe(false);
     mock.emitConfig(
-      configView({ settings: { theme: 'light', aiActions: true, timeFormat: 'system' } }),
+      configView({
+        settings: {
+          theme: 'light',
+          aiActions: true,
+          timeFormat: 'system',
+          graph: true,
+          graphWidth: 'per-row',
+        },
+      }),
     );
     expect(store.theme()).toBe('light');
     expect(store.aiActions()).toBe(true);
@@ -96,9 +126,38 @@ describe('ConfigStore', () => {
     await store.setTimeFormat('24h');
     expect(mock.calls).toContain('setTimeFormat 24h');
     mock.emitConfig(
-      configView({ settings: { theme: 'dark', aiActions: false, timeFormat: '24h' } }),
+      configView({
+        settings: {
+          theme: 'dark',
+          aiActions: false,
+          timeFormat: '24h',
+          graph: true,
+          graphWidth: 'per-row',
+        },
+      }),
     );
     expect(store.dateStyle()).toEqual({ locale: 'fr-FR', hour12: false });
+  });
+
+  it('shows the graph, per-row wide, until the config says otherwise', async () => {
+    expect([store.graph(), store.graphWidth()]).toEqual([true, 'per-row']);
+    await store.start();
+
+    await store.setGraph(false);
+    await store.setGraphWidth('fixed');
+    expect(mock.calls).toEqual(['loadConfig', 'setGraph false', 'setGraphWidth fixed']);
+    mock.emitConfig(
+      configView({
+        settings: {
+          theme: 'dark',
+          aiActions: false,
+          timeFormat: 'system',
+          graph: false,
+          graphWidth: 'fixed',
+        },
+      }),
+    );
+    expect([store.graph(), store.graphWidth()]).toEqual([false, 'fixed']);
   });
 
   it('keeps the AI setting when a write is refused and shows its error', async () => {

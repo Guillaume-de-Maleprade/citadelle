@@ -1,4 +1,4 @@
-import { Service, computed, inject, signal } from '@angular/core';
+import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
 
 import {
   Commands,
@@ -7,6 +7,7 @@ import {
   HEAD_SCOPE,
   HISTORY_PAGE_SIZE,
   HeadState,
+  HistoryOrder,
   HistoryScope,
   RecentRepo,
   Repo,
@@ -19,7 +20,9 @@ import {
   keepBySha,
   selectedShas,
 } from './history-list/history-selection';
+import { Layout, extendLayout } from './history-list/lane-layout';
 import { touchesHistory, touchesZones } from './refresh/repo-changes';
+import { ConfigStore } from './config-store';
 import { ViewSync } from './refresh/view-sync';
 import { CurrentSelection } from './current-selection';
 
@@ -35,6 +38,7 @@ export class RepoStore {
   private readonly currentSelection = inject(CurrentSelection);
   private readonly commands = inject(Commands);
   private readonly sync = inject(ViewSync);
+  private readonly config = inject(ConfigStore);
 
   /** False until the startup git check has answered; nothing opens before. */
   readonly gitChecked = signal(false);
@@ -45,10 +49,23 @@ export class RepoStore {
   readonly recent = signal<RecentRepo[]>([]);
   /** The open repo's current branch or detached commit; `null` until read. */
   readonly head = signal<HeadState | null>(null);
-  /** The one value the history list is built from: HEAD or one branch (spec §14). */
+  /** The one value the history list is built from: HEAD, one branch or all branches (spec §14). */
   readonly scope = signal<HistoryScope>(HEAD_SCOPE);
-  /** The loaded commits of the scope, in git's order (newest first). */
+  /** Topological with the graph on, so children stay above their parents. */
+  readonly order = computed<HistoryOrder>(() => (this.config.graph() ? 'topo' : 'default'));
+  /** The loaded commits of the scope, in `order` (newest first). */
   readonly commits = signal<Commit[]>([]);
+  /**
+   * The graph's rows, one per loaded commit, `null` with the graph off. Each
+   * page only lays out what it adds; lane 0 follows HEAD's first-parent
+   * chain, or the viewed branch's.
+   */
+  readonly graph = computed(() => {
+    if (this.order() !== 'topo') return null;
+    const main = this.scope().kind === 'branch' ? 'first' : 'head';
+    this.layout = extendLayout(this.layout, this.commits(), main);
+    return this.layout.rows;
+  });
   /** True once a page came back short: the scope has no more commits. */
   readonly historyComplete = signal(false);
   /** The counts on the working-directory row; `null` until read. */
@@ -80,8 +97,18 @@ export class RepoStore {
   /** Bumped on every refresh, so a page read before it is dropped. */
   private refreshes = 0;
   private scopeRequest = 0;
+  /** The graph laid out so far, which the next page continues. */
+  private layout: Layout | null = null;
 
   constructor() {
+    // A change of order reads the loaded history again in the new one.
+    let order = untracked(this.order);
+    effect(() => {
+      const next = this.order();
+      if (next === order) return;
+      order = next;
+      untracked(() => void this.refresh());
+    });
     // The history and the working-directory row follow the repo (spec §23.3).
     // A ref change also moves the branch switcher.
     this.sync.addView((changes) => {
@@ -243,7 +270,7 @@ export class RepoStore {
     const scope = this.scope();
     const commits: Commit[] = [];
     for (let i = 0; i < pages; i++) {
-      const page = await this.commands.historyPage(scope, commits.length);
+      const page = await this.commands.historyPage(scope, this.order(), commits.length);
       commits.push(...page);
       if (page.length < HISTORY_PAGE_SIZE) return { commits, complete: true };
     }
@@ -265,6 +292,13 @@ export class RepoStore {
     await this.changeScope({ kind: 'branch', name });
     if (request !== this.scopeRequest) return;
     await this.showCommit(sha, false);
+  }
+
+  /** The All branches scope, switched from the top of the history list. */
+  async viewAll(): Promise<void> {
+    ++this.scopeRequest;
+    this.currentSelection.set({ kind: 'nothing' }, 'history');
+    await this.changeScope({ kind: 'all' });
   }
 
   async returnToHead(): Promise<void> {
@@ -326,7 +360,11 @@ export class RepoStore {
     const generation = this.generation;
     const refresh = this.refreshes;
     try {
-      const page = await this.commands.historyPage(this.scope(), this.commits().length);
+      const page = await this.commands.historyPage(
+        this.scope(),
+        this.order(),
+        this.commits().length,
+      );
       if (generation !== this.generation || refresh !== this.refreshes) return;
       this.commits.update((commits) => [...commits, ...page]);
       if (page.length < HISTORY_PAGE_SIZE) this.historyComplete.set(true);

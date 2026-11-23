@@ -37,6 +37,8 @@ export interface Commit {
   authorName: string;
   /** Author date, seconds since the Unix epoch. */
   authorTime: number;
+  /** Parent SHAs, first parent first; none for a root commit. */
+  parents: string[];
   /** Current branch, other local branches, remote branches, tags; never HEAD itself. */
   refs: RefChip[];
   /** HEAD points to this commit, through a branch or detached. */
@@ -206,7 +208,13 @@ export interface Layout {
  * Which commits the history list shows (spec §14; Rust: `citadelle_git::HistoryScope`).
  * One value the history view is built from; new scopes are new variants.
  */
-export type HistoryScope = { kind: 'head' } | { kind: 'branch'; name: string };
+export type HistoryScope = { kind: 'head' } | { kind: 'branch'; name: string } | { kind: 'all' };
+
+/**
+ * The order of a history page (Rust: `citadelle_git::HistoryOrder`): git's
+ * default for the flat list, `--topo-order` for the graph.
+ */
+export type HistoryOrder = 'default' | 'topo';
 
 export interface TreeRef {
   kind: 'local' | 'remote' | 'tag';
@@ -249,7 +257,13 @@ export interface Settings {
   theme: Theme;
   aiActions: boolean;
   timeFormat: TimeFormat;
+  /** The commit graph in the history list. */
+  graph: boolean;
+  graphWidth: GraphWidth;
 }
+
+/** How wide the graph column is (Rust: `citadelle_core::GraphWidth`). */
+export type GraphWidth = 'per-row' | 'fixed';
 
 /** How history dates show the time of day (Rust: `citadelle_core::TimeFormat`). */
 export type TimeFormat = 'system' | '24h' | '12h';
@@ -631,8 +645,8 @@ export abstract class Commands {
   abstract headState(): Promise<HeadState>;
   /** Checks out a local branch with `git switch` (spec §18.1); rejects with git's message. */
   abstract switchBranch(branch: string): Promise<void>;
-  /** One page (`HISTORY_PAGE_SIZE` commits) of the open repo's history in `scope`, from commit `skip` on. */
-  abstract historyPage(scope: HistoryScope, skip: number): Promise<Commit[]>;
+  /** One page (`HISTORY_PAGE_SIZE` commits) of the open repo's history in `scope` and `order`, from commit `skip` on. */
+  abstract historyPage(scope: HistoryScope, order: HistoryOrder, skip: number): Promise<Commit[]>;
   /** How many files sit in each zone of the open repo. */
   abstract workingDirCounts(): Promise<WorkingDirCounts>;
   /** One commit of the open repo: its header and file diffs (spec §15). */
@@ -672,6 +686,10 @@ export abstract class Commands {
   abstract setAiActions(enabled: boolean): Promise<void>;
   /** Saves `[settings] time_format`; the change comes back through `onConfigChanged`. */
   abstract setTimeFormat(format: TimeFormat): Promise<void>;
+  /** Saves `[settings] graph`; the change comes back through `onConfigChanged`. */
+  abstract setGraph(enabled: boolean): Promise<void>;
+  /** Saves `[settings] graph_width`; the change comes back through `onConfigChanged`. */
+  abstract setGraphWidth(width: GraphWidth): Promise<void>;
   /** The OS regional format history dates follow. */
   abstract dateLocale(): Promise<DateLocale>;
   /** Read-only resolution of any effective action, even off or untrusted. Never a run path. */

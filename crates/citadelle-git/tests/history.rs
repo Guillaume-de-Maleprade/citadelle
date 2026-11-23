@@ -1,10 +1,10 @@
 mod support;
 
-use citadelle_git::{HistoryScope, RefChip, Repo};
+use citadelle_git::{HistoryOrder, HistoryScope, RefChip, Repo};
 use support::TestRepo;
 
 fn subjects(repo: &Repo, skip: usize, limit: usize) -> Vec<String> {
-    repo.history_page(&HistoryScope::Head, skip, limit)
+    repo.history_page(&HistoryScope::Head, HistoryOrder::Default, skip, limit)
         .unwrap()
         .into_iter()
         .map(|c| c.subject)
@@ -18,7 +18,9 @@ fn lists_head_history_newest_first_with_its_branch() {
     fixture.commit("second: with ünïcode, \"quotes\" and $dollar");
     let repo = Repo::open(fixture.path()).unwrap();
 
-    let page = repo.history_page(&HistoryScope::Head, 0, 500).unwrap();
+    let page = repo
+        .history_page(&HistoryScope::Head, HistoryOrder::Default, 0, 500)
+        .unwrap();
 
     assert_eq!(page.len(), 2);
     assert_eq!(
@@ -57,7 +59,7 @@ fn a_repo_without_commits_has_an_empty_history() {
     let repo = Repo::open(fixture.path()).unwrap();
 
     assert!(
-        repo.history_page(&HistoryScope::Head, 0, 500)
+        repo.history_page(&HistoryScope::Head, HistoryOrder::Default, 0, 500)
             .unwrap()
             .is_empty()
     );
@@ -93,7 +95,9 @@ fn counts_files_against_the_first_parent_with_renames_once() {
     fixture.git(&["merge", "-q", "--no-ff", "--no-edit", "side"]);
     let repo = Repo::open(fixture.path()).unwrap();
 
-    let page = repo.history_page(&HistoryScope::Head, 0, 500).unwrap();
+    let page = repo
+        .history_page(&HistoryScope::Head, HistoryOrder::Default, 0, 500)
+        .unwrap();
     let counts: Vec<(&str, u32)> = page
         .iter()
         .map(|commit| (commit.subject.as_str(), commit.files))
@@ -112,4 +116,96 @@ fn counts_files_against_the_first_parent_with_renames_once() {
     );
     assert!(page[0].head);
     assert!(page[1..].iter().all(|commit| !commit.head));
+}
+
+/// Two lines of history whose commit dates interleave: `main` A, M1, M2 and
+/// `side` S1, S2 forked from A, then merged into `main`.
+fn interleaved_history() -> TestRepo {
+    let fixture = TestRepo::new();
+    fixture.commit_at("A", 1_700_000_000);
+    fixture.git(&["branch", "side"]);
+    fixture.commit_at("M1", 1_700_000_020);
+    fixture.git(&["checkout", "-q", "side"]);
+    fixture.commit_at("S1", 1_700_000_030);
+    fixture.git(&["checkout", "-q", "main"]);
+    fixture.commit_at("M2", 1_700_000_040);
+    fixture.git(&["checkout", "-q", "side"]);
+    fixture.commit_at("S2", 1_700_000_050);
+    fixture.git(&["checkout", "-q", "main"]);
+    fixture.git(&["merge", "-q", "--no-ff", "--no-edit", "side"]);
+    fixture
+}
+
+fn subjects_in(repo: &Repo, scope: &HistoryScope, order: HistoryOrder) -> Vec<String> {
+    repo.history_page(scope, order, 0, 500)
+        .unwrap()
+        .into_iter()
+        .map(|c| c.subject)
+        .collect()
+}
+
+#[test]
+fn default_order_interleaves_lines_by_date_and_topo_order_keeps_them_apart() {
+    let fixture = interleaved_history();
+    let repo = Repo::open(fixture.path()).unwrap();
+
+    assert_eq!(
+        subjects_in(&repo, &HistoryScope::Head, HistoryOrder::Default),
+        ["Merge branch 'side'", "S2", "M2", "S1", "M1", "A"]
+    );
+    let topo = subjects_in(&repo, &HistoryScope::Head, HistoryOrder::Topo);
+    let at = |subject: &str| topo.iter().position(|s| s == subject).unwrap();
+    assert_eq!(topo.len(), 6);
+    assert_eq!(at("S2") + 1, at("S1"));
+    assert_eq!(at("M2") + 1, at("M1"));
+    assert_eq!(at("A"), 5);
+}
+
+#[test]
+fn gives_each_commit_its_parents() {
+    let fixture = interleaved_history();
+    let repo = Repo::open(fixture.path()).unwrap();
+    let rev = |name: &str| fixture.git(&["rev-parse", name]).trim().to_owned();
+
+    let page = repo
+        .history_page(&HistoryScope::Head, HistoryOrder::Topo, 0, 500)
+        .unwrap();
+
+    assert_eq!(page[0].parents, [rev("main^1"), rev("main^2")]);
+    assert!(page.last().unwrap().parents.is_empty());
+}
+
+#[test]
+fn the_all_branches_scope_shows_every_branch_remote_branch_and_tag() {
+    let fixture = TestRepo::new();
+    fixture.commit("base");
+    fixture.git(&["checkout", "-q", "-b", "feature/x"]);
+    fixture.commit("on feature");
+    fixture.git(&["checkout", "-q", "main"]);
+    let remote_only = {
+        fixture.git(&["checkout", "-q", "--detach"]);
+        fixture.commit("on the remote");
+        fixture.git(&["rev-parse", "HEAD"]).trim().to_owned()
+    };
+    fixture.git(&["update-ref", "refs/remotes/origin/main", &remote_only]);
+    fixture.git(&["checkout", "-q", "--detach", "main"]);
+    fixture.commit("tagged");
+    fixture.git(&["tag", "v1"]);
+    fixture.git(&["checkout", "-q", "--detach", "main"]);
+    fixture.commit("detached HEAD");
+    let repo = Repo::open(fixture.path()).unwrap();
+
+    let mut all = subjects_in(&repo, &HistoryScope::All, HistoryOrder::Topo);
+    all.sort();
+
+    assert_eq!(
+        all,
+        [
+            "base",
+            "detached HEAD",
+            "on feature",
+            "on the remote",
+            "tagged"
+        ]
+    );
 }

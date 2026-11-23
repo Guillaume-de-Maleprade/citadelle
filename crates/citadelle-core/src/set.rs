@@ -170,6 +170,12 @@ impl ConfigSet {
             if let Some(time_format) = entry.time_format {
                 settings.time_format = time_format;
             }
+            if let Some(graph) = entry.graph {
+                settings.graph = graph;
+            }
+            if let Some(graph_width) = entry.graph_width {
+                settings.graph_width = graph_width;
+            }
         }
         settings
     }

@@ -141,7 +141,13 @@ describe('commit details actions', () => {
     mock.emitConfig(
       configView({
         actions: [ACTION],
-        settings: { theme: 'dark', aiActions: true, timeFormat: 'system' },
+        settings: {
+          theme: 'dark',
+          aiActions: true,
+          timeFormat: 'system',
+          graph: true,
+          graphWidth: 'per-row',
+        },
       }),
     );
     await settle();

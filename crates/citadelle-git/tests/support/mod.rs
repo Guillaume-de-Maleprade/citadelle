@@ -36,6 +36,25 @@ impl TestRepo {
         self.git(&["commit", "-q", "--allow-empty", "-m", subject]);
     }
 
+    /// Adds an empty commit with this subject, authored and committed at
+    /// `time` (seconds since the Unix epoch); returns its SHA.
+    pub fn commit_at(&self, subject: &str, time: i64) -> String {
+        let date = format!("@{time} +0000");
+        let output = Command::new("git")
+            .args(["commit", "-q", "--allow-empty", "-m", subject])
+            .env("GIT_AUTHOR_DATE", &date)
+            .env("GIT_COMMITTER_DATE", &date)
+            .current_dir(self.path())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        self.git(&["rev-parse", "HEAD"]).trim().to_owned()
+    }
+
     /// Writes a file in the working tree, creating its folders.
     pub fn write(&self, path: &str, content: &str) {
         let path = self.path().join(path);

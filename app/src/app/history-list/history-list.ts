@@ -14,6 +14,15 @@ import { Commit, HistoryScope, RefChip, WorkingDirCounts } from '../commands/com
 import { ConfigStore } from '../config-store';
 import { shownChips } from './chip-fold';
 import {
+  RowGraph,
+  WORKING_PATH,
+  WORKING_VIEW_BOX,
+  graphWidth,
+  laneColor,
+  rowGraph,
+} from './graph-paths';
+import { GraphRow } from './lane-layout';
+import {
   HistorySelection,
   Row,
   WORKING_DIR,
@@ -50,20 +59,34 @@ const PILL_WIDTH = 40;
     'aria-label': 'History',
     'aria-multiselectable': 'true',
     '(keydown)': 'onKey($event)',
-    '(scroll)': 'onScroll()',
   },
   template: `
-    @if (scope(); as scope) {
-      @if (scope.kind === 'branch') {
-        <div class="viewing">
-          Viewing
-          <code>{{ scope.name.replace('refs/heads/', '').replace('refs/remotes/', '') }}</code>
-          <button type="button" aria-label="Return to HEAD history" (click)="clearScope.emit()">
-            ×
-          </button>
-        </div>
+    <div class="scope" data-ui="history-scope">
+      @switch (scope().kind) {
+        @case ('head') {
+          <span class="head-scope">HEAD</span>
+        }
+        @default {
+          <span class="viewing">
+            {{ viewingLabel() }}
+            @if (viewedBranch(); as branch) {
+              <code>{{ branch }}</code>
+            }
+            <button type="button" aria-label="Return to HEAD history" (click)="clearScope.emit()">
+              ×
+            </button>
+          </span>
+        }
       }
-    }
+      <button
+        type="button"
+        class="all"
+        [attr.aria-pressed]="scope().kind === 'all'"
+        (click)="scope().kind === 'all' ? clearScope.emit() : viewAll.emit()"
+      >
+        All branches
+      </button>
+    </div>
     <div
       class="row working"
       role="option"
@@ -73,17 +96,31 @@ const PILL_WIDTH = 40;
       [attr.data-row]="WORKING_DIR"
       [attr.aria-selected]="isSelected(selection(), WORKING_DIR)"
       [class.selected]="isSelected(selection(), WORKING_DIR)"
+      [class.graphed]="!!graphs()"
       (click)="onClick($event, WORKING_DIR)"
       (contextmenu)="onMenu($event, WORKING_DIR)"
     >
-      <div class="line">
-        <span class="subject" [class.clean]="clean()">{{ countsLabel() }}</span>
-      </div>
-      <div class="line">
-        <span class="author">Commit Changes</span>
+      @if (graphs()) {
+        <div class="graph" data-ui="history-graph" [style.width.px]="workingWidth()">
+          @if (headBelow()) {
+            <svg class="lanes" [attr.viewBox]="WORKING_VIEW_BOX" preserveAspectRatio="none">
+              <path class="dashed" [attr.d]="WORKING_PATH" />
+            </svg>
+          }
+          <span class="square"></span>
+        </div>
+      }
+      <div class="body">
+        <div class="line">
+          <span class="subject" [class.clean]="clean()">{{ countsLabel() }}</span>
+        </div>
+        <div class="line">
+          <span class="author">Commit Changes</span>
+        </div>
       </div>
     </div>
     @for (commit of commits(); track commit.sha; let row = $index) {
+      @let drawing = graphs()?.[row];
       <div
         class="row"
         role="option"
@@ -94,45 +131,76 @@ const PILL_WIDTH = 40;
         [attr.data-sha]="commit.sha"
         [attr.aria-selected]="isSelected(selection(), row)"
         [class.selected]="isSelected(selection(), row)"
+        [class.graphed]="!!drawing"
+        [style.--stripe]="drawing ? laneColor(drawing.color) : null"
         (click)="onClick($event, row)"
         (contextmenu)="onMenu($event, row)"
       >
-        <div class="line">
-          <span class="subject" [class.head]="commit.head" (mouseenter)="titleIfCut($event)">
-            {{ commit.subject }}
-          </span>
-          @if (commit.files) {
-            <span
-              class="badge"
-              data-ui="file-count"
-              [title]="commit.files === 1 ? '1 file changed' : commit.files + ' files changed'"
-            >
-              {{ commit.files }}
-            </span>
-          }
-        </div>
-        <div class="line">
-          <span class="author">{{ commit.authorName }}</span>
-          @if (commit.refs.length) {
-            <span class="chips">
-              @for (ref of commit.refs; track ref.kind + ref.name) {
-                <span
-                  class="chip {{ ref.kind }}"
-                  data-ui="ref-chip"
-                  [class.current]="ref.kind === 'local' && ref.head"
-                  [attr.data-ui-current]="ref.kind === 'local' && ref.head ? '' : null"
-                  (contextmenu)="onRefMenu($event, row, ref)"
-                >
-                  {{ ref.name }}
-                </span>
+        @if (drawing) {
+          <div class="graph" data-ui="history-graph" [style.width.px]="drawing.width">
+            <svg class="lanes" [attr.viewBox]="drawing.viewBox" preserveAspectRatio="none">
+              @for (stroke of drawing.strokes; track $index) {
+                <path
+                  [attr.d]="stroke.d"
+                  [class.dashed]="stroke.dashed"
+                  [style.stroke]="laneColor(stroke.color)"
+                />
               }
-              <span class="chip more" data-ui="chip-pill" hidden></span>
+            </svg>
+            @if (drawing.fades.length) {
+              <svg class="fades" [attr.viewBox]="drawing.viewBox" preserveAspectRatio="none">
+                @for (stroke of drawing.fades; track $index) {
+                  <path [attr.d]="stroke.d" [style.stroke]="laneColor(stroke.color)" />
+                }
+              </svg>
+            }
+            @if (drawing.dot; as dot) {
+              <span
+                class="dot"
+                [class.merge]="dot.merge"
+                [style.left.px]="dot.x"
+                [style.color]="laneColor(dot.color)"
+              ></span>
+            }
+          </div>
+        }
+        <div class="body">
+          <div class="line">
+            <span class="subject" [class.head]="commit.head" (mouseenter)="titleIfCut($event)">
+              {{ commit.subject }}
             </span>
-          } @else {
-            <span class="date" [title]="fullDate(commit.authorTime, config.dateStyle())">
-              {{ rowDate(commit.authorTime, now(), config.dateStyle()) }}
-            </span>
-          }
+            @if (commit.files) {
+              <span
+                class="badge"
+                data-ui="file-count"
+                [title]="commit.files === 1 ? '1 file changed' : commit.files + ' files changed'"
+              >
+                {{ commit.files }}
+              </span>
+            }
+          </div>
+          <div class="line">
+            <span class="author">{{ commit.authorName }}</span>
+            @if (commit.refs.length) {
+              <span class="chips">
+                @for (ref of commit.refs; track ref.kind + ref.name) {
+                  <span
+                    class="chip {{ ref.kind }}"
+                    data-ui="ref-chip"
+                    [class.current]="ref.kind === 'local' && ref.head"
+                    [attr.data-ui-current]="ref.kind === 'local' && ref.head ? '' : null"
+                    (contextmenu)="onRefMenu($event, row, ref)"
+                  >
+                    {{ ref.name }}
+                  </span>
+                }
+                <span class="chip more" data-ui="chip-pill" hidden></span>
+              </span>
+            } @else {
+              @let date = dates()[row];
+              <span class="date" [title]="date.full">{{ date.short }}</span>
+            }
+          </div>
         </div>
       </div>
     } @empty {
@@ -144,145 +212,16 @@ const PILL_WIDTH = 40;
       <div class="note">Loading…</div>
     }
   `,
-  styles: `
-    .viewing {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 12px;
-      color: var(--accent);
-      background: var(--accent-soft);
-    }
-    .viewing button {
-      margin-left: auto;
-      border: 0;
-      background: transparent;
-      color: inherit;
-      cursor: pointer;
-    }
-    :host {
-      display: block;
-      overflow: auto;
-      outline: none;
-      user-select: none;
-    }
-    .row {
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 1px;
-      height: var(--row);
-      box-sizing: border-box;
-      padding: 0 12px;
-      border-bottom: 1px solid var(--line);
-      white-space: nowrap;
-      cursor: default;
-    }
-    .row:hover {
-      background: var(--panel2);
-    }
-    .row.selected {
-      background: var(--accent-soft);
-    }
-    :host:focus-visible .row.selected {
-      box-shadow: inset 2px 0 0 var(--accent);
-    }
-    .working {
-      position: sticky;
-      top: 0;
-      z-index: 1;
-      background: var(--panel);
-    }
-    .line {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      min-width: 0;
-      overflow: hidden;
-    }
-    .subject {
-      flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .subject.head {
-      font-weight: 650;
-    }
-    .subject.clean {
-      color: var(--muted);
-    }
-    .author {
-      flex: 0 1 auto;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      color: var(--muted);
-      font-style: italic;
-      font-size: 12px;
-    }
-    .chips {
-      display: flex;
-      gap: 4px;
-      flex: none;
-      margin-left: auto;
-    }
-    .chip {
-      flex: none;
-      padding: 0 6px;
-      border: 1px solid var(--line);
-      border-radius: 4px;
-      font-size: 11px;
-      line-height: 17px;
-      background: var(--panel2);
-      color: var(--accent);
-    }
-    .chip[hidden] {
-      display: none;
-    }
-    .chip.local {
-      border-left: 3px solid var(--accent);
-    }
-    .chip.local.current {
-      border-color: var(--accent);
-      background: var(--accent);
-      color: var(--on-accent);
-      font-weight: 700;
-    }
-    .chip.remote,
-    .chip.more {
-      color: var(--muted);
-    }
-    .chip.tag {
-      color: var(--warn);
-    }
-    .badge {
-      flex: none;
-      padding: 0 5px;
-      border-radius: 4px;
-      font-size: 11px;
-      background: var(--panel2);
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-    }
-    .date {
-      flex: none;
-      margin-left: auto;
-      color: var(--muted);
-      font-style: italic;
-      font-size: 12px;
-      font-variant-numeric: tabular-nums;
-    }
-    .note {
-      padding: 16px;
-      color: var(--muted);
-    }
-  `,
+  styleUrl: './history-list.css',
 })
 export class HistoryList {
   readonly scope = input<HistoryScope>({ kind: 'head' });
   readonly clearScope = output<void>();
+  /** The All branches toggle at the top of the list. */
+  readonly viewAll = output<void>();
   readonly commits = input.required<Commit[]>();
+  /** The graph's rows, one per commit; `null` with the graph off. */
+  readonly graph = input<readonly GraphRow[] | null>(null);
   readonly counts = input.required<WorkingDirCounts | null>();
   readonly selection = input.required<HistorySelection>();
   /** True once every commit of the scope is loaded. */
@@ -299,20 +238,73 @@ export class HistoryList {
   readonly refMenu = output<{ event: MouseEvent; row: Row; ref: RefChip }>();
 
   protected readonly WORKING_DIR = WORKING_DIR;
+  protected readonly WORKING_VIEW_BOX = WORKING_VIEW_BOX;
+  protected readonly WORKING_PATH = WORKING_PATH;
+  protected readonly laneColor = laneColor;
   protected readonly isSelected = isSelected;
-  protected readonly rowDate = rowDate;
-  protected readonly fullDate = fullDate;
   protected readonly config = inject(ConfigStore);
-  /** Read again with every new list, so "today" moves on past midnight. */
-  protected readonly now = computed(() => {
-    this.commits();
-    return Math.floor(Date.now() / 1000);
+  /**
+   * Each row's date and its tooltip, formatted once per list rather than on
+   * every check of the view; "today" is read again with every new list, so
+   * it moves on past midnight.
+   */
+  protected readonly dates = computed(() => {
+    const style = this.config.dateStyle();
+    const now = Math.floor(Date.now() / 1000);
+    return this.commits().map((commit) => ({
+      short: rowDate(commit.authorTime, now, style),
+      full: fullDate(commit.authorTime, style),
+    }));
   });
   protected readonly countsLabel = computed(() => workingDirLabel(this.counts()));
   protected readonly clean = computed(() => {
     const counts = this.counts();
     return counts !== null && counts.unstaged + counts.staged === 0;
   });
+
+  protected readonly viewingLabel = computed(() =>
+    this.scope().kind === 'all' ? 'Viewing all branches' : 'Viewing',
+  );
+  protected readonly viewedBranch = computed(() => {
+    const scope = this.scope();
+    return scope.kind === 'branch'
+      ? scope.name.replace('refs/heads/', '').replace('refs/remotes/', '')
+      : null;
+  });
+
+  /** The drawings kept per row while the column width stays, so a new page only draws its own rows. */
+  private drawn = new WeakMap<GraphRow, RowGraph>();
+  /** The lanes of the fixed-width column the drawings were made for; 0 for per-row widths. */
+  private drawnColumns = 0;
+  /** Each row's drawing, `null` with the graph off (spec §14). */
+  protected readonly graphs = computed(() => {
+    const rows = this.graph();
+    if (!rows) return null;
+    const columns =
+      this.config.graphWidth() === 'fixed'
+        ? rows.reduce((most, row) => Math.max(most, row.width), 1)
+        : 0;
+    if (columns !== this.drawnColumns) this.drawn = new WeakMap();
+    this.drawnColumns = columns;
+    return rows.map((row) => {
+      let drawing = this.drawn.get(row);
+      if (!drawing) {
+        drawing = rowGraph(row, columns || row.width);
+        this.drawn.set(row, drawing);
+      }
+      return drawing;
+    });
+  });
+  /** The working-directory row's column: lane 0 alone, or as wide as the others when fixed. */
+  protected readonly workingWidth = computed(() =>
+    this.config.graphWidth() === 'fixed'
+      ? (this.graphs()?.[0]?.width ?? graphWidth(1))
+      : graphWidth(1),
+  );
+  /** HEAD is in the list, on lane 0: a dashed line leads down to it. */
+  protected readonly headBelow = computed(
+    () => this.scope().kind !== 'branch' && this.commits().some((commit) => commit.head),
+  );
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /**
@@ -326,6 +318,10 @@ export class HistoryList {
   private pillWidth = PILL_WIDTH;
 
   constructor() {
+    // Listened to outside the template, so scrolling checks no view.
+    const onScroll = () => this.onScroll();
+    this.host.addEventListener('scroll', onScroll, { passive: true });
+    inject(DestroyRef).onDestroy(() => this.host.removeEventListener('scroll', onScroll));
     afterRenderEffect(() => {
       this.commits();
       untracked(() => {
@@ -409,7 +405,7 @@ export class HistoryList {
   }
 
   protected onKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && this.scope().kind === 'branch') {
+    if (event.key === 'Escape' && this.scope().kind !== 'head') {
       event.preventDefault();
       this.clearScope.emit();
       return;
@@ -467,7 +463,7 @@ export class HistoryList {
     this.anchor = { sha: row.dataset['sha']!, offset: row.offsetTop - this.host.scrollTop };
   }
 
-  protected onScroll(): void {
+  private onScroll(): void {
     this.recordAnchor();
     const { scrollTop, clientHeight, scrollHeight } = this.host;
     if (!this.complete() && scrollTop + clientHeight >= scrollHeight - LOAD_MORE_MARGIN) {

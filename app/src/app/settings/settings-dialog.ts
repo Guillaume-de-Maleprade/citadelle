@@ -1,5 +1,5 @@
 import { Component, ElementRef, afterRenderEffect, inject, signal } from '@angular/core';
-import { TimeFormat } from '../commands/commands';
+import { GraphWidth, TimeFormat } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { SnippetReference } from '../snippets/snippet-reference';
 import { SettingsDialogStore } from './settings-dialog-store';
@@ -100,6 +100,32 @@ import { SettingsDialogStore } from './settings-dialog-store';
                     type="button"
                     [attr.aria-pressed]="store.config.timeFormat() === choice.format"
                     (click)="store.config.setTimeFormat(choice.format)"
+                  >
+                    {{ choice.label }}
+                  </button>
+                }
+              </div>
+            </div>
+            <div>
+              <div class="switch-line">
+                <h3 id="graph-label">Commit graph</h3>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-labelledby="graph-label"
+                  [attr.aria-checked]="store.config.graph()"
+                  (click)="store.config.setGraph(!store.config.graph())"
+                >
+                  {{ store.config.graph() ? 'On' : 'Off' }}
+                </button>
+              </div>
+              <div class="theme-choices" role="group" aria-label="Graph width">
+                @for (choice of GRAPH_WIDTHS; track choice.width) {
+                  <button
+                    type="button"
+                    [disabled]="!store.config.graph()"
+                    [attr.aria-pressed]="store.config.graphWidth() === choice.width"
+                    (click)="store.config.setGraphWidth(choice.width)"
                   >
                     {{ choice.label }}
                   </button>
@@ -312,6 +338,10 @@ export class SettingsDialog {
     { format: 'system', label: 'System' },
     { format: '24h', label: '24-hour' },
     { format: '12h', label: '12-hour' },
+  ];
+  protected readonly GRAPH_WIDTHS: readonly { width: GraphWidth; label: string }[] = [
+    { width: 'per-row', label: 'Per row' },
+    { width: 'fixed', label: 'Fixed' },
   ];
   /** How Check enabled snippets labels each kind of diagnostic. */
   protected readonly diagnosticKinds = {

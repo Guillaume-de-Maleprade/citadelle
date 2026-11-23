@@ -1,6 +1,13 @@
 import { Service, computed, inject, signal } from '@angular/core';
 
-import { Commands, ConfigFileError, ConfigView, DateLocale, TimeFormat } from './commands/commands';
+import {
+  Commands,
+  ConfigFileError,
+  ConfigView,
+  DateLocale,
+  GraphWidth,
+  TimeFormat,
+} from './commands/commands';
 import { DateStyle, dateStyle } from './history-list/row-date';
 import { Theme, ThemeStore } from './theme';
 
@@ -23,6 +30,9 @@ export class ConfigStore {
   readonly unreviewedChanges = computed(() => this.view()?.unreviewedChanges ?? {});
   readonly aiActions = computed(() => this.view()?.settings.aiActions ?? false);
   readonly timeFormat = computed<TimeFormat>(() => this.view()?.settings.timeFormat ?? 'system');
+  /** The commit graph in the history list; on until the config says otherwise. */
+  readonly graph = computed(() => this.view()?.settings.graph ?? true);
+  readonly graphWidth = computed<GraphWidth>(() => this.view()?.settings.graphWidth ?? 'per-row');
   /** The OS regional format, read once at start. */
   private readonly osDateLocale = signal<DateLocale>({ locale: null, hour12: null });
   /** How history dates read: `time_format` over the OS regional format. */
@@ -80,6 +90,24 @@ export class ConfigStore {
   async setTimeFormat(format: TimeFormat): Promise<void> {
     try {
       await this.commands.setTimeFormat(format);
+      this.saveError.set(null);
+    } catch (message) {
+      this.saveError.set(String(message));
+    }
+  }
+
+  async setGraph(enabled: boolean): Promise<void> {
+    await this.save(() => this.commands.setGraph(enabled));
+  }
+
+  async setGraphWidth(width: GraphWidth): Promise<void> {
+    await this.save(() => this.commands.setGraphWidth(width));
+  }
+
+  /** Runs one settings save; a failure shows until the next save or dismissal. */
+  private async save(write: () => Promise<void>): Promise<void> {
+    try {
+      await write();
       this.saveError.set(null);
     } catch (message) {
       this.saveError.set(String(message));

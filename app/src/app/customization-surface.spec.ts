@@ -26,7 +26,16 @@ const ROOT = 'C:/code/app';
 const REPO = { root: ROOT, gitDir: `${ROOT}/.git`, commonDir: `${ROOT}/.git` };
 
 function commit(sha: string, subject: string): Commit {
-  return { sha, subject, authorName: 'A', authorTime: 0, refs: [], head: false, files: 0 };
+  return {
+    sha,
+    subject,
+    authorName: 'A',
+    authorTime: 0,
+    parents: [],
+    refs: [],
+    head: false,
+    files: 0,
+  };
 }
 
 function file(path: string): FileDiff {

@@ -215,6 +215,7 @@ describe('CommitBoxStore', () => {
           subject: 's',
           authorName: 'a',
           authorTime: 0,
+          parents: [],
           refs: [],
           head: false,
           files: 0,

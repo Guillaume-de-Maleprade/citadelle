@@ -26,7 +26,7 @@ pub use operation::{
     Markers, Operation, OperationKind, OperationRun, OperationStep, Step, StoppedAt,
 };
 pub use repo::{HeadState, Repo};
-pub use scope::HistoryScope;
+pub use scope::{HistoryOrder, HistoryScope};
 pub use status::WorkingDirCounts;
 pub use trash::{Trash, recycle};
 pub use version::{GitVersion, check_git};

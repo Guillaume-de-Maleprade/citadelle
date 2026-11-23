@@ -39,6 +39,8 @@ import {
   Theme,
   TimeFormat,
   DateLocale,
+  GraphWidth,
+  HistoryOrder,
   TrustReviewView,
   WorkingDirChanges,
   WorkingDirCounts,
@@ -90,7 +92,13 @@ export function editorViewWith(changes: Partial<EditorView> = {}): EditorView {
 /** A config view with defaults and no actions or errors. */
 export function configView(changes: Partial<ConfigView> = {}): ConfigView {
   return {
-    settings: { theme: 'dark', aiActions: false, timeFormat: 'system' },
+    settings: {
+      theme: 'dark',
+      aiActions: false,
+      timeFormat: 'system',
+      graph: true,
+      graphWidth: 'per-row',
+    },
     actions: [],
     errors: [],
     warnings: [],
@@ -261,6 +269,16 @@ export class MockCommands implements Commands {
 
   async setTimeFormat(format: TimeFormat): Promise<void> {
     this.calls.push(`setTimeFormat ${format}`);
+    if (this.saveError) throw this.saveError;
+  }
+
+  async setGraph(enabled: boolean): Promise<void> {
+    this.calls.push(`setGraph ${enabled}`);
+    if (this.saveError) throw this.saveError;
+  }
+
+  async setGraphWidth(width: GraphWidth): Promise<void> {
+    this.calls.push(`setGraphWidth ${width}`);
     if (this.saveError) throw this.saveError;
   }
 
@@ -645,8 +663,12 @@ export class MockCommands implements Commands {
     this.head = { kind: 'branch', name: branch };
   }
 
-  async historyPage(scope: HistoryScope, skip: number): Promise<Commit[]> {
+  /** The order the last `historyPage` asked for. */
+  historyOrder: HistoryOrder | null = null;
+
+  async historyPage(scope: HistoryScope, order: HistoryOrder, skip: number): Promise<Commit[]> {
     this.calls.push(`historyPage ${scope.kind} ${skip}`);
+    this.historyOrder = order;
     if (this.historyError) throw this.historyError;
     return this.history.slice(skip, skip + HISTORY_PAGE_SIZE);
   }

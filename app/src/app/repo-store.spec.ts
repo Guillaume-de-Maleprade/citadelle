@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 
 import { Commit, CommitDetails } from './commands/commands';
-import { MockCommands, provideMockCommands } from './commands/mock-commands';
+import { MockCommands, configView, provideMockCommands } from './commands/mock-commands';
+import { ConfigStore } from './config-store';
 import { WORKING_DIR, click, toggle } from './history-list/history-selection';
 import { RepoStore } from './repo-store';
 import { CurrentSelection } from './current-selection';
@@ -18,6 +19,7 @@ function commit(n: number): Commit {
     subject: `commit ${n}`,
     authorName: 'Ada',
     authorTime: n,
+    parents: [],
     refs: [],
     head: false,
     files: 0,
@@ -283,6 +285,43 @@ describe('RepoStore', () => {
 
       expect(mock.calls).toEqual(['historyPage head 500']);
       expect(store.commits()).toHaveLength(1000);
+    });
+
+    it('pages in topological order with the graph on, and lays the graph out', () => {
+      expect(mock.historyOrder).toBe('topo');
+      expect(store.graph()).toHaveLength(500);
+    });
+
+    it('reads the history again in git’s default order, with no graph, once the graph is off', async () => {
+      const config = TestBed.inject(ConfigStore);
+      await config.start();
+      mock.emitConfig(
+        configView({
+          settings: {
+            theme: 'dark',
+            aiActions: false,
+            timeFormat: 'system',
+            graph: false,
+            graphWidth: 'per-row',
+          },
+        }),
+      );
+      TestBed.tick();
+      await vi.waitFor(() => expect(mock.historyOrder).toBe('default'));
+
+      expect(mock.calls.filter((call) => call.startsWith('historyPage'))).toEqual([
+        'historyPage head 0',
+      ]);
+      expect(store.graph()).toBeNull();
+    });
+
+    it('views all branches, then returns to HEAD', async () => {
+      await store.viewAll();
+      expect(store.scope()).toEqual({ kind: 'all' });
+      expect(mock.calls).toContain('historyPage all 0');
+
+      await store.returnToHead();
+      expect(store.scope()).toEqual({ kind: 'head' });
     });
 
     it('fills the selected shas oldest first', () => {

@@ -7,7 +7,7 @@ use serde::Serialize;
 /// changed file: a status field starting with `:` (after a newline for the
 /// first), then its path, or old and new paths for a rename or copy, each
 /// ended by NUL.
-pub(crate) const FORMAT: &str = "--format=%H%x00%an%x00%at%x00%s%x00%D";
+pub(crate) const FORMAT: &str = "--format=%H%x00%P%x00%an%x00%at%x00%s%x00%D";
 
 /// The `git log` options of one history page besides the format, the page
 /// bounds and the scope. The file count is against the first parent, a root
@@ -34,6 +34,9 @@ pub struct Commit {
     pub author_name: String,
     /// Author date, seconds since the Unix epoch.
     pub author_time: i64,
+    /// Parent SHAs, first parent first; none for a root commit. The history
+    /// list draws its graph from them (spec §14).
+    pub parents: Vec<String>,
     /// Current branch first, then other local branches, remote branches and
     /// tags; never `HEAD` itself nor a remote's `HEAD`.
     pub refs: Vec<RefChip>,
@@ -79,9 +82,13 @@ pub(crate) fn parse_log(output: &[u8]) -> Vec<Commit> {
     let mut fields = text.split('\0').peekable();
     let mut commits: Vec<Commit> = Vec::new();
     while let Some(sha) = fields.next() {
-        let (Some(author_name), Some(author_time), Some(subject), Some(refs)) =
-            (fields.next(), fields.next(), fields.next(), fields.next())
-        else {
+        let (Some(parents), Some(author_name), Some(author_time), Some(subject), Some(refs)) = (
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+        ) else {
             break;
         };
         let mut files = 0;
@@ -100,6 +107,7 @@ pub(crate) fn parse_log(output: &[u8]) -> Vec<Commit> {
             sha: sha.to_owned(),
             author_name: author_name.to_owned(),
             author_time: author_time.parse().unwrap_or(0),
+            parents: parents.split_whitespace().map(str::to_owned).collect(),
             subject: subject.to_owned(),
             refs: parse_refs(refs),
             head: points_at_head(refs),
@@ -164,6 +172,7 @@ mod tests {
     fn parses_one_commit_without_refs() {
         let output = log_output(&[
             "0123456789abcdef0123456789abcdef01234567",
+            "",
             "Ada Lovelace",
             "1700000000",
             "Add the engine",
@@ -176,6 +185,7 @@ mod tests {
                 subject: "Add the engine".into(),
                 author_name: "Ada Lovelace".into(),
                 author_time: 1_700_000_000,
+                parents: vec![],
                 refs: vec![],
                 head: false,
                 files: 0,
@@ -187,6 +197,7 @@ mod tests {
     fn turns_full_decorations_into_ref_chips() {
         let output = log_output(&[
             "a",
+            "",
             "A",
             "1",
             "s",
@@ -216,7 +227,7 @@ mod tests {
 
     #[test]
     fn detached_head_marks_no_branch() {
-        let output = log_output(&["a", "A", "1", "s", "HEAD, refs/heads/main"]);
+        let output = log_output(&["a", "", "A", "1", "s", "HEAD, refs/heads/main"]);
         assert_eq!(
             parse_log(&output)[0].refs,
             vec![RefChip::Local {
@@ -230,11 +241,13 @@ mod tests {
     fn parses_several_commits() {
         let output = log_output(&[
             "a",
+            "",
             "A",
             "1",
             "first",
             "",
             "b",
+            "a",
             "B",
             "2",
             "second",
@@ -276,9 +289,9 @@ mod tests {
 
     #[test]
     fn marks_the_commit_head_points_to_attached_or_detached() {
-        let attached = log_output(&["a", "A", "1", "s", "HEAD -> refs/heads/main"]);
-        let detached = log_output(&["a", "A", "1", "s", "HEAD, refs/heads/main"]);
-        let elsewhere = log_output(&["a", "A", "1", "s", "refs/remotes/origin/HEAD"]);
+        let attached = log_output(&["a", "", "A", "1", "s", "HEAD -> refs/heads/main"]);
+        let detached = log_output(&["a", "", "A", "1", "s", "HEAD, refs/heads/main"]);
+        let elsewhere = log_output(&["a", "", "A", "1", "s", "refs/remotes/origin/HEAD"]);
         assert!(parse_log(&attached)[0].head);
         assert!(parse_log(&detached)[0].head);
         assert!(!parse_log(&elsewhere)[0].head);
@@ -287,16 +300,17 @@ mod tests {
     /// `git log -z --raw` output as git 2.49 prints it: each commit's fields
     /// end with NUL, then its raw entries follow, the first after a newline,
     /// each a NUL-ended status field and one path (two for a rename or copy).
-    const RAW_LOG: &[u8] = b"m\x00A\x001\x00Merge branch 'side'\x00HEAD -> refs/heads/main\x00\
+    const RAW_LOG: &[u8] =
+        b"m\x00o e\x00A\x001\x00Merge branch 'side'\x00HEAD -> refs/heads/main\x00\
 \n:000000 100644 0000000 587be6b A\x00x\x00\
 :000000 100644 0000000 975fbec A\x00y\x00\
-e\x00A\x001\x00empty\x00\x00\
-r\x00A\x001\x00rename\x00\x00\
+e\x00\x00A\x001\x00empty\x00\x00\
+r\x00\x00A\x001\x00rename\x00\x00\
 \n:100644 100644 7898192 7898192 R100\x00a\x00b\x00\
-c\x00A\x001\x00copy and edit\x00\x00\
+c\x00\x00A\x001\x00copy and edit\x00\x00\
 \n:100644 100644 7898192 1234567 C75\x00b\x00c\x00\
 :100644 100644 7898192 1234567 M\x00:odd path\x00\
-o\x00A\x001\x00one\x00\x00\
+o\x00\x00A\x001\x00one\x00\x00\
 \n:000000 100644 0000000 7898192 A\x00a\x00";
 
     #[test]
@@ -317,5 +331,17 @@ o\x00A\x001\x00one\x00\x00\
             ]
         );
         assert!(commits[0].head);
+    }
+
+    #[test]
+    fn reads_the_parents_in_order_none_for_a_root_commit() {
+        let parents: Vec<Vec<String>> = parse_log(RAW_LOG)
+            .into_iter()
+            .map(|commit| commit.parents)
+            .collect();
+        assert_eq!(parents[0], ["o", "e"]);
+        assert!(parents[1..].iter().all(Vec::is_empty));
+        let one = log_output(&["b", "a", "B", "2", "s", ""]);
+        assert_eq!(parse_log(&one)[0].parents, ["a"]);
     }
 }

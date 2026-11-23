@@ -1,7 +1,8 @@
 //! The three layers through `ConfigSet` (spec §5.3, §5.5).
 
 use citadelle_core::{
-    Action, ConfigErrorKind, ConfigSet, Layer, Place, Settings, Theme, TimeFormat, Trust,
+    Action, ConfigErrorKind, ConfigSet, GraphWidth, Layer, Place, Settings, Theme, TimeFormat,
+    Trust,
 };
 
 const USER: &str = "C:/Users/me/AppData/Roaming/Citadelle/config.toml";
@@ -55,6 +56,8 @@ fn missing_files_leave_the_built_ins_and_default_settings() {
             theme: Theme::Dark,
             ai_actions: false,
             time_format: TimeFormat::System,
+            graph: true,
+            graph_width: GraphWidth::PerRow,
         }
     );
 }
@@ -64,7 +67,10 @@ fn reads_settings_from_the_user_file() {
     let mut set = ConfigSet::with_builtins(builtins());
     set.load_user(
         USER,
-        Some("[settings]\ntheme = \"light\"\nai_actions = true\ntime_format = \"12h\"\n"),
+        Some(
+            "[settings]\ntheme = \"light\"\nai_actions = true\ntime_format = \"12h\"\n\
+             graph = false\ngraph_width = \"fixed\"\n",
+        ),
     )
     .unwrap();
 
@@ -74,6 +80,8 @@ fn reads_settings_from_the_user_file() {
             theme: Theme::Light,
             ai_actions: true,
             time_format: TimeFormat::H12,
+            graph: false,
+            graph_width: GraphWidth::Fixed,
         }
     );
 }
@@ -90,6 +98,42 @@ fn refuses_an_unknown_time_format() {
             .to_string()
             .contains("expected \"system\", \"24h\" or \"12h\""),
         "{error}"
+    );
+}
+
+#[test]
+fn refuses_an_unknown_graph_width_or_a_graph_that_is_not_a_switch() {
+    let mut set = ConfigSet::with_builtins(builtins());
+    let width = set
+        .load_user(
+            USER,
+            Some(
+                "[settings]
+graph_width = \"wide\"
+",
+            ),
+        )
+        .unwrap_err();
+    let graph = set
+        .load_user(
+            USER,
+            Some(
+                "[settings]
+graph = \"yes\"
+",
+            ),
+        )
+        .unwrap_err();
+
+    assert!(
+        width
+            .to_string()
+            .contains("graph_width: unknown \"wide\", expected \"per-row\" or \"fixed\""),
+        "{width}"
+    );
+    assert!(
+        graph.to_string().contains("graph: expected true or false"),
+        "{graph}"
     );
 }
 

@@ -158,7 +158,7 @@ Reloading the window's views from the repo after it changed, whether the change 
 _Avoid_: Reload, sync, poll
 
 **History scope**:
-Which commits the history list shows: the current branch's history by default, or one other branch's while the user is viewing it from the branch tree.
+Which commits the history list shows: the current branch's history by default, one other branch's while the user is viewing it from the branch tree, or all branches, remote branches and tags together. The commit graph follows it.
 _Avoid_: Filter, view, log range
 
 **Pane**:

@@ -54,6 +54,8 @@ Set per mode (`:root[data-theme='dark']`, `:root[data-theme='light']`):
 | `--del`, `--del-text` | removed lines background and text, errors |
 | `--sel` | picked diff lines |
 | `--shadow`, `--shadow-card` | floating overlays, cards |
+| `--lane-0` | commit graph lane 0: HEAD's first-parent chain (the accent by default) |
+| `--lane-1` … `--lane-7` | the other commit graph lanes, in the order they open |
 
 Snippets load after the built-in styles and the per-mode built-in values sit under `:where()` (no specificity), so a snippet's plain `:root { … }` overrides them in both modes, and `:root[data-theme='light'] { … }` or `:root[data-theme='dark'] { … }` overrides one mode, winning over the snippet's own `:root` rule.
 
@@ -79,6 +81,8 @@ Match with `[data-ui~="<name>"]`.
 | `file-count` | a commit row's count of changed files, on its first line |
 | `ref-chip` | a branch or tag chip on a commit row |
 | `chip-pill` | the `⑂ +N` pill holding the chips a narrow row folded |
+| `history-scope` | the bar at the top of the history: the "Viewing" chip and the All branches toggle |
+| `history-graph` | a history row's slice of the commit graph, the working-directory row's square included |
 | `divider` | a draggable divider between panes or zones |
 | `commit-details` | the commit details pane |
 | `changes` | the working-directory changes pane |

@@ -14,6 +14,9 @@ pub enum HistoryScope {
     Branch {
         name: String,
     },
+    /// Every local branch, remote branch and tag, plus HEAD so a detached
+    /// HEAD shows too: `git log HEAD --branches --remotes --tags`.
+    All,
 }
 
 impl HistoryScope {
@@ -22,6 +25,29 @@ impl HistoryScope {
         match self {
             HistoryScope::Head => vec!["HEAD"],
             HistoryScope::Branch { name } => vec!["--end-of-options", name],
+            HistoryScope::All => vec!["HEAD", "--branches", "--remotes", "--tags"],
+        }
+    }
+}
+
+/// The order of the history list's commits (spec §14).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HistoryOrder {
+    /// Git's default order: the flat list, with the graph off.
+    #[default]
+    Default,
+    /// `--topo-order`: children always above their parents and lines of
+    /// history kept apart, for the graph.
+    Topo,
+}
+
+impl HistoryOrder {
+    /// The `git log` options for this order.
+    pub(crate) fn args(self) -> &'static [&'static str] {
+        match self {
+            HistoryOrder::Default => &[],
+            HistoryOrder::Topo => &["--topo-order"],
         }
     }
 }

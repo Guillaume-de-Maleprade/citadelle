@@ -8,8 +8,8 @@ use toml_edit::{Document, InlineTable, Item, Table, Value};
 use crate::error::{ConfigError, line_and_column};
 use crate::icons;
 use crate::model::{
-    Action, ActionEntry, ActionLayout, Confirm, Input, InputKind, Layer, LayerFile, Output, Place,
-    SettingsEntry, Theme, TimeFormat,
+    Action, ActionEntry, ActionLayout, Confirm, GraphWidth, Input, InputKind, Layer, LayerFile,
+    Output, Place, SettingsEntry, Theme, TimeFormat,
 };
 use crate::shortcut;
 
@@ -133,6 +133,23 @@ impl Parser<'_> {
                         self.error(
                             span.clone(),
                             format!("settings: time_format: unknown \"{name}\", {EXPECTED}"),
+                        )
+                    })?);
+                }
+                "graph" => {
+                    settings.graph = Some(value.and_then(Value::as_bool).ok_or_else(|| {
+                        self.error(span.clone(), "settings: graph: expected true or false")
+                    })?);
+                }
+                "graph_width" => {
+                    const EXPECTED: &str = "expected \"per-row\" or \"fixed\"";
+                    let name = value.and_then(Value::as_str).ok_or_else(|| {
+                        self.error(span.clone(), format!("settings: graph_width: {EXPECTED}"))
+                    })?;
+                    settings.graph_width = Some(GraphWidth::from_name(name).ok_or_else(|| {
+                        self.error(
+                            span.clone(),
+                            format!("settings: graph_width: unknown \"{name}\", {EXPECTED}"),
                         )
                     })?);
                 }

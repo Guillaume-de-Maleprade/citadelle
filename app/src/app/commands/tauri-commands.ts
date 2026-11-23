@@ -15,6 +15,8 @@ import type {
   Commit,
   DateLocale,
   TimeFormat,
+  GraphWidth,
+  HistoryOrder,
   CommitDetails,
   ConfigView,
   GitCheck,
@@ -94,8 +96,8 @@ export class TauriCommands implements Commands {
     return invoke<void>('switch_branch', { branch });
   }
 
-  historyPage(scope: HistoryScope, skip: number): Promise<Commit[]> {
-    return invoke<Commit[]>('history_page', { scope, skip });
+  historyPage(scope: HistoryScope, order: HistoryOrder, skip: number): Promise<Commit[]> {
+    return invoke<Commit[]>('history_page', { scope, order, skip });
   }
 
   workingDirCounts(): Promise<WorkingDirCounts> {
@@ -172,6 +174,14 @@ export class TauriCommands implements Commands {
 
   setTimeFormat(format: TimeFormat): Promise<void> {
     return invoke<void>('set_time_format', { format });
+  }
+
+  setGraph(enabled: boolean): Promise<void> {
+    return invoke<void>('set_graph', { enabled });
+  }
+
+  setGraphWidth(width: GraphWidth): Promise<void> {
+    return invoke<void>('set_graph_width', { width });
   }
 
   dateLocale(): Promise<DateLocale> {
