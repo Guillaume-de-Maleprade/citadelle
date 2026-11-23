@@ -1,4 +1,11 @@
-import { Component, DestroyRef, ElementRef, afterRenderEffect, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterRenderEffect,
+  inject,
+  signal,
+} from '@angular/core';
 
 import { placeBelow } from './place';
 import { TooltipStore } from './tooltip-store';
@@ -16,10 +23,18 @@ import { TooltipStore } from './tooltip-store';
   },
   template: `
     @if (store.shown(); as shown) {
-      <div class="tip" data-ui="tooltip" role="tooltip" [style.left.px]="at().x" [style.top.px]="at().y">
+      <div
+        class="tip"
+        data-ui="tooltip"
+        role="tooltip"
+        [style.left.px]="at().x"
+        [style.top.px]="at().y"
+      >
         @for (line of shown.lines; track $index) {
           @if (line.startsWith('Runs: ')) {
-            <div class="runs"><span class="key">Runs</span><code>{{ line.slice(6) }}</code></div>
+            <div class="runs">
+              <span class="key">Runs</span><code>{{ line.slice(6) }}</code>
+            </div>
           } @else if (line.startsWith('Shortcut: ')) {
             <div class="muted">
               Shortcut <kbd>{{ line.slice(10) }}</kbd>

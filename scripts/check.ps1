@@ -18,7 +18,9 @@ function Invoke-Step($name, $dir, [scriptblock]$command) {
 if (-not (Test-Path (Join-Path $root 'app/node_modules'))) {
     Invoke-Step 'Install frontend dependencies' 'app' { npm ci }
 }
+Invoke-Step 'Glossary terms' '.' { node scripts/check-glossary.mjs }
 Invoke-Step 'Build frontend' 'app' { npm run build }
+Invoke-Step 'Frontend format' 'app' { npm run format:check }
 Invoke-Step 'Angular tests' 'app' { npm test -- --watch=false }
 Invoke-Step 'Rust format' '.' { cargo fmt --all --check }
 Invoke-Step 'Clippy' '.' { cargo clippy --workspace --all-targets -- -D warnings }

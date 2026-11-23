@@ -14,6 +14,7 @@ on:
       - crates/citadelle-git/tests/run.rs
       - crates/citadelle-git/Cargo.toml
       - .github/workflows/windows.yml
+      - rust-toolchain.toml
   workflow_dispatch:
 
 concurrency:
@@ -29,7 +30,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      # Installs the version pinned in rust-toolchain.toml.
+      - name: Install Rust toolchain
+        run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
 

@@ -65,9 +65,13 @@ describe('MenuStore', () => {
 
   it('ends a menu of UI-built entries only with New ‹place› action… too', async () => {
     const apply = vi.fn();
-    await menus.open(AT, 'commit', { kind: 'commits', shas: ['abc'] }, [
-      { label: 'Apply', run: apply },
-    ], { uiOnly: true });
+    await menus.open(
+      AT,
+      'commit',
+      { kind: 'commits', shas: ['abc'] },
+      [{ label: 'Apply', run: apply }],
+      { uiOnly: true },
+    );
 
     const menu = menus.menu();
     expect(mock.calls).toEqual([]);

@@ -170,7 +170,12 @@ describe('ActionStarter', () => {
 
       expect(starter.dialog()).toBeNull();
       expect(mock.started).toEqual([
-        { place: 'commit', id: 'reset-to', selection: COMMIT, values: { mode: 'hard', keep: true } },
+        {
+          place: 'commit',
+          id: 'reset-to',
+          selection: COMMIT,
+          values: { mode: 'hard', keep: true },
+        },
       ]);
     });
 

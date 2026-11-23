@@ -1,0 +1,6 @@
+# One Rust version for local checks and CI, so clippy and rustfmt agree.
+# Bump it deliberately, then fix what the new clippy reports.
+[toolchain]
+channel = "1.100.0"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

@@ -121,12 +121,21 @@ export class MockCommands implements Commands {
   treeState: BranchTreeState = { pinned: false, width: 260, pins: [] };
   treeStates = new Map<string, BranchTreeState>();
   treeWrites: { action: TreeWrite; name: string }[] = [];
-  async branchTree(): Promise<BranchTreeSnapshot> { this.calls.push('branchTree'); return this.tree; }
+  async branchTree(): Promise<BranchTreeSnapshot> {
+    this.calls.push('branchTree');
+    return this.tree;
+  }
   async treeWrite(action: TreeWrite, name: string): Promise<void> {
     this.treeWrites.push({ action, name });
-    if (this.writeError) { const error = this.writeError; this.writeError = null; throw error; }
+    if (this.writeError) {
+      const error = this.writeError;
+      this.writeError = null;
+      throw error;
+    }
   }
-  async loadBranchTreeState(root: string): Promise<BranchTreeState> { return this.treeStates.get(root) ?? this.treeState; }
+  async loadBranchTreeState(root: string): Promise<BranchTreeState> {
+    return this.treeStates.get(root) ?? this.treeState;
+  }
   async saveBranchTreeState(root: string, value: BranchTreeState): Promise<void> {
     this.treeState = { ...value, pins: [] };
     this.treeStates.set(root, structuredClone(value));

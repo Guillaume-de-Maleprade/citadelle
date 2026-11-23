@@ -3,7 +3,7 @@ import { Component, DestroyRef, ElementRef, afterRenderEffect, inject } from '@a
 
 import { Divider } from '../divider/divider';
 import { Icon } from '../icon/icon';
-import { IconName } from '../icon/icon-set';
+import { IconName } from '../icon/built-in-icons';
 import { PaneFocus } from '../keyboard/pane-focus';
 import { ViewSync } from '../refresh/view-sync';
 import { BranchTreeStore, TreeNode } from './branch-tree-store';
@@ -54,7 +54,12 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
       </div>
     }
     @if (tree.visible()) {
-      <section class="tree card" data-ui="branch-panel" [class.overlay]="!tree.pinned()" [style.width.px]="tree.width()">
+      <section
+        class="tree card"
+        data-ui="branch-panel"
+        [class.overlay]="!tree.pinned()"
+        [style.width.px]="tree.width()"
+      >
         <header>
           <ng-container *ngTemplateOutlet="toggle" />
           <h2>Branches</h2>

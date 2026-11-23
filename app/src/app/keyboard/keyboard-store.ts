@@ -44,7 +44,10 @@ export class KeyboardStore {
       }
       // A modal owns its text and selection. Refresh remains available.
       if (
-        (this.starter.dialog() || this.ui.dialog() || this.trust.review() || this.editor.isOpen()) &&
+        (this.starter.dialog() ||
+          this.ui.dialog() ||
+          this.trust.review() ||
+          this.editor.isOpen()) &&
         reserved !== 'refresh'
       )
         return;

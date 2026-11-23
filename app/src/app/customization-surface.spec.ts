@@ -97,8 +97,24 @@ describe('customization surface', () => {
     mock.treeState = { pinned: true, width: 260, pins: [] };
     mock.tree = {
       refs: [
-        { kind: 'local', name: 'main', fullName: 'refs/heads/main', sha: 'a1', current: true, ahead: 0, behind: 0 },
-        { kind: 'local', name: 'topic', fullName: 'refs/heads/topic', sha: 'b2', current: false, ahead: 0, behind: 0 },
+        {
+          kind: 'local',
+          name: 'main',
+          fullName: 'refs/heads/main',
+          sha: 'a1',
+          current: true,
+          ahead: 0,
+          behind: 0,
+        },
+        {
+          kind: 'local',
+          name: 'topic',
+          fullName: 'refs/heads/topic',
+          sha: 'b2',
+          current: false,
+          ahead: 0,
+          behind: 0,
+        },
       ],
       stashes: [],
     };

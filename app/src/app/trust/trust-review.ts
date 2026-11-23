@@ -11,7 +11,12 @@ import { TrustStore } from './trust-store';
   selector: 'app-trust-review',
   template: `
     @if (trust.review(); as review) {
-      <dialog class="dialog" data-ui="trust-review" aria-label="Review repo file" (cancel)="trust.cancel()">
+      <dialog
+        class="dialog"
+        data-ui="trust-review"
+        aria-label="Review repo file"
+        (cancel)="trust.cancel()"
+      >
         <h2>Review repo file</h2>
         <p class="note">
           Trusting lets these actions run and their overrides take effect, until the file changes.

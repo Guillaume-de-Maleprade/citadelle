@@ -1,5 +1,5 @@
 /**
- * The in-app icon set (spec §13.4): line icons on a 24 px grid, drawn from
+ * The client's own icons (spec §13.4): line icons on a 24 px grid, drawn from
  * scratch. Each icon is its line (`d`) plus a duotone layer (`duo`): a soft
  * accent fill drawn behind the line. Stroke and fill come from CSS. Keep the
  * names in sync with `BUILT_IN` in `crates/citadelle-core/src/icons.rs`.
@@ -159,7 +159,7 @@ const ICONS = {
   },
 } satisfies Record<string, { d: string; duo: string }>;
 
-/** A name the icon set draws; the names `icon =` accepts. */
+/** A name the client's own icons draw; the names `icon =` accepts. */
 export type IconName = keyof typeof ICONS;
 
 export const ICON_NAMES = Object.keys(ICONS) as readonly IconName[];

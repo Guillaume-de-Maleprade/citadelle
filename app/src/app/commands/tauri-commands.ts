@@ -44,10 +44,18 @@ import type {
 
 /** `Commands` over Tauri's `invoke`; command names match `crates/citadelle-app/src/lib.rs`. */
 export class TauriCommands implements Commands {
-  branchTree(): Promise<BranchTreeSnapshot> { return invoke('branch_tree'); }
-  treeWrite(action: TreeWrite, name: string): Promise<void> { return invoke('tree_write', { action, name }); }
-  loadBranchTreeState(root: string): Promise<BranchTreeState> { return invoke('load_branch_tree_state', { root }); }
-  saveBranchTreeState(root: string, value: BranchTreeState): Promise<void> { return invoke('save_branch_tree_state', { root, value }); }
+  branchTree(): Promise<BranchTreeSnapshot> {
+    return invoke('branch_tree');
+  }
+  treeWrite(action: TreeWrite, name: string): Promise<void> {
+    return invoke('tree_write', { action, name });
+  }
+  loadBranchTreeState(root: string): Promise<BranchTreeState> {
+    return invoke('load_branch_tree_state', { root });
+  }
+  saveBranchTreeState(root: string, value: BranchTreeState): Promise<void> {
+    return invoke('save_branch_tree_state', { root, value });
+  }
   async checkGit(): Promise<GitCheck> {
     try {
       return { ok: true, version: await invoke<string>('check_git') };
@@ -252,7 +260,12 @@ export class TauriCommands implements Commands {
     draft: TestDraft | null = null,
   ): Promise<string> {
     return invoke<string>('resolve_command', {
-      place, id, selection, values, draft: draft?.fields ?? null, toRepo: draft?.toRepo ?? null,
+      place,
+      id,
+      selection,
+      values,
+      draft: draft?.fields ?? null,
+      toRepo: draft?.toRepo ?? null,
     });
   }
 
@@ -266,8 +279,16 @@ export class TauriCommands implements Commands {
   ): Promise<RunStarted> {
     const { draft = null, expectedCommand, confirmed = false, expectedFingerprint } = options;
     return invoke<RunStarted>('start_run', {
-      runId, place, id, selection, values, draft: draft?.fields ?? null, toRepo: draft?.toRepo ?? null,
-      expectedCommand, confirmed, expectedFingerprint,
+      runId,
+      place,
+      id,
+      selection,
+      values,
+      draft: draft?.fields ?? null,
+      toRepo: draft?.toRepo ?? null,
+      expectedCommand,
+      confirmed,
+      expectedFingerprint,
     });
   }
 
@@ -275,7 +296,10 @@ export class TauriCommands implements Commands {
     return invoke<EditorView>('editor_view', { fields, isNew, toRepo, selection });
   }
 
-  saveEditorFields({ fields, isNew, toRepo }: EditorState, unreviewedChanges: string[]): Promise<void> {
+  saveEditorFields(
+    { fields, isNew, toRepo }: EditorState,
+    unreviewedChanges: string[],
+  ): Promise<void> {
     return invoke<void>('save_editor_fields', { fields, isNew, toRepo, unreviewedChanges });
   }
 

@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 
-import { iconSvg, isIconName } from './icon-set';
+import { iconSvg, isIconName } from './built-in-icons';
 
 /**
  * Icon packs (spec §13.4, ADR 0004): extra icons written `pack:name`, each

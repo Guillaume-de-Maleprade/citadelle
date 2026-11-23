@@ -1,15 +1,50 @@
-import { ICON_NAMES, iconSvg, iconsMatching, isIconName } from './icon-set';
+import { ICON_NAMES, iconSvg, iconsMatching, isIconName } from './built-in-icons';
 
 // The starting list from spec §13.4: the names `icon =` accepts.
 const SPEC_NAMES = [
-  'fetch', 'pull', 'push', 'branch', 'commit', 'merge', 'rebase', 'stash',
-  'tag', 'stage', 'unstage', 'discard', 'file', 'repo', 'search', 'run',
-  'shield', 'warning', 'copy', 'undo', 'edit', 'ai', 'sparkles', 'history',
-  'settings', 'sun', 'moon', 'chevron', 'check', 'close', 'external', 'terminal',
-  'checkout', 'cherry-pick', 'reset', 'trash', 'unstash', 'diff-unified', 'diff-split', 'wrap',
+  'fetch',
+  'pull',
+  'push',
+  'branch',
+  'commit',
+  'merge',
+  'rebase',
+  'stash',
+  'tag',
+  'stage',
+  'unstage',
+  'discard',
+  'file',
+  'repo',
+  'search',
+  'run',
+  'shield',
+  'warning',
+  'copy',
+  'undo',
+  'edit',
+  'ai',
+  'sparkles',
+  'history',
+  'settings',
+  'sun',
+  'moon',
+  'chevron',
+  'check',
+  'close',
+  'external',
+  'terminal',
+  'checkout',
+  'cherry-pick',
+  'reset',
+  'trash',
+  'unstash',
+  'diff-unified',
+  'diff-split',
+  'wrap',
 ];
 
-describe('icon set', () => {
+describe('built-in icons', () => {
   it('has exactly the 40 icons the spec names', () => {
     expect([...ICON_NAMES].sort()).toEqual([...SPEC_NAMES].sort());
   });

@@ -95,8 +95,10 @@ export class MenuStore {
     this.menu.set({ at, place, selection, entries, actions: options.uiOnly ? [] : null, footer });
     let actions: PlacedAction[] = [];
     try {
-      if (!options.uiOnly) actions = (await this.commands.placeActions(place, selection))
-        .filter((action) => !options.omitActions?.includes(action.id));
+      if (!options.uiOnly)
+        actions = (await this.commands.placeActions(place, selection)).filter(
+          (action) => !options.omitActions?.includes(action.id),
+        );
     } catch {
       // The UI-built entries still show.
     }
@@ -145,14 +147,20 @@ export class MenuStore {
   chooseEntry(entry: MenuEntry): void {
     if (entry.greyed?.()) return;
     if (entry.confirm) {
-      if (this.armedEntry() !== entry) { this.entryConfirm.disarm(); this.armedEntry.set(entry); }
+      if (this.armedEntry() !== entry) {
+        this.entryConfirm.disarm();
+        this.armedEntry.set(entry);
+      }
       if (!this.entryConfirm.click()) return;
     }
     this.close();
     entry.run();
   }
 
-  disarmEntry(): void { this.entryConfirm.disarm(); this.armedEntry.set(null); }
+  disarmEntry(): void {
+    this.entryConfirm.disarm();
+    this.armedEntry.set(null);
+  }
 
   /** Clicking an action starts a run (spec §20, §9.1). */
   async choose(action: PlacedAction): Promise<void> {

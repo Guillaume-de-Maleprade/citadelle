@@ -249,7 +249,6 @@ export class CommitBox {
     return buttonTooltip(action, this.box.reason(action));
   }
 
-
   /** Ctrl+Z right after a message run brings back the text it replaced (spec §17.3). */
   protected undo(event: Event): void {
     if (this.box.text.undo()) event.preventDefault();

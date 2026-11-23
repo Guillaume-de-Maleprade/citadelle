@@ -34,14 +34,18 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
+      # Installs the version and components pinned in rust-toolchain.toml.
+      - name: Install Rust toolchain
+        run: rustup toolchain install
 
       # Only master saves the cache; PR runs restore it without spending time saving.
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      # Code identifiers must not use the terms GLOSSARY.md says to avoid.
+      - name: Glossary terms
+        run: node scripts/check-glossary.mjs
 
       - name: Install frontend dependencies
         working-directory: app
@@ -51,6 +55,10 @@ jobs:
       - name: Build frontend
         working-directory: app
         run: npm run build
+
+      - name: Frontend format
+        working-directory: app
+        run: npm run format:check
 
       - name: Angular tests
         working-directory: app
