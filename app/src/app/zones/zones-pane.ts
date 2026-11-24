@@ -5,6 +5,7 @@ import { Zone, ZoneFile } from '../commands/commands';
 import { DiffPane } from '../diff/diff-pane';
 import { DiffViewToggle } from '../diff/diff-view-toggle';
 import { WrapToggle } from '../diff/wrap-toggle';
+import { CollapseAllToggle } from '../diff/collapse-all-toggle';
 import { FileDiffCard } from '../diff/file-diff';
 import { Divider } from '../divider/divider';
 import { Icon } from '../icon/icon';
@@ -31,7 +32,7 @@ interface ZoneView {
 @Component({
   selector: 'app-zones-pane',
   providers: [DiffPane],
-  imports: [DiffViewToggle, FileDiffCard, Divider, Icon, WrapToggle],
+  imports: [CollapseAllToggle, DiffViewToggle, FileDiffCard, Divider, Icon, WrapToggle],
   host: {
     'data-ui': 'changes',
     tabindex: '-1',
@@ -46,6 +47,7 @@ interface ZoneView {
     <header class="pane-head">
       <h2>Changes</h2>
       <span class="view-toggles">
+        <app-collapse-all-toggle [files]="zones.allFiles()" />
         <app-wrap-toggle />
         <app-diff-view-toggle />
       </span>

@@ -197,6 +197,10 @@ _Avoid_: Chunk, block
 How the diffs show a file's changes: _unified_ (removed and added lines in one column) or _split_ (old file on the left, new file on the right). One global choice shared by the working-directory and commit details diffs; a pane too narrow for split shows unified until it widens.
 _Avoid_: Diff layout (layout is a button's icon-and-label arrangement), diff mode
 
+**Word highlight**:
+The stronger tint on the words that changed between a removed line and the added line it is paired with, inside the lighter tint of the whole row.
+_Avoid_: Intra-line diff, char highlight, word diff (git's word diff is a different, inline view)
+
 **Discard**:
 Throwing away an unstaged change (a file, hunk or lines) in the working directory; Git cannot bring it back.
 _Avoid_: Revert (that adds a commit), reset

@@ -1,7 +1,8 @@
 import { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 
-import { CommitDetails, PlacedAction } from '../commands/commands';
+import { CommitDetails, FileDiff, PlacedAction } from '../commands/commands';
+import { DiffCollapse } from '../diff/collapse';
 import {
   MockCommands,
   configView,
@@ -156,5 +157,63 @@ describe('commit details actions', () => {
     fixture.componentRef.setInput('details', null);
     await settle();
     expect(buttons()).toEqual([]);
+  });
+});
+
+describe('commit details collapse all', () => {
+  const file = (path: string, added: number): FileDiff => ({
+    status: 'M',
+    path,
+    oldPath: null,
+    added,
+    removed: 0,
+    binary: null,
+    hunks: [
+      { header: '@@ -1 +1 @@', lines: [{ kind: 'added', oldLine: null, newLine: 1, text: 'x' }] },
+    ],
+  });
+  let fixture: ComponentFixture<CommitDetailsPane>;
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({ providers: provideMockCommands(new MockCommands()) });
+    fixture = TestBed.createComponent(CommitDetailsPane);
+    fixture.componentRef.setInput('details', {
+      ...COMMIT,
+      files: [file('a.rs', 3), file('big.lock', 900)],
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+  });
+
+  function key(key: string, shiftKey: boolean): void {
+    const host = fixture.nativeElement as HTMLElement;
+    host.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true }));
+    fixture.detectChanges();
+  }
+
+  function toggle(): HTMLButtonElement {
+    return (fixture.nativeElement as HTMLElement).querySelector('app-collapse-all-toggle button')!;
+  }
+
+  it('collapses every file with Shift+Left and expands them all, large ones too, with Shift+Right', () => {
+    const collapse = TestBed.inject(DiffCollapse);
+    key('ArrowLeft', true);
+    expect(collapse.isCollapsed(file('a.rs', 3))).toBe(true);
+    expect(toggle().getAttribute('aria-label')).toBe('Expand all');
+    key('ArrowRight', true);
+    expect(collapse.isCollapsed(file('big.lock', 900))).toBe(false);
+    expect(toggle().getAttribute('aria-label')).toBe('Collapse all');
+  });
+
+  it('ignores plain arrows', () => {
+    key('ArrowLeft', false);
+    expect(TestBed.inject(DiffCollapse).isCollapsed(file('a.rs', 3))).toBe(false);
+  });
+
+  it('toggles every file from the header button', () => {
+    toggle().click();
+    fixture.detectChanges();
+    expect(TestBed.inject(DiffCollapse).isCollapsed(file('a.rs', 3))).toBe(true);
+    expect(toggle().getAttribute('aria-label')).toBe('Expand all');
   });
 });

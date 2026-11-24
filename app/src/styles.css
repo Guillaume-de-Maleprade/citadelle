@@ -30,6 +30,8 @@
   --add-text: #8fe0a4;
   --del: #3a1a26;
   --del-text: #ff9db0;
+  --add-word: #24572f;
+  --del-word: #6b2a3f;
   --sel: #4a4220;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 4px rgba(0, 0, 0, 0.25);
@@ -62,6 +64,8 @@
   --add-text: #2a7a40;
   --del: #fbe3e6;
   --del-text: #b23a4c;
+  --add-word: #b4e2bf;
+  --del-word: #f5b7c1;
   --sel: #fbefc0;
   --shadow: 0 1px 2px rgba(30, 20, 80, 0.06), 0 6px 20px rgba(30, 20, 80, 0.07);
   --shadow-card: 0 1px 2px rgba(30, 20, 80, 0.06), 0 1px 4px rgba(30, 20, 80, 0.06);

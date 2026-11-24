@@ -20,11 +20,12 @@ import { binaryLabel } from './binary-label';
 import { DiffCollapse } from './collapse';
 import { DiffPane } from './diff-pane';
 import { rowLine, showsSplit, splitRows } from './split-rows';
-import { Token, highlight } from './syntax';
+import { highlight } from './syntax';
+import { WordToken, lineHighlights, markWords } from './word-highlights';
 
 interface Row {
   line: DiffLine;
-  tokens: Token[];
+  tokens: WordToken[];
   tint: ConflictTint;
 }
 
@@ -202,7 +203,9 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
                   <span class="sign">{{ SIGN[row.line.kind] }}</span>
                   <span class="code">
                     @for (token of row.tokens; track $index) {
-                      <span class="t-{{ token.kind }}">{{ token.text }}</span>
+                      <span class="t-{{ token.kind }}" [class.w]="token.word">{{
+                        token.text
+                      }}</span>
                     }
                   </span>
                 </div>
@@ -235,7 +238,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
             <span class="sign">{{ row ? SIGN[row.line.kind] : '' }}</span>
             <span class="code" (pointerdown)="startSelect($event, side)">
               @for (token of row?.tokens ?? []; track $index) {
-                <span class="t-{{ token.kind }}">{{ token.text }}</span>
+                <span class="t-{{ token.kind }}" [class.w]="token.word">{{ token.text }}</span>
               }
             </span>
           </div>
@@ -586,6 +589,13 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     .split[data-select='added'] .half.left .code {
       user-select: none;
     }
+    /* Word highlights (spec §15): background only, so syntax colours stay. */
+    .added:not(.sel) .w {
+      background: var(--add-word);
+    }
+    .removed:not(.sel) .w {
+      background: var(--del-word);
+    }
     .t-keyword {
       color: var(--accent);
       font-weight: 600;
@@ -665,7 +675,7 @@ export class FileDiffCard {
   protected readonly collapsed = computed(
     () => !this.file().binary && this.collapse.isCollapsed(this.file()),
   );
-  /** Tokens only for an open diff: a collapsed one is never highlighted. */
+  /** Tokens and word highlights only for an open diff: a collapsed one gets neither. */
   protected readonly hunks = computed(() => {
     if (this.collapsed()) return [];
     const { path, hunks } = this.file();
@@ -674,12 +684,15 @@ export class FileDiffCard {
       const pairs = this.split() ? splitRows(hunk.lines) : [];
       const headTop = top;
       top += HEAD_HEIGHT + pairs.length * ROW_HEIGHT;
-      const tints = this.conflicts() !== null ? conflictTints(hunk.lines) : [];
+      const conflicted = this.conflicts() !== null;
+      const tints = conflicted ? conflictTints(hunk.lines) : [];
+      // Conflict diffs get no word highlights (spec §15).
+      const words = conflicted ? [] : lineHighlights(hunk.lines);
       return {
         header: hunk.header,
         rows: hunk.lines.map((line, index): Row => ({
           line,
-          tokens: highlight(line.text, path),
+          tokens: markWords(highlight(line.text, path), words[index] ?? null),
           tint: tints[index] ?? '',
         })),
         pairs,

@@ -18,6 +18,9 @@ import { BranchSwitcherStore } from '../switchers/branch-switcher-store';
 import { UiCommands } from './ui-commands';
 import { LayoutStore } from '../layout-store';
 import { SnippetsStore } from '../snippets/snippets-store';
+import { FileDiff } from '../commands/commands';
+import { DiffCollapse } from '../diff/collapse';
+import { ZonesStore } from '../zones/zones-store';
 
 describe('keyboard routing', () => {
   let mock: MockCommands;
@@ -148,6 +151,55 @@ describe('keyboard routing', () => {
     await commands.run('wrap-lines');
 
     expect(mock.layout.wrapLines).toBe(true);
+  });
+
+  it('lists Collapse all diffs / Expand all diffs, acting on the focused pane, else the changes pane', async () => {
+    const file = (path: string, added = 1): FileDiff => ({
+      status: 'M',
+      path,
+      oldPath: null,
+      added,
+      removed: 0,
+      binary: null,
+      hunks: [],
+    });
+    const zoneFile = { ...file('zone.rs'), untracked: false };
+    TestBed.inject(ZonesStore).changes.set({ unstaged: [zoneFile], staged: [], conflicted: [] });
+    const repos = TestBed.inject(RepoStore);
+    repos.details.set({
+      sha: 'abc',
+      subject: 's',
+      message: 's',
+      parents: [],
+      refs: [],
+      files: [file('commit.rs'), file('big.lock', 900)],
+      author: { name: 'a', email: 'a@x', time: 0 },
+      committer: { name: 'a', email: 'a@x', time: 0 },
+    });
+    const commands = TestBed.inject(UiCommands);
+    const collapse = TestBed.inject(DiffCollapse);
+    for (const [id, label] of [
+      ['collapse-all-diffs', 'Collapse all diffs'],
+      ['expand-all-diffs', 'Expand all diffs'],
+    ]) {
+      expect(commands.entries().find((entry) => entry.id === id)).toMatchObject({
+        label,
+        shortcut: null,
+        greyed: null,
+      });
+    }
+
+    await commands.run('collapse-all-diffs');
+    expect(collapse.isCollapsed(zoneFile)).toBe(true);
+    expect(collapse.isCollapsed(file('commit.rs'))).toBe(false);
+
+    const details = document.body.appendChild(document.createElement('app-commit-details'));
+    const inside = details.appendChild(document.createElement('div'));
+    TestBed.inject(PaneFocus).returnTo = inside;
+    await commands.run('expand-all-diffs');
+    expect(collapse.isCollapsed(file('big.lock', 900))).toBe(false);
+    expect(collapse.isCollapsed(zoneFile)).toBe(true);
+    details.remove();
   });
 
   it('lists Suspend CSS snippets in the palette, then Resume once suspended', async () => {

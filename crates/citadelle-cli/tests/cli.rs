@@ -235,7 +235,7 @@ fn icons_without_a_pack_lists_the_clients_own_icons() {
     let output = Home::new(None).run(&["icons", "--json"]);
     assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(json.as_array().unwrap().len(), 40, "{json}");
+    assert_eq!(json.as_array().unwrap().len(), 42, "{json}");
 }
 
 #[test]

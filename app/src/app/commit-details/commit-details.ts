@@ -6,6 +6,9 @@ import { ConfigStore } from '../config-store';
 import { DiffPane } from '../diff/diff-pane';
 import { DiffViewToggle } from '../diff/diff-view-toggle';
 import { WrapToggle } from '../diff/wrap-toggle';
+import { CollapseAllToggle } from '../diff/collapse-all-toggle';
+import { DiffCollapse } from '../diff/collapse';
+import { isTextField } from '../keyboard/keymap';
 import { FileDiffCard } from '../diff/file-diff';
 import { Icon } from '../icon/icon';
 import { absoluteDate } from '../relative-time';
@@ -23,8 +26,13 @@ import { Tooltip } from '../tooltip/tooltip';
 @Component({
   selector: 'app-commit-details',
   providers: [DiffPane],
-  imports: [ActionFace, DiffViewToggle, FileDiffCard, Icon, Tooltip, WrapToggle],
-  host: { 'data-ui': 'commit-details', tabindex: '-1', 'aria-label': 'Commit details' },
+  imports: [ActionFace, CollapseAllToggle, DiffViewToggle, FileDiffCard, Icon, Tooltip, WrapToggle],
+  host: {
+    'data-ui': 'commit-details',
+    tabindex: '-1',
+    'aria-label': 'Commit details',
+    '(keydown)': 'onKey($event)',
+  },
   template: `
     @if (details(); as commit) {
       <nav class="actions" aria-label="Commit actions">
@@ -49,6 +57,7 @@ import { Tooltip } from '../tooltip/tooltip';
       <header class="header" (contextmenu)="onMenu($event)">
         <div class="title">
           <h2 class="subject">{{ commit.subject }}</h2>
+          <app-collapse-all-toggle [files]="commit.files" />
           <app-wrap-toggle />
           <app-diff-view-toggle />
         </div>
@@ -264,6 +273,7 @@ export class CommitDetailsPane {
   private readonly repos = inject(RepoStore);
   private readonly starter = inject(ActionStarter);
   protected readonly runs = inject(RunStore);
+  private readonly collapse = inject(DiffCollapse);
   private readonly placed = signal<{ sha: string; actions: PlacedAction[] } | null>(null);
   protected readonly actions = computed(() => {
     const placed = this.placed();
@@ -291,6 +301,14 @@ export class CommitDetailsPane {
           if (current) this.placed.set(null);
         });
     });
+  }
+
+  /** Pane keys: Shift+← collapses every file, Shift+→ expands them all (spec §15). */
+  protected onKey(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.altKey || event.metaKey || isTextField(event.target)) return;
+    if (!event.shiftKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+    this.collapse.setAll(this.details()?.files ?? [], event.key === 'ArrowLeft');
+    event.preventDefault();
   }
 
   protected start(action: PlacedAction): void {

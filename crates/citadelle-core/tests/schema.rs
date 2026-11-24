@@ -128,7 +128,7 @@ fn serializes_to_json_for_scripts_and_the_mcp_server() {
 #[test]
 fn lists_each_icon_pack_with_its_version_and_count_not_its_names() {
     let schema = schema();
-    assert_eq!(schema.icons.len(), 40);
+    assert_eq!(schema.icons.len(), 42);
     assert_eq!(schema.icon_packs.len(), 1);
     let lucide = &schema.icon_packs[0];
     assert_eq!(lucide.name, "lucide");
