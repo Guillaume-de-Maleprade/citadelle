@@ -1,5 +1,5 @@
 import { Component, ElementRef, afterRenderEffect, inject, signal } from '@angular/core';
-import { GraphWidth, TimeFormat } from '../commands/commands';
+import { DiffView, GraphWidth, TimeFormat, ZoneOrientation } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { SnippetReference } from '../snippets/snippet-reference';
 import { SettingsDialogStore } from './settings-dialog-store';
@@ -100,6 +100,31 @@ import { SettingsDialogStore } from './settings-dialog-store';
                     type="button"
                     [attr.aria-pressed]="store.config.timeFormat() === choice.value"
                     (click)="store.config.setTimeFormat(choice.value)"
+                  >
+                    {{ choice.label }}
+                  </button>
+                }
+              </div>
+            </div>
+            <div>
+              <h3>Layout</h3>
+              <div class="theme-choices" role="group" aria-label="Zones">
+                @for (choice of ZONE_ORIENTATIONS; track choice.value) {
+                  <button
+                    type="button"
+                    [attr.aria-pressed]="store.layout.layout().zoneOrientation === choice.value"
+                    (click)="store.layout.setZoneOrientation(choice.value)"
+                  >
+                    {{ choice.label }}
+                  </button>
+                }
+              </div>
+              <div class="theme-choices" role="group" aria-label="Diff view">
+                @for (choice of DIFF_VIEWS; track choice.value) {
+                  <button
+                    type="button"
+                    [attr.aria-pressed]="store.layout.layout().diffView === choice.value"
+                    (click)="store.layout.setDiffView(choice.value)"
                   >
                     {{ choice.label }}
                   </button>
@@ -359,6 +384,13 @@ export class SettingsDialog {
   });
   /** One label per graph width, in the order of its twin `GraphWidth::ALL`. */
   protected readonly GRAPH_WIDTHS = choices<GraphWidth>({ 'per-row': 'Per row', fixed: 'Fixed' });
+  /** The Layout section's zone choices (app state, spec §27). */
+  protected readonly ZONE_ORIENTATIONS = choices<ZoneOrientation>({
+    stacked: 'Stacked',
+    sideBySide: 'Side by side',
+  });
+  /** The Layout section's Diff view choices (app state, spec §27). */
+  protected readonly DIFF_VIEWS = choices<DiffView>({ unified: 'Unified', split: 'Split' });
   /** How Check enabled snippets labels each kind of diagnostic. */
   protected readonly diagnosticKinds = {
     read: 'Read error',

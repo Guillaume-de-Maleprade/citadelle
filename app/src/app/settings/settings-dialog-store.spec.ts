@@ -287,6 +287,42 @@ describe('SettingsDialogStore', () => {
     expect(editor.fields()?.places).toEqual([]);
   });
 
+  describe('Layout (§27)', () => {
+    it('shows the zones stacked and the diffs split until told otherwise', () => {
+      TestBed.configureTestingModule({ providers: provideMockCommands() });
+      const store = TestBed.inject(SettingsDialogStore);
+
+      expect(store.layout.layout().zoneOrientation).toBe('stacked');
+      expect(store.layout.layout().diffView).toBe('split');
+    });
+
+    it('saves the picked zones and diff view to app state, not config, and applies them live', () => {
+      const mock = new MockCommands();
+      TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
+      const store = TestBed.inject(SettingsDialogStore);
+
+      store.layout.setZoneOrientation('sideBySide');
+      store.layout.setDiffView('unified');
+
+      expect(store.layout.layout().zoneOrientation).toBe('sideBySide');
+      expect(store.layout.layout().diffView).toBe('unified');
+      expect(mock.layout.zoneOrientation).toBe('sideBySide');
+      expect(mock.layout.diffView).toBe('unified');
+      expect(mock.calls).toEqual(['saveLayout', 'saveLayout']);
+    });
+
+    it('does not save a choice that is already on', () => {
+      const mock = new MockCommands();
+      TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
+      const store = TestBed.inject(SettingsDialogStore);
+
+      store.layout.setZoneOrientation('stacked');
+      store.layout.setDiffView('split');
+
+      expect(mock.calls).toEqual([]);
+    });
+  });
+
   it('opens the third-party notices from Licenses', async () => {
     const commands = new MockCommands();
     TestBed.configureTestingModule({ providers: provideMockCommands(commands) });

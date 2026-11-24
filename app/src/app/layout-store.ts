@@ -1,6 +1,6 @@
 import { Service, inject, signal } from '@angular/core';
 
-import { Commands, Layout } from './commands/commands';
+import { Commands, DiffView, Layout, ZoneOrientation } from './commands/commands';
 
 /** A divider never leaves a pane smaller than this share of its container. */
 const MIN_SHARE = 0.15;
@@ -59,6 +59,16 @@ export class LayoutStore {
   resetShare(name: string): void {
     const { [name]: _, ...dividers } = this.layout().dividers;
     this.update({ dividers });
+  }
+
+  /** Settings' Layout section (spec §27): side by side, or stacked. */
+  setZoneOrientation(zoneOrientation: ZoneOrientation): void {
+    if (this.layout().zoneOrientation !== zoneOrientation) this.update({ zoneOrientation });
+  }
+
+  /** Settings' Layout section (spec §27): unified or split. */
+  setDiffView(diffView: DiffView): void {
+    if (this.layout().diffView !== diffView) this.update({ diffView });
   }
 
   /** Side by side, or stacked (spec §12). */

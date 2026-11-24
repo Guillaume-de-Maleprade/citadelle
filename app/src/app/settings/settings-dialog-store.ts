@@ -1,6 +1,7 @@
 import { Service, computed, effect, inject, signal } from '@angular/core';
 import { CommandLineState, Commands, SnippetEntry } from '../commands/commands';
 import { ConfigStore } from '../config-store';
+import { LayoutStore } from '../layout-store';
 import { CurrentSelection } from '../current-selection';
 import { ActionEditorStore } from '../editor/action-editor-store';
 import { UiCommandHooks } from '../keyboard/ui-command-hooks';
@@ -12,6 +13,8 @@ import { actionGroups } from './actions-list';
 export class SettingsDialogStore {
   readonly hooks = inject(UiCommandHooks);
   readonly config = inject(ConfigStore);
+  /** The Layout section: app state, not config (spec §27). */
+  readonly layout = inject(LayoutStore);
   /** The CSS snippets section. */
   readonly snippets = inject(SnippetsStore);
   private readonly commands = inject(Commands);
