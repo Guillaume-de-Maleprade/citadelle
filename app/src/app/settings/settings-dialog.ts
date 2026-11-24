@@ -1,5 +1,5 @@
 import { Component, ElementRef, afterRenderEffect, inject, signal } from '@angular/core';
-import { DiffView, GraphWidth, TimeFormat, ZoneOrientation } from '../commands/commands';
+import { DiffView, GraphWidth, TimeFormat } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { SnippetReference } from '../snippets/snippet-reference';
 import { SettingsDialogStore } from './settings-dialog-store';
@@ -108,17 +108,6 @@ import { SettingsDialogStore } from './settings-dialog-store';
             </div>
             <div>
               <h3>Layout</h3>
-              <div class="choice-group" role="group" aria-label="Zones">
-                @for (choice of ZONE_ORIENTATIONS; track choice.value) {
-                  <button
-                    type="button"
-                    [attr.aria-pressed]="store.layout.layout().zoneOrientation === choice.value"
-                    (click)="store.layout.setZoneOrientation(choice.value)"
-                  >
-                    {{ choice.label }}
-                  </button>
-                }
-              </div>
               <div class="choice-group" role="group" aria-label="Diff view">
                 @for (choice of DIFF_VIEWS; track choice.value) {
                   <button
@@ -384,14 +373,6 @@ export class SettingsDialog {
   });
   /** One label per graph width, in the order of its twin `GraphWidth::ALL`. */
   protected readonly GRAPH_WIDTHS = choices<GraphWidth>({ 'per-row': 'Per row', fixed: 'Fixed' });
-  /**
-   * One label per zone orientation, in the order spec §27 lists them (no
-   * `ALL` twin: app state, not config).
-   */
-  protected readonly ZONE_ORIENTATIONS = choices<ZoneOrientation>({
-    stacked: 'Stacked',
-    sideBySide: 'Side by side',
-  });
   /**
    * One label per Diff view, in the order spec §27 lists them (no `ALL` twin:
    * app state, not config).

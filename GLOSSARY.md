@@ -33,7 +33,7 @@ How an action's button arranges its icon and label: icon left of the label, icon
 _Avoid_: Display, style, icon position
 
 **Layout section**:
-The Settings dialog's section for the zone orientation and the Diff view, saved in app state rather than the config. Always called the Layout section, never just "layout", which is a button's icon-and-label arrangement.
+The Settings dialog's section for the Diff view, saved in app state rather than the config. Always called the Layout section, never just "layout", which is a button's icon-and-label arrangement.
 _Avoid_: View settings, window settings
 
 **Place**:
@@ -199,7 +199,7 @@ _Avoid_: Chunk, block
 
 **Diff view**:
 How the diffs show a file's changes: _unified_ (removed and added lines in one column) or _split_ (old file on the left, new file on the right). One global choice shared by the working-directory and commit details diffs; a pane too narrow for split shows unified until it widens.
-_Avoid_: Diff layout (layout is a button's icon-and-label arrangement), diff mode, side-by-side (that word also names a zone orientation)
+_Avoid_: Diff layout (layout is a button's icon-and-label arrangement), diff mode
 
 **Discard**:
 Throwing away an unstaged change (a file, hunk or lines) in the working directory; Git cannot bring it back.

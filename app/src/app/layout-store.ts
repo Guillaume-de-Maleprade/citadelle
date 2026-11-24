@@ -1,13 +1,12 @@
 import { Service, inject, signal } from '@angular/core';
 
-import { Commands, DiffView, Layout, ZoneOrientation } from './commands/commands';
+import { Commands, DiffView, Layout } from './commands/commands';
 
 /** A divider never leaves a pane smaller than this share of its container. */
 const MIN_SHARE = 0.15;
 
 const DEFAULT_LAYOUT: Layout = {
   dividers: {},
-  zoneOrientation: 'stacked',
   diffView: 'split',
   wrapLines: false,
 };
@@ -18,8 +17,8 @@ export function clampShare(share: number): number {
 }
 
 /**
- * The window layout (spec §12): divider positions, the zone orientation and
- * the Diff view, read from app state at launch and saved back on every change. Shared by
+ * The window layout (spec §12): divider positions, the Diff view and line
+ * wrap, read from app state at launch and saved back on every change. Shared by
  * all repos.
  */
 @Service()
@@ -61,21 +60,9 @@ export class LayoutStore {
     this.update({ dividers });
   }
 
-  /** The Layout section in Settings (spec §27): side by side, or stacked. */
-  setZoneOrientation(zoneOrientation: ZoneOrientation): void {
-    if (this.layout().zoneOrientation !== zoneOrientation) this.update({ zoneOrientation });
-  }
-
   /** The Layout section in Settings (spec §27): unified or split. */
   setDiffView(diffView: DiffView): void {
     if (this.layout().diffView !== diffView) this.update({ diffView });
-  }
-
-  /** Side by side, or stacked (spec §12). */
-  toggleZoneOrientation(): void {
-    this.setZoneOrientation(
-      this.layout().zoneOrientation === 'sideBySide' ? 'stacked' : 'sideBySide',
-    );
   }
 
   /** Unified or split, for every diff (spec §15). */

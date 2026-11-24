@@ -172,7 +172,6 @@ export class MockCommands implements Commands {
   /** What `loadLayout` answers; `saveLayout` replaces it. */
   layout: Layout = {
     dividers: {},
-    zoneOrientation: 'stacked',
     diffView: 'split',
     wrapLines: false,
   };

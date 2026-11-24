@@ -94,7 +94,7 @@ fn recent_repos_and_the_layout_share_the_state_file() {
     let dir = tempfile::tempdir().unwrap();
     let state = dir.path().join("state.json");
     let layout = Layout {
-        zone_orientation: citadelle_core::ZoneOrientation::Stacked,
+        wrap_lines: true,
         ..Layout::default()
     };
     save_layout(&state, &layout).unwrap();
@@ -112,7 +112,7 @@ fn concurrent_layout_and_recent_updates_keep_each_others_state() {
     let state = dir.path().join("state.json");
     let ready = std::sync::Barrier::new(4);
     let layout = Layout {
-        zone_orientation: citadelle_core::ZoneOrientation::Stacked,
+        wrap_lines: true,
         ..Layout::default()
     };
 
