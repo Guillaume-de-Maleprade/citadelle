@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
+  DestroyRef,
   ElementRef,
   afterRenderEffect,
   computed,
@@ -17,6 +18,7 @@ import { LayoutStore } from '../layout-store';
 import { LinePoint, LineSide, lineKey } from '../zones/line-selection';
 import { binaryLabel } from './binary-label';
 import { DiffCollapse } from './collapse';
+import { DiffPane } from './diff-pane';
 import { rowLine, showsSplit, splitRows } from './split-rows';
 import { Token, highlight } from './syntax';
 
@@ -36,7 +38,8 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
 /**
  * One file card (spec §15, shared with the zones in §16): a header with the
  * status letter, path and `+N −M`, then the diff in the Diff view (unified,
- * or split with old on the left and new on the right), or the binary sizes,
+ * or split with old on the left and new on the right, unless its pane is
+ * too narrow: see `DiffPane`), or the binary sizes,
  * or "Show diff" while a large diff is collapsed. Added, deleted and
  * untracked and conflicted files always show unified. With line wrap on, long lines wrap
  * instead of scrolling sideways.
@@ -629,9 +632,11 @@ export class FileDiffCard {
 
   private readonly collapse = inject(DiffCollapse);
   private readonly layout = inject(LayoutStore);
+  private readonly pane = inject(DiffPane);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   constructor() {
+    this.pane.observe(this.host, inject(DestroyRef));
     // Both split strips take the wider one's width, so they scroll sideways
     // in step to the end.
     afterRenderEffect(() => {
@@ -652,7 +657,7 @@ export class FileDiffCard {
   protected readonly wrap = computed(() => this.layout.layout().wrapLines);
   protected readonly split = computed(
     () =>
-      this.layout.layout().diffView === 'split' &&
+      this.pane.view() === 'split' &&
       this.conflicts() === null &&
       showsSplit(this.file(), this.untracked()),
   );
