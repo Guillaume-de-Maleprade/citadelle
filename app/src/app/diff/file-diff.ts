@@ -203,7 +203,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
                   <span class="sign">{{ SIGN[row.line.kind] }}</span>
                   <span class="code">
                     @for (token of row.tokens; track $index) {
-                      <span class="t-{{ token.kind }}" [class.w]="token.word">{{
+                      <span class="t-{{ token.kind }}" [class.word-hl]="token.word">{{
                         token.text
                       }}</span>
                     }
@@ -238,7 +238,9 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
             <span class="sign">{{ row ? SIGN[row.line.kind] : '' }}</span>
             <span class="code" (pointerdown)="startSelect($event, side)">
               @for (token of row?.tokens ?? []; track $index) {
-                <span class="t-{{ token.kind }}" [class.w]="token.word">{{ token.text }}</span>
+                <span class="t-{{ token.kind }}" [class.word-hl]="token.word">{{
+                  token.text
+                }}</span>
               }
             </span>
           </div>
@@ -590,10 +592,10 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       user-select: none;
     }
     /* Word highlights (spec §15): background only, so syntax colours stay. */
-    .added:not(.sel) .w {
+    .added:not(.sel) .word-hl {
       background: var(--add-word);
     }
-    .removed:not(.sel) .w {
+    .removed:not(.sel) .word-hl {
       background: var(--del-word);
     }
     .t-keyword {

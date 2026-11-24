@@ -305,7 +305,14 @@ export class CommitDetailsPane {
 
   /** Pane keys: Shift+← collapses every file, Shift+→ expands them all (spec §15). */
   protected onKey(event: KeyboardEvent): void {
-    if (event.ctrlKey || event.altKey || event.metaKey || isTextField(event.target)) return;
+    if (
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.isComposing ||
+      isTextField(event.target)
+    )
+      return;
     if (!event.shiftKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
     this.collapse.setAll(this.details()?.files ?? [], event.key === 'ArrowLeft');
     event.preventDefault();

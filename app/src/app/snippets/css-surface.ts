@@ -40,6 +40,8 @@ export const MODE_VARIABLES: readonly SurfaceName[] = [
   { name: '--add-text', use: 'added lines text' },
   { name: '--del', use: 'removed lines background' },
   { name: '--del-text', use: 'removed lines text, errors' },
+  { name: '--add-word', use: 'word highlights in added lines' },
+  { name: '--del-word', use: 'word highlights in removed lines' },
   { name: '--sel', use: 'picked diff lines' },
   { name: '--shadow', use: 'floating overlays' },
   { name: '--shadow-card', use: 'cards' },

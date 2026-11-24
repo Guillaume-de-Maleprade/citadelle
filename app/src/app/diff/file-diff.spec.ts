@@ -43,7 +43,7 @@ describe('word highlights in a file card', () => {
   }
 
   const marked = (host: HTMLElement, row: string) =>
-    [...host.querySelectorAll(`${row} .w`)].map((span) => span.textContent);
+    [...host.querySelectorAll(`${row} .word-hl`)].map((span) => span.textContent);
 
   it.each(['unified', 'split'] as const)('marks the changed word on both sides, in %s', (view) => {
     const host = render(null, view);
@@ -56,6 +56,6 @@ describe('word highlights in a file card', () => {
   });
 
   it('shows no word highlights in a conflict diff', () => {
-    expect(render(1, 'unified').querySelectorAll('.w').length).toBe(0);
+    expect(render(1, 'unified').querySelectorAll('.word-hl').length).toBe(0);
   });
 });
