@@ -2,6 +2,7 @@ import { Component, ElementRef, afterRenderEffect, computed, inject } from '@ang
 import { isTextField } from '../keyboard/keymap';
 
 import { Zone, ZoneFile } from '../commands/commands';
+import { DiffPane } from '../diff/diff-pane';
 import { DiffViewToggle } from '../diff/diff-view-toggle';
 import { WrapToggle } from '../diff/wrap-toggle';
 import { FileDiffCard } from '../diff/file-diff';
@@ -29,6 +30,7 @@ interface ZoneView {
  */
 @Component({
   selector: 'app-zones-pane',
+  providers: [DiffPane],
   imports: [DiffViewToggle, FileDiffCard, Divider, Icon, WrapToggle],
   host: {
     'data-ui': 'changes',
