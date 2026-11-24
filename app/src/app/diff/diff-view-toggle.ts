@@ -3,11 +3,13 @@ import { Component, computed, inject } from '@angular/core';
 import { Icon } from '../icon/icon';
 import { LayoutStore } from '../layout-store';
 import { Tooltip } from '../tooltip/tooltip';
+import { DiffPane } from './diff-pane';
 
 /**
  * The Diff view toggle (spec §15) in the "Changes" and commit details
  * headers: icon only, showing the current view; the tooltip names the action.
- * Both buttons drive the one saved choice.
+ * Both buttons drive the one saved choice. While its pane is too narrow for
+ * split, the tooltip says so.
  */
 @Component({
   selector: 'app-diff-view-toggle',
@@ -42,5 +44,9 @@ import { Tooltip } from '../tooltip/tooltip';
 export class DiffViewToggle {
   protected readonly layout = inject(LayoutStore);
   protected readonly split = computed(() => this.layout.layout().diffView === 'split');
-  protected readonly tip = computed(() => (this.split() ? 'Show unified' : 'Show side by side'));
+  private readonly pane = inject(DiffPane);
+  protected readonly tip = computed(() => {
+    const action = this.split() ? 'Show unified' : 'Show side by side';
+    return this.pane.narrow() ? `${action}. Pane too narrow: showing unified` : action;
+  });
 }

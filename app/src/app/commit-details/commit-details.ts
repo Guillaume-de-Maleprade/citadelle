@@ -3,6 +3,7 @@ import { CurrentSelection } from '../current-selection';
 
 import { Commands, CommitDetails, FileDiff, PlacedAction, RefChip } from '../commands/commands';
 import { ConfigStore } from '../config-store';
+import { DiffPane } from '../diff/diff-pane';
 import { DiffViewToggle } from '../diff/diff-view-toggle';
 import { WrapToggle } from '../diff/wrap-toggle';
 import { FileDiffCard } from '../diff/file-diff';
@@ -21,6 +22,7 @@ import { Tooltip } from '../tooltip/tooltip';
  */
 @Component({
   selector: 'app-commit-details',
+  providers: [DiffPane],
   imports: [ActionFace, DiffViewToggle, FileDiffCard, Icon, Tooltip, WrapToggle],
   host: { 'data-ui': 'commit-details', tabindex: '-1', 'aria-label': 'Commit details' },
   template: `

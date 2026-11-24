@@ -131,7 +131,6 @@ describe('command palette', () => {
         'Stage all',
         'Unstage all',
         'Commit',
-        'Toggle zone orientation',
         'Focus branch tree',
         'Focus history',
         'Focus details',

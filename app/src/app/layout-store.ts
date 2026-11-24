@@ -1,13 +1,12 @@
 import { Service, inject, signal } from '@angular/core';
 
-import { Commands, Layout } from './commands/commands';
+import { Commands, DiffView, Layout } from './commands/commands';
 
 /** A divider never leaves a pane smaller than this share of its container. */
 const MIN_SHARE = 0.15;
 
 const DEFAULT_LAYOUT: Layout = {
   dividers: {},
-  zoneOrientation: 'stacked',
   diffView: 'split',
   wrapLines: false,
 };
@@ -18,8 +17,8 @@ export function clampShare(share: number): number {
 }
 
 /**
- * The window layout (spec §12): divider positions, the zone orientation and
- * the Diff view, read from app state at launch and saved back on every change. Shared by
+ * The window layout (spec §12): divider positions, the Diff view and line
+ * wrap, read from app state at launch and saved back on every change. Shared by
  * all repos.
  */
 @Service()
@@ -61,15 +60,14 @@ export class LayoutStore {
     this.update({ dividers });
   }
 
-  /** Side by side, or stacked (spec §12). */
-  toggleZoneOrientation(): void {
-    const next = this.layout().zoneOrientation === 'sideBySide' ? 'stacked' : 'sideBySide';
-    this.update({ zoneOrientation: next });
+  /** The Layout section in Settings (spec §27): unified or split. */
+  setDiffView(diffView: DiffView): void {
+    if (this.layout().diffView !== diffView) this.update({ diffView });
   }
 
   /** Unified or split, for every diff (spec §15). */
   toggleDiffView(): void {
-    this.update({ diffView: this.layout().diffView === 'split' ? 'unified' : 'split' });
+    this.setDiffView(this.layout().diffView === 'split' ? 'unified' : 'split');
   }
 
   /** Long lines wrap, or scroll sideways (spec §15). */

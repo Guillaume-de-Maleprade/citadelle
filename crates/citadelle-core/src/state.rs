@@ -31,7 +31,6 @@ pub struct Layout {
     /// Divider positions by divider name, each the share of its container
     /// before the divider (0 to 1). A divider not in the map is at its default.
     pub dividers: BTreeMap<String, f64>,
-    pub zone_orientation: ZoneOrientation,
     pub diff_view: DiffView,
     /// Long diff lines wrap instead of scrolling sideways.
     pub wrap_lines: bool,
@@ -57,15 +56,6 @@ pub fn save_window_geometry(path: &Path, geometry: &WindowGeometry) -> io::Resul
         "windowGeometry",
         serde_json::to_value(geometry).map_err(io::Error::other)?,
     )
-}
-
-/// How the Unstaged and Staged zones sit in the changes pane.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ZoneOrientation {
-    SideBySide,
-    #[default]
-    Stacked,
 }
 
 /// How the diffs show a file's changes (see `GLOSSARY.md`): one column, or

@@ -2,6 +2,7 @@ import { Component, ElementRef, afterRenderEffect, computed, inject } from '@ang
 import { isTextField } from '../keyboard/keymap';
 
 import { Zone, ZoneFile } from '../commands/commands';
+import { DiffPane } from '../diff/diff-pane';
 import { DiffViewToggle } from '../diff/diff-view-toggle';
 import { WrapToggle } from '../diff/wrap-toggle';
 import { FileDiffCard } from '../diff/file-diff';
@@ -25,10 +26,11 @@ interface ZoneView {
 
 /**
  * The working-directory changes pane (spec §16): the Unstaged and Staged
- * zones, side by side or stacked, with a divider between them.
+ * zones, stacked, with a divider between them.
  */
 @Component({
   selector: 'app-zones-pane',
+  providers: [DiffPane],
   imports: [DiffViewToggle, FileDiffCard, Divider, Icon, WrapToggle],
   host: {
     'data-ui': 'changes',
@@ -48,11 +50,11 @@ interface ZoneView {
         <app-diff-view-toggle />
       </span>
     </header>
-    <div class="zones" [class.stacked]="stacked()">
+    <div class="zones">
       @for (view of views(); track view.zone; let first = $first) {
         @if (!first) {
           <app-divider
-            [axis]="stacked() ? 'y' : 'x'"
+            axis="y"
             (move)="layout.previewShare(ZONES_DIVIDER, $event)"
             (release)="layout.setShare(ZONES_DIVIDER, $event)"
             (reset)="layout.resetShare(ZONES_DIVIDER)"
@@ -164,11 +166,9 @@ interface ZoneView {
       flex: 1;
       min-height: 0;
       display: flex;
+      flex-direction: column;
       gap: var(--gap);
       padding: 0 var(--gap) var(--gap);
-    }
-    .zones.stacked {
-      flex-direction: column;
     }
     .zone {
       min-width: 0;
@@ -295,7 +295,6 @@ export class ZonesPane {
     this.zones.endDrag();
   }
 
-  protected readonly stacked = computed(() => this.layout.layout().zoneOrientation === 'stacked');
   protected readonly share = computed(() => this.layout.share(ZONES_DIVIDER, ZONES_DEFAULT));
   protected readonly views = computed((): ZoneView[] => {
     const changes = this.zones.changes();

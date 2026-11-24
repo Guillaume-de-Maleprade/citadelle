@@ -46,7 +46,7 @@ fn ignoring_records_the_hash_and_keeps_the_diff_base() {
 fn trust_history_lives_in_app_state_per_common_git_dir() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("state.json");
-    std::fs::write(&path, r#"{"layout":{"zoneOrientation":"stacked"}}"#).unwrap();
+    std::fs::write(&path, r#"{"layout":{"wrapLines":true}}"#).unwrap();
     let mut history = TrustHistory::default();
     history.trust("a", "content");
 
@@ -59,7 +59,7 @@ fn trust_history_lives_in_app_state_per_common_git_dir() {
     );
     let saved: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(saved["layout"]["zoneOrientation"], "stacked");
+    assert_eq!(saved["layout"]["wrapLines"], true);
     assert_eq!(saved["repoTrust"]["C:/code/app/.git"]["trusted"][0], "a");
 }
 
@@ -70,7 +70,7 @@ fn saving_trust_and_layout_concurrently_keeps_both() {
     let mut history = TrustHistory::default();
     history.trust("approved", "reviewed content");
     let layout = citadelle_core::Layout {
-        zone_orientation: citadelle_core::ZoneOrientation::Stacked,
+        wrap_lines: true,
         ..Default::default()
     };
     let barrier = std::sync::Barrier::new(2);

@@ -16,7 +16,6 @@ describe('LayoutStore', () => {
   it('restores the saved layout at launch', async () => {
     mock.layout = {
       dividers: { history: 0.3 },
-      zoneOrientation: 'stacked',
       diffView: 'unified',
       wrapLines: false,
     };
@@ -25,7 +24,6 @@ describe('LayoutStore', () => {
 
     expect(store.share('history', 0.42)).toBe(0.3);
     expect(store.share('zones', 0.5)).toBe(0.5);
-    expect(store.layout().zoneOrientation).toBe('stacked');
     expect(store.layout().diffView).toBe('unified');
   });
 
@@ -56,15 +54,6 @@ describe('LayoutStore', () => {
     store.toggleWrapLines();
 
     expect(mock.layout.wrapLines).toBe(true);
-    expect(mock.calls).toEqual(['saveLayout']);
-  });
-
-  it('stacks the zones until told otherwise, and saves the toggle', () => {
-    expect(store.layout().zoneOrientation).toBe('stacked');
-
-    store.toggleZoneOrientation();
-
-    expect(mock.layout.zoneOrientation).toBe('sideBySide');
     expect(mock.calls).toEqual(['saveLayout']);
   });
 });

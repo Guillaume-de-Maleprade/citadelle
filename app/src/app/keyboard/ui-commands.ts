@@ -131,13 +131,6 @@ export class UiCommands {
         () => this.box.commit(),
         noRepo ?? this.box.commitReason(),
       ),
-      entry(
-        'orientation',
-        'Toggle zone orientation',
-        null,
-        () => this.layout.toggleZoneOrientation(),
-        noRepo,
-      ),
       entry('diff-view', 'Toggle diff view', null, () => this.layout.toggleDiffView()),
       entry('wrap-lines', 'Toggle line wrap', null, () => this.layout.toggleWrapLines()),
       entry(
