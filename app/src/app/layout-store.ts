@@ -61,25 +61,26 @@ export class LayoutStore {
     this.update({ dividers });
   }
 
-  /** Settings' Layout section (spec §27): side by side, or stacked. */
+  /** The Layout section in Settings (spec §27): side by side, or stacked. */
   setZoneOrientation(zoneOrientation: ZoneOrientation): void {
     if (this.layout().zoneOrientation !== zoneOrientation) this.update({ zoneOrientation });
   }
 
-  /** Settings' Layout section (spec §27): unified or split. */
+  /** The Layout section in Settings (spec §27): unified or split. */
   setDiffView(diffView: DiffView): void {
     if (this.layout().diffView !== diffView) this.update({ diffView });
   }
 
   /** Side by side, or stacked (spec §12). */
   toggleZoneOrientation(): void {
-    const next = this.layout().zoneOrientation === 'sideBySide' ? 'stacked' : 'sideBySide';
-    this.update({ zoneOrientation: next });
+    this.setZoneOrientation(
+      this.layout().zoneOrientation === 'sideBySide' ? 'stacked' : 'sideBySide',
+    );
   }
 
   /** Unified or split, for every diff (spec §15). */
   toggleDiffView(): void {
-    this.update({ diffView: this.layout().diffView === 'split' ? 'unified' : 'split' });
+    this.setDiffView(this.layout().diffView === 'split' ? 'unified' : 'split');
   }
 
   /** Long lines wrap, or scroll sideways (spec §15). */

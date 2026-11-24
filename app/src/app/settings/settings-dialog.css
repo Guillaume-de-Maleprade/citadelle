@@ -167,7 +167,7 @@ pre {
   flex-direction: column;
   gap: 22px;
 }
-.theme-choices {
+.choice-group {
   display: flex;
   gap: 6px;
   margin-top: 8px;
@@ -175,7 +175,7 @@ pre {
 .switch-line {
   margin-bottom: 6px;
 }
-.theme-choices + .switch-line {
+.choice-group + .switch-line {
   margin-top: 12px;
 }
 .command-line .muted {

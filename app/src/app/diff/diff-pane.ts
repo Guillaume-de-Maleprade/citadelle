@@ -57,13 +57,28 @@ export class DiffPane {
     });
   }
 
-  /** Reports `element`'s width live until `destroyRef` fires. */
+  /**
+   * Reports `element`'s width live until `destroyRef` fires. The diff font is
+   * measured once the element is in the page (before, `--mono` is unset), and
+   * again once web fonts load.
+   */
   observe(element: HTMLElement, destroyRef: DestroyRef): void {
     if (typeof ResizeObserver === 'undefined') return;
-    const charWidth = measureCharWidth(element);
-    const observer = new ResizeObserver(() => this.report(element, element.clientWidth, charWidth));
+    let charWidth: number | null = null;
+    let destroyed = false;
+    const report = () => {
+      if (destroyed || !element.isConnected) return;
+      charWidth ??= measureCharWidth(element);
+      this.report(element, element.clientWidth, charWidth);
+    };
+    const observer = new ResizeObserver(report);
     observer.observe(element);
+    document.fonts?.ready.then(() => {
+      charWidth = null;
+      report();
+    });
     destroyRef.onDestroy(() => {
+      destroyed = true;
       observer.disconnect();
       this.forget(element);
     });

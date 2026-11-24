@@ -1,3 +1,4 @@
+import { DestroyRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { MockCommands, provideMockCommands } from '../commands/mock-commands';
@@ -68,6 +69,85 @@ describe('narrow pane fallback', () => {
 
       expect(pane.narrow()).toBe(false);
       expect(pane.view()).toBe('unified');
+    });
+  });
+  describe('measuring a card', () => {
+    let pane: DiffPane;
+    let resized: () => void;
+    let fontsLoaded: () => void;
+    /** The diff font's character width in px, by font-family. */
+    let widths: Record<string, number>;
+
+    beforeEach(() => {
+      TestBed.configureTestingModule({
+        providers: [provideMockCommands(new MockCommands()), DiffPane],
+      });
+      pane = TestBed.inject(DiffPane);
+      widths = { monospace: 6, 'Real Mono': 7 };
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            resized = callback;
+          }
+          observe(): void {}
+          disconnect(): void {}
+        },
+      );
+      const ready = new Promise<void>((resolve) => (fontsLoaded = resolve));
+      Object.defineProperty(document, 'fonts', { configurable: true, value: { ready } });
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+        font: '',
+        measureText(this: { font: string }) {
+          const family = this.font.replace(/^12px /, '');
+          return { width: widths[family] ?? 0 };
+        },
+      } as unknown as CanvasRenderingContext2D);
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+      delete (document as { fonts?: unknown }).fonts;
+      document.documentElement.style.removeProperty('--mono');
+    });
+
+    /** A card 814px wide: split fits 7px characters, not 8px ones. */
+    function card(): HTMLElement {
+      const element = document.createElement('div');
+      Object.defineProperty(element, 'clientWidth', { value: 814 });
+      return element;
+    }
+
+    const destroyRef = { onDestroy: () => () => {} } as unknown as DestroyRef;
+
+    it('measures the diff font once the card is in the page', () => {
+      document.documentElement.style.setProperty('--mono', 'Real Mono');
+      widths['monospace'] = 8;
+      const element = card();
+      pane.observe(element, destroyRef);
+      document.body.append(element);
+      resized();
+
+      expect(pane.view()).toBe('split');
+      element.remove();
+    });
+
+    it('measures again once web fonts load', async () => {
+      document.documentElement.style.setProperty('--mono', 'Real Mono');
+      const element = card();
+      document.body.append(element);
+      pane.observe(element, destroyRef);
+      resized();
+      expect(pane.view()).toBe('split');
+
+      widths['Real Mono'] = 8;
+      fontsLoaded();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(pane.view()).toBe('unified');
+      element.remove();
     });
   });
 });

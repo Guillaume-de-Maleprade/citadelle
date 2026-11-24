@@ -75,7 +75,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
           <section class="settings-fields">
             <div>
               <h3>Theme</h3>
-              <div class="theme-choices" role="group" aria-label="Theme">
+              <div class="choice-group" role="group" aria-label="Theme">
                 <button
                   type="button"
                   [attr.aria-pressed]="store.config.theme() === 'dark'"
@@ -94,7 +94,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
             </div>
             <div>
               <h3>Time format</h3>
-              <div class="theme-choices" role="group" aria-label="Time format">
+              <div class="choice-group" role="group" aria-label="Time format">
                 @for (choice of TIME_FORMATS; track choice.value) {
                   <button
                     type="button"
@@ -108,7 +108,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
             </div>
             <div>
               <h3>Layout</h3>
-              <div class="theme-choices" role="group" aria-label="Zones">
+              <div class="choice-group" role="group" aria-label="Zones">
                 @for (choice of ZONE_ORIENTATIONS; track choice.value) {
                   <button
                     type="button"
@@ -119,7 +119,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
                   </button>
                 }
               </div>
-              <div class="theme-choices" role="group" aria-label="Diff view">
+              <div class="choice-group" role="group" aria-label="Diff view">
                 @for (choice of DIFF_VIEWS; track choice.value) {
                   <button
                     type="button"
@@ -144,7 +144,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
                   {{ store.config.graph() ? 'On' : 'Off' }}
                 </button>
               </div>
-              <div class="theme-choices" role="group" aria-label="Graph width">
+              <div class="choice-group" role="group" aria-label="Graph width">
                 @for (choice of GRAPH_WIDTHS; track choice.value) {
                   <button
                     type="button"
@@ -384,12 +384,18 @@ export class SettingsDialog {
   });
   /** One label per graph width, in the order of its twin `GraphWidth::ALL`. */
   protected readonly GRAPH_WIDTHS = choices<GraphWidth>({ 'per-row': 'Per row', fixed: 'Fixed' });
-  /** The Layout section's zone choices (app state, spec §27). */
+  /**
+   * One label per zone orientation, in the order spec §27 lists them (no
+   * `ALL` twin: app state, not config).
+   */
   protected readonly ZONE_ORIENTATIONS = choices<ZoneOrientation>({
     stacked: 'Stacked',
     sideBySide: 'Side by side',
   });
-  /** The Layout section's Diff view choices (app state, spec §27). */
+  /**
+   * One label per Diff view, in the order spec §27 lists them (no `ALL` twin:
+   * app state, not config).
+   */
   protected readonly DIFF_VIEWS = choices<DiffView>({ unified: 'Unified', split: 'Split' });
   /** How Check enabled snippets labels each kind of diagnostic. */
   protected readonly diagnosticKinds = {

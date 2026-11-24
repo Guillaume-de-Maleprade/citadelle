@@ -29,8 +29,12 @@ An extra named set of icons shipped with the client, used by writing the pack's 
 _Avoid_: Icon set, icon theme, icon font
 
 **Layout**:
-How an action's button arranges its icon and label: icon left of the label, icon right of it, or icon only.
+How an action's button arranges its icon and label: icon left of the label, icon right of it, or icon only. Not the Settings dialog's Layout section (see **Layout section**).
 _Avoid_: Display, style, icon position
+
+**Layout section**:
+The Settings dialog's section for the zone orientation and the Diff view, saved in app state rather than the config. Always called the Layout section, never just "layout", which is a button's icon-and-label arrangement.
+_Avoid_: View settings, window settings
 
 **Place**:
 A spot in the window where an action can appear: the toolbar, the command palette, the commit box, or the context menu of a commit, the working directory, a file or a branch.
