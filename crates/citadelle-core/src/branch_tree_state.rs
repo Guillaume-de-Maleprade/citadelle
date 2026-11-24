@@ -30,10 +30,8 @@ struct RepoTree {
 
 impl Default for RepoTree {
     fn default() -> Self {
-        Self {
-            shown: true,
-            pins: vec![],
-        }
+        let BranchTreeState { shown, pins, .. } = BranchTreeState::default();
+        Self { shown, pins }
     }
 }
 

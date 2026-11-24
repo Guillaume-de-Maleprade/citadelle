@@ -1,4 +1,4 @@
-import { Component, inject, input, output } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 
 import { BranchTreeStore } from '../branch-tree/branch-tree-store';
 import { Commands } from '../commands/commands';
@@ -25,8 +25,8 @@ import { Theme } from '../theme';
           class="tree-toggle"
           type="button"
           data-ui="branch-tree-toggle"
-          [attr.aria-label]="tree.shown() ? 'Hide branch tree' : 'Show branch tree'"
-          [title]="(tree.shown() ? 'Hide branch tree' : 'Show branch tree') + ' (Ctrl+B)'"
+          [attr.aria-label]="treeToggleLabel()"
+          [title]="treeToggleLabel() + ' (Ctrl+B)'"
           (click)="tree.toggleShown()"
         >
           <app-icon [name]="tree.shown() ? 'lucide:panel-left-close' : 'lucide:panel-left-open'" />
@@ -156,6 +156,9 @@ export class TitleBar {
   protected readonly commands = inject(Commands);
   protected readonly tree = inject(BranchTreeStore);
   protected readonly repos = inject(RepoStore);
+  protected readonly treeToggleLabel = computed(() =>
+    this.tree.shown() ? 'Hide branch tree' : 'Show branch tree',
+  );
   /** The switchers show once git checks out (spec §3, §18). */
   readonly switchers = input(false);
   readonly theme = input<Theme>('dark');

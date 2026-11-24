@@ -6,6 +6,10 @@ import { PaneFocus } from '../keyboard/pane-focus';
 import { ViewSync } from '../refresh/view-sync';
 import { BranchTreeStore, TreeNode } from './branch-tree-store';
 
+/** A leaf row has no icon: its name sits where a group row's name does,
+ * after the 16 px chevron and the 5 px gap. */
+const LEAF_OFFSET = 16 + 5;
+
 @Component({
   selector: 'app-branch-tree',
   imports: [Icon, Divider],
@@ -55,29 +59,23 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
               [class.section]="row.node.kind === 'section'"
               [attr.aria-level]="row.depth + 1"
               [attr.aria-expanded]="
-                row.node.kind === 'section' || row.node.kind === 'folder'
-                  ? tree.expanded().has(row.node.id) || !!tree.query()
-                  : null
+                isGroup(row.node) ? tree.expanded().has(row.node.id) || !!tree.query() : null
               "
               [attr.aria-selected]="row.node.id === tree.selected()"
-              [style.padding-left.px]="
-                8 +
-                row.depth * 12 +
-                (row.node.kind === 'section' || row.node.kind === 'folder' ? 0 : 21)
-              "
+              [style.padding-left.px]="8 + row.depth * 12 + (isGroup(row.node) ? 0 : LEAF_OFFSET)"
               [title]="row.node.ref?.name ?? row.node.label"
               (click)="select(row.node)"
               (dblclick)="tree.checkout(row.node)"
               (contextmenu)="menu($event, row.node)"
             >
-              @if (row.node.kind === 'section' || row.node.kind === 'folder') {
+              @if (isGroup(row.node)) {
                 <app-icon
                   name="chevron"
                   [class.collapsed]="!tree.expanded().has(row.node.id) && !tree.query()"
                 />
               }
               <span class="label">{{ row.node.label }}</span>
-              @if (row.node.kind === 'section' || row.node.kind === 'folder') {
+              @if (isGroup(row.node)) {
                 <small>{{ row.node.count }}</small>
               }
               @if (row.node.ref?.ahead) {
@@ -180,6 +178,13 @@ import { BranchTreeStore, TreeNode } from './branch-tree-store';
       box-shadow: inset 3px 0 var(--accent);
       font-weight: 700;
     }
+    /* Keep the current branch's look under the keyboard cursor; outline it instead. */
+    .rows:focus .row.focused.current {
+      background: var(--accent-soft);
+      box-shadow: inset 3px 0 var(--accent);
+      outline: 1px solid var(--accent);
+      outline-offset: -1px;
+    }
     .row.section {
       color: var(--muted);
       font-size: 11px;
@@ -244,6 +249,9 @@ export class BranchTree {
       this.host.querySelector<HTMLElement>('.row.focused')?.scrollIntoView?.({ block: 'nearest' });
     });
   }
+  protected readonly isGroup = (node: TreeNode): boolean =>
+    node.kind === 'section' || node.kind === 'folder';
+  protected readonly LEAF_OFFSET = LEAF_OFFSET;
   protected activeDomId(): string | null {
     const index = this.tree.rows().findIndex((row) => row.node.id === this.tree.active());
     return index < 0 ? null : `branch-tree-row-${index}`;
