@@ -11,7 +11,7 @@ fn window_geometry_roundtrips_without_changing_other_app_state() {
     assert_eq!(load_window_geometry(&path), None);
     std::fs::write(
         &path,
-        r#"{"recentRepos":["C:/code/a"],"trust":{"known":true},"branchTree":{"pinned":true}}"#,
+        r#"{"recentRepos":["C:/code/a"],"trust":{"known":true},"branchTree":{"width":300}}"#,
     )
     .unwrap();
     let geometry = WindowGeometry {
@@ -27,7 +27,7 @@ fn window_geometry_roundtrips_without_changing_other_app_state() {
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(saved["recentRepos"][0], "C:/code/a");
     assert_eq!(saved["trust"]["known"], true);
-    assert_eq!(saved["branchTree"]["pinned"], true);
+    assert_eq!(saved["branchTree"]["width"], 300);
     assert_eq!(load_layout(&path), Layout::default());
 }
 

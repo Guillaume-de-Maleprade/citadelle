@@ -101,57 +101,30 @@ describe('BranchTreeStore', () => {
     ).toEqual([1, 1, 1]);
   });
 
-  it('opens after 400ms and closes 300ms after leaving, cancelling each timer on reentry', () => {
-    vi.useFakeTimers();
-    tree.enterPointer();
-    vi.advanceTimersByTime(399);
-    expect(tree.visible()).toBe(false);
-    tree.leavePointer();
-    vi.advanceTimersByTime(500);
-    expect(tree.visible()).toBe(false);
-    tree.enterPointer();
-    vi.advanceTimersByTime(400);
-    expect(tree.visible()).toBe(true);
-    tree.leavePointer();
-    vi.advanceTimersByTime(299);
-    expect(tree.visible()).toBe(true);
-    tree.enterPointer();
-    vi.advanceTimersByTime(1);
-    expect(tree.visible()).toBe(true);
-    tree.leavePointer();
-    vi.advanceTimersByTime(300);
-    expect(tree.visible()).toBe(false);
-    tree.setPinned(true);
-    tree.leavePointer();
-    vi.advanceTimersByTime(1000);
-    expect(tree.visible()).toBe(true);
-  });
-
-  it('toggles pinned, moving focus to the history only when unpinning from inside the tree', () => {
+  it('toggles shown, moving focus to the history only when hiding from inside the tree', () => {
     const focused: string[] = [];
     TestBed.inject(PaneFocus).register('history', () => focused.push('history'));
     const host = document.body.appendChild(document.createElement('app-branch-tree'));
     const inside = host.appendChild(document.createElement('button'));
     const outside = document.body.appendChild(document.createElement('button'));
     try {
-      inside.focus();
-      tree.togglePinned();
-      expect(tree.pinned()).toBe(true);
-      expect(focused).toEqual([]);
+      expect(tree.shown()).toBe(true);
       outside.focus();
-      tree.togglePinned();
-      expect(tree.pinned()).toBe(false);
+      tree.toggleShown();
+      expect(tree.shown()).toBe(false);
       expect(focused).toEqual([]);
-      tree.togglePinned();
+      tree.toggleShown();
+      expect(tree.shown()).toBe(true);
+      expect(focused).toEqual([]);
       inside.focus();
-      tree.togglePinned();
-      expect(tree.pinned()).toBe(false);
+      tree.toggleShown();
+      expect(tree.shown()).toBe(false);
       expect(focused).toEqual(['history']);
       // From the palette: focus sits in its input, and it returns into the tree.
-      tree.togglePinned();
+      tree.toggleShown();
       outside.focus();
       TestBed.inject(PaneFocus).returnTo = inside;
-      tree.togglePinned();
+      tree.toggleShown();
       expect(focused).toEqual(['history', 'history']);
     } finally {
       TestBed.inject(PaneFocus).returnTo = null;
@@ -160,24 +133,24 @@ describe('BranchTreeStore', () => {
     }
   });
 
-  it('keeps branch pins per repo while pinning and width persist across repos', async () => {
+  it('keeps shown and branch pins per repo while width persists across repos', async () => {
     tree.togglePin(find('alpha').ref!);
-    tree.setPinned(true);
+    tree.toggleShown();
     tree.resize(325, true);
     await settle();
     expect(tree.tree()[0].label).toBe('Pinned');
     expect(mock.treeStates.get(ROOT)).toEqual({
-      pinned: true,
+      shown: false,
       width: 325,
       pins: ['refs/heads/alpha'],
     });
     mock.repos.set('other', { ...REPO, root: 'other' });
     await repos.openPath('other');
     await settle();
-    expect(tree.state()).toEqual({ pinned: true, width: 325, pins: [] });
+    expect(tree.state()).toEqual({ shown: true, width: 325, pins: [] });
     await repos.openPath(ROOT);
     await settle();
-    expect(tree.state().pins).toEqual(['refs/heads/alpha']);
+    expect(tree.state()).toEqual({ shown: false, width: 325, pins: ['refs/heads/alpha'] });
   });
 
   it('selects a branch tip and publishes its full branch name without checking out', async () => {
@@ -237,29 +210,22 @@ describe('BranchTreeStore', () => {
     expect(tree.expanded().has('local/folder/feature')).toBe(true);
   });
 
-  it('holds refresh while a row menu is open and closes an outside hover pane after the menu', async () => {
+  it('holds refresh while a row menu is open', async () => {
     vi.useFakeTimers();
     const sync = TestBed.inject(ViewSync);
     const menus = TestBed.inject(MenuStore);
     await sync.start();
-    tree.enterPointer();
-    await vi.advanceTimersByTimeAsync(400);
     await tree.menu(find('alpha'), { x: 1, y: 1 });
-    tree.leavePointer();
     mock.calls = [];
     mock.emitRepoChanged({ root: ROOT, changes: { ...NO_CHANGES, refs: true } });
     await vi.advanceTimersByTimeAsync(300);
     expect(mock.calls.filter((call) => call === 'branchTree')).toHaveLength(0);
-    expect(tree.visible()).toBe(true);
     menus.close();
     await settle();
     expect(mock.calls.filter((call) => call === 'branchTree')).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(300);
-    expect(tree.visible()).toBe(false);
   });
 
-  it('moves focus without selecting, expands/collapses, filters fuzzily, then Escape clears and closes', async () => {
-    tree.show();
+  it('moves focus without selecting, expands/collapses, filters fuzzily, then Escape clears the filter only', async () => {
     tree.key('Home');
     tree.key('ArrowDown');
     expect(tree.active()).toBe(find('alpha').id);
@@ -280,11 +246,10 @@ describe('BranchTreeStore', () => {
     tree.key(' ');
     await settle();
     expect(repos.scope()).toEqual({ kind: 'branch', name: 'refs/remotes/origin/feature/x' });
-    tree.key('Escape');
+    expect(tree.key('Escape')).toBe(true);
     expect(tree.query()).toBe('');
-    expect(tree.visible()).toBe(true);
-    tree.key('Escape');
-    expect(tree.visible()).toBe(false);
+    expect(tree.key('Escape')).toBe(false);
+    expect(tree.shown()).toBe(true);
   });
 
   it('checks out local, remote and tag rows on Enter but never stashes, and blocks checkout during operations', async () => {

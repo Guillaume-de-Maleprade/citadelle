@@ -1,13 +1,16 @@
 import { Component, inject, input, output } from '@angular/core';
 
+import { BranchTreeStore } from '../branch-tree/branch-tree-store';
 import { Commands } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { BranchSwitcher } from '../switchers/branch-switcher';
+import { RepoStore } from '../repo-store';
 import { RepoSwitcher } from '../switchers/repo-switcher';
 import { Theme } from '../theme';
 
 /**
- * The top bar, which is the custom title bar (spec §12): the app icon, the
+ * The top bar, which is the custom title bar (spec §12): the branch tree
+ * toggle (with a repo open, left of the logo so it never moves), the app icon, the
  * repo and branch switchers, the toolbar actions (projected), the theme
  * toggle and the window buttons. Empty space drags the window.
  */
@@ -17,6 +20,18 @@ import { Theme } from '../theme';
   host: { 'data-ui': 'title-bar' },
   template: `
     <header class="bar" data-tauri-drag-region>
+      @if (switchers() && repos.repo()) {
+        <button
+          class="tree-toggle"
+          type="button"
+          data-ui="branch-tree-toggle"
+          [attr.aria-label]="tree.shown() ? 'Hide branch tree' : 'Show branch tree'"
+          [title]="(tree.shown() ? 'Hide branch tree' : 'Show branch tree') + ' (Ctrl+B)'"
+          (click)="tree.toggleShown()"
+        >
+          <app-icon [name]="tree.shown() ? 'lucide:panel-left-close' : 'lucide:panel-left-open'" />
+        </button>
+      }
       <img class="icon" src="icon.svg" width="16" height="16" alt="" />
       @if (switchers()) {
         <app-repo-switcher />
@@ -97,7 +112,11 @@ import { Theme } from '../theme';
       background: #c42b1c;
       color: #fff;
     }
-    .theme {
+    .bar:has(.tree-toggle) {
+      padding-left: 4px;
+    }
+    .theme,
+    .tree-toggle {
       display: grid;
       place-items: center;
       width: 28px;
@@ -120,7 +139,8 @@ import { Theme } from '../theme';
       font: inherit;
       cursor: pointer;
     }
-    .theme:hover {
+    .theme:hover,
+    .tree-toggle:hover {
       background: var(--panel2);
     }
     .window-buttons svg {
@@ -134,6 +154,8 @@ import { Theme } from '../theme';
 })
 export class TitleBar {
   protected readonly commands = inject(Commands);
+  protected readonly tree = inject(BranchTreeStore);
+  protected readonly repos = inject(RepoStore);
   /** The switchers show once git checks out (spec §3, §18). */
   readonly switchers = input(false);
   readonly theme = input<Theme>('dark');

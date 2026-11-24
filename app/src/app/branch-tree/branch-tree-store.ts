@@ -1,4 +1,4 @@
-import { DestroyRef, Service, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
 
 import {
   BranchTreeSnapshot,
@@ -33,7 +33,7 @@ export interface TreeRow {
   parent: string | null;
 }
 
-const DEFAULT_STATE: BranchTreeState = { pinned: false, width: 260, pins: [] };
+const DEFAULT_STATE: BranchTreeState = { shown: true, width: 260, pins: [] };
 const LOCAL_ONLY = ['switch-branch', 'rename-branch', 'delete-branch', 'force-delete-branch'].map(
   (id) => `builtin.${id}`,
 );
@@ -86,17 +86,14 @@ export class BranchTreeStore {
   readonly branches = inject(BranchSwitcherStore);
   readonly snapshot = signal<BranchTreeSnapshot>({ refs: [], stashes: [] });
   readonly state = signal<BranchTreeState>(DEFAULT_STATE);
-  readonly open = signal(false);
-  private readonly pointerInside = signal(false);
   readonly query = signal('');
   readonly expanded = signal(new Set<string>(['local', 'pinned']));
   readonly active = signal<string | null>(null);
   readonly selected = signal<string | null>(null);
   readonly writing = signal(false);
   readonly hasMenu = computed(() => this.menus.menu() !== null);
-  readonly pinned = computed(() => this.state().pinned);
+  readonly shown = computed(() => this.state().shown);
   readonly width = computed(() => this.state().width);
-  readonly visible = computed(() => this.pinned() || this.open());
   readonly tree = computed(() => {
     const snapshot = this.snapshot();
     const refs = snapshot.refs;
@@ -156,35 +153,23 @@ export class BranchTreeStore {
   });
 
   private generation = 0;
-  private hoverTimer: ReturnType<typeof setTimeout> | null = null;
-  private closeTimer: ReturnType<typeof setTimeout> | null = null;
   private saves: Promise<void> = Promise.resolve();
 
   constructor() {
     effect(() => {
-      const menu = this.menus.menu();
-      const inside = this.pointerInside();
-      untracked(() => {
-        if (!menu && !inside && this.open() && !this.pinned()) this.leavePointer();
-      });
-    });
-    effect(() => {
       const repo = this.repos.repo();
       untracked(() => {
         ++this.generation;
-        this.cancelTimers();
         this.state.update((state) => ({ ...state, pins: [] }));
         this.snapshot.set({ refs: [], stashes: [] });
         this.selected.set(null);
         this.active.set(null);
         this.query.set('');
         this.expanded.set(new Set(['local', 'pinned']));
-        this.open.set(false);
         if (repo) void this.load(repo.root);
       });
     });
     this.sync.addView((changes) => (touchesHistory(changes) ? this.refresh() : undefined));
-    inject(DestroyRef).onDestroy(() => this.cancelTimers());
   }
 
   private async load(root: string): Promise<void> {
@@ -230,49 +215,18 @@ export class BranchTreeStore {
     }
   }
 
-  enterPointer(): void {
-    this.pointerInside.set(true);
-    if (this.closeTimer !== null) clearTimeout(this.closeTimer);
-    this.closeTimer = null;
-    if (!this.visible() && this.hoverTimer === null)
-      this.hoverTimer = setTimeout(() => {
-        this.open.set(true);
-        this.hoverTimer = null;
-      }, 400);
-  }
-  leavePointer(): void {
-    this.pointerInside.set(false);
-    if (this.hoverTimer !== null) clearTimeout(this.hoverTimer);
-    this.hoverTimer = null;
-    if (this.closeTimer !== null) clearTimeout(this.closeTimer);
-    if (!this.pinned())
-      this.closeTimer = setTimeout(() => {
-        this.closeTimer = null;
-        if (!this.menus.menu()) this.open.set(false);
-      }, 300);
-  }
-  show(): void {
-    this.cancelTimers();
-    this.open.set(true);
-  }
-  close(): void {
-    this.cancelTimers();
-    this.open.set(false);
-  }
-  setPinned(pinned: boolean): void {
-    this.cancelTimers();
-    this.state.update((state) => ({ ...state, pinned }));
-    this.open.set(false);
+  setShown(shown: boolean): void {
+    if (shown === this.shown()) return;
+    this.state.update((state) => ({ ...state, shown }));
     this.save();
   }
-  /** The rail/header toggle button and Ctrl+B: pin as a column or send it back
-   * to the rail. Focus stays put, except that unpinning from inside the tree
-   * hands it to the history list. */
-  togglePinned(): void {
-    const wasPinned = this.pinned();
+  /** The top bar's toggle button and Ctrl+B. Focus stays put, except that
+   * hiding the tree while focus is inside it hands focus to the history list. */
+  toggleShown(): void {
+    const wasShown = this.shown();
     const focus = this.paneFocus.returnTo ?? document.activeElement;
-    this.setPinned(!wasPinned);
-    if (wasPinned && focus?.closest('app-branch-tree')) this.paneFocus.focus('history');
+    this.setShown(!wasShown);
+    if (wasShown && focus?.closest('app-branch-tree')) this.paneFocus.focus('history');
   }
   resize(width: number, save = false): void {
     this.state.update((state) => ({ ...state, width: Math.max(180, Math.min(600, width)) }));
@@ -294,11 +248,6 @@ export class BranchTreeStore {
     this.saves = this.saves
       .then(() => this.commands.saveBranchTreeState(root, value))
       .catch((error) => this.repos.toast.set(String(error)));
-  }
-  private cancelTimers(): void {
-    if (this.hoverTimer !== null) clearTimeout(this.hoverTimer);
-    if (this.closeTimer !== null) clearTimeout(this.closeTimer);
-    this.hoverTimer = this.closeTimer = null;
   }
   toggle(node: TreeNode): void {
     this.expanded.update((before) => {
@@ -429,8 +378,8 @@ export class BranchTreeStore {
     );
     const row = rows[index];
     if (key === 'Escape') {
-      if (this.query()) this.setQuery('');
-      else this.close();
+      if (!this.query()) return false;
+      this.setQuery('');
       return true;
     }
     if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {

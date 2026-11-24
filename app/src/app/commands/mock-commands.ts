@@ -124,7 +124,8 @@ export function snippetsView(changes: Partial<SnippetsView> = {}): SnippetsView 
  */
 export class MockCommands implements Commands {
   tree: BranchTreeSnapshot = { refs: [], stashes: [] };
-  treeState: BranchTreeState = { pinned: false, width: 260, pins: [] };
+  /** What an unseen repo loads; saving keeps only the shared width here. */
+  treeState: BranchTreeState = { shown: true, width: 260, pins: [] };
   treeStates = new Map<string, BranchTreeState>();
   treeWrites: { action: TreeWrite; name: string }[] = [];
   async branchTree(): Promise<BranchTreeSnapshot> {
@@ -143,7 +144,7 @@ export class MockCommands implements Commands {
     return this.treeStates.get(root) ?? this.treeState;
   }
   async saveBranchTreeState(root: string, value: BranchTreeState): Promise<void> {
-    this.treeState = { ...value, pins: [] };
+    this.treeState = { ...this.treeState, width: value.width };
     this.treeStates.set(root, structuredClone(value));
   }
   gitCheck: GitCheck = { ok: true, version: '2.49.0' };

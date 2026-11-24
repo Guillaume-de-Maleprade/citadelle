@@ -103,7 +103,7 @@ describe('customization surface', () => {
       staged: [],
       conflicted: [{ ...file('src/clash.ts'), conflicts: 1 }],
     };
-    mock.treeState = { pinned: true, width: 260, pins: [] };
+    mock.treeState = { shown: true, width: 260, pins: [] };
     mock.tree = {
       refs: [
         {
@@ -149,6 +149,7 @@ describe('customization surface', () => {
       'repo-switcher',
       'branch-switcher',
       'toolbar',
+      'branch-tree-toggle',
       'branch-tree',
       'history',
       'divider',
@@ -241,6 +242,24 @@ describe('customization surface', () => {
         .filter((row) => row.hasAttribute('data-ui-selected'))
         .map(label),
     ).toEqual([expect.stringContaining('topic')]);
+  });
+
+  it('shows and hides the branch tree from the top bar toggle, left of the logo', async () => {
+    await start();
+    const [toggle] = part('branch-tree-toggle');
+    expect(toggle.nextElementSibling?.tagName).toBe('IMG');
+    expect(toggle.getAttribute('aria-label')).toBe('Hide branch tree');
+    expect(toggle.title).toBe('Hide branch tree (Ctrl+B)');
+    expect(part('branch-panel')).toHaveLength(1);
+    toggle.click();
+    await settle();
+    expect(toggle.getAttribute('aria-label')).toBe('Show branch tree');
+    expect(toggle.title).toBe('Show branch tree (Ctrl+B)');
+    expect(part('branch-panel')).toHaveLength(0);
+    expect(mock.treeStates.get(ROOT)?.shown).toBe(false);
+    toggle.click();
+    await settle();
+    expect(part('branch-panel')).toHaveLength(1);
   });
 
   it('names the dialogs and overlays, the stage 2 action editor included', async () => {

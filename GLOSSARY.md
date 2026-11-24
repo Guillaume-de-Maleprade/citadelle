@@ -178,12 +178,8 @@ A self-contained part of the main window with its own divider: the branch tree, 
 _Avoid_: Panel, view, section
 
 **Branch tree**:
-The pane listing the repo's pinned branches, local branches, remotes with their branches, tags and stashes, grouped into folders by `/`. It lives in the rail or, once pinned, as a column left of the history.
+The pane listing the repo's pinned branches, local branches, remotes with their branches, tags and stashes, grouped into folders by `/`. It is a column left of the history, or hidden; the top bar's toggle button or Ctrl+B shows and hides it, per repo.
 _Avoid_: Branch list, sidebar, refs pane
-
-**Rail**:
-The narrow strip at the window's left edge that shows the branch tree's section icons and the current branch; hovering it opens the branch tree over the history, and its toggle button (or Ctrl+B) pins the tree as a column.
-_Avoid_: Sidebar, dock, drawer
 
 **Pinned branch**:
 A branch the user has put in the branch tree's top section for quick access; kept per repo in app state, never in a config file.
