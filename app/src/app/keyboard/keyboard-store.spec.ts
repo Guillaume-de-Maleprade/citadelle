@@ -98,22 +98,23 @@ describe('keyboard routing', () => {
     await keyboard.handle(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(trust.review()).toBeNull();
   });
-  it('toggles the pinned branch tree on Ctrl+B and opens the branch switcher on Ctrl+Shift+B', async () => {
+  it('shows and hides the branch tree on Ctrl+B and opens the branch switcher on Ctrl+Shift+B', async () => {
     const tree = TestBed.inject(BranchTreeStore);
     for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(tree.shown()).toBe(true);
     await keyboard.handle(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true }));
-    expect(tree.pinned()).toBe(true);
+    expect(tree.shown()).toBe(false);
     for (let i = 0; i < 12; i++) await Promise.resolve();
-    expect(mock.treeStates.get('C:/repo')?.pinned).toBe(true);
+    expect(mock.treeStates.get('C:/repo')?.shown).toBe(false);
     await keyboard.handle(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true }));
-    expect(tree.pinned()).toBe(false);
+    expect(tree.shown()).toBe(true);
     const switcher = TestBed.inject(BranchSwitcherStore);
     expect(switcher.isOpen()).toBe(false);
     await keyboard.handle(
       new KeyboardEvent('keydown', { key: 'B', ctrlKey: true, shiftKey: true }),
     );
     expect(switcher.isOpen()).toBe(true);
-    expect(tree.pinned()).toBe(false);
+    expect(tree.shown()).toBe(true);
     const entries = TestBed.inject(UiCommands).entries();
     expect(entries.find((entry) => entry.id === 'toggle-branch-tree')).toMatchObject({
       label: 'Toggle branch tree',

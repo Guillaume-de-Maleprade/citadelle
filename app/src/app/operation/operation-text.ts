@@ -88,8 +88,7 @@ export function stepLabel(kind: OperationKind, step: 'continue' | 'abort' | 'ski
 
 /**
  * The branch switcher during an operation (spec §24.2): "Rebasing `feature`"
- * in a rebase, "`main` · merging" otherwise. The rail's vertical label reads
- * the same.
+ * in a rebase, "`main` · merging" otherwise.
  */
 export function switcherLabel(op: Operation, head: string | null): Segment[] {
   if (op.kind === 'rebase') {

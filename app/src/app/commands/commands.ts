@@ -243,7 +243,7 @@ export interface BranchTreeSnapshot {
   stashes: Stash[];
 }
 export interface BranchTreeState {
-  pinned: boolean;
+  shown: boolean;
   width: number;
   pins: string[];
 }

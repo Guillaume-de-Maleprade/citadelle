@@ -137,7 +137,7 @@ export class UiCommands {
         'toggle-branch-tree',
         'Toggle branch tree',
         'ctrl+b',
-        () => this.tree.togglePinned(),
+        () => this.tree.toggleShown(),
         noRepo,
       ),
       entry(
