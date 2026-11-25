@@ -17,3 +17,38 @@ describe('DiffCollapse', () => {
     expect(collapse.isCollapsed({ path: 'other.lock', added: 9000, removed: 0 })).toBe(true);
   });
 });
+
+describe('DiffCollapse, all files at once', () => {
+  const small = { path: 'a.rs', added: 3, removed: 1, binary: null };
+  const large = { path: 'b.lock', added: 900, removed: 0, binary: null };
+  const binary = { path: 'c.png', added: 0, removed: 0, binary: { oldSize: 1, newSize: 2 } };
+
+  it('offers Collapse all while any file is expanded, else Expand all', () => {
+    const collapse = new DiffCollapse();
+    expect(collapse.allCollapsed([small, large])).toBe(false);
+    collapse.setCollapsed('a.rs', true);
+    expect(collapse.allCollapsed([small, large])).toBe(true);
+  });
+
+  it('leaves binary files out, since they have no diff to collapse', () => {
+    const collapse = new DiffCollapse();
+    expect(collapse.allCollapsed([large, binary])).toBe(true);
+  });
+
+  it('expands files over 500 changed lines too', () => {
+    const collapse = new DiffCollapse();
+    collapse.setAll([small, large], false);
+    expect(collapse.isCollapsed(large)).toBe(false);
+    collapse.toggleAll([small, large]);
+    expect(collapse.isCollapsed(small)).toBe(true);
+    expect(collapse.isCollapsed(large)).toBe(true);
+  });
+
+  it('is one-shot: a file listed later follows the usual default', () => {
+    const collapse = new DiffCollapse();
+    collapse.setAll([small], true);
+    expect(collapse.isCollapsed({ path: 'new.rs', added: 2, removed: 0 })).toBe(false);
+    collapse.setAll([small], false);
+    expect(collapse.isCollapsed({ path: 'new.lock', added: 600, removed: 0 })).toBe(true);
+  });
+});

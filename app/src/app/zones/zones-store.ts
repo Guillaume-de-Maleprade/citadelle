@@ -1,6 +1,13 @@
-import { Service, effect, inject, signal, untracked } from '@angular/core';
+import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
 
-import { Commands, HunkPick, WorkingDirChanges, Zone, ZoneFile } from '../commands/commands';
+import {
+  Commands,
+  FileDiff,
+  HunkPick,
+  WorkingDirChanges,
+  Zone,
+  ZoneFile,
+} from '../commands/commands';
 import { touchesZones } from '../refresh/repo-changes';
 import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
@@ -53,6 +60,11 @@ export class ZonesStore {
   readonly lines = signal<LineSelection | null>(null);
   readonly activeZone = signal<Zone>('unstaged');
   readonly focused = signal<Record<Zone, HunkFocus | null>>({ unstaged: null, staged: null });
+  /** Every file the pane lists, conflicted ones included: what collapse all acts on. */
+  readonly allFiles = computed((): FileDiff[] => {
+    const changes = this.changes();
+    return changes ? [...changes.conflicted, ...changes.unstaged, ...changes.staged] : [];
+  });
   private caret: LinePoint | null = null;
 
   /** The writes so far, chained so each starts after the one before. */
@@ -201,6 +213,10 @@ export class ZonesStore {
       const next = zone === 'unstaged' ? 'staged' : 'unstaged';
       this.activeZone.set(next);
       if (!this.focused()[next]) this.focusHunk(next, this.hunkOrder(next)[0] ?? null);
+      return true;
+    }
+    if (shift && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+      this.collapse.setAll(this.allFiles(), key === 'ArrowLeft');
       return true;
     }
     if (shift && (key === 'ArrowDown' || key === 'ArrowUp')) {

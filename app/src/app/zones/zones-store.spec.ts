@@ -76,6 +76,22 @@ describe('ZonesStore', () => {
     expect(TestBed.inject(DiffCollapse).isCollapsed(zones.changes()!.unstaged[0])).toBe(false);
   });
 
+  it('collapses and expands every file of both zones with Shift+Left / Shift+Right', () => {
+    mock.changes = { ...mock.changes, conflicted: [{ ...zoneFile('x.txt'), conflicts: 1 }] };
+    const collapse = TestBed.inject(DiffCollapse);
+    const all = () => {
+      const changes = zones.changes()!;
+      return [...changes.conflicted, ...changes.unstaged, ...changes.staged];
+    };
+    return zones.load().then(() => {
+      expect(zones.key('ArrowLeft', true)).toBe(true);
+      expect(all().every((file) => collapse.isCollapsed(file))).toBe(true);
+      expect(zones.focused().unstaged).toBeNull();
+      zones.key('ArrowRight', true);
+      expect(all().some((file) => collapse.isCollapsed(file))).toBe(false);
+    });
+  });
+
   it('extends changed lines across hunks inside one file, Escape clears, and Space stages the selection', async () => {
     zones.key('ArrowDown');
     zones.key('ArrowDown', true);

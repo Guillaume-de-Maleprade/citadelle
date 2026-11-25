@@ -157,6 +157,14 @@ const ICONS = {
     d: '<path d="M4 6h16"/><path d="M4 12h13a3 3 0 0 1 0 6h-4"/><path d="m15 15.5-2.5 2.5 2.5 2.5"/><path d="M4 18h5"/>',
     duo: '<path d="M17 12a3 3 0 0 1 0 6h-4v-6z"/>',
   },
+  'collapse-all': {
+    d: '<path d="m7 3.5 5 5 5-5"/><path d="m7 20.5 5-5 5 5"/><path d="M4 12h16"/>',
+    duo: '<path d="M7 3.5h10l-5 5z"/><path d="M7 20.5h10l-5-5z"/>',
+  },
+  'expand-all': {
+    d: '<path d="m7 8.5 5-5 5 5"/><path d="m7 15.5 5 5 5-5"/><path d="M4 12h16"/>',
+    duo: '<path d="M7 8.5h10l-5-5z"/><path d="M7 15.5h10l-5 5z"/>',
+  },
 } satisfies Record<string, { d: string; duo: string }>;
 
 /** A name the client's own icons draw; the names `icon =` accepts. */

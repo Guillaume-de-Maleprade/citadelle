@@ -42,10 +42,12 @@ const SPEC_NAMES = [
   'diff-unified',
   'diff-split',
   'wrap',
+  'collapse-all',
+  'expand-all',
 ];
 
 describe('built-in icons', () => {
-  it('has exactly the 40 icons the spec names', () => {
+  it('has exactly the 42 icons the spec names', () => {
     expect([...ICON_NAMES].sort()).toEqual([...SPEC_NAMES].sort());
   });
 

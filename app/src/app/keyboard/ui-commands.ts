@@ -16,6 +16,8 @@ import { ActionEditorStore } from '../editor/action-editor-store';
 import { CurrentSelection } from '../current-selection';
 import { BranchTreeStore } from '../branch-tree/branch-tree-store';
 import { SnippetsStore } from '../snippets/snippets-store';
+import { FileDiff } from '../commands/commands';
+import { DiffCollapse } from '../diff/collapse';
 
 export interface UiCommand {
   id: string;
@@ -47,6 +49,7 @@ export class UiCommands {
   private readonly selection = inject(CurrentSelection);
   private readonly tree = inject(BranchTreeStore);
   private readonly snippets = inject(SnippetsStore);
+  private readonly collapse = inject(DiffCollapse);
 
   readonly dialog = this.hooks.dialog;
   readonly operationCommands = this.hooks.operationCommands;
@@ -133,6 +136,12 @@ export class UiCommands {
       ),
       entry('diff-view', 'Toggle diff view', null, () => this.layout.toggleDiffView()),
       entry('wrap-lines', 'Toggle line wrap', null, () => this.layout.toggleWrapLines()),
+      entry('collapse-all-diffs', 'Collapse all diffs', null, () =>
+        this.collapse.setAll(this.diffFiles(), true),
+      ),
+      entry('expand-all-diffs', 'Expand all diffs', null, () =>
+        this.collapse.setAll(this.diffFiles(), false),
+      ),
       entry(
         'toggle-branch-tree',
         'Toggle branch tree',
@@ -154,6 +163,15 @@ export class UiCommands {
       ...contributed,
     ];
   });
+
+  /** The files collapse all acts on: the commit details' when that pane has
+   * focus, else the changes pane's (spec §21). */
+  private diffFiles(): readonly FileDiff[] {
+    const focus = this.focus.returnTo ?? document.activeElement;
+    return focus?.closest('app-commit-details')
+      ? (this.repos.details()?.files ?? [])
+      : this.zones.allFiles();
+  }
 
   async run(id: string): Promise<void> {
     const entry = this.entries().find((entry) => entry.id === id);

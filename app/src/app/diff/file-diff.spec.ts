@@ -1,0 +1,61 @@
+import { TestBed } from '@angular/core/testing';
+
+import { DiffLine, FileDiff } from '../commands/commands';
+import { MockCommands, provideMockCommands } from '../commands/mock-commands';
+import { LayoutStore } from '../layout-store';
+import { DiffPane } from './diff-pane';
+import { FileDiffCard } from './file-diff';
+
+function line(kind: DiffLine['kind'], text: string): DiffLine {
+  return { kind, oldLine: null, newLine: null, text };
+}
+
+const FILE: FileDiff = {
+  status: 'M',
+  path: 'src/main.rs',
+  oldPath: null,
+  added: 1,
+  removed: 1,
+  binary: null,
+  hunks: [
+    {
+      header: '@@ -1,2 +1,2 @@',
+      lines: [
+        line('context', 'fn main() {'),
+        line('removed', 'let count = 1;'),
+        line('added', 'let total = 1;'),
+      ],
+    },
+  ],
+};
+
+describe('word highlights in a file card', () => {
+  function render(conflicts: number | null, view: 'unified' | 'split'): HTMLElement {
+    TestBed.configureTestingModule({
+      providers: [provideMockCommands(new MockCommands()), DiffPane],
+    });
+    TestBed.inject(LayoutStore).layout.update((layout) => ({ ...layout, diffView: view }));
+    const fixture = TestBed.createComponent(FileDiffCard);
+    fixture.componentRef.setInput('file', FILE);
+    fixture.componentRef.setInput('conflicts', conflicts);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  const marked = (host: HTMLElement, row: string) =>
+    [...host.querySelectorAll(`${row} .word-hl`)].map((span) => span.textContent);
+
+  it.each(['unified', 'split'] as const)('marks the changed word on both sides, in %s', (view) => {
+    const host = render(null, view);
+    const row = view === 'unified' ? '.line' : '.half';
+    expect(marked(host, `${row}.removed`)).toEqual(['count']);
+    expect(marked(host, `${row}.added`)).toEqual(['total']);
+    // The syntax colour stays on the line's keyword, and the text is whole.
+    expect(host.querySelector(`${row}.added .t-keyword`)?.textContent).toBe('let');
+    expect(host.querySelector(`${row}.added .code`)?.textContent?.trim()).toBe('let total = 1;');
+  });
+
+  it('shows no word highlights in a conflict diff', () => {
+    expect(render(1, 'unified').querySelectorAll('.word-hl').length).toBe(0);
+  });
+});

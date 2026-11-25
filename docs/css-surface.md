@@ -52,6 +52,7 @@ Set per mode (`:root[data-theme='dark']`, `:root[data-theme='light']`):
 | `--warn`, `--warn-soft` | warnings, operation banner, conflicts |
 | `--add`, `--add-text` | added lines background and text |
 | `--del`, `--del-text` | removed lines background and text, errors |
+| `--add-word`, `--del-word` | word highlights: changed words inside added and removed lines (background only) |
 | `--sel` | picked diff lines |
 | `--shadow`, `--shadow-card` | floating overlays, cards |
 | `--lane-0` | commit graph lane 0: HEAD's first-parent chain (the accent by default) |
