@@ -22,7 +22,7 @@ _Avoid_: Help text, tooltip (the tooltip also shows the command and shortcut)
 
 **Icon**:
 The small picture an action shows beside its label, picked by its Lucide name (or one of Lucide's aliases), the one icon set the client ships; an action without one shows a plain play triangle.
-_Avoid_: Glyph, image, symbol, icon pack
+_Avoid_: Glyph, image, symbol
 
 **Layout**:
 How an action's button arranges its icon and label: icon left of the label, icon right of it, or icon only. Not the Settings dialog's Layout section (see **Layout section**).
