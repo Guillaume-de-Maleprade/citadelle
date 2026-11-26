@@ -147,7 +147,6 @@ describe('customization surface', () => {
     for (const name of [
       'title-bar',
       'repo-switcher',
-      'branch-switcher',
       'toolbar',
       'branch-tree-toggle',
       'branch-tree',
@@ -244,7 +243,7 @@ describe('customization surface', () => {
     ).toEqual([expect.stringContaining('topic')]);
   });
 
-  it('shows and hides the branch tree from the top bar toggle, left of the logo', async () => {
+  it('shows and hides the branch tree from the title bar toggle, left of the logo', async () => {
     await start();
     const [toggle] = part('branch-tree-toggle');
     expect(toggle.nextElementSibling?.tagName).toBe('IMG');

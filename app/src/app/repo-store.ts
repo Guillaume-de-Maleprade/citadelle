@@ -108,7 +108,7 @@ export class RepoStore {
   /** The latest failure, shown as a toast. */
   readonly toast = signal<string | null>(null);
 
-  /** The repo folder's name, for the top bar. */
+  /** The repo folder's name, for the title bar. */
   readonly repoName = computed(() => this.repo()?.root.split('/').filter(Boolean).at(-1) ?? null);
 
   /** Details already read, by SHA: a commit never changes (spec §15). */
@@ -136,7 +136,7 @@ export class RepoStore {
       });
     });
     // The history and the working-directory row follow the repo (spec §23.3).
-    // A ref change also moves the branch switcher.
+    // A ref change also moves HEAD.
     this.sync.addView((changes) => {
       if (touchesHistory(changes)) return Promise.all([this.readHistory(), this.readHead()]).then();
       if (touchesZones(changes)) return this.readCounts();

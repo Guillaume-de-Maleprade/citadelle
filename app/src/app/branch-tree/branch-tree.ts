@@ -24,7 +24,7 @@ const LEAF_OFFSET = 16 + 5;
         <header>
           <h2>Branches</h2>
         </header>
-        @if (tree.branches.lockReason(); as reason) {
+        @if (tree.branchCheckout.lockReason(); as reason) {
           <p class="lock">{{ reason }}</p>
         }
         <input

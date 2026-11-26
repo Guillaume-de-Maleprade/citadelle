@@ -19,7 +19,6 @@ import { OperationStore } from './operation/operation-store';
 import { ViewSync } from './refresh/view-sync';
 import { RepoStore } from './repo-store';
 import { ActionDialog } from './runs/action-dialog';
-import { BranchSwitcherStore } from './switchers/branch-switcher-store';
 import { folderName } from './switchers/repo-switcher';
 import { RunLog } from './runs/run-log';
 import { RunStore, selectionOf } from './runs/run-store';
@@ -79,12 +78,10 @@ const COMMIT_BOX_DEFAULT = 0.78;
       [switchers]="store.gitChecked() && !store.gitProblem()"
       [theme]="config.theme()"
       (toggleTheme)="config.toggleTheme()"
-      (openPalette)="palette.show()"
-    >
-      @if (store.repo()) {
-        <app-toolbar />
-      }
-    </app-title-bar>
+    />
+    @if (store.repo()) {
+      <app-toolbar />
+    }
     <app-operation-banner />
     @if (store.repo()) {
       <app-trust-banner />
@@ -495,7 +492,6 @@ export class App implements OnInit {
   protected readonly palette = inject(PaletteStore);
   private readonly currentSelection = inject(CurrentSelection);
   private readonly paneFocus = inject(PaneFocus);
-  protected readonly branchSwitcher = inject(BranchSwitcherStore);
   protected readonly folderName = folderName;
 
   constructor() {
@@ -526,7 +522,7 @@ export class App implements OnInit {
           }[request.pane];
           const pane = document.querySelector<HTMLElement>(selector);
           if (pane) pane.focus();
-          else if (request.pane === 'branches') void this.branchSwitcher.show();
+          else if (request.pane === 'branches') void this.palette.showBranches();
         });
       });
     });

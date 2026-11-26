@@ -38,7 +38,7 @@ export function mergeChanges(a: RepoChanges | null, b: RepoChanges): RepoChanges
 
 /**
  * The refresh table (spec §23.3): ref changes reload the history (and later
- * the branch switcher and tree) and both zones.
+ * the branch tree) and both zones.
  */
 export function touchesHistory(changes: RepoChanges): boolean {
   return changes.refs || changes.overflow;

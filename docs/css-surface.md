@@ -67,14 +67,15 @@ Match with `[data-ui~="<name>"]`.
 
 | Part | What |
 | --- | --- |
-| `title-bar` | the top bar: branch tree toggle, icon, switchers, toolbar, palette and theme buttons, window buttons |
-| `repo-switcher`, `branch-switcher` | the switchers in the top bar |
-| `toolbar` | the toolbar actions in the top bar |
+| `title-bar` | the title bar: branch tree toggle, icon, repo switcher, theme button, window buttons |
+| `repo-switcher` | the repo switcher in the title bar |
+| `toolbar` | the toolbar row under the title bar: the actions, the run indicator and the palette button |
+| `toolbar-more` | the toolbar's `⋯` button holding the actions that don't fit |
 | `action` | an action button: toolbar, commit details, commit box, context menu |
-| `operation-banner` | the merge/rebase/… banner under the top bar |
+| `operation-banner` | the merge/rebase/… banner under the toolbar |
 | `trust-banner` | the "repo file not trusted" banner |
-| `workspace` | the area under the top bar holding the panes |
-| `branch-tree-toggle` | the top bar button that shows and hides the branch tree |
+| `workspace` | the area under the banners holding the panes |
+| `branch-tree-toggle` | the title bar button that shows and hides the branch tree |
 | `branch-tree` | the branch tree pane, with its divider; absent from layout while hidden |
 | `branch-panel` | the tree panel with its filter and rows |
 | `branch-row` | one row: section, folder, branch, tag or stash |
@@ -151,7 +152,7 @@ Typography and density with installed fonts:
 }
 ```
 
-A major part: hide the branch tree, and give the top bar a coloured edge:
+A major part: hide the branch tree, and give the title bar a coloured edge:
 
 ```css
 [data-ui~="branch-tree"] {

@@ -16,7 +16,7 @@ import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { span } from '../runs/fuzzy';
 import { RunStore } from '../runs/run-store';
-import { BranchSwitcherStore } from '../switchers/branch-switcher-store';
+import { BranchCheckout } from '../branch-checkout';
 
 export interface TreeNode {
   id: string;
@@ -83,7 +83,7 @@ export class BranchTreeStore {
   private readonly sync = inject(ViewSync);
   private readonly runs = inject(RunStore);
   private readonly paneFocus = inject(PaneFocus);
-  readonly branches = inject(BranchSwitcherStore);
+  readonly branchCheckout = inject(BranchCheckout);
   readonly snapshot = signal<BranchTreeSnapshot>({ refs: [], stashes: [] });
   readonly state = signal<BranchTreeState>(DEFAULT_STATE);
   readonly query = signal('');
@@ -220,7 +220,7 @@ export class BranchTreeStore {
     this.state.update((state) => ({ ...state, shown }));
     this.save();
   }
-  /** The top bar's toggle button and Ctrl+B. Focus stays put, except that
+  /** The title bar's toggle button and Ctrl+B. Focus stays put, except that
    * hiding the tree while focus is inside it hands focus to the history list. */
   toggleShown(): void {
     const wasShown = this.shown();
@@ -287,17 +287,16 @@ export class BranchTreeStore {
   }
 
   async checkout(node: TreeNode): Promise<void> {
-    if (!node.ref || this.branches.checkoutBlocked() || this.writing()) return;
+    if (!node.ref || this.branchCheckout.blocked() || this.writing()) return;
     const ref = node.ref;
-    if (ref.kind === 'local') await this.branches.checkout(ref.name);
+    if (ref.kind === 'local') await this.branchCheckout.checkout(ref.name);
     else await this.write(ref.kind === 'remote' ? 'checkoutRemote' : 'checkoutTag', ref.name);
   }
 
   private writeReason(checkout = false): string | null {
     if (this.writing()) return 'A branch tree write is running';
     if (this.runs.active()) return `${this.runs.active()!.label} is running`;
-    if (checkout && this.branches.checkoutBlocked())
-      return this.branches.lockReason() ?? 'Checkout is busy';
+    if (checkout) return this.branchCheckout.busyReason();
     return null;
   }
 

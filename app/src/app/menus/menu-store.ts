@@ -24,6 +24,8 @@ export interface MenuOptions {
    * entry menu). The New ‹place› action… footer still ends it (spec §33.1).
    */
   uiOnly?: boolean;
+  /** The actions to list, already placed, instead of reading the place's (the toolbar's ⋯ menu). */
+  actions?: PlacedAction[];
 }
 
 /** The context menu showing. */
@@ -92,13 +94,14 @@ export class MenuStore {
     selection = copySelection(selection);
     const generation = ++this.generation;
     const footer = this.newActionEntry(place, selection);
-    this.menu.set({ at, place, selection, entries, actions: options.uiOnly ? [] : null, footer });
+    const given = options.uiOnly ? [] : (options.actions ?? null);
+    this.menu.set({ at, place, selection, entries, actions: given, footer });
+    if (given) return;
     let actions: PlacedAction[] = [];
     try {
-      if (!options.uiOnly)
-        actions = (await this.commands.placeActions(place, selection)).filter(
-          (action) => !options.omitActions?.includes(action.id),
-        );
+      actions = (await this.commands.placeActions(place, selection)).filter(
+        (action) => !options.omitActions?.includes(action.id),
+      );
     } catch {
       // The UI-built entries still show.
     }

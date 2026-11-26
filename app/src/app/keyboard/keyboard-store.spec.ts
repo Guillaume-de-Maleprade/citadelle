@@ -14,7 +14,6 @@ import { KeyboardStore } from './keyboard-store';
 import { PaneFocus } from './pane-focus';
 import { TrustStore } from '../trust/trust-store';
 import { BranchTreeStore } from '../branch-tree/branch-tree-store';
-import { BranchSwitcherStore } from '../switchers/branch-switcher-store';
 import { UiCommands } from './ui-commands';
 import { LayoutStore } from '../layout-store';
 import { SnippetsStore } from '../snippets/snippets-store';
@@ -101,7 +100,7 @@ describe('keyboard routing', () => {
     await keyboard.handle(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(trust.review()).toBeNull();
   });
-  it('shows and hides the branch tree on Ctrl+B and opens the branch switcher on Ctrl+Shift+B', async () => {
+  it('shows and hides the branch tree on Ctrl+B and opens the palette on its branch picker with Ctrl+Shift+B', async () => {
     const tree = TestBed.inject(BranchTreeStore);
     for (let i = 0; i < 12; i++) await Promise.resolve();
     expect(tree.shown()).toBe(true);
@@ -111,13 +110,19 @@ describe('keyboard routing', () => {
     expect(mock.treeStates.get('C:/repo')?.shown).toBe(false);
     await keyboard.handle(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true }));
     expect(tree.shown()).toBe(true);
-    const switcher = TestBed.inject(BranchSwitcherStore);
-    expect(switcher.isOpen()).toBe(false);
-    await keyboard.handle(
-      new KeyboardEvent('keydown', { key: 'B', ctrlKey: true, shiftKey: true }),
-    );
-    expect(switcher.isOpen()).toBe(true);
+    mock.branches = ['main', 'feature/x'];
+    const palette = TestBed.inject(PaletteStore);
+    expect(palette.isOpen()).toBe(false);
+    const switchBranch = () =>
+      keyboard.handle(new KeyboardEvent('keydown', { key: 'B', ctrlKey: true, shiftKey: true }));
+    await switchBranch();
+    expect(palette.isOpen()).toBe(true);
+    expect(palette.mode()).toBe('branches');
+    expect(palette.items().map((row) => row.label)).toEqual(['feature/x', 'main']);
+    expect(palette.items()[palette.active()].label).toBe('main');
     expect(tree.shown()).toBe(true);
+    await switchBranch();
+    expect(palette.isOpen()).toBe(false);
     const entries = TestBed.inject(UiCommands).entries();
     expect(entries.find((entry) => entry.id === 'toggle-branch-tree')).toMatchObject({
       label: 'Toggle branch tree',

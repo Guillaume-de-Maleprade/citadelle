@@ -18,15 +18,6 @@ const NOUNS: Record<OperationKind, string> = {
   am: 'git am',
 };
 
-/** "merging", "rebasing"…, after the branch in the switcher. */
-const DOING: Record<OperationKind, string> = {
-  merge: 'merging',
-  rebase: 'rebasing',
-  cherryPick: 'cherry-picking',
-  revert: 'reverting',
-  am: 'applying patches',
-};
-
 /** The banner's status (spec §24.1): what runs, with branches and commits in chips. */
 export function bannerStatus(op: Operation): Segment[] {
   const step = op.step;
@@ -86,19 +77,7 @@ export function stepLabel(kind: OperationKind, step: 'continue' | 'abort' | 'ski
   return 'Skip commit';
 }
 
-/**
- * The branch switcher during an operation (spec §24.2): "Rebasing `feature`"
- * in a rebase, "`main` · merging" otherwise.
- */
-export function switcherLabel(op: Operation, head: string | null): Segment[] {
-  if (op.kind === 'rebase') {
-    const branch = op.branch ?? head;
-    return [text('Rebasing'), ...(branch ? [text(' '), code(branch)] : [])];
-  }
-  return [...(head ? [code(head), text(' · ')] : []), text(DOING[op.kind])];
-}
-
-/** The gold line over the greyed-out branch list (spec §24.2). */
+/** The gold line over the palette's greyed-out branch picker (spec §24.2). */
 export function lockLine(kind: OperationKind): string {
   return `Finish or abort the ${NOUNS[kind]} first`;
 }

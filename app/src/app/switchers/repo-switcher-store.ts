@@ -7,7 +7,7 @@ import { fuzzyFilter } from '../runs/fuzzy';
 import { moveActive } from './switcher-list';
 
 /**
- * The top bar's repo switcher (spec §18.2, Ctrl+O): the recent repos with a
+ * The title bar's repo switcher (spec §18.2, Ctrl+O): the recent repos with a
  * fuzzy filter, plus Open folder…. A missing repo is greyed with "Missing"
  * and a Remove entry (spec §11).
  */

@@ -21,7 +21,7 @@ export interface RecentRepo {
   missing: boolean;
 }
 
-/** Where HEAD points, as the branch switcher shows it (spec §18.1; Rust: `citadelle_git::HeadState`). */
+/** Where HEAD points (spec §18.1; Rust: `citadelle_git::HeadState`). */
 export type HeadState = { kind: 'branch'; name: string } | { kind: 'detached'; sha: string };
 
 /** A ref shown as a chip on a history row (Rust: `citadelle_git::RefChip`). */

@@ -10,7 +10,7 @@ export function folderName(path: string): string {
 }
 
 /**
- * The top bar's repo switcher (spec §18.2): the repo folder name; its list
+ * The title bar's repo switcher (spec §18.2): the repo folder name; its list
  * holds the recent repos (missing ones greyed, with Remove) and Open folder….
  */
 @Component({

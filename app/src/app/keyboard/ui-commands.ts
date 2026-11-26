@@ -6,7 +6,6 @@ import { LayoutStore } from '../layout-store';
 import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { RunStore } from '../runs/run-store';
-import { BranchSwitcherStore } from '../switchers/branch-switcher-store';
 import { RepoSwitcherStore } from '../switchers/repo-switcher-store';
 import { ZonesStore } from '../zones/zones-store';
 import { PaneFocus } from './pane-focus';
@@ -41,7 +40,6 @@ export class UiCommands {
   private readonly box = inject(CommitBoxStore);
   private readonly layout = inject(LayoutStore);
   private readonly sync = inject(ViewSync);
-  private readonly branches = inject(BranchSwitcherStore);
   private readonly recent = inject(RepoSwitcherStore);
   private readonly focus = inject(PaneFocus);
   private readonly operations = inject(OperationStore);
@@ -90,7 +88,13 @@ export class UiCommands {
       : [];
     return [
       entry('refresh', 'Refresh', 'f5', () => this.sync.refreshAll()),
-      entry('switch-branch', 'Switch branch', 'ctrl+shift+b', () => this.branches.show(), noRepo),
+      entry(
+        'switch-branch',
+        'Switch branch',
+        'ctrl+shift+b',
+        () => this.hooks.showBranches(),
+        noRepo,
+      ),
       entry('switch-repo', 'Switch repo', 'ctrl+o', () => this.recent.show()),
       entry('actions-list', 'Open actions list', 'ctrl+,', () => this.dialog.set('actions')),
       entry('new-action', 'New action', null, () =>

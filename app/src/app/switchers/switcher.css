@@ -1,4 +1,4 @@
-/* Shared by the branch and repo switchers (spec §18): a top-bar button and its dropdown list. */
+/* The repo switcher (spec §18.2): a title bar button and its dropdown list. */
 :host {
   position: relative;
   display: inline-flex;

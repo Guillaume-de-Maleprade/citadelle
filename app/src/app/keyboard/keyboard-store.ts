@@ -7,7 +7,6 @@ import { PaletteStore } from '../palette/palette-store';
 import { RepoStore } from '../repo-store';
 import { ActionStarter } from '../runs/action-starter';
 import { RunStore } from '../runs/run-store';
-import { BranchSwitcherStore } from '../switchers/branch-switcher-store';
 import { RepoSwitcherStore } from '../switchers/repo-switcher-store';
 import { TrustStore } from '../trust/trust-store';
 import { ActionEditorStore } from '../editor/action-editor-store';
@@ -27,7 +26,6 @@ export class KeyboardStore {
   private readonly starter = inject(ActionStarter);
   private readonly menus = inject(MenuStore);
   private readonly runs = inject(RunStore);
-  private readonly branches = inject(BranchSwitcherStore);
   private readonly recent = inject(RepoSwitcherStore);
   private readonly trust = inject(TrustStore);
   private readonly editor = inject(ActionEditorStore);
@@ -62,17 +60,15 @@ export class KeyboardStore {
         else await this.palette.show();
         return;
       }
+      // Ctrl+Shift+B again closes the palette's branch picker.
+      const branchPicker = this.palette.isOpen() && this.palette.mode() === 'branches';
       this.palette.close();
       this.menus.close();
-      if (reserved === 'switch-branch' && this.branches.isOpen()) {
-        this.branches.close();
-        return;
-      }
+      if (reserved === 'switch-branch' && branchPicker) return;
       if (reserved === 'switch-repo' && this.recent.isOpen()) {
         this.recent.close();
         return;
       }
-      this.branches.close();
       this.recent.close();
       await this.ui.run(reserved);
       return;
@@ -118,7 +114,6 @@ export class KeyboardStore {
       !!this.ui.dialog() ||
       !!this.trust.review() ||
       this.editor.isOpen() ||
-      this.branches.isOpen() ||
       this.recent.isOpen() ||
       this.runs.logOpen() ||
       !!this.menus.menu()
@@ -129,7 +124,6 @@ export class KeyboardStore {
     if (this.trust.review()) return this.trust.cancel();
     if (this.menus.menu()) return this.menus.close();
     if (this.palette.isOpen()) return this.palette.close();
-    if (this.branches.isOpen()) return this.branches.close();
     if (this.recent.isOpen()) return this.recent.close();
     if (this.starter.dialog()) return this.starter.cancel();
     if (this.editor.isOpen()) return this.editor.cancel();
