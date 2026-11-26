@@ -113,6 +113,10 @@ export class TauriCommands implements Commands {
     return invoke<WorkingDirCounts>('working_dir_counts');
   }
 
+  repoFingerprint(): Promise<string> {
+    return invoke<string>('repo_fingerprint');
+  }
+
   commitDetails(sha: string): Promise<CommitDetails> {
     return invoke<CommitDetails>('commit_details', { sha });
   }

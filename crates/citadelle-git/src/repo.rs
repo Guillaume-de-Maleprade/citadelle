@@ -121,6 +121,68 @@ impl Repo {
         Ok(status::parse_status(&output))
     }
 
+    /// A hash of what the views show (spec §23.6): the refs and HEAD, the
+    /// index, git status, the size and time of each file it lists, the repo
+    /// config and the operation markers. Equal fingerprints mean a full
+    /// refresh would read the same views. Two git calls, run at once.
+    pub fn fingerprint(&self) -> Result<String, GitError> {
+        use std::hash::{Hash, Hasher};
+        let (refs, status) = std::thread::scope(|scope| {
+            let refs = scope.spawn(|| {
+                run(git(self.root.as_ref())
+                    .args(["for-each-ref", "--format=%(objectname) %(refname)"]))
+            });
+            let status = scope.spawn(|| run(git(self.root.as_ref()).args(status::ARGS)));
+            let join = |handle: std::thread::ScopedJoinHandle<'_, _>| {
+                handle.join().expect("git read thread panicked")
+            };
+            (join(refs), join(status))
+        });
+        let (refs, status) = (refs?, status?);
+        let mut hasher = std::hash::DefaultHasher::new();
+        refs.hash(&mut hasher);
+        status.hash(&mut hasher);
+        let stamp = |path: &Path, hasher: &mut std::hash::DefaultHasher| {
+            let meta = std::fs::metadata(path).ok();
+            meta.as_ref().map(std::fs::Metadata::len).hash(hasher);
+            meta.and_then(|meta| meta.modified().ok()).hash(hasher);
+        };
+        let git_dir = Path::new(&self.git_dir);
+        let common_dir = Path::new(&self.common_dir);
+        std::fs::read(git_dir.join("HEAD")).ok().hash(&mut hasher);
+        stamp(&git_dir.join("index"), &mut hasher);
+        stamp(&common_dir.join("config"), &mut hasher);
+        let markers = &self.markers;
+        for marker in [
+            &markers.merge_head,
+            &markers.cherry_pick_head,
+            &markers.revert_head,
+            &markers.rebase_merge,
+            &markers.rebase_apply,
+            &markers.sequencer,
+            &markers.merge_msg,
+        ] {
+            stamp(marker, &mut hasher);
+        }
+        // Porcelain v1 -z: `XY path`, a rename or copy followed by its old path.
+        let root: &Path = self.root.as_ref();
+        let mut fields = status.split(|&byte| byte == 0).filter(|f| !f.is_empty());
+        while let Some(entry) = fields.next() {
+            if entry.len() > 3 {
+                let path = String::from_utf8_lossy(&entry[3..]);
+                stamp(&root.join(path.as_ref()), &mut hasher);
+            }
+            if entry
+                .iter()
+                .take(2)
+                .any(|status| matches!(status, b'R' | b'C'))
+            {
+                fields.next();
+            }
+        }
+        Ok(format!("{:016x}", hasher.finish()))
+    }
+
     /// Both zones of the changes pane (spec §16.1). Five git calls (raw
     /// entries and patch per zone, untracked paths), run at once since each
     /// process start costs tens of milliseconds on Windows, plus one for
@@ -752,26 +814,39 @@ impl Repo {
     }
 
     /// One commit's header and its changed files against the first parent (spec §15).
-    /// Three git calls (header, raw entries, patch), plus one for binary sizes
-    /// when the commit has binary files.
+    /// Three git calls (header, raw entries, patch), run at once like
+    /// [`Repo::working_dir_changes`], plus one for binary sizes when the
+    /// commit has binary files.
     pub fn commit_details(&self, sha: &str) -> Result<CommitDetails, GitError> {
         log::commit_id(sha)?;
         let commit = format!("{sha}^{{commit}}");
-        let header = run(git(self.root.as_ref()).args([
-            "show",
-            "-s",
-            "-z",
-            "--decorate=full",
-            "--no-show-signature",
-            details::FORMAT,
-            &commit,
-        ]))?;
-        let mut details = details::parse_header(&header)
+        let (header, raw, patch) = std::thread::scope(|scope| {
+            let header = scope.spawn(|| {
+                run(git(self.root.as_ref()).args([
+                    "show",
+                    "-s",
+                    "-z",
+                    "--decorate=full",
+                    "--no-show-signature",
+                    details::FORMAT,
+                    &commit,
+                ]))
+            });
+            let raw =
+                scope.spawn(|| run(self.show_diff(&commit).args(["--raw", "-z", "--no-abbrev"])));
+            let patch = scope.spawn(|| {
+                run(self
+                    .show_diff(&commit)
+                    .args(["-p", "--unified=3", "--submodule=short"]))
+            });
+            let join = |handle: std::thread::ScopedJoinHandle<'_, _>| {
+                handle.join().expect("git read thread panicked")
+            };
+            (join(header), join(raw), join(patch))
+        });
+        let mut details = details::parse_header(&header?)
             .ok_or_else(|| GitError::Failed(format!("Not a commit: {sha}")))?;
-        let raw = run(self.show_diff(&commit).args(["--raw", "-z", "--no-abbrev"]))?;
-        let patch = run(self
-            .show_diff(&commit)
-            .args(["-p", "--unified=3", "--submodule=short"]))?;
+        let (raw, patch) = (raw?, patch?);
         let entries = diff::parse_raw(&raw);
         details.files = diff::pair(entries.clone(), diff::parse_patch(&patch));
         let blobs = diff::binary_blobs(&details.files, &entries);

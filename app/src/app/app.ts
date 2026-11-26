@@ -71,7 +71,8 @@ const COMMIT_BOX_DEFAULT = 0.78;
   ],
   host: {
     '(document:keydown)': 'keyboard.handle($event)',
-    '(window:focus)': 'sync.refreshAll()',
+    '(window:focus)': 'sync.focused()',
+    '(window:blur)': 'sync.blurred()',
   },
   template: `
     <app-title-bar

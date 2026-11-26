@@ -164,6 +164,8 @@ export class MockCommands implements Commands {
   historyError: string | null = null;
   /** What `workingDirCounts` answers. */
   counts: WorkingDirCounts = { unstaged: 0, staged: 0 };
+  /** What `repoFingerprint` answers; `null` makes it fail. */
+  fingerprint: string | null = 'print-1';
   /** Commit details by SHA; any other SHA is not a commit. */
   details = new Map<string, CommitDetails>();
   /** What `workingDirChanges` answers. */
@@ -693,6 +695,12 @@ export class MockCommands implements Commands {
   async workingDirCounts(): Promise<WorkingDirCounts> {
     this.calls.push('workingDirCounts');
     return this.counts;
+  }
+
+  async repoFingerprint(): Promise<string> {
+    this.calls.push('repoFingerprint');
+    if (this.fingerprint === null) throw 'Not a repo';
+    return this.fingerprint;
   }
 
   async commitDetails(sha: string): Promise<CommitDetails> {
