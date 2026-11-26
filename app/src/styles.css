@@ -103,15 +103,14 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--scroll-thumb);
+  background-color: var(--scroll-thumb);
   background-clip: content-box;
   border: 2px solid transparent;
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover,
 ::-webkit-scrollbar-thumb:active {
-  background: var(--scroll-thumb-hover);
-  background-clip: content-box;
+  background-color: var(--scroll-thumb-hover);
 }
 
 html,

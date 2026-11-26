@@ -45,6 +45,8 @@ export const MODE_VARIABLES: readonly SurfaceName[] = [
   { name: '--sel', use: 'picked diff lines' },
   { name: '--shadow', use: 'floating overlays' },
   { name: '--shadow-card', use: 'cards' },
+  { name: '--scroll-thumb', use: 'scrollbar thumb' },
+  { name: '--scroll-thumb-hover', use: 'scrollbar thumb on hover or drag' },
   ...Array.from({ length: 8 }, (_, lane) => ({
     name: `--lane-${lane}`,
     use:

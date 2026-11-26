@@ -55,6 +55,7 @@ Set per mode (`:root[data-theme='dark']`, `:root[data-theme='light']`):
 | `--add-word`, `--del-word` | word highlights: changed words inside added and removed lines (background only) |
 | `--sel` | picked diff lines |
 | `--shadow`, `--shadow-card` | floating overlays, cards |
+| `--scroll-thumb`, `--scroll-thumb-hover` | scrollbar thumb, and on hover or drag |
 | `--lane-0` | commit graph lane 0: HEAD's first-parent chain (the accent by default) |
 | `--lane-1` … `--lane-7` | the other commit graph lanes, in the order they open |
 
