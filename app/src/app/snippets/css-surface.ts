@@ -58,15 +58,15 @@ export const MODE_VARIABLES: readonly SurfaceName[] = [
 
 /** Parts, matched with `[data-ui~="<name>"]`. */
 export const PARTS: readonly SurfaceName[] = [
-  { name: 'title-bar', use: 'the top bar' },
-  { name: 'repo-switcher', use: 'the repo switcher in the top bar' },
-  { name: 'branch-switcher', use: 'the branch switcher in the top bar' },
-  { name: 'toolbar', use: 'the toolbar actions in the top bar' },
+  { name: 'title-bar', use: 'the title bar' },
+  { name: 'repo-switcher', use: 'the repo switcher in the title bar' },
+  { name: 'toolbar', use: 'the toolbar row under the title bar' },
+  { name: 'toolbar-more', use: "the toolbar's ⋯ button holding the actions that don't fit" },
   { name: 'action', use: 'an action button anywhere' },
   { name: 'operation-banner', use: 'the merge/rebase/… banner' },
   { name: 'trust-banner', use: 'the "repo file not trusted" banner' },
   { name: 'workspace', use: 'the area holding the panes' },
-  { name: 'branch-tree-toggle', use: 'the top bar button that shows and hides the branch tree' },
+  { name: 'branch-tree-toggle', use: 'the title bar button that shows and hides the branch tree' },
   { name: 'branch-tree', use: 'the branch tree pane, with its divider' },
   { name: 'branch-panel', use: 'the tree panel with its filter and rows' },
   { name: 'branch-row', use: 'one branch tree row' },

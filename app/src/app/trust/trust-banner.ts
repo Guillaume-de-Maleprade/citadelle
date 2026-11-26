@@ -4,7 +4,7 @@ import { Icon } from '../icon/icon';
 import { TrustStore } from './trust-store';
 
 /**
- * The untrusted banner under the top bar (spec §8): white card, gold left
+ * The untrusted banner under the toolbar (spec §8): white card, gold left
  * edge, shield icon, "This repo defines N actions — Review".
  */
 @Component({

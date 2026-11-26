@@ -108,7 +108,7 @@ export class RepoStore {
   /** The latest failure, shown as a toast. */
   readonly toast = signal<string | null>(null);
 
-  /** The repo folder's name, for the top bar. */
+  /** The repo folder's name, for the title bar. */
   readonly repoName = computed(() => this.repo()?.root.split('/').filter(Boolean).at(-1) ?? null);
 
   /** Details already read, by SHA: a commit never changes (spec §15). */

@@ -7,7 +7,6 @@ import {
   continueTooltip,
   lockLine,
   prefillHint,
-  switcherLabel,
 } from './operation-text';
 
 /** Segments as one string, code chips in backticks. */
@@ -86,18 +85,8 @@ describe('continue', () => {
   });
 });
 
-describe('switcher', () => {
-  it('reads "Rebasing feature" during a rebase', () => {
-    expect(plain(switcherLabel(op({ kind: 'rebase', branch: 'feature' }), 'feature'))).toBe(
-      'Rebasing `feature`',
-    );
-  });
-
-  it('reads "main · merging" during a merge', () => {
-    expect(plain(switcherLabel(op({ kind: 'merge' }), 'main'))).toBe('`main` · merging');
-  });
-
-  it('locks the branch list until the operation ends', () => {
+describe('lockLine', () => {
+  it('locks the branch picker until the operation ends', () => {
     expect(lockLine('rebase')).toBe('Finish or abort the rebase first');
     expect(lockLine('merge')).toBe('Finish or abort the merge first');
     expect(lockLine('cherryPick')).toBe('Finish or abort the cherry-pick first');

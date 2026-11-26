@@ -3,13 +3,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Commands, PlacedAction, Selection } from '../commands/commands';
 import { ConfigStore } from '../config-store';
 import { CurrentSelection } from '../current-selection';
+import { UiCommandHooks } from '../keyboard/ui-command-hooks';
 import { UiCommands } from '../keyboard/ui-commands';
 import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { ActionStarter } from '../runs/action-starter';
+import { BranchCheckout } from '../branch-checkout';
 import { fuzzyFilter } from '../runs/fuzzy';
 import { RunStore, tooltip } from '../runs/run-store';
-import { BranchSwitcherStore } from '../switchers/branch-switcher-store';
 import { RepoSwitcherStore } from '../switchers/repo-switcher-store';
 import { moveActive } from '../switchers/switcher-list';
 import { rankEntries, selectionHeader } from './palette-list';
@@ -37,7 +38,7 @@ export class PaletteStore {
   private readonly runs = inject(RunStore);
   private readonly sync = inject(ViewSync);
   private readonly ui = inject(UiCommands);
-  private readonly branches = inject(BranchSwitcherStore);
+  private readonly branches = inject(BranchCheckout);
   private readonly recent = inject(RepoSwitcherStore);
   readonly isOpen = signal(false);
   readonly query = signal('');
@@ -58,6 +59,8 @@ export class PaletteStore {
   private openedRoot: string | null = null;
 
   constructor() {
+    // Ctrl+Shift+B and the Switch branch command open the branch picker here (spec §18.1).
+    inject(UiCommandHooks).showBranches = () => this.showBranches();
     this.runs.actionStarted.pipe(takeUntilDestroyed()).subscribe(({ id, place }) => {
       if (place === 'palette') this.remember(`action:${id}`);
     });
@@ -74,13 +77,7 @@ export class PaletteStore {
 
   readonly items = computed((): PaletteEntry[] => {
     if (this.mode() === 'branches') {
-      const busy =
-        this.branches.lockReason() ??
-        (this.branches.checkoutBlocked()
-          ? this.runs.active()
-            ? `${this.runs.active()!.label} is running`
-            : 'Switching branch…'
-          : null);
+      const busy = this.branches.busyReason();
       return fuzzyFilter(this.query(), this.branchNames()).map((branch) => ({
         id: `branch:${branch}`,
         label: branch,
@@ -145,7 +142,6 @@ export class PaletteStore {
   });
 
   async show(): Promise<void> {
-    this.branches.close();
     this.recent.close();
     this.openedRoot = this.repos.repo()?.root ?? null;
     this.captured.set(this.selection.snapshot());
@@ -191,27 +187,38 @@ export class PaletteStore {
     entry = current;
     if (entry.id === 'ui:switch-branch' || entry.id === 'ui:switch-repo') {
       this.remember(entry.id);
-      this.mode.set(entry.id === 'ui:switch-branch' ? 'branches' : 'repos');
-      this.branchNames.set([]);
-      this.setQuery('');
-      const generation = ++this.generation;
-      this.loading.set(true);
-      try {
-        if (this.mode() === 'branches') {
-          const names = await this.commands.localBranches();
-          if (generation === this.generation)
-            this.branchNames.set(names.sort((a, b) => a.localeCompare(b)));
-        } else await this.repos.loadRecent();
-      } catch (error) {
-        if (generation === this.generation) this.repos.toast.set(String(error));
-      } finally {
-        if (generation === this.generation) this.loading.set(false);
-      }
+      await this.openPicker(entry.id === 'ui:switch-branch' ? 'branches' : 'repos');
       return;
     }
     if (this.mode() === 'commands' && entry.id.startsWith('ui:')) this.remember(entry.id);
     this.close();
     await entry.run();
+  }
+  /** Opens the palette straight on its branch picker, the current branch active. */
+  async showBranches(): Promise<void> {
+    if (!this.repos.repo()) return;
+    if (!this.isOpen()) await this.show();
+    await this.openPicker('branches');
+  }
+  private async openPicker(mode: 'branches' | 'repos'): Promise<void> {
+    this.mode.set(mode);
+    this.branchNames.set([]);
+    this.setQuery('');
+    const generation = ++this.generation;
+    this.loading.set(true);
+    try {
+      if (mode === 'branches') {
+        const names = await this.commands.localBranches();
+        if (generation !== this.generation) return;
+        this.branchNames.set(names.sort((a, b) => a.localeCompare(b)));
+        const current = this.items().findIndex((row) => row.label === this.branches.current());
+        this.active.set(Math.max(0, current));
+      } else await this.repos.loadRecent();
+    } catch (error) {
+      if (generation === this.generation) this.repos.toast.set(String(error));
+    } finally {
+      if (generation === this.generation) this.loading.set(false);
+    }
   }
   private remember(id: string): void {
     this.recents.update((recent) => [id, ...recent.filter((item) => item !== id)].slice(0, 5));
