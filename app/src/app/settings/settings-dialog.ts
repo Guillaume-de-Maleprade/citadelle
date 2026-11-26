@@ -24,7 +24,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
             aria-label="Close dialog"
             (click)="store.hooks.closeDialog()"
           >
-            <app-icon name="close" />
+            <app-icon name="x" />
           </button>
         </header>
         @if (kind === 'actions') {
@@ -38,7 +38,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
               (input)="store.query.set($any($event.target).value)"
             />
             <button type="button" class="new-action" (click)="store.newAction()">
-              <app-icon name="edit" /> New action
+              <app-icon name="pencil" /> New action
             </button>
           </div>
           <nav class="actions-body" aria-label="Actions by layer">
@@ -59,7 +59,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
                     @for (mark of row.marks; track mark) {
                       <span class="mark" [title]="mark">
                         @if (mark === row.action.shortcutWarning) {
-                          <app-icon name="warning" />
+                          <app-icon name="triangle-alert" />
                         }
                         {{ mark }}
                       </span>
@@ -176,7 +176,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
               <p id="ai-help" class="muted">Shows and runs actions marked <code>ai = true</code></p>
             </div>
             <button type="button" (click)="store.openFile(null)">
-              <app-icon name="external" /> Open user file
+              <app-icon name="external-link" /> Open user file
             </button>
             <div class="snippets">
               <h3>CSS snippets</h3>
@@ -250,7 +250,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
               </ul>
               <div class="snippet-tools">
                 <button type="button" (click)="store.snippets.openFolder()">
-                  <app-icon name="external" /> Open snippets folder
+                  <app-icon name="external-link" /> Open snippets folder
                 </button>
                 @if (store.snippets.manualOrder()) {
                   <button type="button" (click)="store.snippets.resetOrder()">
@@ -315,7 +315,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
                     aria-describedby="path-help"
                     (click)="store.setOnPath(!line.onPath)"
                   >
-                    <app-icon name="terminal" />
+                    <app-icon name="square-terminal" />
                     {{ line.onPath ? 'Remove from PATH' : 'Add to PATH' }}
                   </button>
                 }

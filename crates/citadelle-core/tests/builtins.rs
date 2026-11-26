@@ -415,36 +415,52 @@ fn the_user_file_can_switch_off_every_built_in() {
 #[test]
 fn every_built_in_has_its_icon_from_the_spec_table() {
     let table: [(&str, &str); 26] = [
-        ("fetch", "fetch"),
-        ("pull", "pull"),
-        ("push", "push"),
-        ("force-push", "push"),
-        ("stash", "stash"),
-        ("stash-pop", "unstash"),
-        ("discard-all", "discard"),
-        ("amend", "edit"),
-        ("open-terminal", "terminal"),
-        ("new-branch", "branch"),
-        ("switch-branch", "checkout"),
-        ("merge-branch", "merge"),
-        ("rebase-onto-branch", "rebase"),
-        ("rename-branch", "edit"),
-        ("delete-branch", "trash"),
-        ("force-delete-branch", "trash"),
-        ("branch-here", "branch"),
-        ("checkout-commit", "checkout"),
-        ("cherry-pick", "cherry-pick"),
-        ("revert", "undo"),
-        ("reset-to", "reset"),
+        ("fetch", "refresh-cw"),
+        ("pull", "arrow-down-to-line"),
+        ("push", "arrow-up-from-line"),
+        ("force-push", "arrow-up-from-line"),
+        ("stash", "archive"),
+        ("stash-pop", "archive-restore"),
+        ("discard-all", "eraser"),
+        ("amend", "pencil"),
+        ("open-terminal", "square-terminal"),
+        ("new-branch", "git-branch"),
+        ("switch-branch", "git-commit-vertical"),
+        ("merge-branch", "git-merge"),
+        ("rebase-onto-branch", "git-pull-request-arrow"),
+        ("rename-branch", "pencil"),
+        ("delete-branch", "trash-2"),
+        ("force-delete-branch", "trash-2"),
+        ("branch-here", "git-branch"),
+        ("checkout-commit", "git-commit-vertical"),
+        ("cherry-pick", "cherry"),
+        ("revert", "undo-2"),
+        ("reset-to", "step-back"),
         ("tag-here", "tag"),
         ("copy-sha", "copy"),
         ("copy-path", "copy"),
-        ("open-file", "external"),
+        ("open-file", "external-link"),
         ("draft-message", "sparkles"),
     ];
     for (id, icon) in table {
         let action = builtin(&format!("builtin.{id}"));
         assert_eq!(action.icon.as_deref(), Some(icon), "{id}");
+    }
+}
+
+/// The toolbar draws its first frame before the full Lucide set loads, so
+/// every built-in's icon ships in the client's startup set (spec §13.4).
+#[test]
+fn every_built_in_icon_is_in_the_clients_startup_set() {
+    let window_icons = include_str!("../../../app/src/app/icon/window-icons.ts");
+    for action in builtins() {
+        let Some(icon) = action.icon else { continue };
+        assert!(
+            window_icons.contains(&format!("\n  {icon}:"))
+                || window_icons.contains(&format!("\n  '{icon}':")),
+            "{}: {icon} is not in window-icons.ts",
+            action.id
+        );
     }
 }
 

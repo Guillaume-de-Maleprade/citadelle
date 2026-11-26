@@ -50,6 +50,9 @@ pub fn human(schema: &Schema) -> String {
     for rule in &schema.rules {
         out.push_str(&format!("  - {rule}\n"));
     }
-    out.push_str(&format!("\nIcons: {}\n", schema.icons.join(", ")));
+    out.push_str(&format!(
+        "\nIcons: Lucide {} ({} icons); search them with `citadelle icons <search>`\n",
+        schema.lucide.version, schema.lucide.count
+    ));
     out
 }

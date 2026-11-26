@@ -20,7 +20,7 @@ import { Tooltip } from '../tooltip/tooltip';
       [appTooltip]="tip()"
       (click)="layout.toggleWrapLines()"
     >
-      <app-icon name="wrap" />
+      <app-icon name="text-wrap" />
     </button>
   `,
   styles: `

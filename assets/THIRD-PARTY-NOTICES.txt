@@ -3,7 +3,7 @@ Citadelle third-party notices
 Citadelle ships the following third-party material, under the licenses below.
 
 --- BEGIN Lucide ---
-Lucide 1.76.0 (https://lucide.dev), icon pack "lucide"
+Lucide 1.76.0 (https://lucide.dev), the client's icons
 
 ISC License
 

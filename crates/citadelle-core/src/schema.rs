@@ -1,10 +1,10 @@
 //! The config schema (spec §6): places, variables per place, input types,
-//! field rules and icon names. `citadelle schema` prints it; MCP
+//! field rules and the Lucide version. `citadelle schema` prints it; MCP
 //! `describe_schema` returns the same content.
 
 use serde::Serialize;
 
-use crate::icons::{BUILT_IN, icon_packs};
+use crate::icons::lucide;
 use crate::model::Place;
 use crate::parse::ACTION_KEYS;
 
@@ -17,18 +17,15 @@ pub struct Schema {
     pub input_types: Vec<InputTypeSchema>,
     /// The `[[action]]` fields, in the order the spec lists them.
     pub fields: Vec<FieldSchema>,
-    /// The client's own icons, written bare.
-    pub icons: Vec<&'static str>,
-    /// The icon packs, written `pack:name`; `list_icons` searches their names.
-    pub icon_packs: Vec<IconPackSchema>,
+    /// The icon set `icon =` names; `list_icons` searches its names.
+    pub lucide: LucideSchema,
     /// Rules that hold across fields.
     pub rules: Vec<&'static str>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct IconPackSchema {
-    pub name: &'static str,
+pub struct LucideSchema {
     pub version: &'static str,
     pub count: usize,
 }
@@ -163,15 +160,10 @@ pub fn schema() -> Schema {
             ),
         ],
         fields,
-        icons: BUILT_IN.to_vec(),
-        icon_packs: icon_packs()
-            .iter()
-            .map(|pack| IconPackSchema {
-                name: pack.name,
-                version: pack.version,
-                count: pack.count(),
-            })
-            .collect(),
+        lucide: LucideSchema {
+            version: lucide().version,
+            count: lucide().count(),
+        },
         rules: vec![
             "id matches [a-z0-9][a-z0-9-]*; the builtin. prefix is reserved",
             "an entry whose id exists in a lower layer is an override and sets only the fields it changes; list fields are replaced whole",
@@ -225,7 +217,7 @@ fn field(name: &str) -> (&'static str, &'static str, &'static str) {
         "icon" => (
             "string",
             "no",
-            "A bare name from the client's own icons (icons), or pack:name from an icon pack (iconPacks), e.g. lucide:git-fork; a pack's aliases work too. Search a pack's names with list_icons or `citadelle icons <pack> <search>`.",
+            "A Lucide icon name (lucide), e.g. git-fork; Lucide's aliases work too. No prefix. Search the names with list_icons or `citadelle icons <search>`.",
         ),
         "layout" => (
             "\"icon-left\", \"icon-right\" or \"icon-only\"",

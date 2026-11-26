@@ -70,7 +70,7 @@ const LEAF_OFFSET = 16 + 5;
             >
               @if (isGroup(row.node)) {
                 <app-icon
-                  name="chevron"
+                  name="chevron-down"
                   [class.collapsed]="!tree.expanded().has(row.node.id) && !tree.query()"
                 />
               }

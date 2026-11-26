@@ -21,7 +21,7 @@ import { DiffPane } from './diff-pane';
       [appTooltip]="tip()"
       (click)="layout.toggleDiffView()"
     >
-      <app-icon [name]="split() ? 'diff-split' : 'diff-unified'" />
+      <app-icon [name]="split() ? 'columns-2' : 'rows-2'" />
     </button>
   `,
   styles: `

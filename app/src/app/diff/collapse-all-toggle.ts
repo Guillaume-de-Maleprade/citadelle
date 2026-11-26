@@ -21,7 +21,7 @@ import { CollapsibleFile, DiffCollapse } from './collapse';
       [appTooltip]="tip()"
       (click)="collapse.toggleAll(files())"
     >
-      <app-icon [name]="allCollapsed() ? 'expand-all' : 'collapse-all'" />
+      <app-icon [name]="allCollapsed() ? 'chevrons-up-down' : 'chevrons-down-up'" />
     </button>
   `,
   styles: `

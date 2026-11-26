@@ -12,7 +12,7 @@ import { bannerStatus, conflictStatus, continueLabel } from './operation-text';
   template: `
     @if (store.operation(); as op) {
       <section class="banner" data-ui="operation-banner" aria-label="Operation in progress">
-        <app-icon [name]="op.kind === 'rebase' ? 'rebase' : 'merge'" />
+        <app-icon [name]="op.kind === 'rebase' ? 'git-pull-request-arrow' : 'git-merge'" />
         <span class="status" role="status">
           @for (segment of status(); track $index) {
             @if (segment.code) {

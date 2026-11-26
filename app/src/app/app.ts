@@ -1,4 +1,12 @@
-import { Component, OnInit, computed, effect, inject, untracked } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  untracked,
+} from '@angular/core';
 
 import { RefChip } from './commands/commands';
 import { CommitBox } from './commit-box/commit-box';
@@ -10,6 +18,7 @@ import { Divider } from './divider/divider';
 import { HistoryList } from './history-list/history-list';
 import { Row, WORKING_DIR, click, rightClick } from './history-list/history-selection';
 import { Icon } from './icon/icon';
+import { loadLucide } from './icon/lucide';
 import { LayoutStore } from './layout-store';
 import { ContextMenuView } from './menus/context-menu';
 import { MenuStore } from './menus/menu-store';
@@ -153,7 +162,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
                       [title]="recent.path"
                       (click)="store.openPath(recent.path)"
                     >
-                      <app-icon name="repo" />
+                      <app-icon name="folder-git-2" />
                       <span class="recent-name">{{ folderName(recent.path) }}</span>
                       <span class="recent-path">{{ recent.path }}</span>
                     </button>
@@ -188,7 +197,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
             <div class="toast success" data-ui="toast" role="status">
               <span class="toast-body">{{ toast.text }}</span>
               <button type="button" aria-label="Dismiss" (click)="runs.dismiss(toast.id)">
-                <app-icon name="close" />
+                <app-icon name="x" />
               </button>
             </div>
           }
@@ -221,7 +230,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
                 </div>
               </div>
               <button type="button" aria-label="Dismiss" (click)="runs.dismiss(toast.id)">
-                <app-icon name="close" />
+                <app-icon name="x" />
               </button>
             </div>
           }
@@ -239,7 +248,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
                 </div>
               </div>
               <button type="button" aria-label="Dismiss" (click)="runs.dismiss(toast.id)">
-                <app-icon name="close" />
+                <app-icon name="x" />
               </button>
             </div>
           }
@@ -257,7 +266,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
         <div class="toast" data-ui="toast" role="alert">
           <pre class="toast-body">{{ message }}</pre>
           <button type="button" aria-label="Dismiss" (click)="config.dismissSaveError()">
-            <app-icon name="close" />
+            <app-icon name="x" />
           </button>
         </div>
       }
@@ -265,7 +274,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
         <div class="toast" data-ui="toast" role="alert">
           <span class="toast-body">{{ problem }}</span>
           <button type="button" aria-label="Dismiss" (click)="sync.dismissProblem()">
-            <app-icon name="close" />
+            <app-icon name="x" />
           </button>
         </div>
       }
@@ -273,7 +282,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
         <div class="toast" data-ui="toast" role="status">
           <span class="toast-body">{{ toast }}</span>
           <button type="button" aria-label="Dismiss" (click)="store.dismissToast()">
-            <app-icon name="close" />
+            <app-icon name="x" />
           </button>
         </div>
       }
@@ -495,6 +504,9 @@ export class App implements OnInit {
   protected readonly folderName = folderName;
 
   constructor() {
+    // The full Lucide set is its own chunk: preload it once the first frame
+    // is up, so the picker and action icons rarely wait (spec §13.4).
+    afterNextRender(() => setTimeout(() => void loadLucide()));
     // The toolbar follows the selection, the config and the open repo.
     effect(() => {
       this.currentSelection.value();

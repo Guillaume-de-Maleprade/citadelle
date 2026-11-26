@@ -106,7 +106,7 @@ const EDGE = 8;
           data-ui="menu-item"
           (click)="menus.chooseEntry(menu.footer)"
         >
-          <app-icon name="edit" />
+          <app-icon name="pencil" />
           <span class="label">{{ menu.footer.label }}</span>
         </button>
       </div>

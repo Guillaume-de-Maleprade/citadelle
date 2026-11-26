@@ -122,8 +122,6 @@ pub struct ChangeArgs {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct IconsArgs {
-    /// The icon pack, e.g. "lucide"; omit for the client's own icons.
-    pub pack: Option<String>,
     /// Part of a name or an alias; omit to list every icon.
     #[serde(default)]
     pub query: String,
@@ -214,8 +212,8 @@ pub fn describe_schema() -> Answer {
 }
 
 pub fn list_icons(args: IconsArgs) -> Answer {
-    let icons = citadelle_core::list_icons(args.pack.as_deref(), &args.query)?;
-    Ok(json_text(&json!({ "pack": args.pack, "icons": icons })))
+    let icons = citadelle_core::list_icons(&args.query);
+    Ok(json_text(&json!({ "icons": icons })))
 }
 
 pub fn list_actions(args: RepoArgs) -> Answer {
