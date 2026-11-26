@@ -449,9 +449,10 @@ fn every_built_in_has_its_icon_from_the_spec_table() {
 }
 
 /// The toolbar draws its first frame before the full Lucide set loads, so
-/// every built-in's icon ships in the client's startup set (spec §13.4).
+/// every built-in's icon is one of the client's window icons, which ship in
+/// the startup bundle (spec §13.4).
 #[test]
-fn every_built_in_icon_is_in_the_clients_startup_set() {
+fn every_built_in_icon_is_a_window_icon() {
     let window_icons = include_str!("../../../app/src/app/icon/window-icons.ts");
     for action in builtins() {
         let Some(icon) = action.icon else { continue };

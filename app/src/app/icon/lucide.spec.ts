@@ -23,6 +23,11 @@ describe('Lucide', () => {
     const lucide = await loadLucide();
 
     expect(lucideIconsMatching(lucide, ' Fork ')).toContain('git-fork');
+    expect(lucideIconsMatching(lucide, 'x')[0]).toBe('x');
+    const arrow = lucideIconsMatching(lucide, 'arrow');
+    const firstOther = arrow.findIndex((n) => !n.startsWith('arrow'));
+    expect(firstOther).toBeGreaterThan(0);
+    expect(arrow.slice(firstOther).some((n) => n.startsWith('arrow'))).toBe(false);
     expect(lucideIconsMatching(lucide, 'alarm-check')).toEqual(['alarm-clock-check']);
     expect(lucideIconsMatching(lucide, '')).toBe(lucide.names);
   });

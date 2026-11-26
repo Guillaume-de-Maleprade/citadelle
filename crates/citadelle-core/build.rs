@@ -16,17 +16,18 @@ const FILE: &str = "../../assets/icon-packs/lucide.json";
 fn main() {
     println!("cargo::rerun-if-changed={FILE}");
     let text = fs::read_to_string(FILE).unwrap_or_else(|error| panic!("{FILE}: {error}"));
-    let pack: Value = serde_json::from_str(&text).unwrap_or_else(|error| panic!("{FILE}: {error}"));
-    let version = pack["info"]["version"]
+    let lucide: Value =
+        serde_json::from_str(&text).unwrap_or_else(|error| panic!("{FILE}: {error}"));
+    let version = lucide["info"]["version"]
         .as_str()
         .unwrap_or_else(|| panic!("{FILE}: no info.version"));
-    let names: BTreeSet<&str> = pack["icons"]
+    let names: BTreeSet<&str> = lucide["icons"]
         .as_object()
         .unwrap_or_else(|| panic!("{FILE}: no icons"))
         .keys()
         .map(String::as_str)
         .collect();
-    let aliases: BTreeMap<&str, &str> = pack["aliases"]
+    let aliases: BTreeMap<&str, &str> = lucide["aliases"]
         .as_object()
         .map(|aliases| {
             aliases

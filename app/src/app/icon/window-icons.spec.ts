@@ -2,11 +2,14 @@ import { iconMarkup, loadLucide } from './lucide';
 import { WINDOW_ICONS } from './window-icons';
 
 describe('window icons', () => {
-  it('draw before the full set loads', () => {
-    // No test in this file loads the full set before this one runs.
-    expect(iconMarkup('refresh-cw')).toContain('<path');
-    expect(iconMarkup('panel-left-open')).toContain('<path');
-    expect(iconMarkup('git-fork')).toBeNull();
+  it('draw from the startup set, needing nothing from the full set', () => {
+    // Other test files may have loaded the full set already, so this checks
+    // the markup comes from WINDOW_ICONS, which ships in the startup bundle.
+    for (const name of ['refresh-cw', 'panel-left-open', 'trash-2']) {
+      expect(iconMarkup(name), name).toBe(
+        `<svg viewBox="0 0 24 24" aria-hidden="true">${WINDOW_ICONS[name]}</svg>`,
+      );
+    }
   });
 
   it('match the vendored Lucide file, aliases drawn as their current icon', async () => {

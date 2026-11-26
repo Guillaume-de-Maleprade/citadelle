@@ -77,14 +77,27 @@ export function loadedLucide(): LucideSet | null {
   return set;
 }
 
-/** The current names whose name or an alias contains `query`, in Lucide's order. */
+/**
+ * The current names whose name or an alias contains `query`, ranked as
+ * `citadelle icons` ranks them: an exact match first, then names that start
+ * with it, then names that contain it, then alias hits, each group in
+ * Lucide's order. An empty query lists every icon.
+ */
 export function lucideIconsMatching(set: LucideSet, query: string): readonly string[] {
   const words = query.trim().toLowerCase();
   if (!words) return set.names;
-  return set.names.filter(
-    (name) =>
-      name.includes(words) || (set.aliasesOf.get(name) ?? []).some((a) => a.includes(words)),
-  );
+  const rank = (name: string): number | null => {
+    if (name === words) return 0;
+    if (name.startsWith(words)) return 1;
+    if (name.includes(words)) return 2;
+    return (set.aliasesOf.get(name) ?? []).some((a) => a.includes(words)) ? 3 : null;
+  };
+  const groups: string[][] = [[], [], [], []];
+  for (const name of set.names) {
+    const at = rank(name);
+    if (at !== null) groups[at].push(name);
+  }
+  return groups.flat();
 }
 
 /**
