@@ -445,6 +445,14 @@ async fn working_dir_counts(open: State<'_, OpenRepo>) -> Result<WorkingDirCount
     blocking(move || repo.working_dir_counts().map_err(|error| error.to_string())).await
 }
 
+/// The open repo's fingerprint (spec §23.6): window focus compares it with
+/// the one taken when the window lost focus.
+#[tauri::command]
+async fn repo_fingerprint(open: State<'_, OpenRepo>) -> Result<String, String> {
+    let repo = open.get()?;
+    blocking(move || repo.fingerprint().map_err(|error| error.to_string())).await
+}
+
 /// The `place` actions in place order, each resolved for `selection` or
 /// greyed out with its reason (spec §6.5, §20).
 #[tauri::command]
@@ -942,6 +950,7 @@ pub fn run() {
             merge_sides,
             hiding_merges,
             working_dir_counts,
+            repo_fingerprint,
             commit_details,
             working_dir_changes,
             stage_files,

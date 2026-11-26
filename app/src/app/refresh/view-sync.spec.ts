@@ -117,6 +117,38 @@ describe('ViewSync', () => {
     ]);
   });
 
+  const fullRefresh = ['headState', 'historyPage head 0', 'workingDirChanges', 'workingDirCounts'];
+
+  it('skips the focus refresh when the fingerprint is the one taken on blur', async () => {
+    sync.blurred();
+    await sync.focused();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(mock.calls).toEqual(['repoFingerprint', 'repoFingerprint']);
+  });
+
+  it('refreshes everything on focus when the fingerprint changed while away', async () => {
+    sync.blurred();
+    mock.fingerprint = 'print-2';
+    await sync.focused();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(mock.calls.filter((call) => call !== 'repoFingerprint').sort()).toEqual(fullRefresh);
+  });
+
+  it('refreshes everything on focus when there is no blur fingerprint or it failed', async () => {
+    await sync.focused();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.calls.sort()).toEqual(fullRefresh);
+
+    mock.calls = [];
+    mock.fingerprint = null;
+    sync.blurred();
+    await sync.focused();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.calls.filter((call) => call !== 'repoFingerprint').sort()).toEqual(fullRefresh);
+  });
+
   it('keeps the selected commit by SHA when a new commit lands above it', async () => {
     await repos.select(click(1)); // 'a'
     mock.history = [commit('c'), commit('b'), commit('a')];
