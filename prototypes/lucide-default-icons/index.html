@@ -1,0 +1,255 @@
+<!doctype html>
+<!-- PROTOTYPE (issue #91), throwaway. Built by build.mjs: edit this template, not index.html.
+     Four icon styles in the toolbar, a context menu and the commit box, switchable with
+     ?variant=A|B|C|D (or the bottom bar / arrow keys); T toggles dark and light. -->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PROTOTYPE: Lucide as default icons (#91)</title>
+<style>
+  :root {
+    --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+    --mono: 'Cascadia Code', Consolas, monospace;
+    --radius: 6px; --radius-lg: 9px; --gap: 5px;
+  }
+  [data-theme='dark'] {
+    --bg: #100e22; --panel: #1a1834; --panel2: #221f40; --line: #2f2b52;
+    --text: #e8e5f5; --muted: #9893b8; --accent: #b6a4ff; --on-accent: #17142e;
+    --accent-soft: #2e2860; --warn: #e6b84a; --add-text: #8fe0a4; --del-text: #ff9db0;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+    color-scheme: dark;
+  }
+  [data-theme='light'] {
+    --bg: #ecebf4; --panel: #ffffff; --panel2: #f2f0f8; --line: #e0dcec;
+    --text: #1d1a33; --muted: #6e6a86; --accent: #463c9e; --on-accent: #ffffff;
+    --accent-soft: #e7e3fa; --warn: #b8861c; --add-text: #2a7a40; --del-text: #b23a4c;
+    --shadow: 0 1px 2px rgba(30,20,80,.06), 0 6px 20px rgba(30,20,80,.07);
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 var(--font); padding-bottom: 80px; }
+  /* icon: the client's stroke rules (icon.ts) */
+  .ic { display: inline-flex; flex: none; width: 16px; height: 16px; }
+  .ic svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: var(--sw, 1.6);
+            stroke-linecap: round; stroke-linejoin: round; }
+  .ic .duo { fill: var(--accent); stroke: none; opacity: .22; }
+  .ic.tint svg { fill: var(--accent); fill-opacity: .22; }
+  .ic.big { width: 24px; height: 24px; }
+  .titlebar { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; }
+  .titlebar .repo { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--radius); background: var(--panel2); }
+  .titlebar .sp { flex: 1; }
+  .card { background: var(--panel); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+  .toolbar { display: flex; align-items: center; gap: 4px; margin: 0 var(--gap); padding: 6px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 0; border-radius: var(--radius);
+         background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+  .btn:hover { background: var(--panel2); }
+  .btn.icon-only { padding: 5px; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); }
+  .btn.primary .ic .duo { fill: var(--on-accent); }
+  .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+  .palette { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--muted);
+             padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--radius); min-width: 220px; }
+  .grid { display: grid; grid-template-columns: 300px 1fr; gap: var(--gap); margin: var(--gap); }
+  .menu { padding: 4px; align-self: start; }
+  .menu .item { display: flex; align-items: center; gap: 9px; padding: 6px 10px; border-radius: var(--radius); }
+  .menu .item:hover { background: var(--accent-soft); }
+  .menu .item .kbd { margin-left: auto; color: var(--muted); font-size: 11px; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+  .menu .head { color: var(--muted); font-size: 11px; padding: 4px 10px; }
+  .wd { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .zone-h { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; padding: 2px 4px; }
+  .zone-h .sp { flex: 1; }
+  .file { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: var(--radius); }
+  .file:hover { background: var(--panel2); }
+  .file .p { flex: 1; font-family: var(--mono); font-size: 12px; }
+  .file .acts { display: flex; gap: 2px; color: var(--muted); }
+  .commitbox { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
+  .commitbox textarea { resize: none; height: 64px; border: 1px solid var(--line); border-radius: var(--radius);
+                        background: var(--panel2); color: var(--text); font: inherit; padding: 8px; }
+  .commitbox .row { display: flex; gap: 6px; align-items: center; }
+  .commitbox .row .sp { flex: 1; }
+  .banner { display: flex; align-items: center; gap: 8px; margin: 0 var(--gap); padding: 8px 12px; color: var(--warn); }
+  h2 { font-size: 14px; margin: 24px 12px 8px; }
+  .note { color: var(--muted); margin: 0 12px 8px; max-width: 900px; }
+  table.sheet { margin: 0 var(--gap); border-collapse: separate; border-spacing: 0; width: calc(100% - 2 * var(--gap)); }
+  table.sheet th, table.sheet td { padding: 5px 10px; text-align: left; border-bottom: 1px solid var(--line); }
+  table.sheet th { color: var(--muted); font-weight: 500; font-size: 12px; position: sticky; top: 0; background: var(--panel); }
+  table.sheet td.n { font-family: var(--mono); font-size: 12px; }
+  table.sheet td .ln { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: 6px; }
+  table.sheet td .ic + .ic { margin-left: 8px; }
+  tr.weak td.n::after { content: ' weak'; color: var(--warn); font-size: 11px; }
+  td.cur { background: var(--accent-soft); }
+  .alts { display: flex; flex-wrap: wrap; gap: var(--gap); margin: 0 var(--gap); }
+  .alt { padding: 10px; min-width: 260px; }
+  .alt .t { font-family: var(--mono); font-weight: 600; margin-bottom: 8px; }
+  .alt .c { display: flex; gap: 14px; flex-wrap: wrap; }
+  .alt .c > div { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+  .alt .c .ics { display: flex; gap: 6px; align-items: center; color: var(--text); }
+  .switcher { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px;
+              background: #ff3d7f; color: #fff; border-radius: 999px; padding: 4px; font: 600 13px system-ui;
+              box-shadow: 0 6px 24px rgba(0,0,0,.45); z-index: 10; }
+  .switcher button { border: 0; background: rgba(255,255,255,.18); color: #fff; border-radius: 999px; width: 30px; height: 30px;
+                     cursor: pointer; font-size: 15px; }
+  .switcher .lbl { padding: 0 12px; min-width: 300px; text-align: center; }
+  .proto-tag { position: fixed; top: 6px; right: 120px; background: #ff3d7f; color: #fff; font: 700 11px system-ui; padding: 2px 8px; border-radius: 4px; z-index: 10; }
+</style>
+</head>
+<body>
+<div class="proto-tag">PROTOTYPE #91</div>
+<div id="app"></div>
+<div class="switcher">
+  <button id="prev" title="Previous (←)">◀</button>
+  <span class="lbl" id="lbl"></span>
+  <button id="next" title="Next (→)">▶</button>
+  <button id="theme" title="Theme (T)" style="width:auto;padding:0 10px">theme</button>
+</div>
+<script>
+const DATA = {"version":"1.76.0","crest":{"fetch":{"d":"<path d=\"M20 12a8 8 0 1 1-2.4-5.7\"/><path d=\"M20 4v4.5h-4.5\"/>","duo":"<circle cx=\"12\" cy=\"12\" r=\"8\"/>"},"pull":{"d":"<path d=\"M12 3v11\"/><path d=\"M7.5 9.5 12 14l4.5-4.5\"/><path d=\"M4 16v4h16v-4\"/>","duo":"<path d=\"M4 16h16v4H4z\"/>"},"push":{"d":"<path d=\"M12 20V9\"/><path d=\"M7.5 13.5 12 9l4.5 4.5\"/><path d=\"M4 4h16\"/>","duo":"<path d=\"M4 4h16v3H4z\"/>"},"branch":{"d":"<circle cx=\"7\" cy=\"5.5\" r=\"2.2\"/><circle cx=\"7\" cy=\"18.5\" r=\"2.2\"/><circle cx=\"17\" cy=\"7.5\" r=\"2.2\"/><path d=\"M7 7.7v8.6\"/><path d=\"M17 9.7c0 4-4 3.5-8.4 7.4\"/>","duo":"<circle cx=\"17\" cy=\"7.5\" r=\"3\"/>"},"commit":{"d":"<circle cx=\"12\" cy=\"12\" r=\"3.8\"/><path d=\"M2.5 12h5.7M16.3 12h5.2\"/>","duo":"<circle cx=\"12\" cy=\"12\" r=\"3.8\"/>"},"merge":{"d":"<circle cx=\"7\" cy=\"5.5\" r=\"2.2\"/><circle cx=\"7\" cy=\"18.5\" r=\"2.2\"/><circle cx=\"17\" cy=\"12\" r=\"2.2\"/><path d=\"M7 7.7v8.6\"/><path d=\"M7.5 7.8c1.5 3 4 4.2 7.3 4.2\"/>","duo":"<circle cx=\"17\" cy=\"12\" r=\"3\"/>"},"rebase":{"d":"<circle cx=\"7\" cy=\"18.5\" r=\"2.2\"/><circle cx=\"7\" cy=\"10\" r=\"2.2\"/><circle cx=\"17\" cy=\"5.5\" r=\"2.2\"/><path d=\"M7 12.2v4.1\"/><path d=\"M9.2 10h3.3a4.5 4.5 0 0 0 4.5-4.5\"/><path d=\"m12.5 7.6 2.2 2.4-2.2 2.4\"/>","duo":"<circle cx=\"17\" cy=\"5.5\" r=\"3\"/>"},"stash":{"d":"<path d=\"M4 6h16v4H4z\"/><path d=\"M5.5 10v9h13v-9\"/><path d=\"M10 14h4\"/>","duo":"<path d=\"M5.5 10h13v9h-13z\"/>"},"tag":{"d":"<path d=\"M3.5 12.5V3.5h9l8 8-9 9z\"/><circle cx=\"8\" cy=\"8\" r=\"1.4\"/>","duo":"<path d=\"M3.5 12.5V3.5h9l8 8-9 9z\"/>"},"stage":{"d":"<path d=\"M12 5v14M5 12h14\"/>","duo":"<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/>"},"unstage":{"d":"<path d=\"M5 12h14\"/>","duo":"<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/>"},"discard":{"d":"<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 0 11H11\"/>","duo":"<circle cx=\"14.5\" cy=\"14.5\" r=\"5.5\"/>"},"file":{"d":"<path d=\"M6 3h8l4 4v14H6z\"/><path d=\"M14 3v4h4\"/>","duo":"<path d=\"M6 3h8l4 4v14H6z\"/>"},"repo":{"d":"<path d=\"M3 6.5h6l2 2h10V19H3z\"/>","duo":"<path d=\"M3 8.5h18V19H3z\"/>"},"search":{"d":"<circle cx=\"11\" cy=\"11\" r=\"6.2\"/><path d=\"m20 20-4.6-4.6\"/>","duo":"<circle cx=\"11\" cy=\"11\" r=\"6.2\"/>"},"run":{"d":"<path d=\"M8 5.5v13l10-6.5z\"/>","duo":"<path d=\"M8 5.5v13l10-6.5z\"/>"},"shield":{"d":"<path d=\"M12 3 19.5 6v5.5c0 4.8-3.3 8-7.5 9.5-4.2-1.5-7.5-4.7-7.5-9.5V6z\"/><path d=\"m9 12 2.2 2.2L15.2 10\"/>","duo":"<path d=\"M12 3 19.5 6v5.5c0 4.8-3.3 8-7.5 9.5-4.2-1.5-7.5-4.7-7.5-9.5V6z\"/>"},"warning":{"d":"<path d=\"M12 3.5 21.5 20h-19z\"/><path d=\"M12 10v4.5M12 17.2v.3\"/>","duo":"<path d=\"M12 3.5 21.5 20h-19z\"/>"},"copy":{"d":"<path d=\"M8.5 8.5h11.5V20H8.5z\"/><path d=\"M15.5 8.5V4H4v11.5h4.5\"/>","duo":"<path d=\"M8.5 8.5h11.5V20H8.5z\"/>"},"undo":{"d":"<path d=\"M9 5 4 10l5 5\"/><path d=\"M4 10h10a6 6 0 0 1 0 12\"/>","duo":""},"edit":{"d":"<path d=\"M4 20h4.2L19.5 8.7l-4.2-4.2L4 15.8z\"/><path d=\"m13.5 6.3 4.2 4.2\"/>","duo":"<path d=\"M4 20h4.2L19.5 8.7l-4.2-4.2L4 15.8z\"/>"},"ai":{"d":"<path d=\"M11 3.5 12.8 9l5.7 1.8-5.7 1.8L11 18.2l-1.8-5.6-5.7-1.8L9.2 9z\"/><path d=\"M18.5 15.5v4M16.5 17.5h4\"/>","duo":"<path d=\"M11 3.5 12.8 9l5.7 1.8-5.7 1.8L11 18.2l-1.8-5.6-5.7-1.8L9.2 9z\"/>"},"sparkles":{"d":"<path d=\"M9.5 6 11 10.5l4.5 1.5-4.5 1.5L9.5 18 8 13.5 3.5 12 8 10.5z\"/><path d=\"m17.5 3 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z\"/><path d=\"m17.5 15.5.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z\"/>","duo":"<path d=\"M9.5 6 11 10.5l4.5 1.5-4.5 1.5L9.5 18 8 13.5 3.5 12 8 10.5z\"/>"},"history":{"d":"<circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/>","duo":"<circle cx=\"12\" cy=\"12\" r=\"8.5\"/>"},"settings":{"d":"<path d=\"M4 7h9M17 7h3M4 17h3M11 17h9\"/><circle cx=\"15\" cy=\"7\" r=\"2.2\"/><circle cx=\"9\" cy=\"17\" r=\"2.2\"/>","duo":"<circle cx=\"15\" cy=\"7\" r=\"3\"/>"},"sun":{"d":"<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4\"/>","duo":"<circle cx=\"12\" cy=\"12\" r=\"4\"/>"},"moon":{"d":"<path d=\"M19.5 14.5A8 8 0 1 1 9.5 4.5a6.3 6.3 0 0 0 10 10z\"/>","duo":"<path d=\"M19.5 14.5A8 8 0 1 1 9.5 4.5a6.3 6.3 0 0 0 10 10z\"/>"},"chevron":{"d":"<path d=\"m7 10 5 5 5-5\"/>","duo":""},"check":{"d":"<path d=\"m5 12.5 4.5 4.5L19 7.5\"/>","duo":""},"close":{"d":"<path d=\"M6 6l12 12M18 6 6 18\"/>","duo":""},"external":{"d":"<path d=\"M14 4h6v6\"/><path d=\"M20 4l-9 9\"/><path d=\"M18 14v6H4V6h6\"/>","duo":""},"terminal":{"d":"<rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2\"/><path d=\"M3 8.5h18\"/><path d=\"m7 12 2.5 2L7 16\"/><path d=\"M12 16h4\"/>","duo":"<path d=\"M3 8.5h18v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>"},"checkout":{"d":"<circle cx=\"12\" cy=\"5.5\" r=\"2.2\"/><path d=\"M12 7.7V20\"/><path d=\"m8 16 4 4 4-4\"/>","duo":"<circle cx=\"12\" cy=\"5.5\" r=\"3\"/>"},"cherry-pick":{"d":"<circle cx=\"7.5\" cy=\"16.5\" r=\"3.5\"/><circle cx=\"16.5\" cy=\"17.5\" r=\"3\"/><path d=\"M7.5 13c1-4 3.5-7 7.5-9\"/><path d=\"M16.5 14.5c-.5-4-1-7.5-1.5-10.5\"/><path d=\"M15 4c1.5-.5 3.5 0 4.5 1.5\"/>","duo":"<circle cx=\"7.5\" cy=\"16.5\" r=\"3.5\"/>"},"reset":{"d":"<circle cx=\"7\" cy=\"12\" r=\"2.2\"/><path d=\"M9.2 12H21\"/><path d=\"M13 7.5 8.5 12\"/><path d=\"M4 4v16\"/>","duo":"<circle cx=\"7\" cy=\"12\" r=\"3\"/>"},"trash":{"d":"<path d=\"M4 7h16\"/><path d=\"M9.5 7V4.5h5V7\"/><path d=\"M6 7l1 13h10l1-13\"/><path d=\"M10 11v5M14 11v5\"/>","duo":"<path d=\"M6 7h12l-1 13H7z\"/>"},"unstash":{"d":"<path d=\"M4 6h16v4H4z\"/><path d=\"M5.5 10v9h13v-9\"/><path d=\"M12 17.5v-5\"/><path d=\"m9.8 14.5 2.2-2.2 2.2 2.2\"/>","duo":"<path d=\"M5.5 10h13v9h-13z\"/>"},"diff-unified":{"d":"<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2.5\"/><path d=\"M8 9h8M8 12h8M8 15h5\"/>","duo":"<path d=\"M4 10.5h16v3H4z\"/>"},"diff-split":{"d":"<rect x=\"3.5\" y=\"4\" width=\"17\" height=\"16\" rx=\"2.5\"/><path d=\"M12 4v16\"/><path d=\"M6.5 9h3M6.5 12h3M14.5 9h3M14.5 15h3\"/>","duo":"<path d=\"M12 4h6a2.5 2.5 0 0 1 2.5 2.5v11A2.5 2.5 0 0 1 18 20h-6z\"/>"},"wrap":{"d":"<path d=\"M4 6h16\"/><path d=\"M4 12h13a3 3 0 0 1 0 6h-4\"/><path d=\"m15 15.5-2.5 2.5 2.5 2.5\"/><path d=\"M4 18h5\"/>","duo":"<path d=\"M17 12a3 3 0 0 1 0 6h-4v-6z\"/>"},"collapse-all":{"d":"<path d=\"m7 3.5 5 5 5-5\"/><path d=\"m7 20.5 5-5 5 5\"/><path d=\"M4 12h16\"/>","duo":"<path d=\"M7 3.5h10l-5 5z\"/><path d=\"M7 20.5h10l-5-5z\"/>"},"expand-all":{"d":"<path d=\"m7 8.5 5-5 5 5\"/><path d=\"m7 15.5 5 5 5-5\"/><path d=\"M4 12h16\"/>","duo":"<path d=\"M7 8.5h10l-5-5z\"/><path d=\"M7 15.5h10l-5 5z\"/>"}},"map":{"fetch":["refresh-cw","cloud-download","arrow-down-up"],"pull":["arrow-down-to-line"],"push":["arrow-up-from-line"],"branch":["git-branch","git-fork"],"commit":["git-commit-horizontal"],"merge":["git-merge"],"rebase":["git-pull-request-arrow","git-compare-arrows","list-restart"],"stash":["archive"],"unstash":["archive-restore"],"tag":["tag"],"stage":["plus","square-plus","circle-plus"],"unstage":["minus","square-minus"],"discard":["eraser","undo-2","rotate-ccw","circle-x"],"file":["file"],"repo":["folder-git-2","folder","book-marked"],"search":["search"],"run":["play"],"shield":["shield-check"],"warning":["triangle-alert"],"copy":["copy"],"undo":["undo-2","undo","undo-dot","iteration-ccw"],"edit":["pencil"],"ai":["bot","brain","wand-sparkles"],"sparkles":["sparkles"],"history":["history"],"settings":["sliders-horizontal","settings"],"sun":["sun"],"moon":["moon"],"chevron":["chevron-down"],"check":["check"],"close":["x"],"external":["external-link"],"terminal":["square-terminal","terminal"],"checkout":["git-commit-vertical","log-in","arrow-down-to-dot"],"cherry-pick":["cherry","git-pull-request-create-arrow"],"reset":["skip-back","rotate-ccw","timer-reset","step-back"],"trash":["trash-2"],"diff-unified":["rows-2"],"diff-split":["columns-2"],"wrap":["text-wrap"],"collapse-all":["chevrons-down-up"],"expand-all":["chevrons-up-down"]},"weak":["undo","fetch","rebase","cherry-pick","checkout","reset","ai","discard","repo","stage"],"lucide":{"refresh-cw":"<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>","cloud-download":"<path d=\"M12 13v8l-4-4\"/><path d=\"m12 21 4-4\"/><path d=\"M4.393 15.269A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.436 8.284\"/>","arrow-down-up":"<path d=\"m3 16 4 4 4-4\"/><path d=\"M7 20V4\"/><path d=\"m21 8-4-4-4 4\"/><path d=\"M17 4v16\"/>","arrow-down-to-line":"<path d=\"M12 17V3\"/><path d=\"m6 11 6 6 6-6\"/><path d=\"M19 21H5\"/>","arrow-up-from-line":"<path d=\"m18 9-6-6-6 6\"/><path d=\"M12 3v14\"/><path d=\"M5 21h14\"/>","git-branch":"<path d=\"M15 6a9 9 0 0 0-9 9V3\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/>","git-fork":"<circle cx=\"12\" cy=\"18\" r=\"3\"/><circle cx=\"6\" cy=\"6\" r=\"3\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/><path d=\"M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9\"/><path d=\"M12 12v3\"/>","git-commit-horizontal":"<circle cx=\"12\" cy=\"12\" r=\"3\"/><line x1=\"3\" x2=\"9\" y1=\"12\" y2=\"12\"/><line x1=\"15\" x2=\"21\" y1=\"12\" y2=\"12\"/>","git-merge":"<circle cx=\"18\" cy=\"18\" r=\"3\"/><circle cx=\"6\" cy=\"6\" r=\"3\"/><path d=\"M6 21V9a9 9 0 0 0 9 9\"/>","git-pull-request-arrow":"<circle cx=\"5\" cy=\"6\" r=\"3\"/><path d=\"M5 9v12\"/><circle cx=\"19\" cy=\"18\" r=\"3\"/><path d=\"m15 9-3-3 3-3\"/><path d=\"M12 6h5a2 2 0 0 1 2 2v7\"/>","git-compare-arrows":"<circle cx=\"5\" cy=\"6\" r=\"3\"/><path d=\"M12 6h5a2 2 0 0 1 2 2v7\"/><path d=\"m15 9-3-3 3-3\"/><circle cx=\"19\" cy=\"18\" r=\"3\"/><path d=\"M12 18H7a2 2 0 0 1-2-2V9\"/><path d=\"m9 15 3 3-3 3\"/>","list-restart":"<path d=\"M21 5H3\"/><path d=\"M7 12H3\"/><path d=\"M7 19H3\"/><path d=\"M12 18a5 5 0 0 0 9-3 4.5 4.5 0 0 0-4.5-4.5c-1.33 0-2.54.54-3.41 1.41L11 14\"/><path d=\"M11 10v4h4\"/>","archive":"<rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\"/><path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\"/><path d=\"M10 12h4\"/>","archive-restore":"<rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\"/><path d=\"M4 8v11a2 2 0 0 0 2 2h2\"/><path d=\"M20 8v11a2 2 0 0 1-2 2h-2\"/><path d=\"m9 15 3-3 3 3\"/><path d=\"M12 12v9\"/>","tag":"<path d=\"M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z\"/><circle cx=\"7.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\"/>","plus":"<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>","square-plus":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M8 12h8\"/><path d=\"M12 8v8\"/>","circle-plus":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M8 12h8\"/><path d=\"M12 8v8\"/>","minus":"<path d=\"M5 12h14\"/>","square-minus":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M8 12h8\"/>","eraser":"<path d=\"M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21\"/><path d=\"m5.082 11.09 8.828 8.828\"/>","undo-2":"<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>","rotate-ccw":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/>","circle-x":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m15 9-6 6\"/><path d=\"m9 9 6 6\"/>","file":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5\"/>","folder-git-2":"<path d=\"M18 19a5 5 0 0 1-5-5v8\"/><path d=\"M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v5\"/><circle cx=\"13\" cy=\"12\" r=\"2\"/><circle cx=\"20\" cy=\"19\" r=\"2\"/>","folder":"<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>","book-marked":"<path d=\"M10 2v7.751a.25.25 0 00.407.195l2.28-1.834a.5.5 0 01.627 0l2.28 1.834A.25.25 0 0016 9.751V2\"/><path d=\"M4 19.5v-15A2.5 2.5 0 016.5 2H19a1 1 0 011 1v18a1 1 0 01-1 1H6.5a1 1 0 010-5H20\"/>","search":"<path d=\"m21 21-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/>","play":"<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/>","shield-check":"<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/><path d=\"m9 12 2 2 4-4\"/>","triangle-alert":"<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>","copy":"<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>","undo":"<path d=\"M3 7v6h6\"/><path d=\"M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13\"/>","undo-dot":"<path d=\"M21 17a9 9 0 0 0-15-6.7L3 13\"/><path d=\"M3 7v6h6\"/><circle cx=\"12\" cy=\"17\" r=\"1\"/>","iteration-ccw":"<path d=\"m16 14 4 4-4 4\"/><path d=\"M20 10a8 8 0 1 0-8 8h8\"/>","pencil":"<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>","bot":"<path d=\"M12 8V4H8\"/><rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\"/><path d=\"M2 14h2\"/><path d=\"M20 14h2\"/><path d=\"M15 13v2\"/><path d=\"M9 13v2\"/>","brain":"<path d=\"M12 18V5\"/><path d=\"M15 13a4.17 4.17 0 01-3-4 4.17 4.17 0 01-3 4\"/><path d=\"M17.707 6.294A3 3 0 1012 5a3 3 0 10-5.707 1.294\"/><path d=\"M17.996 5.125a4 4 0 012.526 5.77\"/><path d=\"M18 18a4 4 0 002-7.465\"/><path d=\"M19.967 17.482a4 4 0 11-7.967.517 4 4 0 11-7.967-.517\"/><path d=\"M6 18a4 4 0 01-2-7.465\"/><path d=\"M6.004 5.125a4 4 0 00-2.526 5.77\"/>","wand-sparkles":"<path d=\"m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72\"/><path d=\"m14 7 3 3\"/><path d=\"M5 6v4\"/><path d=\"M19 14v4\"/><path d=\"M10 2v2\"/><path d=\"M7 8H3\"/><path d=\"M21 16h-4\"/><path d=\"M11 3H9\"/>","sparkles":"<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\"/><path d=\"M20 2v4\"/><path d=\"M22 4h-4\"/><circle cx=\"4\" cy=\"20\" r=\"2\"/>","history":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M12 7v5l4 2\"/>","sliders-horizontal":"<path d=\"M10 5H3\"/><path d=\"M12 19H3\"/><path d=\"M14 3v4\"/><path d=\"M16 17v4\"/><path d=\"M21 12h-9\"/><path d=\"M21 19h-5\"/><path d=\"M21 5h-7\"/><path d=\"M8 10v4\"/><path d=\"M8 12H3\"/>","settings":"<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>","sun":"<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/>","moon":"<path d=\"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401\"/>","chevron-down":"<path d=\"m6 9 6 6 6-6\"/>","check":"<path d=\"M20 6 9 17l-5-5\"/>","x":"<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>","external-link":"<path d=\"M15 3h6v6\"/><path d=\"M10 14 21 3\"/><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"/>","square-terminal":"<path d=\"m7 11 2-2-2-2\"/><path d=\"M11 13h4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\"/>","terminal":"<path d=\"M12 19h8\"/><path d=\"m4 17 6-6-6-6\"/>","git-commit-vertical":"<path d=\"M12 3v6\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 15v6\"/>","log-in":"<path d=\"m10 17 5-5-5-5\"/><path d=\"M15 12H3\"/><path d=\"M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4\"/>","arrow-down-to-dot":"<path d=\"M12 2v14\"/><path d=\"m19 9-7 7-7-7\"/><circle cx=\"12\" cy=\"21\" r=\"1\"/>","cherry":"<path d=\"M2 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3Z\"/><path d=\"M12 17a5 5 0 0 0 10 0c0-2.76-2.5-5-5-3-2.5-2-5 .24-5 3Z\"/><path d=\"M7 14c3.22-2.91 4.29-8.75 5-12 1.66 2.38 4.94 9 5 12\"/><path d=\"M22 9c-4.29 0-7.14-2.33-10-7 5.71 0 10 4.67 10 7Z\"/>","git-pull-request-create-arrow":"<circle cx=\"5\" cy=\"6\" r=\"3\"/><path d=\"M5 9v12\"/><path d=\"m15 9-3-3 3-3\"/><path d=\"M12 6h5a2 2 0 0 1 2 2v3\"/><path d=\"M19 15v6\"/><path d=\"M22 18h-6\"/>","skip-back":"<path d=\"M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z\"/><path d=\"M3 20V4\"/>","timer-reset":"<path d=\"M10 2h4\"/><path d=\"M12 14v-4\"/><path d=\"M4 13a8 8 0 0 1 8-7 8 8 0 1 1-5.3 14L4 17.6\"/><path d=\"M9 17H4v5\"/>","step-back":"<path d=\"M13.971 4.285A2 2 0 0 1 17 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z\"/><path d=\"M21 20V4\"/>","trash-2":"<path d=\"M10 11v6\"/><path d=\"M14 11v6\"/><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\"/><path d=\"M3 6h18\"/><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/>","rows-2":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M3 12h18\"/>","columns-2":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M12 3v18\"/>","text-wrap":"<path d=\"m16 16-3 3 3 3\"/><path d=\"M3 12h14.5a1 1 0 0 1 0 7H13\"/><path d=\"M3 19h6\"/><path d=\"M3 5h18\"/>","chevrons-down-up":"<path d=\"m7 20 5-5 5 5\"/><path d=\"m7 4 5 5 5-5\"/>","chevrons-up-down":"<path d=\"m7 15 5 5 5-5\"/><path d=\"m7 9 5-5 5 5\"/>"}};
+const VARIANTS = {
+  A: 'Crest duotone (today)',
+  B: 'Lucide, 1.6 px, single-tone',
+  C: 'Lucide, 1.6 px, soft accent fill',
+  D: 'Lucide, 2 px (its native stroke), single-tone',
+};
+const KEYS = Object.keys(VARIANTS);
+const params = new URLSearchParams(location.search);
+let variant = KEYS.includes(params.get('variant')) ? params.get('variant') : 'A';
+let theme = params.get('theme') === 'light' ? 'light' : 'dark';
+
+function svgCrest(name) {
+  const { d, duo } = DATA.crest[name];
+  return `<svg viewBox="0 0 24 24"><g class="duo">${duo}</g>${d}</svg>`;
+}
+function svgLucide(lname) {
+  return `<svg viewBox="0 0 24 24">${DATA.lucide[lname]}</svg>`;
+}
+/** One icon in variant v: a bare (Crest) name, drawn as Crest or as its first Lucide match. */
+function ic(name, v = variant, cls = '', lname = DATA.map[name][0]) {
+  if (v === 'A') return `<span class="ic ${cls}">${svgCrest(name)}</span>`;
+  const tint = v === 'C' ? ' tint' : '';
+  const sw = v === 'D' ? ' style="--sw:2"' : '';
+  return `<span class="ic${tint} ${cls}"${sw}>${svgLucide(lname)}</span>`;
+}
+const tb = (icon, label) => `<button class="btn">${ic(icon)}${label}</button>`;
+const tbi = (icon, title) => `<button class="btn icon-only" title="${title}">${ic(icon)}</button>`;
+const mi = (icon, label, kbd = '') => `<div class="item">${ic(icon)}<span>${label}</span><span class="kbd">${kbd}</span></div>`;
+
+function render() {
+  document.documentElement.dataset.theme = theme;
+  const s = VARIANTS[variant];
+  document.getElementById('lbl').textContent = `${variant}: ${s} · ${theme}`;
+  const files = [
+    ['M', 'src/app/icon/icon.ts'],
+    ['M', 'crates/citadelle-core/src/icons.rs'],
+    ['A', 'assets/icon-packs/lucide.json'],
+  ];
+  const fileRow = ([st, p], staged) => `<div class="file">${ic('file')}<span class="p">${p}</span>
+      <span style="color:${st === 'A' ? 'var(--add-text)' : 'var(--warn)'};font-family:var(--mono)">${st}</span>
+      <span class="acts">${staged ? tbi('unstage', 'Unstage') : tbi('discard', 'Discard') + tbi('stage', 'Stage')}</span></div>`;
+  const sheetRows = Object.keys(DATA.crest).map((n) => {
+    const l = DATA.map[n][0];
+    const cell = (v) => `<td class="${v === variant ? 'cur' : ''}">${ic(n, v)}${ic(n, v, 'big')}</td>`;
+    return `<tr class="${DATA.weak.includes(n) ? 'weak' : ''}"><td class="n">${n}</td>
+      ${KEYS.map(cell).join('')}<td class="n"><span class="ln">lucide:${l}</span></td></tr>`;
+  }).join('');
+  const alts = DATA.weak.map((n) => `<div class="card alt"><div class="t">${n}</div><div class="c">
+      <div><span class="ics">${ic(n, 'A')}${ic(n, 'A', 'big')}</span>Crest</div>
+      ${DATA.map[n].map((l) => `<div><span class="ics">${ic(n, variant === 'A' ? 'B' : variant, '', l)}${ic(n, variant === 'A' ? 'B' : variant, 'big', l)}</span>${l}</div>`).join('')}
+    </div></div>`).join('');
+
+  document.getElementById('app').innerHTML = `
+  <div class="titlebar">
+    ${tbi('chevron', 'Branch tree')}
+    <span class="repo">${ic('repo')}<b>citadelle</b>${ic('chevron')}</span>
+    <span class="sp"></span>
+    ${tbi(theme === 'dark' ? 'sun' : 'moon', 'Theme')}
+    ${tbi('close', 'Close')}
+  </div>
+  <div class="card toolbar">
+    ${tb('fetch', 'Fetch')}${tb('pull', 'Pull')}${tb('push', 'Push')}
+    <span class="sep"></span>
+    ${tb('branch', 'Branch')}${tb('merge', 'Merge')}${tb('rebase', 'Rebase')}
+    <span class="sep"></span>
+    ${tb('stash', 'Stash')}${tb('unstash', 'Pop')}
+    <span class="sep"></span>
+    ${tbi('terminal', 'Terminal')}${tbi('sparkles', 'AI summary')}${tbi('settings', 'Settings')}
+    <span class="palette">${ic('search')}Search actions…</span>
+  </div>
+  <div class="card banner" style="margin-top:var(--gap)">${ic('warning')}<b>Rebase in progress</b>
+    <span style="color:var(--muted)">step 2 of 5 · 1 conflicted file</span></div>
+  <div class="grid">
+    <div class="card menu">
+      <div class="head">Commit 958ceb0</div>
+      ${mi('checkout', 'Checkout this commit')}
+      ${mi('branch', 'New branch here…')}
+      ${mi('tag', 'New tag here…')}
+      <hr>
+      ${mi('cherry-pick', 'Cherry-pick')}
+      ${mi('undo', 'Revert')}
+      ${mi('reset', 'Reset current branch here…')}
+      ${mi('rebase', 'Rebase onto this commit')}
+      <hr>
+      ${mi('copy', 'Copy SHA', 'Ctrl+C')}
+      ${mi('copy', 'Copy message')}
+      ${mi('external', 'Open on GitHub')}
+      <hr>
+      ${mi('ai', 'Explain this commit (AI)')}
+      ${mi('edit', 'Edit action…')}
+      ${mi('trash', 'Delete tag')}
+    </div>
+    <div class="card" style="overflow:hidden">
+      <div class="wd">
+        <div class="zone-h">Unstaged · 2<span class="sp"></span>
+          ${tbi('diff-unified', 'Unified')}${tbi('diff-split', 'Split')}${tbi('wrap', 'Wrap')}
+          ${tbi('collapse-all', 'Collapse all')}${tbi('expand-all', 'Expand all')}</div>
+        ${files.slice(0, 2).map((f) => fileRow(f, false)).join('')}
+        <div class="zone-h">Staged · 1<span class="sp"></span>${tbi('check', 'All staged')}</div>
+        ${files.slice(2).map((f) => fileRow(f, true)).join('')}
+      </div>
+      <div class="commitbox">
+        <textarea placeholder="Commit message"></textarea>
+        <div class="row">
+          <button class="btn">${ic('sparkles')}Write message</button>
+          <button class="btn icon-only" title="History">${ic('history')}</button>
+          <button class="btn icon-only" title="Trusted">${ic('shield')}</button>
+          <span class="sp"></span>
+          <button class="btn">${ic('run')}Test action</button>
+          <button class="btn primary">${ic('commit')}Commit</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h2>All 42 bare names, every style (16 px and 24 px)</h2>
+  <p class="note">The current variant's column is highlighted. "weak" marks names with no obvious Lucide twin; their candidates are below.</p>
+  <div class="card" style="margin:0 var(--gap)"><table class="sheet">
+    <tr><th>name</th>${KEYS.map((k) => `<th>${k}: ${VARIANTS[k]}</th>`).join('')}<th>Lucide match</th></tr>
+    ${sheetRows}
+  </table></div>
+
+  <h2>Weak names: Lucide candidates (drawn in ${variant === 'A' ? 'B' : variant})</h2>
+  <p class="note">First candidate is the one used above. Lucide ${DATA.version}.</p>
+  <div class="alts">${alts}</div>`;
+}
+function go(v) {
+  variant = v;
+  const p = new URLSearchParams(location.search);
+  p.set('variant', v); p.set('theme', theme);
+  history.replaceState(null, '', '?' + p);
+  render();
+}
+const step = (d) => go(KEYS[(KEYS.indexOf(variant) + d + KEYS.length) % KEYS.length]);
+document.getElementById('prev').onclick = () => step(-1);
+document.getElementById('next').onclick = () => step(1);
+document.getElementById('theme').onclick = () => { theme = theme === 'dark' ? 'light' : 'dark'; go(variant); };
+addEventListener('keydown', (e) => {
+  if (e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') step(-1);
+  if (e.key === 'ArrowRight') step(1);
+  if (e.key === 't' || e.key === 'T') { theme = theme === 'dark' ? 'light' : 'dark'; go(variant); }
+});
+render();
+</script>
+</body>
+</html>
