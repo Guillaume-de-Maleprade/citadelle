@@ -44,6 +44,8 @@
   --lane-5: #4ad0d6;
   --lane-6: #a8d84a;
   --lane-7: #c0bcd8;
+  --scroll-thumb: color-mix(in srgb, var(--muted) 60%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--muted) 80%, transparent);
   color-scheme: dark;
 }
 
@@ -77,6 +79,8 @@
   --lane-5: #0f8790;
   --lane-6: #5f8a12;
   --lane-7: #6e6a90;
+  --scroll-thumb: color-mix(in srgb, var(--text) 60%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--text) 80%, transparent);
   color-scheme: light;
 }
 
@@ -84,6 +88,30 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+/* Every scrollbar in the app, vertical and horizontal: an 8px hit area
+   with a 4px rounded thumb. Never set scrollbar-width or scrollbar-color
+   anywhere: Chromium ignores these pseudo-elements on an element that
+   sets either. */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  background-clip: content-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background: var(--scroll-thumb-hover);
+  background-clip: content-box;
 }
 
 html,

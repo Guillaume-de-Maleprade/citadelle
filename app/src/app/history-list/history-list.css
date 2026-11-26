@@ -14,6 +14,8 @@
 :host {
   display: block;
   overflow: auto;
+  /* Rows and the date column stay put when the list starts to overflow. */
+  scrollbar-gutter: stable;
   outline: none;
   user-select: none;
 }
