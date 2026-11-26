@@ -6,3 +6,5 @@ An unknown icon name is a config error, which rejects the whole config file, so 
 
 - **An unknown name inside a known pack is a warning that falls back to the play triangle.** Rejected: it would be the only icon rule that does not reject the file, and typos would go unnoticed.
 - **Keep it a config error and accept the breakage on upgrade.** Rejected: an app update must not break a repo file that everyone who clones the repo shares.
+
+ADR 0005 makes Lucide the client's only icon set and drops the `pack:` prefix; pinning and aliases, as decided here, still apply.

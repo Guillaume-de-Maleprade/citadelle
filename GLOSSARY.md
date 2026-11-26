@@ -21,12 +21,8 @@ The one line of text that explains what an action does, shown in its tooltip abo
 _Avoid_: Help text, tooltip (the tooltip also shows the command and shortcut)
 
 **Icon**:
-The small picture an action shows beside its label, picked by name from the client's own icons or, with a prefix, from an icon pack; an action without one shows a plain play triangle.
+The small picture an action shows beside its label, picked by its Lucide name (or one of Lucide's aliases), the one icon set the client ships; an action without one shows a plain play triangle.
 _Avoid_: Glyph, image, symbol
-
-**Icon pack**:
-An extra named set of icons shipped with the client, used by writing the pack's name before the icon, as in `lucide:git-fork`; a bare name always means the client's own icons, which are not a pack and have no prefix.
-_Avoid_: Icon set, icon theme, icon font
 
 **Layout**:
 How an action's button arranges its icon and label: icon left of the label, icon right of it, or icon only. Not the Settings dialog's Layout section (see **Layout section**).
