@@ -83,7 +83,7 @@ export class BranchTreeStore {
   private readonly sync = inject(ViewSync);
   private readonly runs = inject(RunStore);
   private readonly paneFocus = inject(PaneFocus);
-  readonly branches = inject(BranchCheckout);
+  readonly branchCheckout = inject(BranchCheckout);
   readonly snapshot = signal<BranchTreeSnapshot>({ refs: [], stashes: [] });
   readonly state = signal<BranchTreeState>(DEFAULT_STATE);
   readonly query = signal('');
@@ -287,17 +287,16 @@ export class BranchTreeStore {
   }
 
   async checkout(node: TreeNode): Promise<void> {
-    if (!node.ref || this.branches.blocked() || this.writing()) return;
+    if (!node.ref || this.branchCheckout.blocked() || this.writing()) return;
     const ref = node.ref;
-    if (ref.kind === 'local') await this.branches.checkout(ref.name);
+    if (ref.kind === 'local') await this.branchCheckout.checkout(ref.name);
     else await this.write(ref.kind === 'remote' ? 'checkoutRemote' : 'checkoutTag', ref.name);
   }
 
   private writeReason(checkout = false): string | null {
     if (this.writing()) return 'A branch tree write is running';
     if (this.runs.active()) return `${this.runs.active()!.label} is running`;
-    if (checkout && this.branches.blocked())
-      return this.branches.lockReason() ?? 'Checkout is busy';
+    if (checkout) return this.branchCheckout.busyReason();
     return null;
   }
 

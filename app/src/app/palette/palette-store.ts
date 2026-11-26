@@ -38,7 +38,7 @@ export class PaletteStore {
   private readonly runs = inject(RunStore);
   private readonly sync = inject(ViewSync);
   private readonly ui = inject(UiCommands);
-  private readonly branches = inject(BranchCheckout);
+  private readonly branchCheckout = inject(BranchCheckout);
   private readonly recent = inject(RepoSwitcherStore);
   readonly isOpen = signal(false);
   readonly query = signal('');
@@ -51,7 +51,7 @@ export class PaletteStore {
   private readonly branchNames = signal<string[]>([]);
   readonly header = computed(() => selectionHeader(this.captured()));
   readonly pickerReason = computed(() =>
-    this.mode() === 'branches' ? this.branches.lockReason() : null,
+    this.mode() === 'branches' ? this.branchCheckout.lockReason() : null,
   );
   private generation = 0;
   private actionGeneration = 0;
@@ -77,7 +77,7 @@ export class PaletteStore {
 
   readonly items = computed((): PaletteEntry[] => {
     if (this.mode() === 'branches') {
-      const busy = this.branches.busyReason();
+      const busy = this.branchCheckout.busyReason();
       return fuzzyFilter(this.query(), this.branchNames()).map((branch) => ({
         id: `branch:${branch}`,
         label: branch,
@@ -86,7 +86,7 @@ export class PaletteStore {
         repo: false,
         greyed: busy,
         tip: busy ?? `Switch to ${branch}`,
-        run: () => this.branches.checkout(branch),
+        run: () => this.branchCheckout.checkout(branch),
       }));
     }
     if (this.mode() === 'repos') {
@@ -211,7 +211,9 @@ export class PaletteStore {
         const names = await this.commands.localBranches();
         if (generation !== this.generation) return;
         this.branchNames.set(names.sort((a, b) => a.localeCompare(b)));
-        const current = this.items().findIndex((row) => row.label === this.branches.current());
+        const current = this.items().findIndex(
+          (row) => row.label === this.branchCheckout.current(),
+        );
         this.active.set(Math.max(0, current));
       } else await this.repos.loadRecent();
     } catch (error) {

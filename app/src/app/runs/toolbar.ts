@@ -3,6 +3,7 @@ import {
   DestroyRef,
   ElementRef,
   OnDestroy,
+  afterNextRender,
   afterRenderEffect,
   computed,
   inject,
@@ -127,6 +128,8 @@ const GAP = 4;
       align-items: center;
       gap: 8px;
       height: 32px;
+      /* The out-of-sight measure row is as wide as every action together. */
+      overflow: hidden;
       padding: 0 var(--gap);
       background: var(--bg);
     }
@@ -278,17 +281,23 @@ export class Toolbar implements OnDestroy {
   protected readonly shown = signal(Infinity);
 
   constructor() {
-    // Fit again when the actions, their faces or the run indicator change.
+    // Fit again when the actions or the run indicator change, its elapsed time included.
     afterRenderEffect(() => {
       this.runs.toolbar();
       this.runs.active();
       this.runs.cancelArmed();
+      this.elapsed();
       this.fit();
     });
     if (typeof ResizeObserver !== 'undefined') {
+      // The window, and action faces whose icons arrive late.
       const observer = new ResizeObserver(() => this.fit());
-      observer.observe(this.host);
       inject(DestroyRef).onDestroy(() => observer.disconnect());
+      afterNextRender(() => {
+        observer.observe(this.host);
+        const measure = this.host.querySelector('.measure');
+        if (measure) observer.observe(measure);
+      });
     }
   }
 
@@ -316,7 +325,11 @@ export class Toolbar implements OnDestroy {
     // A row not laid out (hidden by a snippet, say) has nothing to fit.
     if (row.clientWidth === 0) return this.shown.set(Infinity);
     const indicator = row.querySelector<HTMLElement>('.indicator');
-    const reserved = indicator ? indicator.getBoundingClientRect().width + 6 + GAP : 0;
+    const reserved = indicator
+      ? indicator.getBoundingClientRect().width +
+        parseFloat(getComputedStyle(indicator).marginLeft) +
+        GAP
+      : 0;
     this.shown.set(fitCount(measured, row.clientWidth - reserved, GAP, more));
   }
 

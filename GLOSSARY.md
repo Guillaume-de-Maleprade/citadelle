@@ -178,7 +178,7 @@ A self-contained part of the main window with its own divider: the branch tree, 
 _Avoid_: Panel, view, section
 
 **Title bar**:
-The window's top strip, drawn by the client in place of the system's: the branch tree toggle, the app icon, the repo picker, the theme toggle and the window buttons, with empty space that drags the window.
+The window's top strip, drawn by the client in place of the system's: the branch tree toggle, the app icon, the repo switcher, the theme toggle and the window buttons, with empty space that drags the window.
 _Avoid_: Top bar, header
 
 **Toolbar**:
