@@ -174,11 +174,19 @@ What an expanded merge shows of one later parent: that parent's first-parent cha
 _Avoid_: Side branch (a branch is a ref), merged commits
 
 **Pane**:
-A self-contained part of the main window with its own divider: the branch tree, the history list, the commit details, the working-directory changes, or the commit box. The top bar and the repo file banner are not panes.
+A self-contained part of the main window with its own divider: the branch tree, the history list, the commit details, the working-directory changes, or the commit box. The title bar, the toolbar and the banners are not panes.
 _Avoid_: Panel, view, section
 
+**Title bar**:
+The window's top strip, drawn by the client in place of the system's: the branch tree toggle, the app icon, the repo picker, the theme toggle and the window buttons, with empty space that drags the window.
+_Avoid_: Top bar, header
+
+**Toolbar**:
+The full-width row under the title bar holding the actions placed in the toolbar and the command palette button; not a pane.
+_Avoid_: Top bar, action bar, ribbon
+
 **Branch tree**:
-The pane listing the repo's pinned branches, local branches, remotes with their branches, tags and stashes, grouped into folders by `/`. It is a column left of the history, or hidden; the top bar's toggle button or Ctrl+B shows and hides it, per repo.
+The pane listing the repo's pinned branches, local branches, remotes with their branches, tags and stashes, grouped into folders by `/`. It is a column left of the history, or hidden; the title bar's toggle button or Ctrl+B shows and hides it, per repo.
 _Avoid_: Branch list, sidebar, refs pane
 
 **Pinned branch**:
@@ -210,7 +218,7 @@ A merge, rebase, cherry-pick or revert that Git has stopped halfway, usually on 
 _Avoid_: Pending operation, interrupted state, conflict state
 
 **Operation banner**:
-The strip under the top bar that names the operation in progress, its step and its conflicted files, and offers Continue, Skip and Abort.
+The strip under the toolbar that names the operation in progress, its step and its conflicted files, and offers Continue, Skip and Abort.
 _Avoid_: Status bar, conflict banner
 
 **Conflicted file**:
