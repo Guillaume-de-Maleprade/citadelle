@@ -142,7 +142,7 @@ An action whose latest config change came from an agent; its first run from the 
 _Avoid_: Untrusted action (that is about repo files), agent action
 
 **Run**:
-One execution of an action, from start to its end: done, failed (non-zero exit) or cancelled. Only one run goes at a time in the window.
+One execution of an action, from start to its end: done, failed (non-zero exit) or cancelled. Only one run goes at a time per tab.
 _Avoid_: Job, task, execution
 
 **Run log**:
@@ -173,8 +173,16 @@ _Avoid_: Side branch (a branch is a ref), merged commits
 A self-contained part of the main window with its own divider: the branch tree, the history list, the commit details, the working-directory changes, or the commit box. The title bar, the toolbar and the banners are not panes.
 _Avoid_: Panel, view, section
 
+**Tab**:
+One repo open in the window, with its own selection, commit box text and run; several tabs can be open, one shown at a time. A repo has at most one tab. An _empty tab_ holds no repo yet and shows the repo switcher, listing only repos without a tab.
+_Avoid_: Project, workspace, window
+
+**Tab group**:
+A set of neighbouring tabs under one chip with an optional name and a color; collapsing it hides its tabs behind the chip. A tab is in at most one group, and a group left with no tabs disappears.
+_Avoid_: Folder (the branch tree groups by folder), workspace, stack
+
 **Title bar**:
-The window's top strip, drawn by the client in place of the system's: the branch tree toggle, the app icon, the repo switcher, the theme toggle and the window buttons, with empty space that drags the window.
+The window's top strip, drawn by the client in place of the system's: the branch tree toggle, the app icon, the theme toggle and the window buttons, with empty space that drags the window.
 _Avoid_: Top bar, header
 
 **Toolbar**:
