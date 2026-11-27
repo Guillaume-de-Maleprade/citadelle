@@ -3,7 +3,7 @@ import { CurrentSelection } from '../current-selection';
 
 import { Commands, CommitDetails, FileDiff, PlacedAction, RefChip } from '../commands/commands';
 import { ConfigStore } from '../config-store';
-import { DiffPane } from '../diff/diff-pane';
+import { DiffColumn, DiffPane } from '../diff/diff-pane';
 import { DiffViewToggle } from '../diff/diff-view-toggle';
 import { WrapToggle } from '../diff/wrap-toggle';
 import { CollapseAllToggle } from '../diff/collapse-all-toggle';
@@ -26,7 +26,16 @@ import { Tooltip } from '../tooltip/tooltip';
 @Component({
   selector: 'app-commit-details',
   providers: [DiffPane],
-  imports: [ActionFace, CollapseAllToggle, DiffViewToggle, FileDiffCard, Icon, Tooltip, WrapToggle],
+  imports: [
+    ActionFace,
+    CollapseAllToggle,
+    DiffColumn,
+    DiffViewToggle,
+    FileDiffCard,
+    Icon,
+    Tooltip,
+    WrapToggle,
+  ],
   host: {
     'data-ui': 'commit-details',
     tabindex: '-1',
@@ -119,7 +128,7 @@ import { Tooltip } from '../tooltip/tooltip';
           }
         </dl>
       </header>
-      <section class="files" aria-label="Changed files">
+      <section class="files" aria-label="Changed files" appDiffColumn>
         @for (file of commit.files; track file.path) {
           <app-file-diff
             [file]="file"
