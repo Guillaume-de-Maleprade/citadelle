@@ -33,6 +33,7 @@ Set on `:root`. Shared by both modes:
 | `--font` | UI text font family |
 | `--head` | heading font family |
 | `--mono` | code, SHAs, diffs, logs |
+| `--diff-ligatures` | `font-variant-ligatures` for diff code; `none` turns ligatures off |
 | `--radius` | controls and hunks |
 | `--radius-lg` | panes, banners, dialogs |
 | `--gap` | space between boxes: panes, zones, file diffs, a card's edge |
@@ -145,8 +146,9 @@ Typography and density with installed fonts:
 
 ```css
 :root {
-  --font: 'Inter', 'Segoe UI', sans-serif;
-  --mono: 'JetBrains Mono', 'Cascadia Code', monospace;
+  --font: 'IBM Plex Sans', sans-serif;
+  --mono: 'JetBrains Mono', monospace;
+  --diff-ligatures: none;
   --row: 26px;
   --gap: 3px;
 }
