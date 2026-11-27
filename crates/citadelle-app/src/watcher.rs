@@ -1,8 +1,10 @@
-//! The open repo's watch (spec §23.1): one recursive OS watch per folder of
-//! the watch set, a fresh set on every repo switch. Events are classified by
+//! The watches on the tabs' repos (spec §23.1, `docs/spec/tabs.md`): one
+//! recursive OS watch per folder of each repo's watch set, kept while its tab
+//! is open, shown or in the background. Events are classified by
 //! the git module and sent to the frontend as `repo-changed` in small batches;
 //! the debounce, the holds and the refresh table live in the frontend (§23.2).
 
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
@@ -31,17 +33,18 @@ struct RepoChanged {
     changes: RepoChanges,
 }
 
-/// The watch on the open repo; replaced on every repo switch.
+/// The watches on the tabs' repos, by working tree root.
 #[derive(Default)]
-pub struct RepoWatch(Mutex<Option<RecommendedWatcher>>);
+pub struct RepoWatch(Mutex<BTreeMap<String, RecommendedWatcher>>);
 
 impl RepoWatch {
-    /// Drops the old repo's watch and watches `repo`. A folder that can't be
+    /// Watches `repo`, unless it is watched already. A folder that can't be
     /// watched is skipped: focus and F5 still refresh (§23.6).
-    pub fn switch(&self, app: &AppHandle, repo: &Repo) {
-        let mut current = self.0.lock().unwrap();
-        // Dropping the old watcher closes its channel and ends its thread.
-        *current = None;
+    pub fn add(&self, app: &AppHandle, repo: &Repo) {
+        let mut watches = self.0.lock().unwrap();
+        if watches.contains_key(&repo.root) {
+            return;
+        }
         let set = WatchSet::new(repo);
         let (send, receive) = mpsc::channel();
         let Ok(mut watcher) = notify::recommended_watcher(send) else {
@@ -53,7 +56,13 @@ impl RepoWatch {
         let app = app.clone();
         let root = repo.root.clone();
         thread::spawn(move || forward(&app, &root, &set, &receive));
-        *current = Some(watcher);
+        watches.insert(repo.root.clone(), watcher);
+    }
+
+    /// Stops watching the repo at `root`: its tab closed.
+    pub fn remove(&self, root: &str) {
+        // Dropping the watcher closes its channel and ends its thread.
+        self.0.lock().unwrap().remove(root);
     }
 }
 

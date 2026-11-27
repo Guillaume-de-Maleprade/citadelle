@@ -31,6 +31,7 @@ import {
   PlacedAction,
   RecentRepo,
   Repo,
+  SavedTabs,
   RepoChanged,
   RunEnded,
   RunOutput,
@@ -527,8 +528,8 @@ export class MockCommands implements Commands {
     return this.branches;
   }
 
-  async cancelRun(): Promise<void> {
-    this.calls.push('cancelRun');
+  async cancelRun(root: string): Promise<void> {
+    this.calls.push(`cancelRun ${root}`);
   }
 
   async operation(): Promise<Operation | null> {
@@ -629,6 +630,32 @@ export class MockCommands implements Commands {
       ...this.recent.filter((r) => r.path !== repo.root),
     ];
     return repo;
+  }
+
+  async watchRepo(path: string): Promise<Repo> {
+    this.calls.push(`watchRepo ${path}`);
+    const repo = this.repos.get(path);
+    if (!repo) throw `Not a Git repo: ${path}`;
+    return repo;
+  }
+
+  async unwatchRepo(root: string): Promise<void> {
+    this.calls.push(`unwatchRepo ${root}`);
+  }
+
+  async closeRepo(): Promise<void> {
+    this.calls.push('closeRepo');
+  }
+
+  /** What `loadTabs` answers; `saveTabs` replaces it. */
+  tabs: SavedTabs = { tabs: [], groups: [], shown: 0 };
+
+  async loadTabs(): Promise<SavedTabs> {
+    return structuredClone(this.tabs);
+  }
+
+  async saveTabs(tabs: SavedTabs): Promise<void> {
+    this.tabs = structuredClone(tabs);
   }
 
   async launchPath(): Promise<string | null> {

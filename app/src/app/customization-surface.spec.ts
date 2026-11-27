@@ -146,7 +146,8 @@ describe('customization surface', () => {
 
     for (const name of [
       'title-bar',
-      'repo-switcher',
+      'tab-row',
+      'tab',
       'toolbar',
       'branch-tree-toggle',
       'branch-tree',

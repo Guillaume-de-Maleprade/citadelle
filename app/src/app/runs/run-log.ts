@@ -1,11 +1,13 @@
 import { Component, inject } from '@angular/core';
 
 import { Icon } from '../icon/icon';
+import { folderName } from '../switchers/repo-switcher';
 import { RunLogEntry, RunStore, outcomeText } from './run-store';
 
 /**
  * The Run log (spec §9.4): an overlay drawer over the bottom of the window,
- * listing recent runs newest first, with the shown run's output in plain
+ * listing recent runs of every tab newest first, each tagged with its repo
+ * folder name (`docs/spec/tabs.md`), with the shown run's output in plain
  * monospace. Streams live during a run.
  */
 @Component({
@@ -29,6 +31,9 @@ import { RunLogEntry, RunStore, outcomeText } from './run-store';
                 (click)="runs.shownRunId.set(entry.runId)"
               >
                 <span class="label">{{ entry.label }}</span>
+                @if (entry.repo) {
+                  <span class="repo">{{ folderName(entry.repo) }}</span>
+                }
                 <span class="status" [class.failed]="failed(entry)">{{ status(entry) }}</span>
               </button>
             </li>
@@ -144,6 +149,14 @@ import { RunLogEntry, RunStore, outcomeText } from './run-store';
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .repo {
+      flex: none;
+      padding: 0 6px;
+      border-radius: var(--radius);
+      background: var(--panel2);
+      color: var(--muted);
+      font-size: 11px;
+    }
     .status {
       flex: none;
       color: var(--muted);
@@ -207,6 +220,7 @@ import { RunLogEntry, RunStore, outcomeText } from './run-store';
 })
 export class RunLog {
   protected readonly runs = inject(RunStore);
+  protected readonly folderName = folderName;
 
   protected status(entry: RunLogEntry): string {
     return entry.end ? outcomeText(entry.end.outcome) : 'running';

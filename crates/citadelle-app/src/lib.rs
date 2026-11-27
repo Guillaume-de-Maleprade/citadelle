@@ -66,7 +66,8 @@ async fn save_branch_tree_state(
 /// History pages hold 500 commits (spec §3).
 const HISTORY_PAGE_SIZE: usize = 500;
 
-/// The one open repo (spec §1: one repo at a time).
+/// The shown tab's repo, if it has one: the repo every repo command reads
+/// and writes (`docs/spec/tabs.md`).
 #[derive(Default)]
 struct OpenRepo(Mutex<Option<Repo>>);
 
@@ -143,9 +144,9 @@ async fn open_repo(
         Ok(())
     })
     .await?;
-    // A fresh watch set on every repo switch (spec §23.1).
-    watch.switch(&app, &repo);
-    // Switching repo replaces the repo file and its watch (spec §11, §25).
+    // Its tab keeps it watched (spec §23.1).
+    watch.add(&app, &repo);
+    // Showing another repo replaces the repo file and its watch (spec §11, §25).
     let config = config.inner().clone();
     let root = repo.root.clone();
     let common_dir = repo.common_dir.clone();
@@ -155,6 +156,58 @@ async fn open_repo(
     })
     .await?;
     Ok(repo)
+}
+
+/// Locates the repo holding `path` for a tab and watches it, without
+/// showing it: a background tab is only marked as changed (`docs/spec/tabs.md`).
+#[tauri::command]
+async fn watch_repo(
+    path: String,
+    app: AppHandle,
+    watch: State<'_, RepoWatch>,
+) -> Result<Repo, String> {
+    let repo =
+        blocking(move || Repo::open(path.as_ref()).map_err(|error| error.to_string())).await?;
+    watch.add(&app, &repo);
+    Ok(repo)
+}
+
+/// Stops watching the repo at `root`: its tab closed.
+#[tauri::command]
+fn unwatch_repo(root: String, watch: State<'_, RepoWatch>) {
+    watch.remove(&root);
+}
+
+/// The shown tab has no repo (an empty or missing tab): no repo is open and
+/// no repo file applies. The tabs' watches stay.
+#[tauri::command]
+async fn close_repo(
+    app: AppHandle,
+    open: State<'_, OpenRepo>,
+    config: State<'_, Config>,
+) -> Result<(), String> {
+    *open.0.lock().unwrap() = None;
+    let config = config.inner().clone();
+    blocking(move || {
+        config.close_repo(&app);
+        Ok(())
+    })
+    .await
+}
+
+/// The tabs saved in app state (`docs/spec/tabs.md`).
+#[tauri::command]
+async fn load_tabs() -> Result<citadelle_core::SavedTabs, String> {
+    blocking(|| Ok(citadelle_core::load_tabs(&state_path()))).await
+}
+
+/// Saves the tabs to app state.
+#[tauri::command]
+async fn save_tabs(tabs: citadelle_core::SavedTabs) -> Result<(), String> {
+    blocking(move || {
+        citadelle_core::save_tabs(&state_path(), &tabs).map_err(|error| error.to_string())
+    })
+    .await
 }
 
 /// The path the app was started on (`citadelle-app <path>`, spec §28.2),
@@ -750,10 +803,11 @@ async fn open_file(path: String, open: State<'_, OpenRepo>) -> Result<(), String
     .await
 }
 
-/// Kills the run going (spec §9.2, the second Cancel click).
+/// Kills the run going in the repo at `root` (spec §9.2, the second Cancel
+/// click; closing its tab).
 #[tauri::command]
-fn cancel_run(runs: State<'_, Runs>) {
-    runs.cancel();
+fn cancel_run(root: String, runs: State<'_, Runs>) {
+    runs.cancel(&root);
 }
 
 /// Removes the open repo's leftover `index.lock` (spec §9.2).
@@ -937,6 +991,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             check_git,
             open_repo,
+            watch_repo,
+            unwatch_repo,
+            close_repo,
+            load_tabs,
+            save_tabs,
             launch_path,
             recent_repos,
             forget_repo,

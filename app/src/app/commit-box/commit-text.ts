@@ -50,8 +50,8 @@ export class CommitText {
   /** The operation message each repo's box was last filled from (spec §24.3). */
   private readonly prefills = signal<ReadonlyMap<string, string>>(new Map());
 
-  /** The message run going, if any (one run at a time, spec §9.2). */
-  readonly fill = signal<Fill | null>(null);
+  /** The message run going in each repo, by root (one run at a time per tab). */
+  private readonly fills = signal<ReadonlyMap<string, Fill>>(new Map());
 
   /** The open repo's box text. */
   readonly text = computed(() => {
@@ -61,8 +61,8 @@ export class CommitText {
 
   /** A message run is filling the open repo's box: it is read-only. */
   readonly filling = computed(() => {
-    const fill = this.fill();
-    return fill !== null && fill.repo === this.repos.repo()?.root ? fill : null;
+    const root = this.repos.repo()?.root;
+    return root === undefined ? null : (this.fills().get(root) ?? null);
   });
 
   /** The open repo's box holds the untouched pre-fill: gold border and hint. */
@@ -84,7 +84,7 @@ export class CommitText {
       if (last !== undefined) this.writePrefill(repo, null);
       return;
     }
-    if (message === last || this.fill()?.repo === repo) return;
+    if (message === last || this.fills().has(repo)) return;
     this.writePrefill(repo, message);
     this.write(repo, message);
   }
@@ -118,7 +118,22 @@ export class CommitText {
   /** A message run started on the open repo. */
   started(runId: number, label: string): void {
     const repo = this.repos.repo();
-    if (repo) this.fill.set({ runId, label, repo: repo.root });
+    if (repo)
+      this.fills.update((fills) =>
+        new Map(fills).set(repo.root, { runId, label, repo: repo.root }),
+      );
+  }
+
+  /** Forgets `repo`'s box: its tab closed (`docs/spec/tabs.md`). */
+  drop(repo: string): void {
+    const texts = new Map(this.texts());
+    texts.delete(repo);
+    this.texts.set(texts);
+    this.writePrefill(repo, null);
+    this.replaced.delete(repo);
+    const fills = new Map(this.fills());
+    fills.delete(repo);
+    this.fills.set(fills);
   }
 
   /**
@@ -126,9 +141,11 @@ export class CommitText {
    * else leaves it as it was.
    */
   ended(runId: number, outcome: RunOutcome | null, stdout: string | null): FillResult {
-    const fill = this.fill();
-    if (fill?.runId !== runId) return 'untouched';
-    this.fill.set(null);
+    const fill = [...this.fills().values()].find((fill) => fill.runId === runId);
+    if (!fill) return 'untouched';
+    const fills = new Map(this.fills());
+    fills.delete(fill.repo);
+    this.fills.set(fills);
     if (outcome?.kind !== 'exited' || outcome.code !== 0) return 'untouched';
     const text = (stdout ?? '').trim();
     if (!text) return 'noText';

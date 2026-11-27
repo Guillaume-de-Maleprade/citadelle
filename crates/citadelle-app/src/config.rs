@@ -200,6 +200,22 @@ impl Config {
         let _ = app.emit(CHANGED_EVENT, self.view());
     }
 
+    /// No repo is shown: drops the repo file and its watch, and sends the
+    /// frontend the new view.
+    pub fn close_repo<R: Runtime>(&self, app: &AppHandle<R>) {
+        {
+            let mut inner = self.inner.lock().unwrap();
+            inner.set.close_repo();
+            inner.repo_path = None;
+            inner.repo_watcher = None;
+            inner.trust = TrustHistory::default();
+            inner.common_dir = String::new();
+            inner.repo_version = None;
+        }
+        self.reload();
+        let _ = app.emit(CHANGED_EVENT, self.view());
+    }
+
     pub fn view(&self) -> ConfigView {
         let inner = self.inner.lock().unwrap();
         let errors = [inner.set.user_error(), inner.set.repo_error()]

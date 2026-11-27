@@ -45,6 +45,7 @@ describe('keyboard routing', () => {
     mock.config = configView({ actions: mock.shortcuts });
     TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
     await TestBed.inject(RepoStore).start();
+    await TestBed.inject(RepoStore).openPath('C:/repo');
     await TestBed.inject(ConfigStore).start();
     keyboard = TestBed.inject(KeyboardStore);
   });

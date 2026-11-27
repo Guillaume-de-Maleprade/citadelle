@@ -1,6 +1,7 @@
 import { Service } from '@angular/core';
 
 import type { RepoChanges } from '../refresh/repo-changes';
+import type { GroupColor } from '../tabs/tab-row';
 import { TauriCommands } from './tauri-commands';
 
 export type { RepoChanges };
@@ -19,6 +20,15 @@ export interface RecentRepo {
   path: string;
   /** The folder no longer exists: greyed with "Missing" and a Remove entry. */
   missing: boolean;
+}
+
+/** The tabs as app state saves them (`docs/spec/tabs.md`; Rust: `citadelle_core::SavedTabs`). */
+export interface SavedTabs {
+  /** In row order; `path` is `null` for an empty tab. */
+  tabs: { path: string | null; group: number | null }[];
+  groups: { id: number; name: string; color: GroupColor; collapsed: boolean }[];
+  /** The index in `tabs` of the shown tab. */
+  shown: number;
 }
 
 /** Where HEAD points (spec §18.1; Rust: `citadelle_git::HeadState`). */
@@ -655,8 +665,17 @@ export abstract class Commands {
   abstract loadBranchTreeState(root: string): Promise<BranchTreeState>;
   abstract saveBranchTreeState(root: string, value: BranchTreeState): Promise<void>;
   abstract checkGit(): Promise<GitCheck>;
-  /** Opens the repo holding `path`; it becomes the open repo. */
+  /** Opens the repo holding `path`; it becomes the open repo (the shown tab's). */
   abstract openRepo(path: string): Promise<Repo>;
+  /** Locates the repo holding `path` for a tab and watches it, without opening it. */
+  abstract watchRepo(path: string): Promise<Repo>;
+  /** Stops watching the repo at `root`: its tab closed. */
+  abstract unwatchRepo(root: string): Promise<void>;
+  /** The shown tab has no repo: no repo is open, no repo file applies. */
+  abstract closeRepo(): Promise<void>;
+  /** The tabs saved in app state. */
+  abstract loadTabs(): Promise<SavedTabs>;
+  abstract saveTabs(tabs: SavedTabs): Promise<void>;
   /** The path the app was started on (`citadelle <path>`, spec §28.2), once; `null` without one. */
   abstract launchPath(): Promise<string | null>;
   /** Calls `listener` with the path a later `citadelle <path>` forwards to the running app. */
@@ -713,7 +732,7 @@ export abstract class Commands {
   abstract loadConfig(): Promise<ConfigView>;
   /** Calls `listener` with the new config after every reload; resolves to an unsubscribe. */
   abstract onConfigChanged(listener: (view: ConfigView) => void): Promise<() => void>;
-  /** Calls `listener` with every batch of changes the open repo's watcher sees (spec §23.1). */
+  /** Calls `listener` with every batch of changes a tab's repo watcher sees (spec §23.1). */
   abstract onRepoChanged(listener: (changed: RepoChanged) => void): Promise<() => void>;
   /** Saves `[settings] theme`; the change comes back through `onConfigChanged`. */
   abstract setTheme(theme: Theme): Promise<void>;
@@ -807,8 +826,8 @@ export abstract class Commands {
   abstract undoChange(changeId: string): Promise<void>;
   /** The open repo's local branch names, A to Z (a `branch` input's picker). */
   abstract localBranches(): Promise<string[]>;
-  /** Kills the run going; it ends as cancelled. */
-  abstract cancelRun(): Promise<void>;
+  /** Kills the run going in the repo at `root`; it ends as cancelled. */
+  abstract cancelRun(root: string): Promise<void>;
   /** The operation in progress in the open repo (spec ?24). */
   abstract operation(): Promise<Operation | null>;
   /** Starts a banner step through the one-run slot and Run log. */

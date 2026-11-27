@@ -1,4 +1,5 @@
 import { Service, inject, signal } from '@angular/core';
+import { Subject } from 'rxjs';
 
 import { Commands } from '../commands/commands';
 import { RefreshScheduler } from './refresh-scheduler';
@@ -21,8 +22,10 @@ export class ViewSync {
   private readonly commands = inject(Commands);
   private readonly scheduler = inject(RefreshScheduler);
   private readonly views: ViewRefresh[] = [];
-  /** The open repo's root; batches from any other repo are dropped. */
+  /** The open repo's root; batches from any other repo go to `elsewhere`. */
   private root: string | null = null;
+  /** The root of a background tab's repo that changed (`docs/spec/tabs.md`). */
+  readonly elsewhere = new Subject<string>();
   /** The fingerprint taken when the window lost focus; `null` when it failed. */
   private blurPrint: Promise<string | null> | null = null;
 
@@ -40,6 +43,7 @@ export class ViewSync {
   async start(): Promise<void> {
     await this.commands.onRepoChanged(({ root, changes }) => {
       if (root === this.root) this.scheduler.notify(changes);
+      else this.elsewhere.next(root);
     });
   }
 

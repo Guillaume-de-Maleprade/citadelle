@@ -31,7 +31,7 @@ import { PaletteStore } from './palette-store';
               store.mode() === 'branches'
                 ? 'Switch branch'
                 : store.mode() === 'repos'
-                  ? 'Switch repo'
+                  ? 'Open repo in new tab'
                   : 'Search actions and commands'
             "
             [value]="store.query()"

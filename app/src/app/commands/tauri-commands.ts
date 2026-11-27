@@ -32,6 +32,7 @@ import type {
   PlacedAction,
   RecentRepo,
   Repo,
+  SavedTabs,
   RepoChanged,
   RunEnded,
   RunOutput,
@@ -71,6 +72,26 @@ export class TauriCommands implements Commands {
 
   openRepo(path: string): Promise<Repo> {
     return invoke<Repo>('open_repo', { path });
+  }
+
+  watchRepo(path: string): Promise<Repo> {
+    return invoke<Repo>('watch_repo', { path });
+  }
+
+  unwatchRepo(root: string): Promise<void> {
+    return invoke<void>('unwatch_repo', { root });
+  }
+
+  closeRepo(): Promise<void> {
+    return invoke<void>('close_repo');
+  }
+
+  loadTabs(): Promise<SavedTabs> {
+    return invoke<SavedTabs>('load_tabs');
+  }
+
+  saveTabs(tabs: SavedTabs): Promise<void> {
+    return invoke<void>('save_tabs', { tabs });
   }
 
   launchPath(): Promise<string | null> {
@@ -360,8 +381,8 @@ export class TauriCommands implements Commands {
     return invoke<string[]>('local_branches');
   }
 
-  cancelRun(): Promise<void> {
-    return invoke<void>('cancel_run');
+  cancelRun(root: string): Promise<void> {
+    return invoke<void>('cancel_run', { root });
   }
 
   operation(): Promise<Operation | null> {

@@ -98,7 +98,7 @@ export class PaletteStore {
         repo: false,
         greyed: repo.missing ? 'Missing' : null,
         tip: repo.missing ? 'Missing' : repo.path,
-        run: () => this.recent.choose(repo),
+        run: () => this.recent.picker.choose(repo),
       }));
       // Open folder remains reachable even when no recent path matches.
       return [
@@ -111,7 +111,7 @@ export class PaletteStore {
           repo: false,
           greyed: null,
           tip: 'Choose a repository folder',
-          run: () => this.recent.openFolder(),
+          run: () => this.recent.picker.openFolder(),
         },
       ];
     }

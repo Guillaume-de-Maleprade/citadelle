@@ -48,7 +48,7 @@ describe('ZonesStore', () => {
     zones = TestBed.inject(ZonesStore);
     const repos = TestBed.inject(RepoStore);
     await repos.start();
-    await repos.openFolder();
+    await repos.openPath(mock.pickedFolder!);
     TestBed.tick();
     await zones.load();
     mock.calls = [];

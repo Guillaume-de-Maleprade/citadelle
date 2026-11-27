@@ -27,6 +27,14 @@ import { ConfigStore } from './config-store';
 import { ViewSync } from './refresh/view-sync';
 import { CurrentSelection } from './current-selection';
 
+/** A tab's history view, kept while another tab shows (`docs/spec/tabs.md`). */
+export interface RepoView {
+  scope: HistoryScope;
+  /** The rows it showed, to read as many pages and follow the selection by SHA. */
+  commits: readonly Commit[];
+  selection: HistorySelection;
+}
+
 /** How many commits' details stay in memory for quick reselection. */
 const DETAILS_CACHE_SIZE = 50;
 
@@ -144,34 +152,13 @@ export class RepoStore {
     });
   }
 
-  /**
-   * Startup (spec §11, §28.2): the git check, then the path the app was
-   * started on, or else the most recent repo if it still exists; otherwise
-   * the empty state shows the recent repos. A path a later launch forwards
-   * switches the window to that repo.
-   */
+  /** Startup (spec §3, §11): the git check, then the recent repos. The tabs open after it. */
   async start(): Promise<void> {
-    void this.commands.onOpenPath((path) => void this.openPath(path));
     const check = await this.commands.checkGit();
     this.gitProblem.set(check.ok ? null : check.message);
     this.gitChecked.set(true);
     if (!check.ok) return;
     await this.loadRecent();
-    const launch = await this.commands.launchPath().catch(() => null);
-    if (launch !== null) {
-      if (!this.repo()) await this.openPath(launch);
-      return;
-    }
-    const last = this.recent()[0];
-    if (last && !last.missing && !this.repo()) await this.openPath(last.path);
-  }
-
-  /** Asks for a folder and opens the repo holding it. */
-  async openFolder(): Promise<void> {
-    if (!this.gitChecked() || this.gitProblem()) return;
-    const path = await this.commands.pickFolder();
-    if (path === null) return;
-    await this.openPath(path);
   }
 
   /** Reads the recent repos list again, missing marks included. */
@@ -194,17 +181,27 @@ export class RepoStore {
   }
 
   /**
-   * Opens the repo holding `path`, with its first history page; it goes
-   * first on the recent repos list. Not a repo: a toast, the current repo kept.
+   * What the shown tab gives back when it is shown again (`docs/spec/tabs.md`):
+   * its scope, how much history was read and the selection.
    */
-  async openPath(path: string): Promise<void> {
-    if (!this.gitChecked() || this.gitProblem()) return;
+  view(): RepoView | null {
+    if (!this.repo()) return null;
+    return { scope: this.scope(), commits: this.commits(), selection: this.selection() };
+  }
+
+  /**
+   * Opens the repo holding `path`, with its first history page, or with
+   * `view`'s scope, pages and selection; it goes first on the recent repos
+   * list. Not a repo: a toast, the current repo kept, and false.
+   */
+  async openPath(path: string, view: RepoView | null = null): Promise<boolean> {
+    if (!this.gitChecked() || this.gitProblem()) return false;
     let repo: Repo;
     try {
       repo = await this.commands.openRepo(path);
     } catch (message) {
       this.toast.set(String(message));
-      return;
+      return false;
     }
     // Once opened, the backend has switched repo: the window follows at once
     // (spec §11, switching replaces everything), even if a read below fails.
@@ -212,7 +209,7 @@ export class RepoStore {
     this.loading = null;
     this.repo.set(repo);
     this.sync.follow(repo.root);
-    this.scope.set(HEAD_SCOPE);
+    this.scope.set(view?.scope ?? HEAD_SCOPE);
     this.externalDetailsSha.set(null);
     this.scopeRequest++;
     this.pages.set([]);
@@ -223,8 +220,50 @@ export class RepoStore {
     this.detailsCache.clear();
     this.select(click(WORKING_DIR));
     this.toast.set(null);
-    await Promise.all([this.loadMore(), this.refreshCounts(), this.refreshHead()]);
+    await Promise.all([this.restore(view), this.refreshCounts(), this.refreshHead()]);
     await this.loadRecent();
+    return true;
+  }
+
+  /** The shown tab has no repo (empty or missing): the window shows none. */
+  async closeRepo(): Promise<void> {
+    this.generation++;
+    this.loading = null;
+    this.repo.set(null);
+    this.sync.follow(null);
+    this.pages.set([]);
+    this.merges.reset();
+    this.counts.set(null);
+    this.head.set(null);
+    this.details.set(null);
+    this.detailsCache.clear();
+    this.toast.set(null);
+    this.currentSelection.set({ kind: 'nothing' }, 'history');
+    try {
+      await this.commands.closeRepo();
+    } catch (message) {
+      this.toast.set(String(message));
+    }
+  }
+
+  /** Reads the first page, or as many pages as `view` had and its selection. */
+  private async restore(view: RepoView | null): Promise<void> {
+    if (!view || view.commits.length <= HISTORY_PAGE_SIZE) await this.loadMore();
+    else {
+      const generation = this.generation;
+      try {
+        const history = await this.readPages(Math.ceil(view.commits.length / HISTORY_PAGE_SIZE));
+        if (generation !== this.generation) return;
+        this.pages.set(history.commits);
+        this.historyComplete.set(history.complete);
+      } catch (message) {
+        if (generation !== this.generation) return;
+        this.historyComplete.set(true);
+        this.toast.set(String(message));
+        return;
+      }
+    }
+    if (view) await this.select(keepBySha(view.selection, view.commits, this.commits()));
   }
 
   /** Reads where HEAD points again; a failure shows as a toast. */

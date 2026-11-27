@@ -1,8 +1,7 @@
-import { Component, ElementRef, afterRenderEffect, inject } from '@angular/core';
+import { Component, ElementRef, afterNextRender, inject, input } from '@angular/core';
 
 import { Icon } from '../icon/icon';
-import { RepoStore } from '../repo-store';
-import { RepoSwitcherStore } from './repo-switcher-store';
+import { RepoPicker, RepoSwitcherStore } from './repo-switcher-store';
 
 /** A path's last folder: the name a repo shows under. */
 export function folderName(path: string): string {
@@ -10,108 +9,119 @@ export function folderName(path: string): string {
 }
 
 /**
- * The title bar's repo switcher (spec §18.2): the repo folder name; its list
- * holds the recent repos (missing ones greyed, with Remove) and Open folder….
+ * The repo switcher's list (spec §18.2): a filter, the recent repos with no
+ * tab (missing ones greyed, with Remove) and Open folder…. The empty tab
+ * shows it in its middle; Ctrl+O shows it as a popup.
  */
 @Component({
-  selector: 'app-repo-switcher',
+  selector: 'app-repo-picker',
   imports: [Icon],
-  host: { 'data-ui': 'repo-switcher', '(document:pointerdown)': 'onPointerDown($event)' },
+  host: { 'data-ui': 'repo-switcher' },
   template: `
-    <button
-      class="trigger"
-      type="button"
-      title="Switch repo (Ctrl+O)"
-      aria-haspopup="listbox"
-      [attr.aria-expanded]="store.isOpen()"
-      [class.open]="store.isOpen()"
-      (click)="store.toggle()"
-    >
-      <span class="name repo">{{ repos.repoName() ?? 'Open a repo' }}</span>
-      <app-icon class="caret" name="chevron-down" />
-    </button>
-    @if (store.isOpen()) {
-      <div class="dropdown">
-        <input
-          class="filter"
-          type="text"
-          placeholder="Filter recent repos"
-          aria-label="Filter recent repos"
-          spellcheck="false"
-          [value]="store.query()"
-          (input)="store.setQuery($any($event.target).value)"
-          (keydown.arrowdown)="$event.preventDefault(); store.move(1)"
-          (keydown.arrowup)="$event.preventDefault(); store.move(-1)"
-          (keydown.enter)="store.enter()"
-          (keydown.escape)="$event.preventDefault(); store.close()"
-        />
-        <div class="list" role="listbox" aria-label="Recent repos">
-          @for (recent of store.items(); track recent.path; let i = $index) {
-            <div
-              class="row"
-              role="option"
-              [class.active]="i === store.active()"
-              [class.greyed]="recent.missing"
-              [attr.aria-selected]="i === store.active()"
-              [attr.aria-disabled]="recent.missing"
-              [title]="recent.path"
-              (pointerenter)="store.active.set(i)"
-              (click)="store.choose(recent)"
+    <input
+      class="filter"
+      type="text"
+      placeholder="Filter recent repos"
+      aria-label="Filter recent repos"
+      spellcheck="false"
+      [value]="picker().query()"
+      (input)="picker().setQuery($any($event.target).value)"
+      (keydown.arrowdown)="$event.preventDefault(); picker().move(1)"
+      (keydown.arrowup)="$event.preventDefault(); picker().move(-1)"
+      (keydown.enter)="picker().enter()"
+    />
+    <div class="list" role="listbox" aria-label="Recent repos">
+      @for (recent of picker().items(); track recent.path; let i = $index) {
+        <div
+          class="row"
+          role="option"
+          [class.active]="i === picker().active()"
+          [class.greyed]="recent.missing"
+          [attr.aria-selected]="i === picker().active()"
+          [attr.aria-disabled]="recent.missing"
+          [title]="recent.path"
+          (pointerenter)="picker().active.set(i)"
+          (click)="picker().choose(recent)"
+        >
+          <app-icon name="folder-git-2" />
+          <span class="label">
+            {{ folderName(recent.path) }}
+            <span class="sub">{{ recent.path }}</span>
+          </span>
+          @if (recent.missing) {
+            <span class="sub">Missing</span>
+            <button
+              class="link"
+              type="button"
+              (click)="$event.stopPropagation(); picker().remove(recent.path)"
             >
-              <app-icon name="folder-git-2" />
-              <span class="label">
-                {{ folderName(recent.path) }}
-                <span class="sub">{{ recent.path }}</span>
-              </span>
-              @if (recent.missing) {
-                <span class="sub">Missing</span>
-                <button
-                  class="link"
-                  type="button"
-                  (click)="$event.stopPropagation(); store.remove(recent.path)"
-                >
-                  Remove
-                </button>
-              } @else if (recent.path === repos.repo()?.root) {
-                <app-icon class="mark" name="check" />
-              }
-            </div>
-          } @empty {
-            <div class="note">{{ store.query() ? 'No matching repo' : 'No recent repos' }}</div>
+              Remove
+            </button>
           }
         </div>
-        <div class="separator" role="separator"></div>
-        <button class="row" type="button" (click)="store.openFolder()">
-          <app-icon name="file" />
-          <span class="label">Open folder…</span>
-        </button>
-      </div>
-    }
+      } @empty {
+        <div class="note">
+          {{ picker().query() ? 'No matching repo' : 'No other recent repos' }}
+        </div>
+      }
+    </div>
+    <div class="separator" role="separator"></div>
+    <button class="row" type="button" (click)="picker().openFolder()">
+      <app-icon name="file" />
+      <span class="label">Open folder…</span>
+    </button>
   `,
   styleUrl: './switcher.css',
+})
+export class RepoPickerView {
+  readonly picker = input.required<RepoPicker>();
+  protected readonly folderName = folderName;
+
+  constructor() {
+    // The filter takes the keys as soon as the list shows.
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    afterNextRender(() =>
+      host.querySelector<HTMLInputElement>('.filter')?.focus({ preventScroll: true }),
+    );
+  }
+}
+
+/** The Ctrl+O popup over the shown tab: the pick opens in a new tab (`docs/spec/tabs.md`). */
+@Component({
+  selector: 'app-repo-switcher',
+  imports: [RepoPickerView],
+  template: `
+    @if (store.isOpen()) {
+      <div class="backdrop" (pointerdown)="store.close()"></div>
+      <app-repo-picker
+        class="popup"
+        [picker]="store.picker"
+        (keydown.escape)="$event.preventDefault(); store.close()"
+      />
+    }
+  `,
   styles: `
-    .repo {
-      font-family: var(--head);
-      font-size: 14px;
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 14;
+    }
+    .popup {
+      position: fixed;
+      top: 80px;
+      left: 50%;
+      z-index: 15;
+      width: 420px;
+      max-height: min(420px, 70vh);
+      transform: translateX(-50%);
+      padding: 6px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: var(--panel);
+      box-shadow: var(--shadow);
     }
   `,
 })
 export class RepoSwitcher {
   protected readonly store = inject(RepoSwitcherStore);
-  protected readonly repos = inject(RepoStore);
-  protected readonly folderName = folderName;
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-
-  constructor() {
-    // The filter takes the keys as soon as the list opens.
-    afterRenderEffect(() => {
-      if (this.store.isOpen()) this.host.querySelector<HTMLInputElement>('.filter')?.focus();
-    });
-  }
-
-  protected onPointerDown(event: PointerEvent): void {
-    if (!this.store.isOpen()) return;
-    if (event.target instanceof Node && this.host.contains(event.target)) return;
-    this.store.close();
-  }
 }

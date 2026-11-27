@@ -1,0 +1,217 @@
+/* The tab row (docs/spec/tabs.md): tabs, group chips, their menus and the close confirm. */
+:host {
+  display: block;
+  padding: 0 var(--gap);
+  user-select: none;
+}
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tab,
+.chip,
+.new {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.tab {
+  position: relative;
+  max-width: 200px;
+  padding: 0 4px 0 10px;
+}
+.tab.grouped {
+  box-shadow: inset 0 -2px 0 var(--group);
+}
+.tab:hover,
+.new:hover,
+.chip:hover {
+  background: var(--panel2);
+}
+.tab[aria-selected='true'] {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-card);
+}
+.tab.grouped[aria-selected='true'] {
+  box-shadow:
+    var(--shadow-card),
+    inset 0 -2px 0 var(--group);
+}
+.tab.missing .name {
+  font-style: italic;
+  opacity: 0.6;
+}
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.changed {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.close {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.close:hover {
+  background: var(--line);
+}
+.close app-icon,
+.new app-icon {
+  width: 14px;
+  height: 14px;
+}
+.new {
+  justify-content: center;
+  width: 28px;
+}
+.chip {
+  padding: 0 8px;
+  margin-left: 4px;
+  background: color-mix(in srgb, var(--group) 22%, transparent);
+  color: var(--text);
+  font-weight: 600;
+}
+.chip-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--group);
+}
+.rename {
+  width: 120px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.spinner {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.menu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.menu > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.menu > button:hover {
+  background: var(--accent-soft);
+}
+.separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.colors {
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px;
+}
+.swatch-button {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.swatch-button[aria-checked='true'] {
+  border-color: var(--text);
+}
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: var(--backdrop);
+}
+.confirm {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  z-index: 31;
+  width: min(420px, 90vw);
+  transform: translateX(-50%);
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.confirm p {
+  margin: 0 0 12px;
+}
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

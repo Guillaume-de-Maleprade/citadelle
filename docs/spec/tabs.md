@@ -21,7 +21,7 @@ This feature is scheduled **after the currently specified version 1**; it does n
 
 ### Background tabs
 
-- Only the shown tab is refreshed. A background tab keeps its watchers, but a watcher event only marks it as changed; switching to a changed tab runs one full refresh. A changed background tab shows a small dot on its tab.
+- Only the shown tab is refreshed. A background tab keeps its watchers, but a watcher event only marks it as changed. Showing a tab reads it fresh from disk, so a changed tab gets its full refresh then. A changed background tab shows a small dot on its tab.
 - Each tab keeps its own view state: selection, scroll, commit box text, the branch tree shown or hidden (already per repo).
 
 ### Runs
@@ -33,7 +33,7 @@ This feature is scheduled **after the currently specified version 1**; it does n
 ### Tab groups
 
 - A tab is in at most one group. A group's tabs always sit next to each other, after its **chip**, which shows the name (optional; with no name, a colored dot) and the color.
-- **Making:** a tab's context menu has **Add to new group** and **Add to group ▸ <name>**. Dragging a tab into a group's span adds it; dragging it out removes it. A group left with no tabs disappears.
+- **Making:** a tab's context menu has **Add to new group**, **Add to group ▸ <name>** and, in a group, **Remove from group** (the tab moves just after the group). Dragging a tab into a group's span adds it; dragging it out removes it. A group left with no tabs disappears.
 - **Color:** one of a fixed set of 8 theme tokens; a new group takes the next unused one.
 - **Chip menu:** **Rename**, **Color**, **Ungroup** (keeps the tabs), **Close group** (closes all its tabs; asks first when one of them has a run going).
 - **Collapsing:** clicking the chip collapses the group to its chip alone; clicking again expands it. Collapsing the group holding the shown tab moves focus to the nearest tab outside it; if there is none, an empty tab opens after the group. A collapsed chip shows a spinner while any of its tabs has a run going.
@@ -58,7 +58,7 @@ App state saves the open tabs and their order, the groups (name, color, collapse
 
 ## Changes to the v1 spec
 
-When this is implemented, update `docs/spec/v1.md`:
+Applied to `docs/spec/v1.md` with the implementation:
 
 - §1: drop "One repo at a time, in one window … No tabs, no second window"; keep "no second window".
 - §9.2: "one run at a time" becomes per tab; the run indicator shows the shown tab's run.

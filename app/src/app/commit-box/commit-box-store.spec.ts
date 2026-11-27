@@ -49,7 +49,7 @@ describe('CommitBoxStore', () => {
 
   async function open(path: string): Promise<void> {
     mock.pickedFolder = path;
-    await repos.openFolder();
+    await repos.openPath(mock.pickedFolder!);
   }
 
   beforeEach(async () => {
