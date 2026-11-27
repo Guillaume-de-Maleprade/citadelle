@@ -13,7 +13,7 @@ import { TrustStore } from './trust-store';
   template: `
     @if (trust.banner(); as text) {
       <div class="banner" data-ui="trust-banner" role="status">
-        <app-icon name="shield" />
+        <app-icon name="shield-check" />
         <span>{{ text }} —</span>
         <button type="button" class="link" (click)="trust.openReview()">Review</button>
         @if (!trust.review() && trust.error(); as error) {

@@ -28,7 +28,7 @@ export function folderName(path: string): string {
       (click)="store.toggle()"
     >
       <span class="name repo">{{ repos.repoName() ?? 'Open a repo' }}</span>
-      <app-icon class="caret" name="chevron" />
+      <app-icon class="caret" name="chevron-down" />
     </button>
     @if (store.isOpen()) {
       <div class="dropdown">
@@ -58,7 +58,7 @@ export function folderName(path: string): string {
               (pointerenter)="store.active.set(i)"
               (click)="store.choose(recent)"
             >
-              <app-icon name="repo" />
+              <app-icon name="folder-git-2" />
               <span class="label">
                 {{ folderName(recent.path) }}
                 <span class="sub">{{ recent.path }}</span>

@@ -92,7 +92,7 @@ const GAP = 4;
             @if (runs.cancelArmed()) {
               Click again to stop
             } @else {
-              <app-icon name="close" />
+              <app-icon name="x" />
               <span class="sr-only">Cancel</span>
             }
           </button>

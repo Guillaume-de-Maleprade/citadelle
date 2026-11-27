@@ -1,60 +1,11 @@
-//! Icon names (spec §13.4): the client's own icons, written bare, and the
-//! icon packs, written `pack:name`. A pack is vendored at a pinned version
-//! and accepts its own aliases (ADR 0004); `build.rs` compiles its names in
-//! from `assets/icon-packs/`.
+//! Icon names (spec §13.4, ADR 0005): `icon =` takes a Lucide name or one of
+//! Lucide's aliases, with no prefix. Lucide is vendored at a pinned version
+//! (ADR 0004); `build.rs` compiles its names and aliases in from
+//! `assets/icon-packs/lucide.json`.
 
-/// The client's own icons: the bare names `icon =` accepts. Keep in sync with
-/// `app/src/app/icon/built-in-icons.ts`.
-pub(crate) const BUILT_IN: &[&str] = &[
-    "fetch",
-    "pull",
-    "push",
-    "branch",
-    "commit",
-    "merge",
-    "rebase",
-    "stash",
-    "tag",
-    "stage",
-    "unstage",
-    "discard",
-    "file",
-    "repo",
-    "search",
-    "run",
-    "shield",
-    "warning",
-    "copy",
-    "undo",
-    "edit",
-    "ai",
-    "sparkles",
-    "history",
-    "settings",
-    "sun",
-    "moon",
-    "chevron",
-    "check",
-    "close",
-    "external",
-    "terminal",
-    "checkout",
-    "cherry-pick",
-    "reset",
-    "trash",
-    "unstash",
-    "diff-unified",
-    "diff-split",
-    "wrap",
-    "collapse-all",
-    "expand-all",
-];
-
-/// One icon pack the client ships.
+/// The vendored Lucide set: its pinned version, names and aliases.
 #[derive(Debug)]
-pub struct IconPack {
-    /// The prefix before `:` in `icon =`.
-    pub name: &'static str,
+pub struct Lucide {
     /// The pinned upstream version.
     pub version: &'static str,
     /// Current names, sorted.
@@ -63,7 +14,7 @@ pub struct IconPack {
     aliases: &'static [(&'static str, &'static str)],
 }
 
-impl IconPack {
+impl Lucide {
     /// The number of icons (current names only).
     pub fn count(&self) -> usize {
         self.names.len()
@@ -76,44 +27,21 @@ impl IconPack {
     }
 }
 
-static PACKS: &[IconPack] = include!(concat!(env!("OUT_DIR"), "/icon_packs.rs"));
+static LUCIDE: Lucide = include!(concat!(env!("OUT_DIR"), "/lucide.rs"));
 
-/// Every icon pack the client ships.
-pub fn icon_packs() -> &'static [IconPack] {
-    PACKS
+/// The vendored Lucide set.
+pub fn lucide() -> &'static Lucide {
+    &LUCIDE
 }
 
-fn find_pack(name: &str) -> Result<&'static IconPack, String> {
-    PACKS.iter().find(|pack| pack.name == name).ok_or_else(|| {
-        let names: Vec<_> = PACKS.iter().map(|pack| pack.name).collect();
-        format!("unknown icon pack \"{name}\"; packs: {}", names.join(", "))
-    })
-}
-
-/// Checks an `icon =` value: a bare name of the client's own icons, or
-/// `pack:name` with a current name or an alias. The error suggests a current
-/// name when one is clearly closest; aliases are never suggested.
+/// Checks an `icon =` value: a Lucide name or alias. The error suggests a
+/// current name when one is clearly closest; aliases are never suggested.
 pub(crate) fn check_icon(value: &str) -> Result<(), String> {
-    let (prefix, name, candidates): (&str, &str, Vec<&str>) = match value.split_once(':') {
-        Some((pack, name)) => {
-            let pack = find_pack(pack)?;
-            if pack.has(name) {
-                return Ok(());
-            }
-            (pack.name, name, pack.names.to_vec())
-        }
-        None if BUILT_IN.contains(&value) => return Ok(()),
-        None => ("", value, BUILT_IN.to_vec()),
-    };
-    let written = |name: &str| match prefix {
-        "" => name.to_owned(),
-        pack => format!("{pack}:{name}"),
-    };
-    Err(match closest(name, &candidates) {
-        Some(near) => format!(
-            "unknown icon \"{value}\"; did you mean \"{}\"?",
-            written(near)
-        ),
+    if LUCIDE.has(value) {
+        return Ok(());
+    }
+    Err(match closest(value, LUCIDE.names) {
+        Some(near) => format!("unknown icon \"{value}\"; did you mean \"{near}\"?"),
         None => format!("unknown icon \"{value}\""),
     })
 }
@@ -164,22 +92,15 @@ fn edit_distance(a: &str, b: &str) -> usize {
     rows[a.len()][b.len()]
 }
 
-/// The current names in `pack` (the client's own icons when `None`) whose
-/// name or alias contains `query`: an exact match first, then names that
-/// start with it, then the rest, each group in the pack's order. An empty query
-/// lists every icon.
-pub fn list_icons(pack: Option<&str>, query: &str) -> Result<Vec<&'static str>, String> {
-    let (names, aliases): (&[&str], &[(&str, &str)]) = match pack {
-        Some(pack) => {
-            let pack = find_pack(pack)?;
-            (pack.names, pack.aliases)
-        }
-        None => (BUILT_IN, &[]),
-    };
+/// The current Lucide names whose name or alias contains `query`: an exact
+/// match first, then names that start with it, then the rest, each group in
+/// Lucide's order. An empty query lists every icon.
+pub fn list_icons(query: &str) -> Vec<&'static str> {
     let query = query.trim().to_lowercase();
     let rank = |name: &str| {
         let alias_hit = || {
-            aliases
+            LUCIDE
+                .aliases
                 .iter()
                 .any(|(alias, current)| *current == name && alias.contains(query.as_str()))
         };
@@ -195,10 +116,11 @@ pub fn list_icons(pack: Option<&str>, query: &str) -> Result<Vec<&'static str>, 
             None
         }
     };
-    let mut hits: Vec<(u8, &'static str)> = names
+    let mut hits: Vec<(u8, &'static str)> = LUCIDE
+        .names
         .iter()
         .filter_map(|name| rank(name).map(|rank| (rank, *name)))
         .collect();
     hits.sort_by_key(|(rank, _)| *rank);
-    Ok(hits.into_iter().map(|(_, name)| name).collect())
+    hits.into_iter().map(|(_, name)| name).collect()
 }

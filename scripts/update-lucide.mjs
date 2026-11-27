@@ -1,10 +1,10 @@
-// Regenerates the vendored Lucide icon pack (spec §13.4, ADR 0004) for a
+// Regenerates the vendored Lucide icons (spec §13.4, ADR 0004, ADR 0005) for a
 // hand-made upgrade:  node scripts/update-lucide.mjs [version]
 //
 // Writes assets/icon-packs/lucide.json in the Iconify JSON format: each icon's
-// SVG body without stroke styling (the client draws its own 1.6 px stroke),
+// SVG body without stroke styling (the client draws Lucide's 2 px stroke itself),
 // Lucide's aliases, and the pinned version in `info.version`. Also refreshes
-// Lucide's license in assets/THIRD-PARTY-NOTICES.txt. Upgrading a pack can
+// Lucide's license in assets/THIRD-PARTY-NOTICES.txt. Upgrading Lucide can
 // drop or rename names; keep every alias Lucide ships so old configs load.
 
 import { readFile, writeFile } from 'node:fs/promises';
@@ -87,7 +87,7 @@ async function main() {
   const notices = await readFile(noticesPath, 'utf8');
   const block = /(-{3} BEGIN Lucide -{3}\r?\n)[\s\S]*?(-{3} END Lucide -{3})/;
   if (!block.test(notices)) throw new Error(`${noticesPath}: no Lucide block`);
-  const section = `Lucide ${version} (https://lucide.dev), icon pack "lucide"\n\n${license.trim()}\n`;
+  const section = `Lucide ${version} (https://lucide.dev), the client's icons\n\n${license.trim()}\n`;
   await writeFile(noticesPath, notices.replace(block, (_, start, end) => start + section + end));
 
   console.log(

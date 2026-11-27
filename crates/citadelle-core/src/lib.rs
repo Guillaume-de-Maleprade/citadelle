@@ -30,7 +30,7 @@ pub use editor_fields::{
     fields_block, fields_changes,
 };
 pub use error::{ConfigError, ConfigErrorKind};
-pub use icons::{IconPack, icon_packs, list_icons};
+pub use icons::{Lucide, list_icons, lucide};
 pub use model::{
     Action, ActionEntry, ActionLayout, Confirm, GraphWidth, Input, InputKind, Layer, LayerFile,
     Output, Place, Settings, SettingsEntry, Theme, TimeFormat,
@@ -45,7 +45,7 @@ pub use save::{
     SaveError, save_ai_actions, save_collapse_merges, save_graph, save_graph_width, save_theme,
     save_time_format,
 };
-pub use schema::{FieldSchema, IconPackSchema, InputTypeSchema, PlaceSchema, Schema, schema};
+pub use schema::{FieldSchema, InputTypeSchema, LucideSchema, PlaceSchema, Schema, schema};
 pub use set::ConfigSet;
 pub use shortcut::{KeyStroke, shortcut_matches};
 pub use state::{

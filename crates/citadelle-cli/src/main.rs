@@ -47,11 +47,9 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Icon names for `icon =`: the client's own, or a pack's matching a search.
+    /// Lucide icon names for `icon =` matching a search.
     Icons {
-        /// The icon pack, e.g. lucide; without it, the client's own icons.
-        pack: Option<String>,
-        /// Part of a name or an alias.
+        /// Part of a name or an alias; without it, every icon.
         #[arg(default_value = "")]
         search: String,
         /// Prints JSON for scripts.
@@ -202,17 +200,16 @@ fn main() -> ExitCode {
                 code: 0,
             })
         }
-        Some(Command::Icons { pack, search, json }) => {
-            citadelle_core::list_icons(pack.as_deref(), &search)
-                .map(|icons| Outcome {
-                    stdout: if json {
-                        shared::json_line(&icons)
-                    } else {
-                        icons.iter().map(|name| format!("{name}\n")).collect()
-                    },
-                    code: 0,
-                })
-                .map_err(Failure::Refused)
+        Some(Command::Icons { search, json }) => {
+            let icons = citadelle_core::list_icons(&search);
+            Ok(Outcome {
+                stdout: if json {
+                    shared::json_line(&icons)
+                } else {
+                    icons.iter().map(|name| format!("{name}\n")).collect()
+                },
+                code: 0,
+            })
         }
         Some(Command::Actions { command }) => match command {
             ActionsCommand::List { repo, json } => actions::list(repo.as_deref(), json),

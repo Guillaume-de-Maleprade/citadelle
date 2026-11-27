@@ -292,39 +292,39 @@ fn rejects_the_rules_of_spec_5_and_6() {
             "4: action \"a\": command: unknown variable \"${who}\"",
         ),
         (
-            "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nicon = \"rocket\"\n",
-            "5: action \"a\": icon: unknown icon \"rocket\"",
+            "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nicon = \"no-such-icon\"\n",
+            "5: action \"a\": icon: unknown icon \"no-such-icon\"",
         ),
         (
-            "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nicon = \"material:home\"\n",
-            "5: action \"a\": icon: unknown icon pack \"material\"; packs: lucide",
-        ),
-        (
-            "[[action]]
-id = \"a\"
-label = \"A\"
-command = \"x\"
-icon = \"lucide:nope\"
-",
-            "5: action \"a\": icon: unknown icon \"lucide:nope\"",
+            "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nicon = \"lucide:git-fork\"\n",
+            "5: action \"a\": icon: unknown icon \"lucide:git-fork\"",
         ),
         (
             "[[action]]
 id = \"a\"
 label = \"A\"
 command = \"x\"
-icon = \"lucide:git-forks\"
+icon = \"fetch\"
 ",
-            "5: action \"a\": icon: unknown icon \"lucide:git-forks\"; did you mean \"lucide:git-fork\"?",
+            "5: action \"a\": icon: unknown icon \"fetch\"",
         ),
         (
             "[[action]]
 id = \"a\"
 label = \"A\"
 command = \"x\"
-icon = \"fecth\"
+icon = \"git-forks\"
 ",
-            "5: action \"a\": icon: unknown icon \"fecth\"; did you mean \"fetch\"?",
+            "5: action \"a\": icon: unknown icon \"git-forks\"; did you mean \"git-fork\"?",
+        ),
+        (
+            "[[action]]
+id = \"a\"
+label = \"A\"
+command = \"x\"
+icon = \"stage\"
+",
+            "5: action \"a\": icon: unknown icon \"stage\"",
         ),
         (
             "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nlayout = \"stacked\"\n",
@@ -363,7 +363,7 @@ icon = \"fecth\"
 }
 
 #[test]
-fn a_pack_icon_loads_by_its_current_name_or_an_alias_and_keeps_what_was_written() {
+fn a_lucide_icon_loads_by_its_current_name_or_an_alias_and_keeps_what_was_written() {
     let mut set = ConfigSet::with_builtins(builtins());
     set.load_user(
         USER,
@@ -372,13 +372,13 @@ fn a_pack_icon_loads_by_its_current_name_or_an_alias_and_keeps_what_was_written(
 id = \"a\"
 label = \"A\"
 command = \"x\"
-icon = \"lucide:git-fork\"
+icon = \"git-fork\"
 
 [[action]]
 id = \"b\"
 label = \"B\"
 command = \"y\"
-icon = \"lucide:alarm-check\"
+icon = \"alarm-check\"
 ",
         ),
     )
@@ -389,8 +389,8 @@ icon = \"lucide:alarm-check\"
             .find(|action| action.id == id)
             .and_then(|action| action.icon.clone())
     };
-    assert_eq!(icon("a").as_deref(), Some("lucide:git-fork"));
-    assert_eq!(icon("b").as_deref(), Some("lucide:alarm-check"));
+    assert_eq!(icon("a").as_deref(), Some("git-fork"));
+    assert_eq!(icon("b").as_deref(), Some("alarm-check"));
 }
 
 #[test]

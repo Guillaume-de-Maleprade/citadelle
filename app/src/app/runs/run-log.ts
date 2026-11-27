@@ -16,7 +16,7 @@ import { RunLogEntry, RunStore, outcomeText } from './run-store';
       <header>
         <h2>Run log</h2>
         <button type="button" aria-label="Close the Run log" (click)="runs.closeLog()">
-          <app-icon name="close" />
+          <app-icon name="x" />
         </button>
       </header>
       <div class="body">

@@ -94,10 +94,14 @@ fn lists_every_action_field_the_parser_accepts_and_marks_the_required_ones() {
 }
 
 #[test]
-fn every_icon_name_is_accepted_by_the_parser() {
-    let icons = schema().icons;
-    assert!(icons.contains(&"push"));
-    for icon in icons {
+fn the_picks_and_an_alias_are_accepted_by_the_parser() {
+    for icon in [
+        "play",
+        "refresh-cw",
+        "git-commit-vertical",
+        "cherry",
+        "alarm-check",
+    ] {
         let text = format!(
             "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"true\"\nicon = \"{icon}\"\n"
         );
@@ -107,14 +111,11 @@ fn every_icon_name_is_accepted_by_the_parser() {
 }
 
 #[test]
-fn describes_the_three_layouts_and_the_new_icons() {
+fn describes_the_three_layouts() {
     let schema = schema();
     let layout = schema.fields.iter().find(|f| f.name == "layout").unwrap();
     for name in ["icon-left", "icon-right", "icon-only"] {
         assert!(layout.kind.contains(name), "{}", layout.kind);
-    }
-    for icon in ["checkout", "cherry-pick", "reset", "trash", "unstash"] {
-        assert!(schema.icons.contains(&icon), "{icon}");
     }
 }
 
@@ -126,12 +127,8 @@ fn serializes_to_json_for_scripts_and_the_mcp_server() {
 }
 
 #[test]
-fn lists_each_icon_pack_with_its_version_and_count_not_its_names() {
-    let schema = schema();
-    assert_eq!(schema.icons.len(), 42);
-    assert_eq!(schema.icon_packs.len(), 1);
-    let lucide = &schema.icon_packs[0];
-    assert_eq!(lucide.name, "lucide");
+fn reports_the_lucide_version_and_icon_count_not_its_names() {
+    let lucide = schema().lucide;
     assert!(lucide.version.split('.').count() == 3, "{}", lucide.version);
     assert!(lucide.count > 1000, "{}", lucide.count);
 }

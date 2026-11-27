@@ -78,10 +78,10 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
         [disabled]="!!file().binary"
         (click)="$event.stopPropagation(); toggle()"
       >
-        <app-icon name="chevron" [class.closed]="collapsed()" />
+        <app-icon name="chevron-down" [class.closed]="collapsed()" />
       </button>
       @if (conflicts() !== null) {
-        <app-icon name="warning" />
+        <app-icon name="triangle-alert" />
       }
       <span class="status s-{{ file().status }}" [title]="statusName()">{{ file().status }}</span>
       <span class="path" [title]="file().path">
@@ -122,7 +122,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       }
       @if (zone(); as zone) {
         <button class="act" type="button" (click)="$event.stopPropagation(); fileAction.emit()">
-          <app-icon [name]="zone === 'unstaged' ? 'stage' : 'unstage'" />
+          <app-icon [name]="zone === 'unstaged' ? 'plus' : 'minus'" />
           {{ zone === 'unstaged' ? 'Stage file' : 'Unstage file' }}
         </button>
       }

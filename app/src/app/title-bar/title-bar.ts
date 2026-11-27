@@ -27,7 +27,7 @@ import { Theme } from '../theme';
           [title]="treeToggleLabel() + ' (Ctrl+B)'"
           (click)="tree.toggleShown()"
         >
-          <app-icon [name]="tree.shown() ? 'lucide:panel-left-close' : 'lucide:panel-left-open'" />
+          <app-icon [name]="tree.shown() ? 'panel-left-close' : 'panel-left-open'" />
         </button>
       }
       <img class="icon" src="icon.svg" width="16" height="16" alt="" />
@@ -48,15 +48,13 @@ import { Theme } from '../theme';
       </button>
       <div class="window-buttons">
         <button type="button" aria-label="Minimize" (click)="commands.minimizeWindow()">
-          <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h8" /></svg>
+          <app-icon name="minus" />
         </button>
         <button type="button" aria-label="Maximize" (click)="commands.toggleMaximizeWindow()">
-          <svg viewBox="0 0 10 10" aria-hidden="true">
-            <rect x="1.5" y="1.5" width="7" height="7" />
-          </svg>
+          <app-icon name="square" />
         </button>
         <button class="close" type="button" aria-label="Close" (click)="commands.closeWindow()">
-          <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" /></svg>
+          <app-icon name="x" />
         </button>
       </div>
     </header>
@@ -86,6 +84,8 @@ import { Theme } from '../theme';
       align-self: stretch;
     }
     .window-buttons button {
+      display: grid;
+      place-items: center;
       width: 46px;
       border: 0;
       background: transparent;
@@ -118,12 +118,9 @@ import { Theme } from '../theme';
     .tree-toggle:hover {
       background: var(--panel2);
     }
-    .window-buttons svg {
-      width: 10px;
-      height: 10px;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 1;
+    .window-buttons app-icon {
+      width: 14px;
+      height: 14px;
     }
   `,
 })

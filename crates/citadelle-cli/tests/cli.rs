@@ -203,7 +203,7 @@ fn schema_prints_places_variables_input_types_and_fields() {
     let output = Home::new(None).run(&["schema"]);
     assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
     let text = stdout(&output);
-    for expected in ["commit-box", "${shas}", "checkbox", "timeout", "terminal"] {
+    for expected in ["commit-box", "${shas}", "checkbox", "timeout", "Lucide"] {
         assert!(text.contains(expected), "no {expected} in:\n{text}");
     }
 }
@@ -220,8 +220,8 @@ fn schema_json_is_the_core_schema() {
 }
 
 #[test]
-fn icons_searches_a_packs_names_one_per_line() {
-    let output = Home::new(None).run(&["icons", "lucide", "fork"]);
+fn icons_searches_lucide_names_one_per_line() {
+    let output = Home::new(None).run(&["icons", "fork"]);
     assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
     assert!(
         stdout(&output).lines().any(|line| line == "git-fork"),
@@ -231,18 +231,15 @@ fn icons_searches_a_packs_names_one_per_line() {
 }
 
 #[test]
-fn icons_without_a_pack_lists_the_clients_own_icons() {
+fn icons_without_a_search_lists_every_icon() {
     let output = Home::new(None).run(&["icons", "--json"]);
     assert_eq!(output.status.code(), Some(0), "{}", all_text(&output));
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(json.as_array().unwrap().len(), 42, "{json}");
-}
-
-#[test]
-fn icons_refuses_an_unknown_pack() {
-    let output = Home::new(None).run(&["icons", "material", "home"]);
-    assert_eq!(output.status.code(), Some(1), "{}", all_text(&output));
-    assert!(all_text(&output).contains("unknown icon pack \"material\"; packs: lucide"));
+    assert_eq!(
+        json.as_array().unwrap().len(),
+        citadelle_core::lucide().count(),
+        "{json}"
+    );
 }
 
 #[test]

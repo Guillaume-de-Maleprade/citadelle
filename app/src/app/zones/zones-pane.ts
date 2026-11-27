@@ -83,7 +83,7 @@ interface ZoneView {
               [disabled]="view.files.length === 0"
               (click)="view.zone === 'unstaged' ? zones.stageAll() : zones.unstageAll()"
             >
-              <app-icon [name]="view.zone === 'unstaged' ? 'stage' : 'unstage'" />
+              <app-icon [name]="view.zone === 'unstaged' ? 'plus' : 'minus'" />
               {{ view.all }}
             </button>
           </header>

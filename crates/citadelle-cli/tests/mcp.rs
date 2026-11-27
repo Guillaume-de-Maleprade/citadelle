@@ -254,15 +254,18 @@ fn describe_schema_is_the_core_schema() {
         schema,
         serde_json::to_value(citadelle_core::schema()).unwrap()
     );
-    assert!(!schema["icons"].as_array().unwrap().is_empty());
+    assert!(
+        schema["lucide"]["count"].as_u64().unwrap() > 1000,
+        "{schema}"
+    );
 }
 
 #[test]
-fn list_icons_searches_a_packs_names() {
+fn list_icons_searches_lucide_names() {
     let home = Home::new(None);
     let mut server = home.server();
 
-    let found = server.ok("list_icons", json!({ "pack": "lucide", "query": "fork" }));
+    let found = server.ok("list_icons", json!({ "query": "fork" }));
     assert!(
         found["icons"]
             .as_array()
@@ -271,8 +274,6 @@ fn list_icons_searches_a_packs_names() {
             .any(|name| name == "git-fork"),
         "{found}"
     );
-    let refused = server.refused("list_icons", json!({ "pack": "material" }));
-    assert!(refused.contains("packs: lucide"), "{refused}");
 }
 
 #[test]

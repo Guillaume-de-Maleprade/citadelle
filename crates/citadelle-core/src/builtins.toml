@@ -7,7 +7,7 @@
 id = "fetch"
 label = "Fetch"
 description = "Downloads new commits and branches from every remote"
-icon = "fetch"
+icon = "refresh-cw"
 command = "git fetch --all --prune"
 places = ["toolbar", "palette"]
 
@@ -15,7 +15,7 @@ places = ["toolbar", "palette"]
 id = "pull"
 label = "Pull"
 description = "Retrieves changes from the remote and fast-forwards the current branch"
-icon = "pull"
+icon = "arrow-down-to-line"
 command = "git pull --ff-only"
 places = ["toolbar", "palette"]
 
@@ -23,7 +23,7 @@ places = ["toolbar", "palette"]
 id = "push"
 label = "Push"
 description = "Sends the current branch to origin and makes it the branch's upstream"
-icon = "push"
+icon = "arrow-up-from-line"
 command = "git push -u origin ${head}"
 places = ["toolbar", "palette"]
 
@@ -31,7 +31,7 @@ places = ["toolbar", "palette"]
 id = "force-push"
 label = "Force push"
 description = "Overwrites the remote branch, unless someone else pushed to it since your last fetch"
-icon = "push"
+icon = "arrow-up-from-line"
 command = "git push --force-with-lease"
 places = ["palette"]
 confirm = true
@@ -40,7 +40,7 @@ confirm = true
 id = "stash"
 label = "Stash"
 description = "Puts all changes, untracked files included, aside and cleans the working directory"
-icon = "stash"
+icon = "archive"
 command = "git stash push -u"
 places = ["toolbar", "working", "palette"]
 
@@ -48,7 +48,7 @@ places = ["toolbar", "working", "palette"]
 id = "stash-pop"
 label = "Pop stash"
 description = "Brings back the most recent stash and removes it from the stash list"
-icon = "unstash"
+icon = "archive-restore"
 command = "git stash pop"
 places = ["toolbar", "palette"]
 
@@ -56,7 +56,7 @@ places = ["toolbar", "palette"]
 id = "discard-all"
 label = "Discard all changes"
 description = "Throws away every change and untracked file in the working directory"
-icon = "discard"
+icon = "eraser"
 command = "git reset --hard && git clean -fd"
 places = ["working", "palette"]
 confirm = true
@@ -65,7 +65,7 @@ confirm = true
 id = "amend"
 label = "Amend last commit (keep message)"
 description = "Adds the staged changes to the last commit, keeping its message"
-icon = "edit"
+icon = "pencil"
 command = "git commit --amend --no-edit"
 places = ["working", "palette"]
 
@@ -73,7 +73,7 @@ places = ["working", "palette"]
 id = "open-terminal"
 label = "Open terminal here"
 description = "Opens Windows Terminal in the repo folder"
-icon = "terminal"
+icon = "square-terminal"
 command = "wt -d ."
 places = ["toolbar", "palette"]
 
@@ -81,7 +81,7 @@ places = ["toolbar", "palette"]
 id = "new-branch"
 label = "New branch"
 description = "Creates a branch from the current commit and switches to it"
-icon = "branch"
+icon = "git-branch"
 command = "git switch -c ${name}"
 places = ["palette"]
 inputs = [{ name = "name", type = "text", title = "Branch name" }]
@@ -90,7 +90,7 @@ inputs = [{ name = "name", type = "text", title = "Branch name" }]
 id = "switch-branch"
 label = "Switch to branch"
 description = "Checks out this branch"
-icon = "checkout"
+icon = "git-commit-vertical"
 command = "git switch ${branch}"
 places = ["branch", "palette"]
 
@@ -98,7 +98,7 @@ places = ["branch", "palette"]
 id = "merge-branch"
 label = "Merge into current"
 description = "Merges this branch into the current branch"
-icon = "merge"
+icon = "git-merge"
 command = "git merge ${branch}"
 places = ["branch", "palette"]
 
@@ -106,7 +106,7 @@ places = ["branch", "palette"]
 id = "rebase-onto-branch"
 label = "Rebase current onto"
 description = "Replays the current branch's commits on top of this branch"
-icon = "rebase"
+icon = "git-pull-request-arrow"
 command = "git rebase ${branch}"
 places = ["branch", "palette"]
 
@@ -114,7 +114,7 @@ places = ["branch", "palette"]
 id = "rename-branch"
 label = "Rename"
 description = "Renames this branch"
-icon = "edit"
+icon = "pencil"
 command = "git branch -m ${branch} ${name}"
 places = ["branch", "palette"]
 inputs = [{ name = "name", type = "text", title = "New name" }]
@@ -123,7 +123,7 @@ inputs = [{ name = "name", type = "text", title = "New name" }]
 id = "delete-branch"
 label = "Delete"
 description = "Deletes this branch; Git refuses if it is not merged"
-icon = "trash"
+icon = "trash-2"
 command = "git branch -d ${branch}"
 places = ["branch", "palette"]
 
@@ -131,7 +131,7 @@ places = ["branch", "palette"]
 id = "force-delete-branch"
 label = "Delete (unmerged)"
 description = "Deletes this branch even if its commits are merged nowhere"
-icon = "trash"
+icon = "trash-2"
 command = "git branch -D ${branch}"
 places = ["branch", "palette"]
 confirm = true
@@ -140,7 +140,7 @@ confirm = true
 id = "branch-here"
 label = "New branch here"
 description = "Creates a branch at this commit and switches to it"
-icon = "branch"
+icon = "git-branch"
 command = "git switch -c ${name} ${sha}"
 places = ["commit", "palette"]
 inputs = [{ name = "name", type = "text", title = "Branch name" }]
@@ -149,7 +149,7 @@ inputs = [{ name = "name", type = "text", title = "Branch name" }]
 id = "checkout-commit"
 label = "Check out (detached)"
 description = "Checks out this commit without a branch"
-icon = "checkout"
+icon = "git-commit-vertical"
 command = "git switch --detach ${sha}"
 places = ["commit", "palette"]
 
@@ -157,7 +157,7 @@ places = ["commit", "palette"]
 id = "cherry-pick"
 label = "Cherry-pick"
 description = "Applies these commits on top of the current branch, oldest first"
-icon = "cherry-pick"
+icon = "cherry"
 command = "git cherry-pick ${shas}"
 places = ["commit", "palette"]
 multi = true
@@ -166,7 +166,7 @@ multi = true
 id = "revert"
 label = "Revert"
 description = "Adds a commit that undoes this one"
-icon = "undo"
+icon = "undo-2"
 command = "git revert --no-edit ${sha}"
 places = ["commit", "palette"]
 
@@ -175,7 +175,7 @@ places = ["commit", "palette"]
 id = "reset-to"
 label = "Reset current branch here"
 description = "Moves the current branch to this commit; hard also throws away uncommitted changes"
-icon = "reset"
+icon = "step-back"
 command = "git reset --${mode} ${sha}"
 places = ["commit", "palette"]
 inputs = [{ name = "mode", type = "choice", title = "Reset mode", options = ["soft", "mixed", "hard"], default = "mixed" }]
@@ -210,7 +210,7 @@ places = ["file", "palette"]
 id = "open-file"
 label = "Open file"
 description = "Opens the file in its default app"
-icon = "external"
+icon = "external-link"
 command = 'cmd //c start "" ${file}'
 places = ["file", "palette"]
 

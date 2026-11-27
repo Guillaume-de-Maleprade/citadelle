@@ -96,7 +96,7 @@ import { subjectOverflow } from './commit-text';
         [title]="commitTip()"
         (click)="box.commit()"
       >
-        <app-icon name="commit" />
+        <app-icon name="git-commit-horizontal" />
         Commit
       </button>
     </footer>
