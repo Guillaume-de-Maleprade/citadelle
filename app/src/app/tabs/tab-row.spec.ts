@@ -3,6 +3,7 @@ import {
   addToGroup,
   addToNewGroup,
   closeTab,
+  moveGroup,
   moveTab,
   normalize,
   removeFromGroup,
@@ -162,6 +163,30 @@ describe('moveTab', () => {
       tabs: [...row().tabs, { id: 5, path: null, group: null }],
     };
     expect(moveTab(withEmpty, 5, 2)).toBe(withEmpty);
+  });
+});
+
+describe('moveGroup', () => {
+  it('moves the whole group to an index of the row without it', () => {
+    expect(ids(moveGroup(row(), 1, 0))).toEqual(['2:1', '3:1', '1', '4']);
+    expect(ids(moveGroup(row(), 1, 2))).toEqual(['1', '4', '2:1', '3:1']);
+  });
+
+  it('never lands inside another group', () => {
+    const two: TabRow = {
+      tabs: [
+        { id: 1, path: 'C:/a', group: 1 },
+        { id: 2, path: 'C:/b', group: 1 },
+        { id: 3, path: 'C:/c', group: 2 },
+        { id: 4, path: 'C:/d', group: 2 },
+      ],
+      groups: [
+        { id: 1, name: '', color: 'blue', collapsed: false },
+        { id: 2, name: '', color: 'green', collapsed: false },
+      ],
+      shown: 1,
+    };
+    expect(ids(moveGroup(two, 1, 1))).toEqual(['3:2', '4:2', '1:1', '2:1']);
   });
 });
 

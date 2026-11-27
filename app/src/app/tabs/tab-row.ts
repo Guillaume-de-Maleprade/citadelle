@@ -227,6 +227,21 @@ export function moveTab(row: TabRow, id: number, index: number, into?: number | 
 }
 
 /**
+ * Drops group `id`'s tabs, as one block, at `index` of the row without
+ * them. An index inside another group lands the block after that group.
+ */
+export function moveGroup(row: TabRow, id: number, index: number): TabRow {
+  const block = row.tabs.filter((tab) => tab.group === id);
+  if (block.length === 0) return row;
+  const tabs = row.tabs.filter((tab) => tab.group !== id);
+  let at = Math.max(0, Math.min(index, tabs.length));
+  const inside = tabs[at - 1]?.group ?? null;
+  while (inside !== null && tabs[at]?.group === inside) at++;
+  tabs.splice(at, 0, ...block);
+  return { ...row, tabs };
+}
+
+/**
  * A saved row made whole (an empty tab `newId` when none): a group's tabs
  * gathered after its first one, unknown groups and grouped empty tabs
  * dropped, the shown tab existing and visible.

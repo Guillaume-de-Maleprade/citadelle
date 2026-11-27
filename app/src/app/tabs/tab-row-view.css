@@ -4,7 +4,17 @@
   padding: 0 var(--gap);
   user-select: none;
 }
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+}
+/* Sized to its tabs, so + follows the last one; scrolls sideways past the window. */
 .tabs {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -14,7 +24,8 @@
 }
 .tab,
 .chip,
-.new {
+.new,
+.scroll {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -33,7 +44,8 @@
   padding: 0 4px 0 10px;
 }
 .tab:hover,
-.new:hover {
+.new:hover,
+.scroll:hover:enabled {
   background: var(--panel2);
 }
 .tab[aria-selected='true'] {
@@ -74,13 +86,22 @@
   background: var(--line);
 }
 .close app-icon,
-.new app-icon {
+.new app-icon,
+.scroll app-icon {
   width: 14px;
   height: 14px;
 }
-.new {
+.new,
+.scroll {
   justify-content: center;
   width: 28px;
+}
+.scroll {
+  width: 22px;
+}
+.scroll:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 .chip {
   padding: 0 8px;
@@ -224,10 +245,18 @@
 .chip:hover {
   background: color-mix(in srgb, var(--group) 32%, transparent);
 }
+/* The dragged tab or group rides above the others, following the pointer. */
+.tab.dragging,
+.group.dragging {
+  z-index: 1;
+  cursor: grabbing;
+}
 .tab.dragging {
   background: var(--panel2);
   box-shadow: var(--shadow);
-  cursor: grabbing;
+}
+.group.dragging .chip {
+  box-shadow: var(--shadow);
 }
 .editor {
   position: fixed;

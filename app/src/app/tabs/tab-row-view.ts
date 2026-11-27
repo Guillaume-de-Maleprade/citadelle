@@ -1,9 +1,19 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, ElementRef, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterEveryRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 
 import { Icon } from '../icon/icon';
 import { RunStore } from '../runs/run-store';
 import { folderName } from '../switchers/repo-switcher';
+import { TabDrag } from './tab-drag';
 import { GROUP_COLORS, Tab, TabGroup, colorToken } from './tab-row';
 import { TabStore } from './tab-store';
 
@@ -15,20 +25,15 @@ type MenuTarget = { kind: 'tab'; tab: Tab } | { kind: 'chip'; group: TabGroup };
 /** The menu showing, at window pixels. */
 type Menu = MenuTarget & { x: number; y: number };
 
-/** Where a dragged tab lands: an index of the row without it, and its group (see `moveTab`). */
-interface Drop {
-  index: number;
-  into?: number | null;
-}
-
-/** A press turns into a drag past this many pixels. */
-const DRAG_START_PX = 5;
+/** How far a scroll arrow moves the row. */
+const ARROW_STEP_PX = 160;
 
 /**
  * The tab row (`docs/spec/tabs.md`): a full-width row between the title bar
  * and the toolbar. Each tab shows its repo folder name and a ✕; `+` opens an
- * empty tab; tabs reorder by dragging, live. A group is its chip and its
- * tabs over one line of its color; the chip collapses it.
+ * empty tab; tabs and groups reorder by dragging (`TabDrag`). A group is
+ * its chip and its tabs over one line of its color; the chip collapses it.
+ * Tabs past the window scroll sideways, by wheel or by the edge arrows.
  */
 @Component({
   selector: 'app-tab-row',
@@ -36,8 +41,9 @@ const DRAG_START_PX = 5;
   host: {
     'data-ui': 'tab-row',
     '(document:pointerdown)': 'onOutside($event)',
-    '(document:pointermove)': 'onPointerMove($event)',
-    '(document:pointerup)': 'onPointerUp()',
+    '(document:pointermove)': 'drag.move($event)',
+    '(document:pointerup)': 'drag.end()',
+    '(window:resize)': 'measure()',
     '(document:keydown.escape)': 'closeMenu(); closeEditor()',
   },
   template: `
@@ -48,13 +54,13 @@ const DRAG_START_PX = 5;
         data-ui="tab"
         [attr.data-tab]="tab.id"
         [class.missing]="tabs.missing().has(tab.id)"
-        [class.dragging]="dragging() === tab.id"
+        [class.dragging]="drag.is('tab', tab.id)"
         [attr.aria-selected]="tab.id === tabs.row().shown"
         [attr.data-ui-selected]="tab.id === tabs.row().shown ? '' : null"
         [attr.data-ui-running]="running(tab) ? '' : null"
         [attr.data-ui-changed]="tabs.changed().has(tab.id) ? '' : null"
         [title]="tabs.rootOf(tab) ?? 'New tab'"
-        (pointerdown)="onTabPointerDown($event, tab)"
+        (pointerdown)="drag.pressOn($event, { kind: 'tab', id: tab.id })"
         (click)="tabs.show(tab.id)"
         (auxclick)="$event.button === 1 && tabs.close(tab.id)"
         (contextmenu)="openMenu($event, { kind: 'tab', tab })"
@@ -78,41 +84,78 @@ const DRAG_START_PX = 5;
       </div>
     </ng-template>
 
-    <div class="tabs" role="tablist" aria-label="Tabs">
-      @for (
-        segment of segments();
-        track segment.kind === 'group' ? 'g' + segment.group.id : segment.tab.id
-      ) {
-        @if (segment.kind === 'group') {
-          @let group = segment.group;
-          <div class="group" [style.--group]="color(group.color)">
-            <button
-              class="chip"
-              type="button"
-              data-ui="tab-group"
-              [attr.data-group]="group.id"
-              [attr.data-ui-collapsed]="group.collapsed ? '' : null"
-              [title]="(group.collapsed ? 'Expand ' : 'Collapse ') + groupLabel(group)"
-              [attr.aria-expanded]="!group.collapsed"
-              (click)="tabs.setCollapsed(group.id, !group.collapsed)"
-              (contextmenu)="openMenu($event, { kind: 'chip', group })"
+    <div class="strip">
+      @if (overflow().left || overflow().right) {
+        <button
+          class="scroll"
+          type="button"
+          aria-label="Scroll tabs left"
+          [disabled]="!overflow().left"
+          (click)="scrollTabs(-1)"
+        >
+          <app-icon name="chevron-left" />
+        </button>
+      }
+      <div
+        #strip
+        class="tabs"
+        role="tablist"
+        aria-label="Tabs"
+        (wheel)="onWheel($event)"
+        (scroll)="measure()"
+      >
+        @for (
+          segment of segments();
+          track segment.kind === 'group' ? 'g' + segment.group.id : segment.tab.id
+        ) {
+          @if (segment.kind === 'group') {
+            @let group = segment.group;
+            <div
+              class="group"
+              [attr.data-span]="group.id"
+              [class.dragging]="drag.is('group', group.id)"
+              [style.--group]="color(group.color)"
             >
-              @if (group.name) {
-                <span class="chip-name">{{ group.name }}</span>
-              } @else {
-                <span class="dot" aria-hidden="true"></span>
+              <button
+                class="chip"
+                type="button"
+                data-ui="tab-group"
+                [attr.data-group]="group.id"
+                [attr.data-ui-collapsed]="group.collapsed ? '' : null"
+                [title]="(group.collapsed ? 'Expand ' : 'Collapse ') + groupLabel(group)"
+                [attr.aria-expanded]="!group.collapsed"
+                (pointerdown)="drag.pressOn($event, { kind: 'group', id: group.id })"
+                (click)="drag.swallowClick() || tabs.setCollapsed(group.id, !group.collapsed)"
+                (contextmenu)="openMenu($event, { kind: 'chip', group })"
+              >
+                @if (group.name) {
+                  <span class="chip-name">{{ group.name }}</span>
+                } @else {
+                  <span class="dot" aria-hidden="true"></span>
+                }
+                @if (group.collapsed && groupRunning(group)) {
+                  <span class="spinner" aria-label="A run is going"></span>
+                }
+              </button>
+              @for (tab of segment.tabs; track tab.id) {
+                <ng-container *ngTemplateOutlet="tabView; context: { $implicit: tab }" />
               }
-              @if (group.collapsed && groupRunning(group)) {
-                <span class="spinner" aria-label="A run is going"></span>
-              }
-            </button>
-            @for (tab of segment.tabs; track tab.id) {
-              <ng-container *ngTemplateOutlet="tabView; context: { $implicit: tab }" />
-            }
-          </div>
-        } @else {
-          <ng-container *ngTemplateOutlet="tabView; context: { $implicit: segment.tab }" />
+            </div>
+          } @else {
+            <ng-container *ngTemplateOutlet="tabView; context: { $implicit: segment.tab }" />
+          }
         }
+      </div>
+      @if (overflow().left || overflow().right) {
+        <button
+          class="scroll"
+          type="button"
+          aria-label="Scroll tabs right"
+          [disabled]="!overflow().right"
+          (click)="scrollTabs(1)"
+        >
+          <app-icon name="chevron-right" />
+        </button>
       }
       <button
         class="new"
@@ -139,7 +182,7 @@ const DRAG_START_PX = 5;
                 (click)="act(tabs.addToGroup(menu.tab.id, group.id))"
               >
                 <span class="swatch" [style.background]="color(group.color)"></span>
-                Add to group ▸ {{ groupLabel(group) }}
+                Add to group{{ group.name ? ' ▸ ' + group.name : '' }}
               </button>
             }
             @if (menu.tab.group !== null) {
@@ -234,9 +277,21 @@ export class TabRowView {
   protected readonly editingGroup = computed(
     () => this.tabs.row().groups.find((group) => group.id === this.editing()) ?? null,
   );
-  /** The tab being dragged, once a press moved far enough. */
-  protected readonly dragging = signal<number | null>(null);
-  private press: { id: number; x: number } | null = null;
+  private readonly strip = viewChild<ElementRef<HTMLElement>>('strip');
+  protected readonly drag = new TabDrag(
+    this.tabs,
+    () => this.strip()?.nativeElement,
+    inject(Injector),
+  );
+  /** Whether tabs are hidden past each end of the row. */
+  protected readonly overflow = signal(
+    { left: false, right: false },
+    { equal: (a, b) => a.left === b.left && a.right === b.right },
+  );
+
+  constructor() {
+    afterEveryRender(() => this.measure());
+  }
 
   /** The row in order: each group as its chip and tabs (none while collapsed), and lone tabs. */
   protected readonly segments = computed((): Segment[] => {
@@ -259,7 +314,7 @@ export class TabRowView {
   }
 
   protected groupLabel(group: TabGroup): string {
-    return group.name || 'unnamed group';
+    return group.name || 'group';
   }
 
   protected running(tab: Tab): boolean {
@@ -330,64 +385,26 @@ export class TabRowView {
     if (!target?.closest('.editor')) this.closeEditor();
   }
 
-  protected onTabPointerDown(event: PointerEvent, tab: Tab): void {
-    if (event.button !== 0 || (event.target as Element).closest('.close')) return;
-    this.press = { id: tab.id, x: event.clientX };
+  measure(): void {
+    const strip = this.strip()?.nativeElement;
+    if (!strip) return;
+    this.overflow.set({
+      left: strip.scrollLeft > 0,
+      right: strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1,
+    });
   }
 
-  /** Dragging a tab moves it live to where the pointer is. */
-  protected onPointerMove(event: PointerEvent): void {
-    const press = this.press;
-    if (!press) return;
-    if (this.dragging() === null) {
-      if (Math.abs(event.clientX - press.x) < DRAG_START_PX) return;
-      this.dragging.set(press.id);
-    }
-    const drop = this.dropAt(press.id, event.clientX);
-    void this.tabs.move(press.id, drop.index, drop.into);
+  /** A plain wheel scrolls the row sideways while tabs overflow it. */
+  protected onWheel(event: WheelEvent): void {
+    const strip = event.currentTarget as HTMLElement;
+    if (strip.scrollWidth <= strip.clientWidth) return;
+    if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    strip.scrollLeft +=
+      event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY;
   }
 
-  protected onPointerUp(): void {
-    this.press = null;
-    this.dragging.set(null);
-  }
-
-  /**
-   * Where tab `id` lands with the pointer at `x`: before the first tab or
-   * chip whose middle is right of it. Just right of an open group's chip,
-   * it joins that group at its start.
-   */
-  private dropAt(id: number, x: number): Drop {
-    const without = this.tabs.row().tabs.filter((tab) => tab.id !== id);
-    const drop = this.dropAmong(without, id, x);
-    if (drop.into !== undefined) return drop;
-    // Past the right end of the group it would sit after, it leaves that group.
-    const left = without[drop.index - 1]?.group ?? null;
-    const span = this.host.querySelector(`[data-group="${left}"]`)?.closest('.group');
-    return span && x > span.getBoundingClientRect().right ? { ...drop, into: null } : drop;
-  }
-
-  private dropAmong(without: readonly Tab[], id: number, x: number): Drop {
-    const indexOf = (tabId: number) => without.findIndex((tab) => tab.id === tabId);
-    let into: number | undefined;
-    for (const element of this.host.querySelectorAll<HTMLElement>('[data-tab], [data-group]')) {
-      const box = element.getBoundingClientRect();
-      const middle = box.left + box.width / 2;
-      const tabId = element.dataset['tab'];
-      if (tabId !== undefined) {
-        if (Number(tabId) === id) continue;
-        if (x < middle) return { index: indexOf(Number(tabId)), into };
-        into = undefined;
-        continue;
-      }
-      const group = Number(element.dataset['group']);
-      const first = without.findIndex((tab) => tab.group === group);
-      if (first < 0) continue;
-      if (x < middle) return { index: first };
-      // Past a collapsed chip, the next tab or chip (or the end) lands it after the group.
-      const collapsed = this.tabs.row().groups.find((g) => g.id === group)?.collapsed;
-      into = collapsed ? undefined : group;
-    }
-    return { index: without.length };
+  protected scrollTabs(direction: 1 | -1): void {
+    this.strip()?.nativeElement.scrollBy({ left: direction * ARROW_STEP_PX, behavior: 'smooth' });
   }
 }

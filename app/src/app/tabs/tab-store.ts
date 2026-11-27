@@ -22,6 +22,7 @@ import {
   closeTab,
   editGroup,
   emptyTab,
+  moveGroup,
   moveTab,
   normalize,
   removeFromGroup,
@@ -236,6 +237,14 @@ export class TabStore {
   move(id: number, index: number, into?: number | null): Promise<void> {
     return this.update((row) => {
       const moved = moveTab(row, id, index, into);
+      return sameOrder(moved, row) ? row : moved;
+    });
+  }
+
+  /** A dragged group dropped, as one block, at `index` of the row without its tabs. */
+  moveGroup(group: number, index: number): Promise<void> {
+    return this.update((row) => {
+      const moved = moveGroup(row, group, index);
       return sameOrder(moved, row) ? row : moved;
     });
   }
