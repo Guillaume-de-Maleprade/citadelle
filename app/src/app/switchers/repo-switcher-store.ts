@@ -20,7 +20,7 @@ export class RepoPicker {
   /** The recent repos with no tab, matching the filter by path, tighter matches first. */
   readonly items = computed((): RecentRepo[] => {
     const tabbed = new Set(this.tabs.row().tabs.map((tab) => this.tabs.rootOf(tab)));
-    const recent = this.repos.recent().filter((repo) => !tabbed.has(repo.path));
+    const recent = this.repos.recent.list().filter((repo) => !tabbed.has(repo.path));
     const byPath = new Map(recent.map((repo) => [repo.path, repo]));
     return fuzzyFilter(this.query(), [...byPath.keys()]).map((path) => byPath.get(path)!);
   });
@@ -63,7 +63,7 @@ export class RepoPicker {
 
   /** A missing repo's Remove entry. */
   remove(path: string): Promise<void> {
-    return this.repos.forgetRepo(path);
+    return this.repos.recent.forget(path);
   }
 
   /** Open folder…: the folder picker (spec §11). */
@@ -95,7 +95,7 @@ export class RepoSwitcherStore {
     this.picker.reset();
     this.isOpen.set(true);
     this.release ??= this.sync.hold();
-    await this.repos.loadRecent();
+    await this.repos.recent.load();
   }
 
   toggle(): Promise<void> {

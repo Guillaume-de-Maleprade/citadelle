@@ -3,13 +3,11 @@ import { Service, computed, effect, inject, signal, untracked } from '@angular/c
 import {
   Commands,
   Commit,
-  CommitDetails,
   HEAD_SCOPE,
   HISTORY_PAGE_SIZE,
   HeadState,
   HistoryOrder,
   HistoryScope,
-  RecentRepo,
   Repo,
   WorkingDirCounts,
 } from './commands/commands';
@@ -22,28 +20,14 @@ import {
 } from './history-list/history-selection';
 import { Layout, extendLayout } from './history-list/lane-layout';
 import { KeptMerges, MergeStore } from './history-list/merge-store';
+import { CommitDetailsLoader } from './history-list/commit-details';
+import { KeptHistory, NO_HISTORY } from './history-list/kept-history';
 import { touchesHistory, touchesZones } from './refresh/repo-changes';
 import { ConfigStore } from './config-store';
 import { KeptView, RepoViews } from './refresh/repo-views';
 import { ViewSync } from './refresh/view-sync';
 import { CurrentSelection } from './current-selection';
-
-/** The history's part of a tab's kept view (`docs/spec/tabs.md`). */
-interface KeptHistory {
-  scope: HistoryScope;
-  pages: Commit[];
-  merges: KeptMerges;
-  complete: boolean;
-  counts: WorkingDirCounts | null;
-  head: HeadState | null;
-  selection: HistorySelection;
-  externalDetailsSha: string | null;
-  details: CommitDetails | null;
-  detailsCache: ReadonlyMap<string, CommitDetails>;
-}
-
-/** How many commits' details stay in memory for quick reselection. */
-const DETAILS_CACHE_SIZE = 50;
+import { RecentRepos } from './switchers/recent-repos';
 
 /**
  * The window's state: the git check, the recent repos, the open repo, where
@@ -63,8 +47,6 @@ export class RepoStore {
   /** Set when git is missing or too old; the window then opens no repo (spec §3). */
   readonly gitProblem = signal<string | null>(null);
   readonly repo = signal<Repo | null>(null);
-  /** The recent repos, most recent first, missing ones marked (spec §11). */
-  readonly recent = signal<RecentRepo[]>([]);
   /** The open repo's current branch or detached commit; `null` until read. */
   readonly head = signal<HeadState | null>(null);
   /** The one value the history list is built from: HEAD, one branch or all branches (spec §14). */
@@ -120,16 +102,20 @@ export class RepoStore {
     const shas = this.selectedShas();
     return shas.length === 1 && !this.selection().rows.has(WORKING_DIR) ? shas[0] : null;
   });
-  /** The details of `detailsSha`, once read; `null` while loading. */
-  readonly details = signal<CommitDetails | null>(null);
   /** The latest failure, shown as a toast. */
   readonly toast = signal<string | null>(null);
+  readonly recent = new RecentRepos(this.commands, (message) => this.toast.set(message));
+  private readonly detailsLoader = new CommitDetailsLoader(
+    this.commands,
+    () => this.detailsSha(),
+    (message) => this.toast.set(message),
+  );
+  /** The details of `detailsSha`, once read; `null` while loading. */
+  readonly details = this.detailsLoader.details;
 
   /** The repo folder's name, for the title bar. */
   readonly repoName = computed(() => this.repo()?.root.split('/').filter(Boolean).at(-1) ?? null);
 
-  /** Details already read, by SHA: a commit never changes (spec §15). */
-  private readonly detailsCache = new Map<string, CommitDetails>();
   /** The page being read, so scrolling asks for one page at a time. */
   private loading: Promise<void> | null = null;
   /** Bumped on every repo switch, so a late page from the old repo is dropped. */
@@ -174,26 +160,7 @@ export class RepoStore {
     this.gitProblem.set(check.ok ? null : check.message);
     this.gitChecked.set(true);
     if (!check.ok) return;
-    await this.loadRecent();
-  }
-
-  /** Reads the recent repos list again, missing marks included. */
-  async loadRecent(): Promise<void> {
-    try {
-      this.recent.set(await this.commands.recentRepos());
-    } catch (message) {
-      this.toast.set(String(message));
-    }
-  }
-
-  /** Takes a repo off the recent repos list (a missing repo's Remove entry). */
-  async forgetRepo(path: string): Promise<void> {
-    try {
-      await this.commands.forgetRepo(path);
-    } catch (message) {
-      this.toast.set(String(message));
-    }
-    await this.loadRecent();
+    await this.recent.load();
   }
 
   /**
@@ -219,7 +186,7 @@ export class RepoStore {
     this.toast.set(null);
     this.views.switchTo(repo.root, kept);
     await this.firstRead;
-    await this.loadRecent();
+    await this.recent.load();
     return true;
   }
 
@@ -248,8 +215,7 @@ export class RepoStore {
       head: this.head(),
       selection: this.selection(),
       externalDetailsSha: this.externalDetailsSha(),
-      details: this.details(),
-      detailsCache: new Map(this.detailsCache),
+      details: this.detailsLoader.save(),
     };
   }
 
@@ -260,38 +226,22 @@ export class RepoStore {
     this.layout = null;
     this.scope.set(kept.scope);
     this.pages.set(kept.pages);
-    this.merges.restore(kept.merges);
+    if (kept.merges) this.merges.restore(kept.merges);
+    else this.merges.reset();
     this.historyComplete.set(kept.complete);
     this.counts.set(kept.counts);
     this.head.set(kept.head);
     this.selection.set(kept.selection);
     this.externalDetailsSha.set(kept.externalDetailsSha);
-    this.details.set(kept.details);
-    this.detailsCache.clear();
-    for (const [sha, details] of kept.detailsCache) this.detailsCache.set(sha, details);
+    this.detailsLoader.restore(kept.details);
     this.publishSelection();
     this.firstRead = Promise.resolve();
   }
 
   /** Another repo (or none) shows with nothing kept: the history empties and `root` is read. */
   private resetHistory(root: string | null): void {
-    this.generation++;
-    this.loading = null;
-    this.scopeRequest++;
-    this.scope.set(HEAD_SCOPE);
-    this.externalDetailsSha.set(null);
-    this.pages.set([]);
-    this.merges.reset();
-    this.historyComplete.set(false);
-    this.counts.set(null);
-    this.head.set(null);
-    this.details.set(null);
-    this.detailsCache.clear();
-    this.selection.set(click(WORKING_DIR));
-    if (root === null) {
-      this.firstRead = Promise.resolve();
-      return;
-    }
+    this.restoreHistory(NO_HISTORY);
+    if (root === null) return;
     void this.select(click(WORKING_DIR));
     this.firstRead = Promise.all([
       this.loadMore(),
@@ -301,13 +251,8 @@ export class RepoStore {
   }
 
   /** Reads where HEAD points again; a failure shows as a toast. */
-  async refreshHead(): Promise<void> {
-    const generation = this.generation;
-    try {
-      await this.readHead();
-    } catch (message) {
-      if (generation === this.generation) this.toast.set(String(message));
-    }
+  refreshHead(): Promise<void> {
+    return this.reporting(() => this.readHead());
   }
 
   private async readHead(): Promise<void> {
@@ -330,13 +275,8 @@ export class RepoStore {
   }
 
   /** Reloads the history and the working-directory counts; a failure shows as a toast. */
-  async refresh(): Promise<void> {
-    const generation = this.generation;
-    try {
-      await this.readHistory();
-    } catch (message) {
-      if (generation === this.generation) this.toast.set(String(message));
-    }
+  refresh(): Promise<void> {
+    return this.reporting(() => this.readHistory());
   }
 
   /**
@@ -527,44 +467,28 @@ export class RepoStore {
     }
   }
 
-  private async loadDetails(): Promise<void> {
-    const sha = this.detailsSha();
-    const cached = sha === null ? undefined : this.detailsCache.get(sha);
-    this.details.set(cached ?? null);
-    if (sha === null || cached) return;
-    const generation = this.generation;
-    // A late answer is dropped: the repo switched or the selection moved on.
-    const current = () => generation === this.generation && this.detailsSha() === sha;
-    try {
-      const details = await this.commands.commitDetails(sha);
-      if (generation !== this.generation) return;
-      this.cacheDetails(details);
-      if (current()) this.details.set(details);
-    } catch (message) {
-      if (current()) this.toast.set(String(message));
-    }
-  }
-
-  private cacheDetails(details: CommitDetails): void {
-    this.detailsCache.set(details.sha, details);
-    if (this.detailsCache.size > DETAILS_CACHE_SIZE) {
-      this.detailsCache.delete(this.detailsCache.keys().next().value!);
-    }
+  private loadDetails(): Promise<void> {
+    return this.detailsLoader.load();
   }
 
   /** Reads the working-directory row's counts again, after a change to the zones. */
-  async refreshCounts(): Promise<void> {
-    const generation = this.generation;
-    try {
-      await this.readCounts();
-    } catch (message) {
-      if (generation === this.generation) this.toast.set(String(message));
-    }
+  refreshCounts(): Promise<void> {
+    return this.reporting(() => this.readCounts());
   }
 
   private async readCounts(): Promise<void> {
     const generation = this.generation;
     const counts = await this.commands.workingDirCounts();
     if (generation === this.generation) this.counts.set(counts);
+  }
+
+  /** Runs `read`; a failure shows as a toast unless the repo switched meanwhile. */
+  private async reporting(read: () => Promise<void>): Promise<void> {
+    const generation = this.generation;
+    try {
+      await read();
+    } catch (message) {
+      if (generation === this.generation) this.toast.set(String(message));
+    }
   }
 }

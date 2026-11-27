@@ -21,6 +21,9 @@ import { RepoStore } from '../repo-store';
 import { CurrentSelection } from '../current-selection';
 import { ARMED_MS, TwoClick } from '../confirm/two-click';
 import type { DraftRun } from './action-starter';
+import { greyedReason, outcomeText } from './run-text';
+
+export { greyedReason, tooltip, buttonTooltip, outcomeText } from './run-text';
 
 /** The Run log keeps the last 50 runs (spec §9.4). */
 export const RUN_LOG_SIZE = 50;
@@ -90,49 +93,6 @@ export interface Launch {
 /** A selection of commits (oldest first) as the backend takes it. */
 export function selectionOf(shas: readonly string[]): Selection {
   return shas.length === 0 ? { kind: 'nothing' } : { kind: 'commits', shas: [...shas] };
-}
-
-/** The greyed-out reason shown for `action`, or `null` when it can run (spec §6.5). */
-export function greyedReason(action: PlacedAction, active: ActiveRun | null): string | null {
-  if (active) return `${active.label} is running`;
-  return action.greyed;
-}
-
-/**
- * An action's tooltip (spec §6.7): its description, then "Runs" with the
- * resolved command, then its shortcut, then the greyed-out reason.
- */
-export function tooltip(action: PlacedAction, reason: string | null): string {
-  const parts: string[] = [];
-  if (action.description) parts.push(action.description);
-  if (action.resolved) parts.push(`Runs: ${action.resolved}`);
-  if (action.shortcut) parts.push(`Shortcut: ${action.shortcut}`);
-  if (reason) parts.push(reason);
-  return parts.join('\n');
-}
-
-/**
- * The tooltip of an action's button (spec §6.7, §20): the label first when
- * the button hides it (`icon-only`), then the usual tooltip.
- */
-export function buttonTooltip(action: PlacedAction, reason: string | null): string {
-  const tip = tooltip(action, reason);
-  if (action.layout !== 'icon-only') return tip;
-  return tip ? `${action.label}\n${tip}` : action.label;
-}
-
-/** "exit code 1", "timed out after 30 s", "cancelled". */
-export function outcomeText(outcome: RunEnd['outcome']): string {
-  switch (outcome.kind) {
-    case 'exited':
-      return `exit code ${outcome.code}`;
-    case 'timedOut':
-      return `timed out after ${outcome.seconds} s`;
-    case 'cancelled':
-      return 'cancelled';
-    case 'notStarted':
-      return 'not started';
-  }
 }
 
 /**

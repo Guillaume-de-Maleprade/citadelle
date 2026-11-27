@@ -1,4 +1,4 @@
-import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Service, computed, inject, signal } from '@angular/core';
 
 import {
   Commands,
@@ -25,30 +25,7 @@ import {
   pickLine,
 } from './line-selection';
 import { predictMove } from './predict-move';
-
-/** The files picked by clicking their headers, in one zone (spec §16.3). */
-export interface FileSelection {
-  zone: Zone;
-  paths: ReadonlySet<string>;
-  /** Where a Shift-click range starts. */
-  anchor: string | null;
-}
-
-const NO_FILES: FileSelection = { zone: 'unstaged', paths: new Set(), anchor: null };
-
-/** The zones' part of a tab's kept view. */
-interface KeptZones {
-  changes: WorkingDirChanges | null;
-  files: FileSelection;
-  lines: LineSelection | null;
-  focused: Record<Zone, HunkFocus | null>;
-  activeZone: Zone;
-}
-
-export interface HunkFocus {
-  path: string;
-  hunk: number;
-}
+import { FileSelection, HunkFocus, KeptZones, NO_FILES, NO_ZONES } from './zones-state';
 
 /**
  * The working-directory changes pane's state (spec §16): both zones, the
@@ -98,26 +75,22 @@ export class ZonesStore {
         focused: this.focused(),
         activeZone: this.activeZone(),
       }),
-      restore: (kept) => {
-        this.generation++;
-        this.caret = null;
-        this.changes.set(kept.changes);
-        this.files.set(kept.files);
-        this.lines.set(kept.lines);
-        this.focused.set(kept.focused);
-        this.activeZone.set(kept.activeZone);
-      },
+      restore: (kept) => this.restore(kept),
       reset: (root) => {
-        this.generation++;
-        this.changes.set(null);
-        this.files.set(NO_FILES);
-        this.lines.set(null);
-        this.focused.set({ unstaged: null, staged: null });
-        this.activeZone.set('unstaged');
-        this.caret = null;
+        this.restore(NO_ZONES);
         if (root !== null) void this.load();
       },
     });
+  }
+
+  private restore(kept: KeptZones): void {
+    this.generation++;
+    this.caret = null;
+    this.changes.set(kept.changes);
+    this.files.set(kept.files);
+    this.lines.set(kept.lines);
+    this.focused.set(kept.focused);
+    this.activeZone.set(kept.activeZone);
   }
 
   /** Reads both zones from disk; a failure shows as a toast. */

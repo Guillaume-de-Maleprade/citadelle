@@ -73,7 +73,7 @@ describe('RepoStore', () => {
       'headState',
       'recentRepos',
     ]);
-    expect(store.recent()).toEqual([{ path: 'C:/code/citadelle', missing: false }]);
+    expect(store.recent.list()).toEqual([{ path: 'C:/code/citadelle', missing: false }]);
   });
 
   describe('at start', () => {
@@ -101,7 +101,7 @@ describe('RepoStore', () => {
     await store.openPath('C:/code/b');
 
     expect(store.repoName()).toBe('b');
-    expect(store.recent().map((r) => r.path)).toEqual(['C:/code/b', 'C:/code/a']);
+    expect(store.recent.list().map((r) => r.path)).toEqual(['C:/code/b', 'C:/code/a']);
   });
 
   it('removes a missing repo from the recent list', async () => {
@@ -112,9 +112,9 @@ describe('RepoStore', () => {
     mock.repos.set('C:/code/a', { ...REPO, root: 'C:/code/a' });
     await store.start();
 
-    await store.forgetRepo('C:/code/gone');
+    await store.recent.forget('C:/code/gone');
 
-    expect(store.recent().map((r) => r.path)).toEqual(['C:/code/a']);
+    expect(store.recent.list().map((r) => r.path)).toEqual(['C:/code/a']);
   });
 
   it('reads where HEAD points when a repo opens, detached included', async () => {

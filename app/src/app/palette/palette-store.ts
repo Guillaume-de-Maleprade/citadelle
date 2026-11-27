@@ -90,7 +90,7 @@ export class PaletteStore {
       }));
     }
     if (this.mode() === 'repos') {
-      const entries: PaletteEntry[] = this.repos.recent().map((repo) => ({
+      const entries: PaletteEntry[] = this.repos.recent.list().map((repo) => ({
         id: `repo:${repo.path}`,
         label: repo.path,
         description: null,
@@ -215,7 +215,7 @@ export class PaletteStore {
           (row) => row.label === this.branchCheckout.current(),
         );
         this.active.set(Math.max(0, current));
-      } else await this.repos.loadRecent();
+      } else await this.repos.recent.load();
     } catch (error) {
       if (generation === this.generation) this.repos.toast.set(String(error));
     } finally {
