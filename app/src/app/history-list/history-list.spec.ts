@@ -273,7 +273,11 @@ describe('history list rows', () => {
       view.scrollTo(44 * 30);
 
       // 440px of 44px rows: rows 30 to 39, plus 20 above and 20 below.
-      expect(shas()).toEqual(many(60).slice(10).map((c) => c.sha));
+      expect(shas()).toEqual(
+        many(60)
+          .slice(10)
+          .map((c) => c.sha),
+      );
       const after = fixture.nativeElement.querySelector('.spacer.after') as HTMLElement;
       expect(after.style.height).toBe(`${40 * 44}px`);
     });

@@ -116,7 +116,7 @@ describe('narrow pane fallback', () => {
      * A column whose cards are 814px wide inside their 1px borders: split
      * fits 7px characters, not 8px ones.
      */
-    function card(width = 816): HTMLElement {
+    function cardColumn(width = 816): HTMLElement {
       const element = document.createElement('div');
       Object.defineProperty(element, 'clientWidth', { value: width });
       return element;
@@ -126,7 +126,7 @@ describe('narrow pane fallback', () => {
 
     it('takes the column’s padding and a card’s border off its width', () => {
       document.documentElement.style.setProperty('--mono', 'Real Mono');
-      const column = card(832);
+      const column = cardColumn(832);
       column.style.padding = '8px';
       document.body.append(column);
       pane.observe(column, destroyRef);
@@ -142,7 +142,7 @@ describe('narrow pane fallback', () => {
     it('measures the diff font once the card is in the page', () => {
       document.documentElement.style.setProperty('--mono', 'Real Mono');
       widths['monospace'] = 8;
-      const element = card();
+      const element = cardColumn();
       pane.observe(element, destroyRef);
       document.body.append(element);
       resized();
@@ -153,7 +153,7 @@ describe('narrow pane fallback', () => {
 
     it('measures again once web fonts load', async () => {
       document.documentElement.style.setProperty('--mono', 'Real Mono');
-      const element = card();
+      const element = cardColumn();
       document.body.append(element);
       pane.observe(element, destroyRef);
       resized();
