@@ -20,4 +20,4 @@ Report a breach as a **violation** when it breaks a rule below, and as a **smell
 - **Shared code between the CLI and the MCP server.** Both front the same operations; a helper or output struct copied between them is a smell.
 - **Named parameters.** More than four parameters, a `#[allow(clippy::too_many_arguments)]`, or trailing optional arguments call for a struct of options.
 - **Typed kinds.** A kind held as a plain string is parsed into an enum at the edge, and an unknown value is an error, not a silent default.
-- **Files by concern.** A file past about 500 lines usually holds more than one concern; say which split would help.
+- **Files by concern.** A file past about 500 lines usually holds more than one concern; say which split would help. `scripts/check-file-length.mjs` fails on the count; a raised count in `scripts/file-length-baseline.json` is a length the author asks you to accept.
