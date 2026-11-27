@@ -71,7 +71,7 @@ describe('narrow pane fallback', () => {
       expect(pane.view()).toBe('unified');
     });
   });
-  describe('measuring a card', () => {
+  describe('measuring a column of cards', () => {
     let pane: DiffPane;
     let resized: () => void;
     let fontsLoaded: () => void;
@@ -112,14 +112,32 @@ describe('narrow pane fallback', () => {
       document.documentElement.style.removeProperty('--mono');
     });
 
-    /** A card 814px wide: split fits 7px characters, not 8px ones. */
-    function card(): HTMLElement {
+    /**
+     * A column whose cards are 814px wide inside their 1px borders: split
+     * fits 7px characters, not 8px ones.
+     */
+    function card(width = 816): HTMLElement {
       const element = document.createElement('div');
-      Object.defineProperty(element, 'clientWidth', { value: 814 });
+      Object.defineProperty(element, 'clientWidth', { value: width });
       return element;
     }
 
     const destroyRef = { onDestroy: () => () => {} } as unknown as DestroyRef;
+
+    it('takes the column’s padding and a card’s border off its width', () => {
+      document.documentElement.style.setProperty('--mono', 'Real Mono');
+      const column = card(832);
+      column.style.padding = '8px';
+      document.body.append(column);
+      pane.observe(column, destroyRef);
+      resized();
+      expect(pane.view()).toBe('split');
+
+      column.style.padding = '9px';
+      resized();
+      expect(pane.view()).toBe('unified');
+      column.remove();
+    });
 
     it('measures the diff font once the card is in the page', () => {
       document.documentElement.style.setProperty('--mono', 'Real Mono');
