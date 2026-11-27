@@ -515,6 +515,7 @@ export class HistoryList {
       rowHeight: this.rowHeight(),
       count: this.commits().length,
       overscan: OVERSCAN,
+      current: this.range(),
     });
     const current = this.range();
     if (next.start !== current.start || next.end !== current.end) this.range.set(next);

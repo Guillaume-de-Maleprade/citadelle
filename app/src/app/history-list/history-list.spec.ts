@@ -270,12 +270,12 @@ describe('history list rows', () => {
     it('renders only the rows in view, with spacers keeping the scrollbar true', () => {
       render(many(100));
       const view = sized();
-      view.scrollTo(0);
+      view.scrollTo(44 * 30);
 
-      // 440px of 44px rows: rows 0 to 9, plus 20 below.
-      expect(shas()).toEqual(many(30).map((c) => c.sha));
+      // 440px of 44px rows: rows 30 to 39, plus 20 above and 20 below.
+      expect(shas()).toEqual(many(60).slice(10).map((c) => c.sha));
       const after = fixture.nativeElement.querySelector('.spacer.after') as HTMLElement;
-      expect(after.style.height).toBe(`${70 * 44}px`);
+      expect(after.style.height).toBe(`${40 * 44}px`);
     });
 
     it('renders the rows that scroll into view', () => {

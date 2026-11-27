@@ -27,6 +27,29 @@ describe('history row window', () => {
     expect(at(0, 0)).toEqual({ start: 0, end: 20 });
   });
 
+  describe('while scrolling', () => {
+    const from = (scrollTop: number, current: { start: number; end: number }) =>
+      rowWindow({
+        scrollTop,
+        viewport: 440,
+        listTop: 100,
+        rowHeight: 44,
+        count: 1000,
+        overscan: 20,
+        current,
+      });
+
+    it('keeps the rendered rows while at least half the overscan stays on each side', () => {
+      // Rows 110 to 119 in view; rendered 80 to 130 leaves 11 below.
+      expect(from(4500 + 440, { start: 80, end: 130 })).toEqual({ start: 80, end: 130 });
+    });
+
+    it('moves the window once fewer than half the overscan rows are left', () => {
+      // Rows 112 to 121 in view: only 9 left below 130.
+      expect(from(4500 + 528, { start: 80, end: 130 })).toEqual({ start: 92, end: 142 });
+    });
+  });
+
   it('renders nothing for an empty list', () => {
     expect(at(0, 440, 0)).toEqual({ start: 0, end: 0 });
   });
