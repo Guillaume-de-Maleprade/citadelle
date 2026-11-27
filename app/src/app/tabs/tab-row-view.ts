@@ -15,10 +15,10 @@ type MenuTarget = { kind: 'tab'; tab: Tab } | { kind: 'chip'; group: TabGroup };
 /** The menu showing, at window pixels. */
 type Menu = MenuTarget & { x: number; y: number };
 
-/** Where a dragged tab lands: an index of the row without it, maybe into a group. */
+/** Where a dragged tab lands: an index of the row without it, and its group (see `moveTab`). */
 interface Drop {
   index: number;
-  into?: number;
+  into?: number | null;
 }
 
 /** A press turns into a drag past this many pixels. */
@@ -305,7 +305,13 @@ export class TabRowView {
     this.editing.set(group);
     requestAnimationFrame(() => {
       const chip = this.host.querySelector(`[data-group="${group}"]`)?.getBoundingClientRect();
-      if (chip) this.editorAt.set({ x: chip.left, y: chip.bottom + 6 });
+      // Under the chip, kept inside the window.
+      const width = this.host.querySelector('.editor')?.getBoundingClientRect().width ?? 0;
+      if (chip)
+        this.editorAt.set({
+          x: Math.max(8, Math.min(chip.left, window.innerWidth - width - 8)),
+          y: chip.bottom + 6,
+        });
       this.host.querySelector<HTMLInputElement>('.group-name')?.focus();
     });
   }
@@ -353,6 +359,15 @@ export class TabRowView {
    */
   private dropAt(id: number, x: number): Drop {
     const without = this.tabs.row().tabs.filter((tab) => tab.id !== id);
+    const drop = this.dropAmong(without, id, x);
+    if (drop.into !== undefined) return drop;
+    // Past the right end of the group it would sit after, it leaves that group.
+    const left = without[drop.index - 1]?.group ?? null;
+    const span = this.host.querySelector(`[data-group="${left}"]`)?.closest('.group');
+    return span && x > span.getBoundingClientRect().right ? { ...drop, into: null } : drop;
+  }
+
+  private dropAmong(without: readonly Tab[], id: number, x: number): Drop {
     const indexOf = (tabId: number) => without.findIndex((tab) => tab.id === tabId);
     let into: number | undefined;
     for (const element of this.host.querySelectorAll<HTMLElement>('[data-tab], [data-group]')) {

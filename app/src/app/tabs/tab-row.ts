@@ -207,19 +207,20 @@ export function editGroup(
 /**
  * Drops tab `id` at `index` of the row without it: dropped inside a group's
  * span it joins that group, at the edge of its own group it stays in it,
- * anywhere else it is in none. `into` names the group instead: dropped just
- * after a chip, the tab joins that group at its start. An empty tab never
- * lands in a group.
+ * anywhere else it is in none. `into` decides instead: a group (dropped just
+ * after its chip, the tab joins it at its start) or `null` (dragged past its
+ * group's end, the tab leaves it). An empty tab never lands in a group.
  */
-export function moveTab(row: TabRow, id: number, index: number, into?: number): TabRow {
+export function moveTab(row: TabRow, id: number, index: number, into?: number | null): TabRow {
   const tab = row.tabs.find((tab) => tab.id === id);
   if (!tab) return row;
   const tabs = row.tabs.filter((other) => other.id !== id);
   const left = tabs[index - 1]?.group ?? null;
   const right = tabs[index]?.group ?? null;
-  const inside = into ?? (left !== null && left === right ? left : null);
+  const inside = into !== undefined ? into : left !== null && left === right ? left : null;
   if (inside !== null && tab.path === null) return row;
-  const edge = tab.group !== null && (left === tab.group || right === tab.group);
+  const edge =
+    into === undefined && tab.group !== null && (left === tab.group || right === tab.group);
   const group = inside ?? (edge ? tab.group : null);
   tabs.splice(index, 0, { ...tab, group });
   return dropEmptyGroups({ ...row, tabs });

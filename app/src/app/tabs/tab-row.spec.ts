@@ -214,3 +214,10 @@ describe('moveTab with a group', () => {
     expect(moveTab(withEmpty, 5, 1, 1)).toBe(withEmpty);
   });
 });
+
+describe('moveTab out of every group', () => {
+  it('leaves its group even at the edge of it when told to', () => {
+    expect(ids(moveTab(row(), 3, 3, null))).toEqual(['1', '2:1', '4', '3']);
+    expect(ids(moveTab(row(), 3, 2, null))).toEqual(['1', '2:1', '3', '4']);
+  });
+});

@@ -233,7 +233,7 @@ export class TabStore {
   }
 
   /** A dragged tab dropped at `index` of the row without it; `into` joins that group. */
-  move(id: number, index: number, into?: number): Promise<void> {
+  move(id: number, index: number, into?: number | null): Promise<void> {
     return this.update((row) => {
       const moved = moveTab(row, id, index, into);
       return sameOrder(moved, row) ? row : moved;
