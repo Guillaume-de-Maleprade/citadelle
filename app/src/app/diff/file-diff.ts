@@ -1,7 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
-  DestroyRef,
   ElementRef,
   afterRenderEffect,
   computed,
@@ -33,6 +32,12 @@ const SIDES: readonly LineSide[] = ['removed', 'added'];
 /** Split heights in px: every row, and every hunk header (see `.half`, `.head-space`). */
 const ROW_HEIGHT = 18;
 const HEAD_HEIGHT = 26;
+/** Unified hunk header height in px: one 18px line in `.hunk-head`'s padding. */
+const UNIFIED_HEAD_HEIGHT = 22;
+/** The file header's height in px, the card's borders included (`.head`, `:host`). */
+const FILE_HEAD_HEIGHT = 34;
+/** The "Show diff" button or binary note under a header, in px (`.show`, `.note`). */
+const BODY_NOTE_HEIGHT = 36;
 
 const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−' };
 
@@ -56,6 +61,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
   host: {
     'data-ui': 'file-diff',
     '[class.picked]': 'selected()',
+    '[style.contain-intrinsic-block-size]': "'auto ' + estimate() + 'px'",
     '[attr.data-ui-selected]': "selected() ? '' : null",
     '[attr.data-ui-conflicted]': "conflicts() !== null ? '' : null",
     '[attr.data-focused-hunk]':
@@ -279,6 +285,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       /* In a scrolling flex column (a zone, the commit details), keep the
          file's full height: overflow: hidden would let flex squash it. */
       flex: none;
+      content-visibility: auto;
       border: 1px solid var(--line);
       border-radius: var(--radius);
       overflow: hidden;
@@ -648,7 +655,6 @@ export class FileDiffCard {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   constructor() {
-    this.pane.observe(this.host, inject(DestroyRef));
     // Both split strips take the wider one's width, so they scroll sideways
     // in step to the end.
     afterRenderEffect(() => {
@@ -702,6 +708,20 @@ export class FileDiffCard {
         top: headTop,
       };
     });
+  });
+  /**
+   * The card's height in px before it is first drawn. Off-screen cards skip
+   * layout and paint (`content-visibility: auto`), so resizing a pane costs
+   * the cards in view only (#129); until drawn once, a card takes this
+   * height (`contain-intrinsic-block-size`), and after, the height it last had.
+   */
+  protected readonly estimate = computed(() => {
+    const hunks = this.hunks();
+    if (!hunks.length) return FILE_HEAD_HEIGHT + BODY_NOTE_HEIGHT;
+    const split = this.split();
+    const head = split ? HEAD_HEIGHT : UNIFIED_HEAD_HEIGHT;
+    const rows = hunks.reduce((sum, hunk) => sum + (split ? hunk.pairs : hunk.rows).length, 0);
+    return FILE_HEAD_HEIGHT + hunks.length * head + rows * ROW_HEIGHT;
   });
   protected readonly statusName = computed(
     () =>

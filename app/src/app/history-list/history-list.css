@@ -13,6 +13,8 @@
 }
 :host {
   display: block;
+  /* Positioned, so a spacer's offsetTop is its place in the scrolling content. */
+  position: relative;
   overflow: auto;
   /* Rows and the date column stay put when the list starts to overflow. */
   scrollbar-gutter: stable;

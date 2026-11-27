@@ -2,7 +2,7 @@ import { Component, ElementRef, afterRenderEffect, computed, inject } from '@ang
 import { isTextField } from '../keyboard/keymap';
 
 import { Zone, ZoneFile } from '../commands/commands';
-import { DiffPane } from '../diff/diff-pane';
+import { DiffColumn, DiffPane } from '../diff/diff-pane';
 import { DiffViewToggle } from '../diff/diff-view-toggle';
 import { WrapToggle } from '../diff/wrap-toggle';
 import { CollapseAllToggle } from '../diff/collapse-all-toggle';
@@ -32,7 +32,7 @@ interface ZoneView {
 @Component({
   selector: 'app-zones-pane',
   providers: [DiffPane],
-  imports: [CollapseAllToggle, DiffViewToggle, FileDiffCard, Divider, Icon, WrapToggle],
+  imports: [CollapseAllToggle, DiffColumn, DiffViewToggle, FileDiffCard, Divider, Icon, WrapToggle],
   host: {
     'data-ui': 'changes',
     tabindex: '-1',
@@ -87,7 +87,7 @@ interface ZoneView {
               {{ view.all }}
             </button>
           </header>
-          <div class="files">
+          <div class="files" appDiffColumn>
             @if (view.zone === 'unstaged' && zones.changes()?.conflicted?.length) {
               <section class="conflicted" aria-label="Conflicted files">
                 <header class="conflicted-head">

@@ -221,11 +221,14 @@ const LEAF_OFFSET = 16 + 5;
       padding: 8px;
       color: var(--muted);
     }
+    /* Fills the gap between the tree and the history card exactly, so its
+       centre is where Divider puts the pointer. */
     .tree-divider {
       position: absolute;
       top: 0;
       bottom: 0;
-      right: -3px;
+      right: calc(var(--gap) * -1);
+      margin: 0;
     }
   `,
 })
