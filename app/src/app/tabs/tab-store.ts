@@ -11,7 +11,8 @@ import {
 import { Commands, Repo, SavedTabs } from '../commands/commands';
 import { CommitText } from '../commit-box/commit-text';
 import { ViewSync } from '../refresh/view-sync';
-import { RepoStore, RepoView } from '../repo-store';
+import { KeptView } from '../refresh/repo-views';
+import { RepoStore } from '../repo-store';
 import { RunStore } from '../runs/run-store';
 import {
   Tab,
@@ -69,7 +70,7 @@ export class TabStore {
   /** True once the saved tabs are restored: from then on every change is saved. */
   private readonly restored = signal(false);
   /** Each tab's history view while another tab shows. */
-  private readonly views = new Map<number, RepoView>();
+  private readonly views = new Map<number, KeptView>();
   private nextId = 1;
   /** Bumped by every display, so a late one doesn't resume a run's suspension. */
   private displays = 0;
@@ -204,8 +205,10 @@ export class TabStore {
     return this.update((row, fresh) => setCollapsed(row, group, collapsed, fresh()));
   }
 
-  addToNewGroup(id: number): Promise<void> {
-    return this.update((row) => addToNewGroup(row, id));
+  /** Add to new group; answers the new group's id, for its editor to open. */
+  async addToNewGroup(id: number): Promise<number | null> {
+    await this.update((row) => addToNewGroup(row, id));
+    return this.row().tabs.find((tab) => tab.id === id)?.group ?? null;
   }
 
   addToGroup(id: number, group: number): Promise<void> {
@@ -220,17 +223,21 @@ export class TabStore {
     return this.update((row) => ungroup(row, group));
   }
 
+  /** Names a group; the editor saves the name as typed and trims it when it closes. */
   rename(group: number, name: string): Promise<void> {
-    return this.update((row) => editGroup(row, group, { name: name.trim() }));
+    return this.update((row) => editGroup(row, group, { name }));
   }
 
   recolor(group: number, color: GroupColor): Promise<void> {
     return this.update((row) => editGroup(row, group, { color }));
   }
 
-  /** A dragged tab dropped at `index` of the row without it. */
-  move(id: number, index: number): Promise<void> {
-    return this.update((row) => moveTab(row, id, index));
+  /** A dragged tab dropped at `index` of the row without it; `into` joins that group. */
+  move(id: number, index: number, into?: number): Promise<void> {
+    return this.update((row) => {
+      const moved = moveTab(row, id, index, into);
+      return sameOrder(moved, row) ? row : moved;
+    });
   }
 
   private closeTabs(ids: number[]): Promise<void> {
@@ -273,9 +280,8 @@ export class TabStore {
     if (after === before) return;
     this.row.set(after);
     if (after.shown === before.shown) return;
-    const view = this.repos.view();
-    if (view && after.tabs.some((tab) => tab.id === before.shown))
-      this.views.set(before.shown, view);
+    if (this.repos.repo() && after.tabs.some((tab) => tab.id === before.shown))
+      this.views.set(before.shown, this.repos.views.save());
     await this.display(after.shown);
   }
 
@@ -288,9 +294,14 @@ export class TabStore {
     if (tab?.path && !this.located().has(id)) await this.locate(tab);
     const repo = this.located().get(id);
     if (display !== this.displays) return;
-    if (repo && (await this.repos.openPath(repo.root, this.views.get(id) ?? null))) {
+    const kept = this.views.get(id) ?? null;
+    if (repo && (await this.repos.openPath(repo.root, kept))) {
       this.views.delete(id);
-      if (display === this.displays) this.runs.enterRepo(repo.root);
+      if (display !== this.displays) return;
+      this.runs.enterRepo(repo.root);
+      // The kept view shows at once; one quiet full refresh then reads
+      // whatever changed while it was hidden, watched or not.
+      if (kept) this.sync.refreshAll();
       return;
     }
     if (repo) this.setIn(this.missing, id, true);
@@ -330,6 +341,15 @@ export class TabStore {
     else next.delete(id);
     set.set(next);
   }
+}
+
+/** True when both rows hold the same tabs, in the same order and groups. */
+function sameOrder(a: TabRow, b: TabRow): boolean {
+  return (
+    a.groups.length === b.groups.length &&
+    a.tabs.length === b.tabs.length &&
+    a.tabs.every((tab, i) => tab.id === b.tabs[i].id && tab.group === b.tabs[i].group)
+  );
 }
 
 /** The row as app state saves it. */

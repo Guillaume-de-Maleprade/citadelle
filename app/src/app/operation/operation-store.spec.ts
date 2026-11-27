@@ -109,8 +109,7 @@ describe('OperationStore', () => {
           finish = resolve;
         }),
     );
-    repos.repo.set({ ...REPO });
-    TestBed.tick();
+    repos.views.switchTo(ROOT, null);
     mock.operationInProgress = null;
     TestBed.inject(ViewSync).refreshAll();
     await vi.advanceTimersByTimeAsync(0);

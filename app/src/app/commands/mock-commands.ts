@@ -276,6 +276,10 @@ export class MockCommands implements Commands {
     if (this.saveError) throw this.saveError;
   }
 
+  async setBranchTreePerRepo(enabled: boolean): Promise<void> {
+    this.calls.push(`setBranchTreePerRepo ${enabled}`);
+  }
+
   async setCollapseMerges(enabled: boolean): Promise<void> {
     this.calls.push(`setCollapseMerges ${enabled}`);
     if (this.saveError) throw this.saveError;

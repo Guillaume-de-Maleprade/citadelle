@@ -30,6 +30,7 @@ impl Parser<'_> {
                         Some(setting.choice(&GraphWidth::ALL, GraphWidth::as_str)?);
                 }
                 "collapse_merges" => settings.collapse_merges = Some(setting.bool()?),
+                "branch_tree_per_repo" => settings.branch_tree_per_repo = Some(setting.bool()?),
                 other => {
                     return Err(
                         self.error(setting.span, format!("settings: unknown key \"{other}\""))

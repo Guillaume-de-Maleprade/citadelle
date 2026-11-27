@@ -46,8 +46,9 @@ describe('BranchCheckout', () => {
       message: 'feat1',
       stoppedAt: null,
     };
-    TestBed.tick();
-    await Promise.resolve();
+    // The repo opens again with the operation going.
+    await repos.openPath('C:/code/app');
+    await new Promise((resolve) => setTimeout(resolve));
 
     expect(checkout.blocked()).toBe(true);
     expect(checkout.busyReason()).toBe('Finish or abort the rebase first');

@@ -46,9 +46,22 @@ async fn tree_write(
         .await
 }
 
+/// `root`'s branch tree state; shown or hidden comes from that repo only
+/// with `[settings] branch_tree_per_repo` on (spec §19.1).
 #[tauri::command]
-async fn load_branch_tree_state(root: String) -> Result<citadelle_core::BranchTreeState, String> {
-    blocking(move || Ok(citadelle_core::load_branch_tree_state(&state_path(), &root))).await
+async fn load_branch_tree_state(
+    root: String,
+    config: State<'_, Config>,
+) -> Result<citadelle_core::BranchTreeState, String> {
+    let per_repo = config.view().settings.branch_tree_per_repo;
+    blocking(move || {
+        Ok(citadelle_core::load_branch_tree_state(
+            &state_path(),
+            &root,
+            per_repo,
+        ))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -284,6 +297,13 @@ async fn set_time_format(format: String, config: State<'_, Config>) -> Result<()
 async fn set_graph(enabled: bool, config: State<'_, Config>) -> Result<(), String> {
     let config = config.inner().clone();
     blocking(move || config.save_graph(enabled)).await
+}
+
+/// Saves `[settings] branch_tree_per_repo` (spec §27); the watcher brings the change back.
+#[tauri::command]
+async fn set_branch_tree_per_repo(enabled: bool, config: State<'_, Config>) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.save_branch_tree_per_repo(enabled)).await
 }
 
 /// Saves `[settings] collapse_merges` (spec §27); the watcher brings the change back.
@@ -1030,6 +1050,7 @@ pub fn run() {
             set_graph,
             set_graph_width,
             set_collapse_merges,
+            set_branch_tree_per_repo,
             date_locale,
             action_detail,
             open_config_file,

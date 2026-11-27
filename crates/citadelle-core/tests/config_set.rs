@@ -59,6 +59,7 @@ fn missing_files_leave_the_built_ins_and_default_settings() {
             graph: true,
             graph_width: GraphWidth::PerRow,
             collapse_merges: true,
+            branch_tree_per_repo: false,
         }
     );
 }
@@ -70,7 +71,8 @@ fn reads_settings_from_the_user_file() {
         USER,
         Some(
             "[settings]\ntheme = \"light\"\nai_actions = true\ntime_format = \"12h\"\n\
-             graph = false\ngraph_width = \"fixed\"\ncollapse_merges = false\n",
+             graph = false\ngraph_width = \"fixed\"\ncollapse_merges = false\n\
+             branch_tree_per_repo = true\n",
         ),
     )
     .unwrap();
@@ -84,6 +86,7 @@ fn reads_settings_from_the_user_file() {
             graph: false,
             graph_width: GraphWidth::Fixed,
             collapse_merges: false,
+            branch_tree_per_repo: true,
         }
     );
 }

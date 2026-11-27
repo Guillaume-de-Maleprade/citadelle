@@ -9,6 +9,7 @@ import {
   ZoneFile,
 } from '../commands/commands';
 import { touchesZones } from '../refresh/repo-changes';
+import { RepoViews } from '../refresh/repo-views';
 import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { RunStore } from '../runs/run-store';
@@ -34,6 +35,15 @@ export interface FileSelection {
 }
 
 const NO_FILES: FileSelection = { zone: 'unstaged', paths: new Set(), anchor: null };
+
+/** The zones' part of a tab's kept view. */
+interface KeptZones {
+  changes: WorkingDirChanges | null;
+  files: FileSelection;
+  lines: LineSelection | null;
+  focused: Record<Zone, HunkFocus | null>;
+  activeZone: Zone;
+}
 
 export interface HunkFocus {
   path: string;
@@ -78,10 +88,26 @@ export class ZonesStore {
     // Both zones follow the repo (spec §23.3); a working-tree file's diff is
     // part of its zone.
     this.sync.addView((changes) => (touchesZones(changes) ? this.read() : undefined));
-    // Switching repo replaces the zones (spec §11).
-    effect(() => {
-      const repo = this.repos.repo();
-      untracked(() => {
+    // Switching repo replaces the zones (spec §11); a tab shown again
+    // gets its own back (`docs/spec/tabs.md`).
+    inject(RepoViews).register<KeptZones>('zones', {
+      save: () => ({
+        changes: this.changes(),
+        files: this.files(),
+        lines: this.lines(),
+        focused: this.focused(),
+        activeZone: this.activeZone(),
+      }),
+      restore: (kept) => {
+        this.generation++;
+        this.caret = null;
+        this.changes.set(kept.changes);
+        this.files.set(kept.files);
+        this.lines.set(kept.lines);
+        this.focused.set(kept.focused);
+        this.activeZone.set(kept.activeZone);
+      },
+      reset: (root) => {
         this.generation++;
         this.changes.set(null);
         this.files.set(NO_FILES);
@@ -89,8 +115,8 @@ export class ZonesStore {
         this.focused.set({ unstaged: null, staged: null });
         this.activeZone.set('unstaged');
         this.caret = null;
-        if (repo) void this.load();
-      });
+        if (root !== null) void this.load();
+      },
     });
   }
 

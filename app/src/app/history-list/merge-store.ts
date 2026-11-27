@@ -23,10 +23,16 @@ export interface CollapsibleHistory {
   select(selection: HistorySelection): Promise<void>;
 }
 
+/** The merges a tab had expanded, kept while another tab shows (`docs/spec/tabs.md`). */
+export interface KeptMerges {
+  open: OpenMerges;
+  sides: ReadonlyMap<string, readonly SideChain[]>;
+}
+
 /**
  * The merges expanded in the history list and their side chains (spec §14).
- * Never saved: a repo opens, and a scope or order starts, with every merge
- * collapsed.
+ * Never saved to disk: a repo opens, and a scope or order starts, with every
+ * merge collapsed; a tab shown again keeps its own.
  */
 export class MergeStore {
   private readonly open = signal<OpenMerges>(new Map());
@@ -45,6 +51,17 @@ export class MergeStore {
   /** Collapses every merge, as a new scope or order starts. */
   collapseAll(): void {
     this.open.set(new Map());
+  }
+
+  /** The expanded merges and their sides, for a tab's kept view. */
+  save(): KeptMerges {
+    return { open: this.open(), sides: this.sides };
+  }
+
+  /** A tab shows again with the merges it had expanded. */
+  restore(kept: KeptMerges): void {
+    this.open.set(kept.open);
+    this.sides = new Map(kept.sides);
   }
 
   /** Collapses every merge and forgets their sides, as another repo opens. */

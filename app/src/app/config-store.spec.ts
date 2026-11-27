@@ -28,6 +28,7 @@ describe('ConfigStore', () => {
         graph: true,
         graphWidth: 'per-row',
         collapseMerges: true,
+        branchTreePerRepo: false,
       },
     });
 
@@ -59,6 +60,7 @@ describe('ConfigStore', () => {
           graph: true,
           graphWidth: 'per-row',
           collapseMerges: true,
+          branchTreePerRepo: false,
         },
       }),
     );
@@ -83,6 +85,7 @@ describe('ConfigStore', () => {
           graph: true,
           graphWidth: 'per-row',
           collapseMerges: true,
+          branchTreePerRepo: false,
         },
       }),
     );
@@ -114,6 +117,7 @@ describe('ConfigStore', () => {
           graph: true,
           graphWidth: 'per-row',
           collapseMerges: true,
+          branchTreePerRepo: false,
         },
       }),
     );
@@ -138,6 +142,7 @@ describe('ConfigStore', () => {
           graph: true,
           graphWidth: 'per-row',
           collapseMerges: true,
+          branchTreePerRepo: false,
         },
       }),
     );
@@ -160,6 +165,7 @@ describe('ConfigStore', () => {
           graph: false,
           graphWidth: 'fixed',
           collapseMerges: true,
+          branchTreePerRepo: false,
         },
       }),
     );

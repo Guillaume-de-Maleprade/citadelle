@@ -226,6 +226,7 @@ describe('RepoStore', () => {
             graph: false,
             graphWidth: 'per-row',
             collapseMerges: true,
+            branchTreePerRepo: false,
           },
         }),
       );

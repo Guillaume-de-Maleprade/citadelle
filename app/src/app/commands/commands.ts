@@ -280,6 +280,8 @@ export interface Settings {
   graphWidth: GraphWidth;
   /** Merges collapsed in the history list, with the graph on. */
   collapseMerges: boolean;
+  /** Each repo remembers whether its branch tree is shown; off: one window-wide state. */
+  branchTreePerRepo: boolean;
 }
 
 /**
@@ -294,6 +296,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   graph: true,
   graphWidth: 'per-row',
   collapseMerges: true,
+  branchTreePerRepo: false,
 };
 
 /** How wide the graph column is (Rust: `citadelle_core::GraphWidth`). */
@@ -743,6 +746,8 @@ export abstract class Commands {
   abstract setGraph(enabled: boolean): Promise<void>;
   /** Saves `[settings] collapse_merges`; the change comes back through `onConfigChanged`. */
   abstract setCollapseMerges(enabled: boolean): Promise<void>;
+  /** Saves `[settings] branch_tree_per_repo`; the change comes back through `onConfigChanged`. */
+  abstract setBranchTreePerRepo(enabled: boolean): Promise<void>;
   /** Saves `[settings] graph_width`; the change comes back through `onConfigChanged`. */
   abstract setGraphWidth(width: GraphWidth): Promise<void>;
   /** The OS regional format history dates follow. */

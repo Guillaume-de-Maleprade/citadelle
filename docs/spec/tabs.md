@@ -21,8 +21,8 @@ This feature is scheduled **after the currently specified version 1**; it does n
 
 ### Background tabs
 
-- Only the shown tab is refreshed. A background tab keeps its watchers, but a watcher event only marks it as changed. Showing a tab reads it fresh from disk, so a changed tab gets its full refresh then. A changed background tab shows a small dot on its tab.
-- Each tab keeps its own view state: selection, scroll, commit box text, the branch tree shown or hidden (already per repo).
+- Only the shown tab is refreshed. A background tab keeps its watchers, but a watcher event only marks it as changed. Showing a tab always runs that quiet full refresh, so a changed tab is up to date at once. A changed background tab shows a small dot on its tab.
+- Each tab keeps its own view in memory while hidden: the history read so far with its scope, selection and expanded merges, the commit details, both zones with their picked files and lines, the branch tree with its filter and open folders, the operation banner, and the commit box text. Showing the tab again puts it back at once, then one quiet full refresh reads whatever changed meanwhile, watched or not: no Loading state. The branch tree shown or hidden is window-wide unless `branch_tree_per_repo` is on (v1 §19.1).
 
 ### Runs
 

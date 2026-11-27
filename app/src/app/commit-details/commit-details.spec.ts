@@ -156,6 +156,7 @@ describe('commit details actions', () => {
           graph: true,
           graphWidth: 'per-row',
           collapseMerges: true,
+          branchTreePerRepo: false,
         },
       }),
     );

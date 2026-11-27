@@ -449,6 +449,12 @@ impl Config {
             .map_err(|error| error.to_string())
     }
 
+    /// Saves `branch_tree_per_repo` to the user file (spec §27), as `save_theme` does.
+    pub fn save_branch_tree_per_repo(&self, enabled: bool) -> Result<(), String> {
+        citadelle_core::save_branch_tree_per_repo(&self.settings_path()?, enabled)
+            .map_err(|error| error.to_string())
+    }
+
     /// The user file a settings write goes to, refused while it fails to load.
     fn settings_path(&self) -> Result<PathBuf, String> {
         let inner = self.inner.lock().unwrap();

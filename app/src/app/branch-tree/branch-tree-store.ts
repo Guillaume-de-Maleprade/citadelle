@@ -8,10 +8,12 @@ import {
   TreeRef,
   TreeWrite,
 } from '../commands/commands';
+import { ConfigStore } from '../config-store';
 import { CurrentSelection } from '../current-selection';
 import { PaneFocus } from '../keyboard/pane-focus';
 import { MenuEntry, MenuStore } from '../menus/menu-store';
 import { NO_CHANGES, touchesHistory } from '../refresh/repo-changes';
+import { RepoViews } from '../refresh/repo-views';
 import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { span } from '../runs/fuzzy';
@@ -31,6 +33,16 @@ export interface TreeRow {
   node: TreeNode;
   depth: number;
   parent: string | null;
+}
+
+/** The tree's part of a tab's kept view. */
+interface KeptTree {
+  snapshot: BranchTreeSnapshot;
+  state: BranchTreeState;
+  query: string;
+  expanded: Set<string>;
+  active: string | null;
+  selected: string | null;
 }
 
 const DEFAULT_STATE: BranchTreeState = { shown: true, width: 260, pins: [] };
@@ -76,6 +88,7 @@ function group(refs: TreeRef[], prefix: string, path = ''): TreeNode[] {
 
 @Service()
 export class BranchTreeStore {
+  private readonly config = inject(ConfigStore);
   private readonly commands = inject(Commands);
   private readonly repos = inject(RepoStore);
   private readonly current = inject(CurrentSelection);
@@ -156,9 +169,29 @@ export class BranchTreeStore {
   private saves: Promise<void> = Promise.resolve();
 
   constructor() {
-    effect(() => {
-      const repo = this.repos.repo();
-      untracked(() => {
+    // Switching repo replaces the tree; a tab shown again gets its own back
+    // (`docs/spec/tabs.md`).
+    inject(RepoViews).register<KeptTree>('branch-tree', {
+      save: () => ({
+        snapshot: this.snapshot(),
+        state: this.state(),
+        query: this.query(),
+        expanded: this.expanded(),
+        active: this.active(),
+        selected: this.selected(),
+      }),
+      restore: (kept) => {
+        ++this.generation;
+        this.snapshot.set(kept.snapshot);
+        // Shown or hidden is window-wide unless each repo keeps its own.
+        const shown = this.config.branchTreePerRepo() ? kept.state.shown : this.shown();
+        this.state.set({ ...kept.state, shown });
+        this.query.set(kept.query);
+        this.expanded.set(kept.expanded);
+        this.active.set(kept.active);
+        this.selected.set(kept.selected);
+      },
+      reset: (root) => {
         ++this.generation;
         this.state.update((state) => ({ ...state, pins: [] }));
         this.snapshot.set({ refs: [], stashes: [] });
@@ -166,8 +199,8 @@ export class BranchTreeStore {
         this.active.set(null);
         this.query.set('');
         this.expanded.set(new Set(['local', 'pinned']));
-        if (repo) void this.load(repo.root);
-      });
+        if (root !== null) void this.load(root);
+      },
     });
     this.sync.addView((changes) => (touchesHistory(changes) ? this.refresh() : undefined));
   }

@@ -60,6 +60,11 @@ pub fn save_collapse_merges(path: &Path, enabled: bool) -> Result<(), SaveError>
     save_setting(path, "collapse_merges", value(enabled))
 }
 
+/// Sets `[settings] branch_tree_per_repo` through the same atomic save procedure.
+pub fn save_branch_tree_per_repo(path: &Path, enabled: bool) -> Result<(), SaveError> {
+    save_setting(path, "branch_tree_per_repo", value(enabled))
+}
+
 fn save_setting(path: &Path, key: &str, new: Item) -> Result<(), SaveError> {
     let prepared = prepare(path, Layer::User, &builtins(), |document| {
         let settings = document

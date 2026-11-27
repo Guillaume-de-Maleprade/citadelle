@@ -251,4 +251,40 @@ describe('TabStore', () => {
 
     expect(repos.selectedShas()).toEqual([commit(3).sha]);
   });
+
+  it('shows a kept tab at once as it was, then refreshes it quietly', async () => {
+    const commit = (n: number): Commit => ({
+      sha: `${n}`.padStart(40, '0'),
+      subject: `commit ${n}`,
+      authorName: 'Ada',
+      authorTime: n,
+      parents: [],
+      refs: [],
+      head: false,
+      files: 0,
+    });
+    mock.history = [commit(1), commit(2)];
+    mock.tabs = {
+      tabs: [
+        { path: 'C:/code/a', group: null },
+        { path: 'C:/code/b', group: null },
+      ],
+      groups: [],
+      shown: 0,
+    };
+    await TestBed.inject(ViewSync).start();
+    await tabs.start();
+    const [a, b] = tabs.row().tabs.map((tab) => tab.id);
+    await repos.select(click(1));
+    await tabs.show(b);
+    mock.history = [commit(3), commit(1), commit(2)];
+
+    await tabs.show(a);
+
+    expect(repos.commits().map((c) => c.subject)).toEqual(['commit 1', 'commit 2']);
+    expect(repos.selectedShas()).toEqual([commit(2).sha]);
+    await settle();
+    expect(repos.commits().map((c) => c.subject)).toEqual(['commit 3', 'commit 1', 'commit 2']);
+    expect(repos.selectedShas()).toEqual([commit(2).sha]);
+  });
 });

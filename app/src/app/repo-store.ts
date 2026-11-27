@@ -21,18 +21,25 @@ import {
   selectedShas,
 } from './history-list/history-selection';
 import { Layout, extendLayout } from './history-list/lane-layout';
-import { MergeStore } from './history-list/merge-store';
+import { KeptMerges, MergeStore } from './history-list/merge-store';
 import { touchesHistory, touchesZones } from './refresh/repo-changes';
 import { ConfigStore } from './config-store';
+import { KeptView, RepoViews } from './refresh/repo-views';
 import { ViewSync } from './refresh/view-sync';
 import { CurrentSelection } from './current-selection';
 
-/** A tab's history view, kept while another tab shows (`docs/spec/tabs.md`). */
-export interface RepoView {
+/** The history's part of a tab's kept view (`docs/spec/tabs.md`). */
+interface KeptHistory {
   scope: HistoryScope;
-  /** The rows it showed, to read as many pages and follow the selection by SHA. */
-  commits: readonly Commit[];
+  pages: Commit[];
+  merges: KeptMerges;
+  complete: boolean;
+  counts: WorkingDirCounts | null;
+  head: HeadState | null;
   selection: HistorySelection;
+  externalDetailsSha: string | null;
+  details: CommitDetails | null;
+  detailsCache: ReadonlyMap<string, CommitDetails>;
 }
 
 /** How many commits' details stay in memory for quick reselection. */
@@ -48,6 +55,8 @@ export class RepoStore {
   private readonly commands = inject(Commands);
   private readonly sync = inject(ViewSync);
   private readonly config = inject(ConfigStore);
+  /** The parts of the view a repo switch replaces together. */
+  readonly views = inject(RepoViews);
 
   /** False until the startup git check has answered; nothing opens before. */
   readonly gitChecked = signal(false);
@@ -130,8 +139,15 @@ export class RepoStore {
   private scopeRequest = 0;
   /** The graph laid out so far, which the next page continues. */
   private layout: Layout | null = null;
+  /** The reads a fresh repo opens with; `openPath` waits for them. */
+  private firstRead: Promise<void> = Promise.resolve();
 
   constructor() {
+    this.views.register<KeptHistory>('history', {
+      save: () => this.saveHistory(),
+      restore: (kept) => this.restoreHistory(kept),
+      reset: (root) => this.resetHistory(root),
+    });
     // A change of order reads the loaded history again in the new one.
     let order = untracked(this.order);
     effect(() => {
@@ -181,20 +197,13 @@ export class RepoStore {
   }
 
   /**
-   * What the shown tab gives back when it is shown again (`docs/spec/tabs.md`):
-   * its scope, how much history was read and the selection.
+   * Opens the repo holding `path`; it goes first on the recent repos list.
+   * With `kept` (a tab shown again), every part of the view comes back as it
+   * was and the caller refreshes it; otherwise the first history page, the
+   * counts and HEAD are read. Not a repo: a toast, the current repo kept,
+   * and false.
    */
-  view(): RepoView | null {
-    if (!this.repo()) return null;
-    return { scope: this.scope(), commits: this.commits(), selection: this.selection() };
-  }
-
-  /**
-   * Opens the repo holding `path`, with its first history page, or with
-   * `view`'s scope, pages and selection; it goes first on the recent repos
-   * list. Not a repo: a toast, the current repo kept, and false.
-   */
-  async openPath(path: string, view: RepoView | null = null): Promise<boolean> {
+  async openPath(path: string, kept: KeptView | null = null): Promise<boolean> {
     if (!this.gitChecked() || this.gitProblem()) return false;
     let repo: Repo;
     try {
@@ -205,39 +214,21 @@ export class RepoStore {
     }
     // Once opened, the backend has switched repo: the window follows at once
     // (spec §11, switching replaces everything), even if a read below fails.
-    this.generation++;
-    this.loading = null;
     this.repo.set(repo);
     this.sync.follow(repo.root);
-    this.scope.set(view?.scope ?? HEAD_SCOPE);
-    this.externalDetailsSha.set(null);
-    this.scopeRequest++;
-    this.pages.set([]);
-    this.merges.reset();
-    this.historyComplete.set(false);
-    this.counts.set(null);
-    this.head.set(null);
-    this.detailsCache.clear();
-    this.select(click(WORKING_DIR));
     this.toast.set(null);
-    await Promise.all([this.restore(view), this.refreshCounts(), this.refreshHead()]);
+    this.views.switchTo(repo.root, kept);
+    await this.firstRead;
     await this.loadRecent();
     return true;
   }
 
   /** The shown tab has no repo (empty or missing): the window shows none. */
   async closeRepo(): Promise<void> {
-    this.generation++;
-    this.loading = null;
     this.repo.set(null);
     this.sync.follow(null);
-    this.pages.set([]);
-    this.merges.reset();
-    this.counts.set(null);
-    this.head.set(null);
-    this.details.set(null);
-    this.detailsCache.clear();
     this.toast.set(null);
+    this.views.switchTo(null, null);
     this.currentSelection.set({ kind: 'nothing' }, 'history');
     try {
       await this.commands.closeRepo();
@@ -246,24 +237,67 @@ export class RepoStore {
     }
   }
 
-  /** Reads the first page, or as many pages as `view` had and its selection. */
-  private async restore(view: RepoView | null): Promise<void> {
-    if (!view || view.commits.length <= HISTORY_PAGE_SIZE) await this.loadMore();
-    else {
-      const generation = this.generation;
-      try {
-        const history = await this.readPages(Math.ceil(view.commits.length / HISTORY_PAGE_SIZE));
-        if (generation !== this.generation) return;
-        this.pages.set(history.commits);
-        this.historyComplete.set(history.complete);
-      } catch (message) {
-        if (generation !== this.generation) return;
-        this.historyComplete.set(true);
-        this.toast.set(String(message));
-        return;
-      }
+  /** The history's part of a tab's kept view. */
+  private saveHistory(): KeptHistory {
+    return {
+      scope: this.scope(),
+      pages: this.pages(),
+      merges: this.merges.save(),
+      complete: this.historyComplete(),
+      counts: this.counts(),
+      head: this.head(),
+      selection: this.selection(),
+      externalDetailsSha: this.externalDetailsSha(),
+      details: this.details(),
+      detailsCache: new Map(this.detailsCache),
+    };
+  }
+
+  private restoreHistory(kept: KeptHistory): void {
+    this.generation++;
+    this.loading = null;
+    this.scopeRequest++;
+    this.layout = null;
+    this.scope.set(kept.scope);
+    this.pages.set(kept.pages);
+    this.merges.restore(kept.merges);
+    this.historyComplete.set(kept.complete);
+    this.counts.set(kept.counts);
+    this.head.set(kept.head);
+    this.selection.set(kept.selection);
+    this.externalDetailsSha.set(kept.externalDetailsSha);
+    this.details.set(kept.details);
+    this.detailsCache.clear();
+    for (const [sha, details] of kept.detailsCache) this.detailsCache.set(sha, details);
+    this.publishSelection();
+    this.firstRead = Promise.resolve();
+  }
+
+  /** Another repo (or none) shows with nothing kept: the history empties and `root` is read. */
+  private resetHistory(root: string | null): void {
+    this.generation++;
+    this.loading = null;
+    this.scopeRequest++;
+    this.scope.set(HEAD_SCOPE);
+    this.externalDetailsSha.set(null);
+    this.pages.set([]);
+    this.merges.reset();
+    this.historyComplete.set(false);
+    this.counts.set(null);
+    this.head.set(null);
+    this.details.set(null);
+    this.detailsCache.clear();
+    this.selection.set(click(WORKING_DIR));
+    if (root === null) {
+      this.firstRead = Promise.resolve();
+      return;
     }
-    if (view) await this.select(keepBySha(view.selection, view.commits, this.commits()));
+    void this.select(click(WORKING_DIR));
+    this.firstRead = Promise.all([
+      this.loadMore(),
+      this.refreshCounts(),
+      this.refreshHead(),
+    ]).then();
   }
 
   /** Reads where HEAD points again; a failure shows as a toast. */

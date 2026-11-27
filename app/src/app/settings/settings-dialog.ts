@@ -158,6 +158,19 @@ import { SettingsDialogStore } from './settings-dialog-store';
                   {{ store.config.collapseMerges() ? 'On' : 'Off' }}
                 </button>
               </div>
+              <div class="switch-line">
+                <h3 id="tree-per-repo-label">Branch tree shown per repo</h3>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-labelledby="tree-per-repo-label"
+                  title="Each repo remembers whether its branch tree is shown"
+                  [attr.aria-checked]="store.config.branchTreePerRepo()"
+                  (click)="store.config.setBranchTreePerRepo(!store.config.branchTreePerRepo())"
+                >
+                  {{ store.config.branchTreePerRepo() ? 'On' : 'Off' }}
+                </button>
+              </div>
             </div>
             <div>
               <div class="switch-line">

@@ -218,6 +218,10 @@ export class TauriCommands implements Commands {
     return invoke<void>('set_collapse_merges', { enabled });
   }
 
+  setBranchTreePerRepo(enabled: boolean): Promise<void> {
+    return invoke<void>('set_branch_tree_per_repo', { enabled });
+  }
+
   setGraphWidth(width: GraphWidth): Promise<void> {
     return invoke<void>('set_graph_width', { width });
   }

@@ -200,3 +200,17 @@ describe('normalize', () => {
     expect(normalize({ ...row(), shown: 42 }, 9).shown).toBe(1);
   });
 });
+
+describe('moveTab with a group', () => {
+  it('joins a group at its start when dropped just after its chip', () => {
+    expect(ids(moveTab(row(), 4, 1, 1))).toEqual(['1', '4:1', '2:1', '3:1']);
+  });
+
+  it('never puts an empty tab in the group it names', () => {
+    const withEmpty: TabRow = {
+      ...row(),
+      tabs: [...row().tabs, { id: 5, path: null, group: null }],
+    };
+    expect(moveTab(withEmpty, 5, 1, 1)).toBe(withEmpty);
+  });
+});

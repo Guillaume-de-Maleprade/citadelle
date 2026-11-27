@@ -169,8 +169,9 @@ describe('command palette', () => {
       message: null,
       stoppedAt: null,
     };
-    TestBed.tick();
-    await Promise.resolve();
+    // The repo opens again with the operation going.
+    await TestBed.inject(RepoStore).openPath('C:/repo');
+    await new Promise((resolve) => setTimeout(resolve));
     await palette.show();
     expect(palette.items().map((row) => row.label)).toEqual(
       expect.arrayContaining(['Continue rebase', 'Abort rebase', 'Skip rebase']),
