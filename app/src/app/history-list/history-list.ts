@@ -42,7 +42,7 @@ import { workingDirLabel } from './working-dir-label';
 /** How close to the end, in pixels, scrolling asks for the next page. */
 const LOAD_MORE_MARGIN = 600;
 /** A history row's height in px (`--row`) until a rendered row is measured. */
-const ROW_HEIGHT = 44;
+const HISTORY_ROW_HEIGHT = 44;
 /** The rows rendered above and below the view (#129). */
 const OVERSCAN = 20;
 /** The gap between the items of a row's second line, as its styles set it. */
@@ -228,7 +228,7 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
         </div>
       </div>
     } @empty {
-      @if (complete()) {
+      @if (complete() && !commits().length) {
         <div class="note">No commits yet</div>
       }
     }
@@ -338,7 +338,7 @@ export class HistoryList {
    * height, so a row's index gives its offset.
    */
   protected readonly range = signal<RowRange>({ start: 0, end: OVERSCAN });
-  protected readonly rowHeight = signal(ROW_HEIGHT);
+  protected readonly rowHeight = signal(HISTORY_ROW_HEIGHT);
   protected readonly shown = computed(() =>
     this.commits().slice(this.range().start, this.range().end),
   );
@@ -499,6 +499,11 @@ export class HistoryList {
     return this.host.querySelector<HTMLElement>('.spacer.before')?.offsetTop ?? 0;
   }
 
+  /** Where commit row `index` starts in the scrolling content, rendered or not. */
+  private rowTop(index: number): number {
+    return this.listTop() + index * this.rowHeight();
+  }
+
   /** The pinned working-directory row's height: it covers the rows under it. */
   private pinned(): number {
     return this.host.querySelector<HTMLElement>('.working')?.offsetHeight ?? 0;
@@ -515,6 +520,7 @@ export class HistoryList {
       rowHeight: this.rowHeight(),
       count: this.commits().length,
       overscan: OVERSCAN,
+      current: this.range(),
     });
     const current = this.range();
     if (next.start !== current.start || next.end !== current.end) this.range.set(next);
@@ -527,7 +533,7 @@ export class HistoryList {
   private scrollToRow(row: Row): void {
     if (row === WORKING_DIR) return;
     const height = this.rowHeight();
-    const top = this.listTop() + row * height;
+    const top = this.rowTop(row);
     const { scrollTop, clientHeight } = this.host;
     const pinned = this.pinned();
     if (top < scrollTop + pinned) this.host.scrollTop = top - pinned;
@@ -541,7 +547,7 @@ export class HistoryList {
     if (!this.anchor) return;
     const { sha, offset } = this.anchor;
     const index = this.commits().findIndex((commit) => commit.sha === sha);
-    if (index >= 0) this.host.scrollTop = this.listTop() + index * this.rowHeight() - offset;
+    if (index >= 0) this.host.scrollTop = this.rowTop(index) - offset;
   }
 
   /** Finds the first commit row below the pinned working-directory row, by index. */
@@ -551,12 +557,10 @@ export class HistoryList {
       this.anchor = null;
       return;
     }
-    const height = this.rowHeight();
-    const listTop = this.listTop();
     const { scrollTop } = this.host;
-    const below = Math.floor((scrollTop + this.pinned() - listTop) / height);
+    const below = Math.floor((scrollTop + this.pinned() - this.listTop()) / this.rowHeight());
     const index = Math.min(commits.length - 1, Math.max(0, below));
-    this.anchor = { sha: commits[index].sha, offset: listTop + index * height - scrollTop };
+    this.anchor = { sha: commits[index].sha, offset: this.rowTop(index) - scrollTop };
   }
 
   private onScroll(): void {
