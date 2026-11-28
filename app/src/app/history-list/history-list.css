@@ -151,11 +151,11 @@
   vector-effect: non-scaling-stroke;
   stroke-dasharray: 2 3;
 }
-/* Centred on a half pixel, like the lanes (`graph-paths.ts`): a 9 px box
-   then fills whole pixels. The commit rows' dots do the same (`row-graph.ts`). */
+/* Centred on a half pixel, like the lanes (`graph-paths.ts`; the column is
+   43 px tall): a 9 px box then fills whole pixels, as the dots do. */
 .square {
   position: absolute;
-  top: calc(50% + 0.5px);
+  top: 50%;
   box-sizing: border-box;
   left: 4px;
   width: 9px;

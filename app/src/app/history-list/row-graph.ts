@@ -87,11 +87,11 @@ export type Glow = 'all' | number | null;
     svg.fades {
       mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
     }
-    /* Centred on a half pixel, like the lanes (graph-paths.ts): a 9 px box
-       then fills whole pixels. */
+    /* Centred on a half pixel, like the lanes (the column is 43 px tall,
+       graph-paths.ts): a 9 px box then fills whole pixels. */
     .dot {
       position: absolute;
-      top: calc(50% + 0.5px);
+      top: 50%;
       box-sizing: border-box;
       width: 9px;
       height: 9px;

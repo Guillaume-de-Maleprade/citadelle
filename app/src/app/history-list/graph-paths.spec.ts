@@ -30,8 +30,8 @@ describe('drawing a graph row', () => {
 
     expect(graph.width).toBe(28);
     expect(crisp(graph.strokes)).toEqual([
-      { d: 'M8.5 0V22.5M8.5 22.5V44', color: 0, dashed: false },
-      { d: 'M20.5 0C20.5 11.25 8.5 11.25 8.5 22.5', color: 3, dashed: false },
+      { d: 'M8.5 0V21.5M8.5 21.5V43', color: 0, dashed: false },
+      { d: 'M20.5 0C20.5 10.75 8.5 10.75 8.5 21.5', color: 3, dashed: false },
     ]);
     expect(graph.fades).toEqual([]);
     expect(graph.dot).toEqual({ x: 8.5, color: 0, merge: false });
@@ -50,8 +50,8 @@ describe('drawing a graph row', () => {
     );
 
     expect(graph.strokes.map((stroke) => stroke.glow)).toEqual([
-      'M20.5 -8V0C20.5 11.25 8.5 11.25 8.5 22.5',
-      'M8.5 22.5V44V52',
+      'M20.5 -8V0C20.5 10.75 8.5 10.75 8.5 21.5',
+      'M8.5 21.5V43V51',
     ]);
     expect(graph.laneColors).toEqual([0, 3]);
     expect([laneAt(3), laneAt(14), laneAt(15), laneAt(26)]).toEqual([0, 0, 1, 1]);
@@ -88,9 +88,9 @@ describe('drawing a graph row', () => {
 
     expect(graph.width).toBe(4 + LANE_CAP * 12);
     expect(graph.dot).toBeNull();
-    expect(crisp(graph.strokes)).toEqual([{ d: 'M56.5 0V22.5', color: 4, dashed: false }]);
+    expect(crisp(graph.strokes)).toEqual([{ d: 'M56.5 0V21.5', color: 4, dashed: false }]);
     expect(crisp(graph.fades)).toEqual([
-      { d: 'M68.5 0C68.5 11.25 92.5 11.25 92.5 22.5', color: 5, dashed: false },
+      { d: 'M68.5 0C68.5 10.75 92.5 10.75 92.5 21.5', color: 5, dashed: false },
     ]);
   });
 
