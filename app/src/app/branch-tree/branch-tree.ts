@@ -21,9 +21,6 @@ const LEAF_OFFSET = 16 + 5;
   template: `
     @if (tree.shown()) {
       <section class="tree card" data-ui="branch-panel">
-        <header>
-          <h2>Branches</h2>
-        </header>
         @if (tree.branchCheckout.lockReason(); as reason) {
           <p class="lock">{{ reason }}</p>
         }
@@ -123,16 +120,6 @@ const LEAF_OFFSET = 16 + 5;
       min-height: 0;
       height: 100%;
       box-sizing: border-box;
-    }
-    header {
-      display: flex;
-      align-items: center;
-      padding: 9px 12px;
-      border-bottom: 1px solid var(--line);
-    }
-    h2 {
-      margin: 0;
-      font-size: 16px;
     }
     .filter {
       width: calc(100% - 2 * var(--gap));

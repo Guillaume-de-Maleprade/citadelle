@@ -452,9 +452,8 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     }
     .diff {
       overflow-x: auto;
-      font-family: var(--mono);
-      font-size: 12px;
-      line-height: 18px;
+      font: 12px/18px var(--mono);
+      font-variant-ligatures: var(--diff-ligatures);
     }
     .hunk-head {
       display: flex;

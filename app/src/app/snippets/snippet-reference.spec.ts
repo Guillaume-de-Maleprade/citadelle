@@ -40,6 +40,15 @@ describe('SnippetReference', () => {
     }
   });
 
+  it('lists the diff ligature switch with the font variables (#85)', () => {
+    const host = render();
+    const names = [...host.querySelectorAll('button.name')].map((b) => b.textContent?.trim());
+
+    expect(names).toEqual(
+      expect.arrayContaining(['--font', '--head', '--mono', '--diff-ligatures']),
+    );
+  });
+
   it('copies what a snippet writes for each kind of name', async () => {
     const host = render();
 

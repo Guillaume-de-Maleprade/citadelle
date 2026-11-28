@@ -71,6 +71,7 @@ import { Theme } from '../theme';
     }
     .title {
       font-family: var(--head);
+      font-weight: 600;
       font-size: 14px;
     }
     .fill {

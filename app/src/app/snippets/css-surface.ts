@@ -15,6 +15,10 @@ export const SHARED_VARIABLES: readonly SurfaceName[] = [
   { name: '--font', use: 'UI text font family' },
   { name: '--head', use: 'heading font family' },
   { name: '--mono', use: 'code, SHAs, diffs, logs' },
+  {
+    name: '--diff-ligatures',
+    use: '`font-variant-ligatures` for diff code; `none` turns ligatures off',
+  },
   { name: '--radius', use: 'controls and hunks' },
   { name: '--radius-lg', use: 'panes, banners, dialogs' },
   { name: '--gap', use: "space between boxes: panes, zones, file diffs, a card's edge" },

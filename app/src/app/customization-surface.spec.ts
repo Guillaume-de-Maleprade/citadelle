@@ -244,6 +244,15 @@ describe('customization surface', () => {
     ).toEqual([expect.stringContaining('topic')]);
   });
 
+  it('opens the branch panel on its filter, with no title (#85)', async () => {
+    await start();
+
+    const [panel] = part('branch-panel');
+    expect(panel.querySelector('h1, h2, h3, h4, header')).toBeNull();
+    expect(panel.textContent).not.toMatch(/\bBranches\b/);
+    expect(panel.firstElementChild?.matches('input[aria-label^="Filter"]')).toBe(true);
+  });
+
   it('shows and hides the branch tree from the title bar toggle, left of the logo', async () => {
     await start();
     const [toggle] = part('branch-tree-toggle');
