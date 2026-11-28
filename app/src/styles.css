@@ -1,11 +1,31 @@
 /* The Crest look (spec §13). ThemeStore sets <html data-theme>.
    The tokens sit under :where() so a CSS snippet's plain :root rule
    overrides them in both modes (docs/css-surface.md). */
+
+/* The two bundled fonts (spec §13.3, ADR 0006): pinned variable woff2
+   files, full character sets, licensed in THIRD-PARTY-NOTICES.txt. */
+@font-face {
+  font-family: 'Inter';
+  src: url('./fonts/InterVariable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Fira Code';
+  src: url('./fonts/FiraCode-VF.woff2') format('woff2');
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: block;
+}
+
 :root,
 ::backdrop {
-  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --head: 'Sitka Subheading', 'Sitka Text', Georgia, serif;
-  --mono: 'Cascadia Code', Consolas, monospace;
+  --font: 'Inter', system-ui, sans-serif;
+  --head: 'Inter', system-ui, sans-serif;
+  --mono: 'Fira Code', monospace;
+  --diff-ligatures: normal; /* diff code only; elsewhere code shows raw characters */
   --radius: 6px; /* controls and hunks */
   --radius-lg: 9px; /* panes and banners */
   --gap: 5px; /* between boxes: cards, zones, file diffs, and a card's edge */
@@ -126,11 +146,24 @@ body {
   overflow: hidden;
 }
 
+/* SHAs, commands, the palette and the Run log show raw characters; only
+   diff code ([data-ligatures]) follows --diff-ligatures (spec §13.3).
+   !important because any rule's `font:` shorthand resets the property. */
+:not([data-ligatures], [data-ligatures] *) {
+  font-variant-ligatures: none !important;
+}
+
+[data-ligatures],
+[data-ligatures] * {
+  font-variant-ligatures: var(--diff-ligatures) !important;
+}
+
 h1,
 h2,
 h3,
 h4 {
   font-family: var(--head);
+  font-weight: 600;
 }
 
 code,

@@ -2,7 +2,7 @@
   "app/src/app/app.ts": 566,
   "app/src/app/commands/commands.ts": 800,
   "app/src/app/commands/mock-commands.ts": 769,
-  "app/src/app/diff/file-diff.ts": 810,
+  "app/src/app/diff/file-diff.ts": 809,
   "app/src/app/history-list/history-list.ts": 574,
   "app/src/app/repo-store.spec.ts": 533,
   "app/src/app/zones/zones-store.ts": 551,

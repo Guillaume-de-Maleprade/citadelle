@@ -143,6 +143,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       } @else {
         <div
           class="diff"
+          data-ligatures
           role="table"
           [class.split]="split()"
           [class.wrap]="wrap()"
@@ -452,9 +453,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     }
     .diff {
       overflow-x: auto;
-      font-family: var(--mono);
-      font-size: 12px;
-      line-height: 18px;
+      font: 12px/18px var(--mono);
     }
     .hunk-head {
       display: flex;
