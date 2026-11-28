@@ -8,7 +8,6 @@ import {
   untracked,
 } from '@angular/core';
 
-import { RefChip } from './commands/commands';
 import { CommitBox } from './commit-box/commit-box';
 import { CommitBoxStore } from './commit-box/commit-box-store';
 import { CommitDetailsPane } from './commit-details/commit-details';
@@ -16,16 +15,14 @@ import { ConfigStore } from './config-store';
 import { SnippetsStore } from './snippets/snippets-store';
 import { Divider } from './divider/divider';
 import { HistoryList } from './history-list/history-list';
-import { Row, WORKING_DIR, click, rightClick } from './history-list/history-selection';
+import { WORKING_DIR, click } from './history-list/history-selection';
 import { Icon } from './icon/icon';
 import { loadLucide } from './icon/lucide';
 import { COMMIT_BOX_DIVIDER, LayoutStore } from './layout-store';
 import { ContextMenuView } from './menus/context-menu';
-import { MenuStore } from './menus/menu-store';
+import { HistoryMenus } from './menus/history-menus';
 import { OperationBanner } from './operation/operation-banner';
 import { BranchTree } from './branch-tree/branch-tree';
-import { BranchTreeStore } from './branch-tree/branch-tree-store';
-import { switchToEntries } from './menus/switch-to';
 import { OperationStore } from './operation/operation-store';
 import { ViewSync } from './refresh/view-sync';
 import { RepoStore } from './repo-store';
@@ -35,7 +32,7 @@ import { RepoPicker } from './switchers/repo-switcher-store';
 import { TabRowView } from './tabs/tab-row-view';
 import { TabStore } from './tabs/tab-store';
 import { RunLog } from './runs/run-log';
-import { RunStore, selectionOf } from './runs/run-store';
+import { RunStore } from './runs/run-store';
 import { Toolbar } from './runs/toolbar';
 import { ThemeStore } from './theme';
 import { TitleBar } from './title-bar/title-bar';
@@ -116,9 +113,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
           [commits]="store.commits()"
           [graph]="store.graph()"
           [scope]="store.scope()"
-          (clearScope)="
-            store.scope().kind === 'all' ? store.setAllBranches(false) : store.showDefaultScope()
-          "
+          (clearScope)="store.showDefaultScope()"
           (allBranches)="store.setAllBranches($event)"
           [counts]="store.counts()"
           [selection]="store.selection()"
@@ -127,8 +122,8 @@ const COMMIT_BOX_DEFAULT = 0.78;
           (loadMore)="store.loadMore()"
           (mergeOpen)="store.setMergeOpen($event.sha, $event.open)"
           (openDetails)="focusDetails()"
-          (rowMenu)="onRowMenu($event.event, $event.row)"
-          (refMenu)="onRefMenu($event.event, $event.ref, $event.row)"
+          (rowMenu)="historyMenus.row($event.event, $event.row)"
+          (refMenu)="historyMenus.ref($event.event, $event.ref, $event.row)"
         />
         <app-divider
           (move)="layout.previewShare(HISTORY_DIVIDER, $event)"
@@ -153,9 +148,9 @@ const COMMIT_BOX_DEFAULT = 0.78;
             [loading]="store.detailsSha() !== null"
             [placeholder]="detailsPlaceholder()"
             (selectParent)="store.selectSha($event)"
-            (commitMenu)="onDetailsMenu($event)"
-            (refMenu)="onRefMenu($event.event, $event.ref, null)"
-            (fileMenu)="onDetailsFileMenu($event.event, $event.file.path)"
+            (commitMenu)="historyMenus.details($event)"
+            (refMenu)="historyMenus.ref($event.event, $event.ref, null)"
+            (fileMenu)="historyMenus.detailsFile($event.event, $event.file.path)"
           />
         }
       } @else if (tabs.shown(); as tab) {
@@ -317,7 +312,6 @@ const COMMIT_BOX_DEFAULT = 0.78;
       display: flex;
       min-height: 0;
     }
-    /* One line of message and the footer, however far the divider goes. */
     app-commit-box.card {
       flex: 1 1 0;
       min-height: min-content;
@@ -459,8 +453,7 @@ export class App implements OnInit {
 
   protected readonly runs = inject(RunStore);
   protected readonly sync = inject(ViewSync);
-  private readonly menus = inject(MenuStore);
-  private readonly tree = inject(BranchTreeStore);
+  protected readonly historyMenus = inject(HistoryMenus);
   protected readonly keyboard = inject(KeyboardStore);
   protected readonly palette = inject(PaletteStore);
   private readonly currentSelection = inject(CurrentSelection);
@@ -524,56 +517,5 @@ export class App implements OnInit {
     void this.snippets.start();
     void this.layout.start();
     void this.runs.start();
-  }
-
-  /**
-   * A history row's menu (spec §20): `working` on the working-directory row,
-   * else `commit` for the selected commits (a row outside them is selected
-   * first), `${shas}` oldest first.
-   */
-  protected onRowMenu(event: MouseEvent, row: Row): void {
-    const selection = rightClick(this.store.selection(), row);
-    void this.store.select(selection);
-    const at = { x: event.clientX, y: event.clientY };
-    if (row === WORKING_DIR) return void this.menus.open(at, 'working', { kind: 'nothing' });
-    const tree = this.tree;
-    const refs = selection.rows.size === 1 ? (this.store.commits()[row]?.refs ?? []) : [];
-    const entries = switchToEntries(
-      refs,
-      (ref) => void tree.checkoutRef(ref),
-      () => tree.checkoutReason(),
-    );
-    void this.menus.open(at, 'commit', selectionOf(this.store.selectedShas()), entries);
-  }
-
-  /**
-   * A ref chip's menu: a branch (local, or remote by its full name) opens
-   * the `branch` place with `${branch}` the branch right-clicked; a tag opens
-   * the `commit` place for its commit (spec §6.2, §19.4).
-   */
-  protected onRefMenu(event: MouseEvent, ref: RefChip, row: Row | null): void {
-    const sha = row === null ? this.store.details()?.sha : this.store.commits()[row]?.sha;
-    if (row !== null) void this.store.select(rightClick(this.store.selection(), row));
-    const at = { x: event.clientX, y: event.clientY };
-    if (ref.kind === 'tag') {
-      if (sha) void this.menus.open(at, 'commit', { kind: 'commits', shas: [sha] });
-    } else {
-      void this.menus.open(at, 'branch', { kind: 'branch', branch: ref.name });
-    }
-  }
-
-  /** The commit details' `commit` menu, for the commit shown. */
-  protected onDetailsMenu(event: MouseEvent): void {
-    const sha = this.store.details()?.sha;
-    if (!sha) return;
-    const at = { x: event.clientX, y: event.clientY };
-    void this.menus.open(at, 'commit', { kind: 'commits', shas: [sha] });
-  }
-
-  /** A commit file's `file` menu, `${sha}` filled with the commit shown (spec §15). */
-  protected onDetailsFileMenu(event: MouseEvent, path: string): void {
-    const sha = this.store.details()?.sha ?? null;
-    const at = { x: event.clientX, y: event.clientY };
-    void this.menus.open(at, 'file', { kind: 'files', files: [path], sha });
   }
 }

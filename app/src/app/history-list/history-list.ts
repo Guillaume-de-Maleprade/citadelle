@@ -13,9 +13,9 @@ import {
 
 import { Commit, HistoryScope, RefChip, WorkingDirCounts } from '../commands/commands';
 import { ConfigStore } from '../config-store';
-import { Icon } from '../icon/icon';
-import { Tooltip } from '../tooltip/tooltip';
 import { TooltipStore } from '../tooltip/tooltip-store';
+import { Tooltip } from '../tooltip/tooltip';
+import { HistoryScopeView } from './history-scope';
 import { Glow, RowGraphView } from './row-graph';
 import { shownChips } from './chip-fold';
 import {
@@ -67,7 +67,7 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
  */
 @Component({
   selector: 'app-history-list',
-  imports: [Icon, Tooltip, RowGraphView],
+  imports: [HistoryScopeView, RowGraphView, Tooltip],
   host: {
     'data-ui': 'history',
     tabindex: '0',
@@ -77,34 +77,11 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
     '(keydown)': 'onKey($event)',
   },
   template: `
-    <div class="scope" data-ui="history-scope">
-      @switch (scope().kind) {
-        @case ('head') {
-          <span class="head-scope">HEAD</span>
-        }
-        @default {
-          <span class="viewing">
-            {{ viewingLabel() }}
-            @if (viewedBranch(); as branch) {
-              <code>{{ branch }}</code>
-            }
-            <button type="button" aria-label="Return to HEAD history" (click)="clearScope.emit()">
-              ×
-            </button>
-          </span>
-        }
-      }
-      <button
-        type="button"
-        class="all"
-        aria-label="All branches"
-        [attr.aria-pressed]="scope().kind === 'all'"
-        [appTooltip]="scope().kind === 'all' ? 'Show HEAD only' : 'Show all branches'"
-        (click)="allBranches.emit(scope().kind !== 'all')"
-      >
-        <app-icon [name]="scope().kind === 'all' ? 'eye' : 'eye-off'" />
-      </button>
-    </div>
+    <app-history-scope
+      [scope]="scope()"
+      (leave)="leaveScope()"
+      (allBranches)="allBranches.emit($event)"
+    />
     <div
       class="row working"
       role="option"
@@ -233,6 +210,7 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
 })
 export class HistoryList {
   readonly scope = input<HistoryScope>({ kind: 'head' });
+  /** Leaving a viewed branch: back to HEAD or all branches, whichever is kept. */
   readonly clearScope = output<void>();
   /** The eye toggle at the top of the list: show all branches, or HEAD only. */
   readonly allBranches = output<boolean>();
@@ -280,14 +258,6 @@ export class HistoryList {
   protected readonly clean = computed(() => {
     const counts = this.counts();
     return counts !== null && counts.unstaged + counts.staged === 0;
-  });
-
-  protected readonly viewingLabel = computed(() =>
-    this.scope().kind === 'all' ? 'Viewing all branches' : 'Viewing',
-  );
-  protected readonly viewedBranch = computed(() => {
-    const scope = this.scope();
-    return scope.kind === 'branch' ? scope.name.replace(/^refs\/(heads|remotes)\//, '') : null;
   });
 
   /** The drawings kept per row while the column width stays, so a new page only draws its own rows. */
@@ -434,6 +404,12 @@ export class HistoryList {
     return this.chipWidths.get(chip) ?? 0;
   }
 
+  /** The Viewing chip's ✕ or Esc: all branches turn off; a viewed branch is left. */
+  protected leaveScope(): void {
+    if (this.scope().kind === 'all') this.allBranches.emit(false);
+    else this.clearScope.emit();
+  }
+
   protected onClick(event: MouseEvent, row: Row): void {
     const selection = this.selection();
     if (event.shiftKey) this.selectionChange.emit(extendTo(selection, row));
@@ -455,7 +431,7 @@ export class HistoryList {
   protected onKey(event: KeyboardEvent): void {
     if (event.key === 'Escape' && this.scope().kind !== 'head') {
       event.preventDefault();
-      this.clearScope.emit();
+      this.leaveScope();
       return;
     }
     if (event.ctrlKey || event.altKey || event.metaKey) return;

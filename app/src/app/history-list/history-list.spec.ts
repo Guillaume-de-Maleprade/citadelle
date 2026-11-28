@@ -352,10 +352,10 @@ describe('history list rows', () => {
       expect(allBranches).toHaveBeenLastCalledWith(false);
     });
 
-    it('returns to HEAD with Esc or the chip’s ✕ while viewing all branches', () => {
+    it('turns all branches off with Esc or the chip’s ✕', () => {
       render([commit('a1', {})], undefined, { scope: { kind: 'all' } });
       const clear = vi.fn();
-      fixture.componentInstance.clearScope.subscribe(clear);
+      fixture.componentInstance.allBranches.subscribe(clear);
 
       expect(text(fixture.nativeElement.querySelector('.viewing'))).toContain(
         'Viewing all branches',
@@ -363,7 +363,7 @@ describe('history list rows', () => {
       key('Escape');
       fixture.nativeElement.querySelector('.viewing button').click();
 
-      expect(clear).toHaveBeenCalledTimes(2);
+      expect(clear.mock.calls).toEqual([[false], [false]]);
     });
   });
 });
