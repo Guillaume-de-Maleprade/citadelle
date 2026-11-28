@@ -38,12 +38,16 @@ pub struct Layout {
 
 /// Native window bounds in physical pixels: outer position and inner size.
 /// Separate from the frontend's pane layout so saving either preserves both.
+/// The bounds are always the normal (un-maximized) ones; `maximized` says
+/// whether the window closed maximized (#135).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowGeometry {
     pub x: i32,
     pub y: i32,
     pub width: u32,
     pub height: u32,
+    #[serde(default)]
+    pub maximized: bool,
 }
 
 pub fn load_window_geometry(path: &Path) -> Option<WindowGeometry> {
