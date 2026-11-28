@@ -1,4 +1,5 @@
 use super::*;
+use citadelle_core::Theme;
 use tauri::Listener;
 
 const CONTENT: &str = "[[action]]\nid = \"deploy\"\nlabel = \"Deploy\"\ncommand = \"echo deploy\"\nplaces = [\"toolbar\"]\n";

@@ -109,12 +109,19 @@ describe('commit details actions', () => {
   });
 
   it('greys the buttons while another run is active', async () => {
-    TestBed.inject(RunStore).active.set({
-      runId: 1,
-      actionId: 'push',
-      label: 'Push',
-      startedAt: 0,
-    });
+    TestBed.inject(RunStore).running.set(
+      new Map([
+        [
+          TestBed.inject(RepoStore).repo()?.root ?? '',
+          {
+            runId: 1,
+            actionId: 'push',
+            label: 'Push',
+            startedAt: 0,
+          },
+        ],
+      ]),
+    );
     await settle();
     expect(buttons()[0].getAttribute('aria-description')).toContain('Push is running');
     buttons()[0].click();
@@ -149,6 +156,7 @@ describe('commit details actions', () => {
           graph: true,
           graphWidth: 'per-row',
           collapseMerges: true,
+          branchTreePerRepo: false,
         },
       }),
     );

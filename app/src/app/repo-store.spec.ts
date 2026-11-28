@@ -41,6 +41,7 @@ describe('RepoStore', () => {
     mock.recent = [{ path: 'C:/code/citadelle', missing: false }];
     mock.history = [commit(1)];
     await store.start();
+    await store.openPath('C:/code/citadelle');
     await store.select(click(0));
     const current = TestBed.inject(CurrentSelection);
     expect(current.snapshot()).toEqual({ kind: 'commits', shas: [commit(1).sha] });
@@ -52,13 +53,12 @@ describe('RepoStore', () => {
     expect(current.snapshot()).toEqual({ kind: 'branch', branch: 'feature/x' });
   });
 
-  it('opens the picked folder and shows the first page of its history', async () => {
-    mock.pickedFolder = 'C:/code/citadelle/src';
+  it('opens the repo holding a folder and shows the first page of its history', async () => {
     mock.repos.set('C:/code/citadelle/src', REPO);
     mock.history = Array.from({ length: 501 }, (_, i) => commit(i));
 
     await store.start();
-    await store.openFolder();
+    await store.openPath('C:/code/citadelle/src');
 
     expect(store.repo()).toEqual(REPO);
     expect(store.repoName()).toBe('citadelle');
@@ -67,79 +67,16 @@ describe('RepoStore', () => {
     expect(mock.calls).toEqual([
       'checkGit',
       'recentRepos',
-      'launchPath',
-      'pickFolder',
       'openRepo C:/code/citadelle/src',
       'historyPage head 0',
       'workingDirCounts',
       'headState',
       'recentRepos',
     ]);
-    expect(store.recent()).toEqual([{ path: 'C:/code/citadelle', missing: false }]);
+    expect(store.recent.list()).toEqual([{ path: 'C:/code/citadelle', missing: false }]);
   });
 
   describe('at start', () => {
-    it('reopens the most recent repo', async () => {
-      mock.repos.set('C:/code/citadelle', REPO);
-      mock.recent = [
-        { path: 'C:/code/citadelle', missing: false },
-        { path: 'C:/code/other', missing: false },
-      ];
-      mock.history = [commit(1)];
-
-      await store.start();
-
-      expect(store.repo()).toEqual(REPO);
-      expect(store.commits()).toHaveLength(1);
-      expect(mock.calls).not.toContain('pickFolder');
-    });
-
-    it('shows the empty state with the recent list when the most recent repo is missing', async () => {
-      mock.repos.set('C:/code/other', REPO);
-      mock.recent = [
-        { path: 'C:/code/gone', missing: true },
-        { path: 'C:/code/other', missing: false },
-      ];
-
-      await store.start();
-
-      expect(store.repo()).toBeNull();
-      expect(mock.calls).not.toContain('openRepo C:/code/gone');
-      expect(store.recent().map((r) => r.path)).toEqual(['C:/code/gone', 'C:/code/other']);
-    });
-
-    it('stays on the empty state with a toast when the most recent folder is no longer a repo', async () => {
-      mock.recent = [{ path: 'C:/code/unrepo', missing: false }];
-
-      await store.start();
-
-      expect(store.repo()).toBeNull();
-      expect(store.toast()).toBe('Not a Git repo: C:/code/unrepo');
-    });
-
-    it('opens the path the app was started on instead of the most recent repo (spec §28.2)', async () => {
-      mock.repos.set('C:/code/citadelle', REPO);
-      mock.repos.set('C:\\code\\other', { ...REPO, root: 'C:/code/other' });
-      mock.recent = [{ path: 'C:/code/citadelle', missing: false }];
-      mock.launch = 'C:\\code\\other';
-
-      await store.start();
-
-      expect(store.repo()?.root).toBe('C:/code/other');
-      expect(mock.calls).not.toContain('openRepo C:/code/citadelle');
-    });
-
-    it('shows the toast and opens nothing else when the path it was started on is not a repo', async () => {
-      mock.repos.set('C:/code/citadelle', REPO);
-      mock.recent = [{ path: 'C:/code/citadelle', missing: false }];
-      mock.launch = 'C:/code/unrepo';
-
-      await store.start();
-
-      expect(store.repo()).toBeNull();
-      expect(store.toast()).toBe('Not a Git repo: C:/code/unrepo');
-    });
-
     it('opens nothing when git is missing', async () => {
       mock.gitCheck = { ok: false, message: 'Git was not found' };
       mock.repos.set('C:/code/citadelle', REPO);
@@ -150,20 +87,6 @@ describe('RepoStore', () => {
       expect(store.repo()).toBeNull();
       expect(mock.calls).toEqual(['checkGit']);
     });
-  });
-
-  it('switches to the repo a later `citadelle <path>` forwards (spec §28.2)', async () => {
-    mock.repos.set('C:/code/citadelle', REPO);
-    mock.repos.set('C:/code/other', { ...REPO, root: 'C:/code/other' });
-    mock.recent = [{ path: 'C:/code/citadelle', missing: false }];
-    await store.start();
-    expect(store.repo()?.root).toBe('C:/code/citadelle');
-
-    mock.emitOpenPath('C:/code/other');
-    // The mock answers on microtasks: one macrotask lets the switch finish.
-    await new Promise((resolve) => setTimeout(resolve));
-
-    expect(store.repo()?.root).toBe('C:/code/other');
   });
 
   it('opens a recent repo by its path and moves it to the top of the list', async () => {
@@ -178,7 +101,7 @@ describe('RepoStore', () => {
     await store.openPath('C:/code/b');
 
     expect(store.repoName()).toBe('b');
-    expect(store.recent().map((r) => r.path)).toEqual(['C:/code/b', 'C:/code/a']);
+    expect(store.recent.list().map((r) => r.path)).toEqual(['C:/code/b', 'C:/code/a']);
   });
 
   it('removes a missing repo from the recent list', async () => {
@@ -189,9 +112,9 @@ describe('RepoStore', () => {
     mock.repos.set('C:/code/a', { ...REPO, root: 'C:/code/a' });
     await store.start();
 
-    await store.forgetRepo('C:/code/gone');
+    await store.recent.forget('C:/code/gone');
 
-    expect(store.recent().map((r) => r.path)).toEqual(['C:/code/a']);
+    expect(store.recent.list().map((r) => r.path)).toEqual(['C:/code/a']);
   });
 
   it('reads where HEAD points when a repo opens, detached included', async () => {
@@ -200,7 +123,7 @@ describe('RepoStore', () => {
     mock.head = { kind: 'detached', sha: 'a1b2c3d' };
 
     await store.start();
-    await store.openFolder();
+    await store.openPath(mock.pickedFolder!);
 
     expect(store.head()).toEqual({ kind: 'detached', sha: 'a1b2c3d' });
   });
@@ -209,30 +132,19 @@ describe('RepoStore', () => {
     mock.pickedFolder = 'C:/code/citadelle';
     mock.repos.set('C:/code/citadelle', REPO);
     await store.start();
-    await store.openFolder();
+    await store.openPath(mock.pickedFolder!);
 
-    mock.pickedFolder = 'C:/Users/me/Downloads';
-    await store.openFolder();
+    await store.openPath('C:/Users/me/Downloads');
 
     expect(store.toast()).toBe('Not a Git repo: C:/Users/me/Downloads');
     expect(store.repo()).toEqual(REPO);
-  });
-
-  it('does nothing when the picker is cancelled', async () => {
-    mock.pickedFolder = null;
-
-    await store.start();
-    await store.openFolder();
-
-    expect(store.repo()).toBeNull();
-    expect(mock.calls).toEqual(['checkGit', 'recentRepos', 'launchPath', 'pickFolder']);
   });
 
   it('opens nothing before the git check has answered', async () => {
     mock.pickedFolder = 'C:/code/citadelle';
     mock.repos.set('C:/code/citadelle', REPO);
 
-    await store.openFolder();
+    await store.openPath('C:/code/citadelle');
 
     expect(store.repo()).toBeNull();
     expect(mock.calls).toEqual([]);
@@ -244,7 +156,7 @@ describe('RepoStore', () => {
     mock.historyError = 'fatal: bad object HEAD';
 
     await store.start();
-    await store.openFolder();
+    await store.openPath(mock.pickedFolder!);
 
     expect(store.repo()).toEqual(REPO);
     expect(store.commits()).toEqual([]);
@@ -258,7 +170,7 @@ describe('RepoStore', () => {
       mock.history = Array.from({ length: 1200 }, (_, i) => commit(i));
       mock.counts = { unstaged: 3, staged: 1 };
       await store.start();
-      await store.openFolder();
+      await store.openPath(mock.pickedFolder!);
       mock.calls = [];
     });
 
@@ -314,6 +226,7 @@ describe('RepoStore', () => {
             graph: false,
             graphWidth: 'per-row',
             collapseMerges: true,
+            branchTreePerRepo: false,
           },
         }),
       );
@@ -436,7 +349,7 @@ describe('RepoStore', () => {
       mock.history = [commit(1)];
       mock.counts = { unstaged: 0, staged: 0 };
 
-      await store.openFolder();
+      await store.openPath(mock.pickedFolder!);
 
       expect(store.commits()).toHaveLength(1);
       expect(store.historyComplete()).toBe(true);
@@ -450,7 +363,7 @@ describe('RepoStore', () => {
     mock.repos.set('C:/code/citadelle', REPO);
     mock.history = [commit(1)];
     await store.start();
-    await store.openFolder();
+    await store.openPath(mock.pickedFolder!);
     mock.history = [commit(2), commit(1)];
     mock.counts = { unstaged: 0, staged: 1 };
     mock.calls = [];
@@ -469,7 +382,7 @@ describe('RepoStore', () => {
     mock.repos.set('C:/code/citadelle', REPO);
 
     await store.start();
-    await store.openFolder();
+    await store.openPath(mock.pickedFolder!);
 
     expect(store.gitProblem()).toBe(message);
     expect(store.repo()).toBeNull();
@@ -500,7 +413,7 @@ describe('RepoStore', () => {
       mock.sides.set('MF', [{ commits: [F2, MS, F1], meets: 'A' }]);
       mock.sides.set('MS', [{ commits: [S1], meets: 'F1' }]);
       await store.start();
-      await store.openFolder();
+      await store.openPath(mock.pickedFolder!);
       mock.calls = [];
     });
 

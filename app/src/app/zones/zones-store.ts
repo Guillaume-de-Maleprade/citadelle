@@ -1,4 +1,4 @@
-import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Service, computed, inject, signal } from '@angular/core';
 
 import {
   Commands,
@@ -9,6 +9,7 @@ import {
   ZoneFile,
 } from '../commands/commands';
 import { touchesZones } from '../refresh/repo-changes';
+import { RepoViews } from '../refresh/repo-views';
 import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { RunStore } from '../runs/run-store';
@@ -24,21 +25,7 @@ import {
   pickLine,
 } from './line-selection';
 import { predictMove } from './predict-move';
-
-/** The files picked by clicking their headers, in one zone (spec §16.3). */
-export interface FileSelection {
-  zone: Zone;
-  paths: ReadonlySet<string>;
-  /** Where a Shift-click range starts. */
-  anchor: string | null;
-}
-
-const NO_FILES: FileSelection = { zone: 'unstaged', paths: new Set(), anchor: null };
-
-export interface HunkFocus {
-  path: string;
-  hunk: number;
-}
+import { FileSelection, HunkFocus, KeptZones, NO_FILES, NO_ZONES } from './zones-state';
 
 /**
  * The working-directory changes pane's state (spec §16): both zones, the
@@ -78,20 +65,32 @@ export class ZonesStore {
     // Both zones follow the repo (spec §23.3); a working-tree file's diff is
     // part of its zone.
     this.sync.addView((changes) => (touchesZones(changes) ? this.read() : undefined));
-    // Switching repo replaces the zones (spec §11).
-    effect(() => {
-      const repo = this.repos.repo();
-      untracked(() => {
-        this.generation++;
-        this.changes.set(null);
-        this.files.set(NO_FILES);
-        this.lines.set(null);
-        this.focused.set({ unstaged: null, staged: null });
-        this.activeZone.set('unstaged');
-        this.caret = null;
-        if (repo) void this.load();
-      });
+    // Switching repo replaces the zones (spec §11); a tab shown again
+    // gets its own back (`docs/spec/tabs.md`).
+    inject(RepoViews).register<KeptZones>('zones', {
+      save: () => ({
+        changes: this.changes(),
+        files: this.files(),
+        lines: this.lines(),
+        focused: this.focused(),
+        activeZone: this.activeZone(),
+      }),
+      restore: (kept) => this.restore(kept),
+      reset: (root) => {
+        this.restore(NO_ZONES);
+        if (root !== null) void this.load();
+      },
     });
+  }
+
+  private restore(kept: KeptZones): void {
+    this.generation++;
+    this.caret = null;
+    this.changes.set(kept.changes);
+    this.files.set(kept.files);
+    this.lines.set(kept.lines);
+    this.focused.set(kept.focused);
+    this.activeZone.set(kept.activeZone);
   }
 
   /** Reads both zones from disk; a failure shows as a toast. */

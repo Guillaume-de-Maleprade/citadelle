@@ -23,6 +23,7 @@ describe('command palette', () => {
     mock.placed.palette = [placedAction({ id: 'inspect', label: 'Inspect', places: ['palette'] })];
     TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
     await TestBed.inject(RepoStore).start();
+    await TestBed.inject(RepoStore).openPath('C:/repo');
     await TestBed.inject(ConfigStore).start();
     palette = TestBed.inject(PaletteStore);
   });
@@ -58,7 +59,14 @@ describe('command palette', () => {
     // The action is initially available, then becomes busy before activation.
     TestBed.inject(RepoStore).counts.set({ unstaged: 1, staged: 0 });
     const available = palette.items().find((row) => row.id === 'ui:stage-all')!;
-    TestBed.inject(RunStore).active.set({ runId: 1, actionId: 'x', label: 'Fetch', startedAt: 0 });
+    TestBed.inject(RunStore).running.set(
+      new Map([
+        [
+          TestBed.inject(RepoStore).repo()?.root ?? '',
+          { runId: 1, actionId: 'x', label: 'Fetch', startedAt: 0 },
+        ],
+      ]),
+    );
     await palette.choose(available);
     expect(palette.isOpen()).toBe(true);
     expect(mock.calls).not.toContain('stageAll');
@@ -97,7 +105,14 @@ describe('command palette', () => {
     await palette.show();
     expect(palette.recents()).toEqual(['ui:op-5', 'ui:op-4', 'ui:op-3', 'ui:op-2', 'ui:op-1']);
     expect(palette.items()[0].id).toBe('ui:op-5');
-    TestBed.inject(RunStore).active.set({ runId: 1, actionId: 'x', label: 'Fetch', startedAt: 0 });
+    TestBed.inject(RunStore).running.set(
+      new Map([
+        [
+          TestBed.inject(RepoStore).repo()?.root ?? '',
+          { runId: 1, actionId: 'x', label: 'Fetch', startedAt: 0 },
+        ],
+      ]),
+    );
     expect(palette.items().findIndex((row) => row.id === 'action:inspect')).toBeGreaterThan(
       palette.items().findIndex((row) => row.id === 'ui:run-log'),
     );
@@ -122,7 +137,7 @@ describe('command palette', () => {
       expect.arrayContaining([
         'Refresh',
         'Switch branch',
-        'Switch repo',
+        'Open repo in new tab',
         'Open actions list',
         'Open Run log',
         'Open settings',
@@ -154,8 +169,9 @@ describe('command palette', () => {
       message: null,
       stoppedAt: null,
     };
-    TestBed.tick();
-    await Promise.resolve();
+    // The repo opens again with the operation going.
+    await TestBed.inject(RepoStore).openPath('C:/repo');
+    await new Promise((resolve) => setTimeout(resolve));
     await palette.show();
     expect(palette.items().map((row) => row.label)).toEqual(
       expect.arrayContaining(['Continue rebase', 'Abort rebase', 'Skip rebase']),

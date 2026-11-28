@@ -62,7 +62,7 @@ describe('ActionEditorStore', () => {
     TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
     const repos = TestBed.inject(RepoStore);
     await repos.start();
-    await repos.openFolder();
+    await repos.openPath(mock.pickedFolder!);
     await TestBed.inject(ConfigStore).start();
     await TestBed.inject(RunStore).start();
     editor = TestBed.inject(ActionEditorStore);

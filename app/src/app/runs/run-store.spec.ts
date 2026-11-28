@@ -36,7 +36,7 @@ describe('RunStore', () => {
     repos = TestBed.inject(RepoStore);
     store = TestBed.inject(RunStore);
     await repos.start();
-    await repos.openFolder();
+    await repos.openPath(mock.pickedFolder!);
     await store.start();
     await store.refreshToolbar();
     mock.calls = [];
@@ -197,7 +197,7 @@ describe('RunStore', () => {
 
     store.cancel();
     store.cancel();
-    expect(mock.calls).toContain('cancelRun');
+    expect(mock.calls).toContain('cancelRun C:/code/app');
     expect(store.cancelArmed()).toBe(false);
   });
 

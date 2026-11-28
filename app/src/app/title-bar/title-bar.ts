@@ -4,17 +4,17 @@ import { BranchTreeStore } from '../branch-tree/branch-tree-store';
 import { Commands } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { RepoStore } from '../repo-store';
-import { RepoSwitcher } from '../switchers/repo-switcher';
 import { Theme } from '../theme';
 
 /**
- * The custom title bar (spec §12): the branch tree toggle (with a repo open,
- * left of the logo so it never moves), the app icon, the repo switcher, then
- * the theme toggle and the window buttons. Empty space drags the window.
+ * The custom title bar (spec §12, `docs/spec/tabs.md`): the branch tree
+ * toggle (with a repo open, left of the logo so it never moves), the app
+ * icon, drag space, the theme toggle and the window buttons. Empty space
+ * drags the window; the repo switcher lives in the tabs.
  */
 @Component({
   selector: 'app-title-bar',
-  imports: [Icon, RepoSwitcher],
+  imports: [Icon],
   host: { 'data-ui': 'title-bar' },
   template: `
     <header class="bar" data-tauri-drag-region>
@@ -31,9 +31,7 @@ import { Theme } from '../theme';
         </button>
       }
       <img class="icon" src="icon.svg" width="16" height="16" alt="" />
-      @if (switchers()) {
-        <app-repo-switcher />
-      } @else {
+      @if (!switchers()) {
         <span class="title" data-tauri-drag-region>Citadelle</span>
       }
       <span class="fill" data-tauri-drag-region></span>
@@ -131,7 +129,7 @@ export class TitleBar {
   protected readonly treeToggleLabel = computed(() =>
     this.tree.shown() ? 'Hide branch tree' : 'Show branch tree',
   );
-  /** The repo switcher shows once git checks out (spec §3, §18). */
+  /** The branch tree toggle can show once git checks out (spec §3). */
   readonly switchers = input(false);
   readonly theme = input<Theme>('dark');
   readonly toggleTheme = output();

@@ -70,13 +70,14 @@ describe('toolbar row', () => {
     expect(toolbar()).toBeNull();
   });
 
-  it('sits under the title bar with the actions in place order when they fit', async () => {
+  it('sits under the tab row with the actions in place order when they fit', async () => {
     mock.launch = ROOT;
     rowWidth = 3 * WIDTH + 2 * 4;
     await start();
 
     const title = document.querySelector('[data-ui~="title-bar"]')!;
-    expect(title.nextElementSibling).toBe(toolbar());
+    expect(title.nextElementSibling?.matches('[data-ui~="tab-row"]')).toBe(true);
+    expect(title.nextElementSibling?.nextElementSibling).toBe(toolbar());
     expect(title.querySelector('[data-ui~="action"]')).toBeNull();
     expect(buttons().map(label)).toEqual(['Fetch', 'Push', 'Pull']);
     expect(document.querySelector('[data-ui~="toolbar-more"]')).toBeNull();

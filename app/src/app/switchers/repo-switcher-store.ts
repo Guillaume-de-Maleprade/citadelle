@@ -4,54 +4,38 @@ import { RecentRepo } from '../commands/commands';
 import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { fuzzyFilter } from '../runs/fuzzy';
+import { OpenWhere, TabStore } from '../tabs/tab-store';
 import { moveActive } from './switcher-list';
 
 /**
- * The title bar's repo switcher (spec §18.2, Ctrl+O): the recent repos with a
- * fuzzy filter, plus Open folder…. A missing repo is greyed with "Missing"
- * and a Remove entry (spec §11).
+ * The repo switcher's list (spec §18.2, `docs/spec/tabs.md`): the recent
+ * repos that have no tab, with a fuzzy filter, plus Open folder…. A missing
+ * repo is greyed with "Missing" and a Remove entry (spec §11). The empty tab
+ * holds one that fills it; the Ctrl+O popup one that opens a new tab.
  */
-@Service()
-export class RepoSwitcherStore {
-  private readonly repos = inject(RepoStore);
-  private readonly sync = inject(ViewSync);
-
-  readonly isOpen = signal(false);
+export class RepoPicker {
   readonly query = signal('');
-  /** The recent repos matching the filter by path, tighter matches first. */
+  /** The row Enter opens. */
+  readonly active = signal(0);
+  /** The recent repos with no tab, matching the filter by path, tighter matches first. */
   readonly items = computed((): RecentRepo[] => {
-    const recent = this.repos.recent();
+    const tabbed = new Set(this.tabs.row().tabs.map((tab) => this.tabs.rootOf(tab)));
+    const recent = this.repos.recent.list().filter((repo) => !tabbed.has(repo.path));
     const byPath = new Map(recent.map((repo) => [repo.path, repo]));
     return fuzzyFilter(this.query(), [...byPath.keys()]).map((path) => byPath.get(path)!);
   });
-  /** The row Enter opens. */
-  readonly active = signal(0);
 
-  /** Closes the refresh hold while the list is open (spec §23.5). */
-  private release: (() => void) | null = null;
+  constructor(
+    private readonly repos: RepoStore,
+    private readonly tabs: TabStore,
+    private readonly where: OpenWhere,
+    /** Called before a pick opens: the popup closes. */
+    private readonly picked: () => void = () => undefined,
+  ) {}
 
-  /** Opens the list, reading the recent repos again for fresh missing marks. */
-  async show(): Promise<void> {
-    if (!this.repos.gitChecked() || this.repos.gitProblem()) return;
+  reset(): void {
     this.query.set('');
     this.active.set(0);
-    this.isOpen.set(true);
-    this.release ??= this.sync.hold();
-    await this.repos.loadRecent();
-  }
-
-  toggle(): Promise<void> {
-    if (this.isOpen()) {
-      this.close();
-      return Promise.resolve();
-    }
-    return this.show();
-  }
-
-  close(): void {
-    this.isOpen.set(false);
-    this.release?.();
-    this.release = null;
   }
 
   setQuery(query: string): void {
@@ -70,22 +54,61 @@ export class RepoSwitcherStore {
     return repo ? this.choose(repo) : Promise.resolve();
   }
 
-  /** Switches to a recent repo; a missing one can't open, only be removed. */
+  /** Opens a recent repo; a missing one can't open, only be removed. */
   async choose(repo: RecentRepo): Promise<void> {
     if (repo.missing) return;
-    this.close();
-    if (repo.path === this.repos.repo()?.root) return;
-    await this.repos.openPath(repo.path);
+    this.picked();
+    await this.tabs.open(repo.path, this.where);
   }
 
   /** A missing repo's Remove entry. */
   remove(path: string): Promise<void> {
-    return this.repos.forgetRepo(path);
+    return this.repos.recent.forget(path);
   }
 
   /** Open folder…: the folder picker (spec §11). */
   async openFolder(): Promise<void> {
-    this.close();
-    await this.repos.openFolder();
+    this.picked();
+    await this.tabs.openFolder(this.where);
+  }
+}
+
+/**
+ * The Ctrl+O popup over the shown tab: the repo switcher whose pick opens
+ * in a new tab (`docs/spec/tabs.md`). The palette's repo picker opens the
+ * same way.
+ */
+@Service()
+export class RepoSwitcherStore {
+  private readonly repos = inject(RepoStore);
+  private readonly sync = inject(ViewSync);
+  readonly picker = new RepoPicker(this.repos, inject(TabStore), 'new', () => this.close());
+
+  readonly isOpen = signal(false);
+
+  /** Closes the refresh hold while the list is open (spec §23.5). */
+  private release: (() => void) | null = null;
+
+  /** Opens the popup, reading the recent repos again for fresh missing marks. */
+  async show(): Promise<void> {
+    if (!this.repos.gitChecked() || this.repos.gitProblem()) return;
+    this.picker.reset();
+    this.isOpen.set(true);
+    this.release ??= this.sync.hold();
+    await this.repos.recent.load();
+  }
+
+  toggle(): Promise<void> {
+    if (this.isOpen()) {
+      this.close();
+      return Promise.resolve();
+    }
+    return this.show();
+  }
+
+  close(): void {
+    this.isOpen.set(false);
+    this.release?.();
+    this.release = null;
   }
 }

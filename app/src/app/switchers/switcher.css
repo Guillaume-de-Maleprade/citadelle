@@ -1,48 +1,8 @@
-/* The repo switcher (spec §18.2): a title bar button and its dropdown list. */
+/* The repo switcher's list (spec §18.2): in the empty tab and the Ctrl+O popup. */
 :host {
-  position: relative;
-  display: inline-flex;
-}
-.trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 260px;
-  height: 28px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-.trigger:hover,
-.trigger.open {
-  background: var(--panel2);
-}
-.trigger .name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.trigger .caret {
-  color: var(--muted);
-}
-.dropdown {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 15;
   display: flex;
   flex-direction: column;
-  width: 340px;
-  max-height: min(420px, 70vh);
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  box-shadow: var(--shadow);
+  min-height: 0;
 }
 .filter {
   height: 28px;

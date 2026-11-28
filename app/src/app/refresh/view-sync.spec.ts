@@ -64,7 +64,7 @@ describe('ViewSync', () => {
     sync = TestBed.inject(ViewSync);
     await sync.start();
     await repos.start();
-    await repos.openFolder();
+    await repos.openPath(mock.pickedFolder!);
     await vi.advanceTimersByTimeAsync(0);
     mock.calls = [];
   });

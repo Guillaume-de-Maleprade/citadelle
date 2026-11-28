@@ -1,0 +1,68 @@
+//! The `[settings]` writes (spec §27). Each saves to the user file; the
+//! watcher brings the change back.
+
+use citadelle_core::{GraphWidth, Theme, TimeFormat};
+use tauri::State;
+
+use crate::blocking;
+use crate::config::Config;
+
+/// Saves `[settings] theme` (spec §13.5, §27); the watcher brings the change back.
+#[tauri::command]
+pub async fn set_theme(theme: String, config: State<'_, Config>) -> Result<(), String> {
+    let theme = match theme.as_str() {
+        "dark" => Theme::Dark,
+        "light" => Theme::Light,
+        other => return Err(format!("Unknown theme \"{other}\"")),
+    };
+    let config = config.inner().clone();
+    blocking(move || config.save_theme(theme)).await
+}
+
+/// Saves `[settings] time_format` (spec §27); the watcher brings the change back.
+#[tauri::command]
+pub async fn set_time_format(format: String, config: State<'_, Config>) -> Result<(), String> {
+    let format = TimeFormat::from_name(&format)
+        .ok_or_else(|| format!("Unknown time format \"{format}\""))?;
+    let config = config.inner().clone();
+    blocking(move || config.save_time_format(format)).await
+}
+
+/// Saves `[settings] graph` (spec §27); the watcher brings the change back.
+#[tauri::command]
+pub async fn set_graph(enabled: bool, config: State<'_, Config>) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.save_graph(enabled)).await
+}
+
+/// Saves `[settings] branch_tree_per_repo` (spec §27); the watcher brings the change back.
+#[tauri::command]
+pub async fn set_branch_tree_per_repo(
+    enabled: bool,
+    config: State<'_, Config>,
+) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.save_branch_tree_per_repo(enabled)).await
+}
+
+/// Saves `[settings] collapse_merges` (spec §27); the watcher brings the change back.
+#[tauri::command]
+pub async fn set_collapse_merges(enabled: bool, config: State<'_, Config>) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.save_collapse_merges(enabled)).await
+}
+
+/// Saves `[settings] graph_width` (spec §27); the watcher brings the change back.
+#[tauri::command]
+pub async fn set_graph_width(width: String, config: State<'_, Config>) -> Result<(), String> {
+    let width =
+        GraphWidth::from_name(&width).ok_or_else(|| format!("Unknown graph width \"{width}\""))?;
+    let config = config.inner().clone();
+    blocking(move || config.save_graph_width(width)).await
+}
+
+#[tauri::command]
+pub async fn set_ai_actions(enabled: bool, config: State<'_, Config>) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.save_ai_actions(enabled)).await
+}

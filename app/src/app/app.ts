@@ -28,7 +28,10 @@ import { OperationStore } from './operation/operation-store';
 import { ViewSync } from './refresh/view-sync';
 import { RepoStore } from './repo-store';
 import { ActionDialog } from './runs/action-dialog';
-import { folderName } from './switchers/repo-switcher';
+import { RepoPickerView, RepoSwitcher } from './switchers/repo-switcher';
+import { RepoPicker } from './switchers/repo-switcher-store';
+import { TabRowView } from './tabs/tab-row-view';
+import { TabStore } from './tabs/tab-store';
 import { RunLog } from './runs/run-log';
 import { RunStore, selectionOf } from './runs/run-store';
 import { Toolbar } from './runs/toolbar';
@@ -76,6 +79,9 @@ const COMMIT_BOX_DEFAULT = 0.78;
     OperationBanner,
     BranchTree,
     TooltipView,
+    TabRowView,
+    RepoPickerView,
+    RepoSwitcher,
   ],
   host: {
     '(document:keydown)': 'keyboard.handle($event)',
@@ -88,6 +94,9 @@ const COMMIT_BOX_DEFAULT = 0.78;
       [theme]="config.theme()"
       (toggleTheme)="config.toggleTheme()"
     />
+    @if (store.gitChecked() && !store.gitProblem()) {
+      <app-tab-row />
+    }
     @if (store.repo()) {
       <app-toolbar />
     }
@@ -146,38 +155,23 @@ const COMMIT_BOX_DEFAULT = 0.78;
             (fileMenu)="onDetailsFileMenu($event.event, $event.file.path)"
           />
         }
-      } @else if (store.gitChecked()) {
-        <section class="card empty">
-          <div class="empty-body">
-            <button class="primary" type="button" (click)="store.openFolder()">Open a repo</button>
-            @if (store.recent().length) {
-              <h2>Recent repos</h2>
-              <ul class="recent">
-                @for (recent of store.recent(); track recent.path) {
-                  <li [class.missing]="recent.missing">
-                    <button
-                      class="recent-open"
-                      type="button"
-                      [disabled]="recent.missing"
-                      [title]="recent.path"
-                      (click)="store.openPath(recent.path)"
-                    >
-                      <app-icon name="folder-git-2" />
-                      <span class="recent-name">{{ folderName(recent.path) }}</span>
-                      <span class="recent-path">{{ recent.path }}</span>
-                    </button>
-                    @if (recent.missing) {
-                      <span class="recent-path">Missing</span>
-                      <button class="link" type="button" (click)="store.forgetRepo(recent.path)">
-                        Remove
-                      </button>
-                    }
-                  </li>
-                }
-              </ul>
-            }
-          </div>
-        </section>
+      } @else if (tabs.shown(); as tab) {
+        @if (tabs.missing().has(tab.id)) {
+          <section class="card empty">
+            <div class="empty-body">
+              <h2>Missing</h2>
+              <p class="missing-path">{{ tab.path }} is gone or no longer a Git repo.</p>
+              <button class="primary" type="button" (click)="tabs.close(tab.id)">Close tab</button>
+            </div>
+          </section>
+        } @else if (tab.path === null && store.gitChecked()) {
+          <section class="card empty">
+            <div class="empty-body">
+              <h2>Open a repo</h2>
+              <app-repo-picker class="picker" [picker]="picker" />
+            </div>
+          </section>
+        }
       }
     </main>
     @if (runs.logOpen()) {
@@ -185,6 +179,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     }
     <app-context-menu />
     <app-command-palette />
+    <app-repo-switcher />
     <app-action-dialog />
     <app-trust-review />
     <app-settings-dialog />
@@ -339,6 +334,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
       align-items: center;
       gap: 12px;
       width: min(520px, 100%);
+      min-width: 0;
     }
     .empty h2 {
       align-self: flex-start;
@@ -349,52 +345,15 @@ const COMMIT_BOX_DEFAULT = 0.78;
       text-transform: uppercase;
       letter-spacing: 0.06em;
     }
-    .recent {
+    .picker {
       align-self: stretch;
+      min-width: 0;
+      max-height: 60vh;
+    }
+    .missing-path {
       margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .recent li {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .recent li.missing {
-      opacity: 0.55;
-    }
-    .recent-open {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      height: 32px;
-      padding: 0 8px;
-      border: 0;
-      border-radius: var(--radius);
-      background: transparent;
-      color: var(--text);
-      font: inherit;
-      text-align: left;
-      cursor: pointer;
-    }
-    .recent-open:hover:not(:disabled) {
-      background: var(--panel2);
-    }
-    .recent-open:disabled {
-      cursor: default;
-    }
-    .recent-name {
-      font-weight: 600;
-    }
-    .recent-path {
-      min-width: 0;
-      overflow: hidden;
       color: var(--muted);
-      font-size: 12px;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
     }
     .link {
       padding: 0 4px;
@@ -501,7 +460,9 @@ export class App implements OnInit {
   protected readonly palette = inject(PaletteStore);
   private readonly currentSelection = inject(CurrentSelection);
   private readonly paneFocus = inject(PaneFocus);
-  protected readonly folderName = folderName;
+  protected readonly tabs = inject(TabStore);
+  /** The empty tab's repo switcher: its pick fills the tab. */
+  protected readonly picker = new RepoPicker(this.store, this.tabs, 'current');
 
   constructor() {
     // The full Lucide set is its own chunk: preload it once the first frame
@@ -553,7 +514,7 @@ export class App implements OnInit {
 
   ngOnInit(): void {
     void this.sync.start();
-    void this.store.start();
+    void this.tabs.start();
     void this.config.start();
     void this.snippets.start();
     void this.layout.start();

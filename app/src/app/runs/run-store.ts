@@ -21,6 +21,9 @@ import { RepoStore } from '../repo-store';
 import { CurrentSelection } from '../current-selection';
 import { ARMED_MS, TwoClick } from '../confirm/two-click';
 import type { DraftRun } from './action-starter';
+import { greyedReason, outcomeText } from './run-text';
+
+export { greyedReason, tooltip, buttonTooltip, outcomeText } from './run-text';
 
 /** The Run log keeps the last 50 runs (spec §9.4). */
 export const RUN_LOG_SIZE = 50;
@@ -69,7 +72,7 @@ export type Toast =
     }
   | { id: number; kind: 'lock'; runId: number; text: string };
 
-/** The run going (spec §9.2). */
+/** A run going (spec §9.2): one at a time per tab (`docs/spec/tabs.md`). */
 export interface ActiveRun {
   runId: number;
   /** The action's id, so its own button can show the spinner (spec §17.3). */
@@ -92,52 +95,10 @@ export function selectionOf(shas: readonly string[]): Selection {
   return shas.length === 0 ? { kind: 'nothing' } : { kind: 'commits', shas: [...shas] };
 }
 
-/** The greyed-out reason shown for `action`, or `null` when it can run (spec §6.5). */
-export function greyedReason(action: PlacedAction, active: ActiveRun | null): string | null {
-  if (active) return `${active.label} is running`;
-  return action.greyed;
-}
-
 /**
- * An action's tooltip (spec §6.7): its description, then "Runs" with the
- * resolved command, then its shortcut, then the greyed-out reason.
- */
-export function tooltip(action: PlacedAction, reason: string | null): string {
-  const parts: string[] = [];
-  if (action.description) parts.push(action.description);
-  if (action.resolved) parts.push(`Runs: ${action.resolved}`);
-  if (action.shortcut) parts.push(`Shortcut: ${action.shortcut}`);
-  if (reason) parts.push(reason);
-  return parts.join('\n');
-}
-
-/**
- * The tooltip of an action's button (spec §6.7, §20): the label first when
- * the button hides it (`icon-only`), then the usual tooltip.
- */
-export function buttonTooltip(action: PlacedAction, reason: string | null): string {
-  const tip = tooltip(action, reason);
-  if (action.layout !== 'icon-only') return tip;
-  return tip ? `${action.label}\n${tip}` : action.label;
-}
-
-/** "exit code 1", "timed out after 30 s", "cancelled". */
-export function outcomeText(outcome: RunEnd['outcome']): string {
-  switch (outcome.kind) {
-    case 'exited':
-      return `exit code ${outcome.code}`;
-    case 'timedOut':
-      return `timed out after ${outcome.seconds} s`;
-    case 'cancelled':
-      return 'cancelled';
-    case 'notStarted':
-      return 'not started';
-  }
-}
-
-/**
- * Runs in the window (spec §9): the toolbar actions, the one run going with
- * its two-step Cancel, the toasts, and the Run log (memory only).
+ * Runs in the window (spec §9): the toolbar actions, the run going in each
+ * tab with the shown one's two-step Cancel, the toasts, and the one Run log
+ * (memory only).
  */
 @Service()
 export class RunStore {
@@ -149,7 +110,12 @@ export class RunStore {
 
   /** The toolbar actions for the current selection, in place order. */
   readonly toolbar = signal<PlacedAction[]>([]);
-  readonly active = signal<ActiveRun | null>(null);
+  /** The run going in each tab's repo, by root (`''` with no repo open). */
+  readonly running = signal<ReadonlyMap<string, ActiveRun>>(new Map());
+  /** The shown tab's run going: the one the toolbar indicator shows. */
+  readonly active = computed(() => this.running().get(this.repos.repo()?.root ?? '') ?? null);
+  /** The repo root of every run that ended, for its tab's changed mark. */
+  readonly runEnded = new Subject<string>();
   /** Accepted action starts, including after an input/confirm dialog. */
   readonly actionStarted = new Subject<{ id: string; place: LaunchPlace }>();
   /** True between Cancel's first and second click. */
@@ -260,7 +226,10 @@ export class RunStore {
   ): Promise<void> {
     const runId = this.nextRunId++;
     const startedAt = Date.now();
-    this.active.set({ runId, actionId: id, label, startedAt });
+    const repo = this.repos.repo()?.root ?? '';
+    this.running.update((running) =>
+      new Map(running).set(repo, { runId, actionId: id, label, startedAt }),
+    );
     began(runId);
     // Its watcher events are dropped; its end refreshes everything once.
     this.suspended.set(runId, this.sync.suspend());
@@ -268,7 +237,7 @@ export class RunStore {
       runId,
       label,
       command: shown,
-      repo: this.repos.repo()?.root ?? '',
+      repo,
       startedAt,
       lines: [],
       dropped: 0,
@@ -307,7 +276,33 @@ export class RunStore {
   /** Cancel on the run indicator: the first click arms it, the second kills the run (spec §9.2). */
   cancel(): void {
     if (!this.active()) return;
-    if (this.cancelConfirm.click()) void this.commands.cancelRun();
+    if (this.cancelConfirm.click()) void this.commands.cancelRun(this.repos.repo()?.root ?? '');
+  }
+
+  /** The run going in the repo at `root`, if any. */
+  runningIn(root: string): ActiveRun | null {
+    return this.running().get(root) ?? null;
+  }
+
+  /** Kills the run going in the repo at `root` at once: its tab is closing. */
+  stopIn(root: string): Promise<void> {
+    return this.commands.cancelRun(root);
+  }
+
+  /**
+   * The shown tab is about to change: its run's refresh suspension ends
+   * without a refresh, since the next tab reads everything anyway; its end
+   * only marks its tab as changed.
+   */
+  leaveRepo(): void {
+    for (const runId of [...this.suspended.keys()]) this.endSuspension(runId, null);
+    this.disarmCancel();
+  }
+
+  /** The tab of the repo at `root` is shown: a run going there suspends refreshes again. */
+  enterRepo(root: string): void {
+    const run = this.runningIn(root);
+    if (run && !this.suspended.has(run.runId)) this.suspended.set(run.runId, this.sync.suspend());
   }
 
   disarmCancel(): void {
@@ -431,8 +426,10 @@ export class RunStore {
       this.addToast({ kind: 'lock', runId: ended.runId, text });
       this.append(ended.runId, [{ stream: 'stderr', text }]);
     }
-    // The app refreshes after every run (spec §9.3, §23.5).
+    // The app refreshes after every run (spec §9.3, §23.5); a background
+    // tab's run only marks its tab as changed.
     this.endSuspension(ended.runId, EVERYTHING);
+    this.runEnded.next(entry.repo);
     void this.refreshToolbar();
   }
 
@@ -442,9 +439,11 @@ export class RunStore {
   }
 
   private finish(runId: number): void {
-    if (this.active()?.runId !== runId) return;
-    this.active.set(null);
-    this.disarmCancel();
+    const running = [...this.running()];
+    const left = running.filter(([, run]) => run.runId !== runId);
+    if (left.length === running.length) return;
+    if (this.active()?.runId === runId) this.disarmCancel();
+    this.running.set(new Map(left));
   }
 
   private append(runId: number, lines: OutputLine[]): void {

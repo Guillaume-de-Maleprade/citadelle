@@ -20,6 +20,7 @@ mod set;
 mod shortcut;
 mod state;
 mod store;
+mod tabs_state;
 mod trust;
 
 pub use branch_tree_state::{BranchTreeState, load_branch_tree_state, save_branch_tree_state};
@@ -42,8 +43,8 @@ pub use resolve::{
 };
 pub use review::{DiffLine, ReviewAction, TrustReview, line_diff};
 pub use save::{
-    SaveError, save_ai_actions, save_collapse_merges, save_graph, save_graph_width, save_theme,
-    save_time_format,
+    SaveError, save_ai_actions, save_branch_tree_per_repo, save_collapse_merges, save_graph,
+    save_graph_width, save_theme, save_time_format,
 };
 pub use schema::{FieldSchema, InputTypeSchema, LucideSchema, PlaceSchema, Schema, schema};
 pub use set::ConfigSet;
@@ -56,6 +57,7 @@ pub use state::{
 pub use store::{
     ConfigChangeView, ConfigStore, FieldChange, RepoFile, Target, WriteError, Written,
 };
+pub use tabs_state::{GroupColor, SavedGroup, SavedTab, SavedTabs, load_tabs, save_tabs};
 pub use trust::{
     Trust, TrustHistory, hash_repo_file, load_trust_history, save_trust_history,
     update_trust_history,
