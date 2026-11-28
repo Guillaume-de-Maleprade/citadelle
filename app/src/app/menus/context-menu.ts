@@ -53,7 +53,7 @@ const EDGE = 8;
             [class.greyed]="!!entry.greyed?.()"
             [attr.aria-disabled]="!!entry.greyed?.()"
             [class.armed]="menus.armedEntry() === entry && menus.entryConfirm.armed()"
-            [appTooltip]="entry.greyed?.() ?? ''"
+            [appTooltip]="entry.greyed?.() ?? entry.label"
             (pointerleave)="menus.disarmEntry()"
           >
             <span class="label">{{
