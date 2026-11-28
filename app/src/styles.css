@@ -143,10 +143,19 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 13px/1.4 var(--font);
-  /* SHAs, commands, the palette and the Run log show raw characters;
-     diff code opts back in through --diff-ligatures. */
-  font-variant-ligatures: none;
   overflow: hidden;
+}
+
+/* SHAs, commands, the palette and the Run log show raw characters; only
+   diff code ([data-ligatures]) follows --diff-ligatures (spec §13.3).
+   !important because any rule's `font:` shorthand resets the property. */
+:not([data-ligatures], [data-ligatures] *) {
+  font-variant-ligatures: none !important;
+}
+
+[data-ligatures],
+[data-ligatures] * {
+  font-variant-ligatures: var(--diff-ligatures) !important;
 }
 
 h1,
