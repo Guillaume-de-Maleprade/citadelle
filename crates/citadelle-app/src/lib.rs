@@ -8,16 +8,15 @@ mod files;
 mod launch;
 mod locale;
 mod runs;
+mod settings;
 mod snippets;
+mod tabs;
 mod watcher;
 mod window;
 
 use std::sync::{Arc, Mutex};
 
-use citadelle_core::{
-    Action, EditorFields, GraphWidth, Layout, Place, RecentRepo, Selection, Theme, TimeFormat,
-    Trust,
-};
+use citadelle_core::{Action, EditorFields, Layout, Place, RecentRepo, Selection, Trust};
 use citadelle_git::{
     Commit, CommitDetails, HeadState, HistoryOrder, HistoryScope, HunkPick, Operation,
     OperationStep, Repo, SideChain, WorkingDirChanges, WorkingDirCounts,
@@ -46,9 +45,22 @@ async fn tree_write(
         .await
 }
 
+/// `root`'s branch tree state; shown or hidden comes from that repo only
+/// with `[settings] branch_tree_per_repo` on (spec §19.1).
 #[tauri::command]
-async fn load_branch_tree_state(root: String) -> Result<citadelle_core::BranchTreeState, String> {
-    blocking(move || Ok(citadelle_core::load_branch_tree_state(&state_path(), &root))).await
+async fn load_branch_tree_state(
+    root: String,
+    config: State<'_, Config>,
+) -> Result<citadelle_core::BranchTreeState, String> {
+    let per_repo = config.view().settings.branch_tree_per_repo;
+    blocking(move || {
+        Ok(citadelle_core::load_branch_tree_state(
+            &state_path(),
+            &root,
+            per_repo,
+        ))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -66,7 +78,8 @@ async fn save_branch_tree_state(
 /// History pages hold 500 commits (spec §3).
 const HISTORY_PAGE_SIZE: usize = 500;
 
-/// The one open repo (spec §1: one repo at a time).
+/// The shown tab's repo, if it has one: the repo every repo command reads
+/// and writes (`docs/spec/tabs.md`).
 #[derive(Default)]
 struct OpenRepo(Mutex<Option<Repo>>);
 
@@ -143,9 +156,9 @@ async fn open_repo(
         Ok(())
     })
     .await?;
-    // A fresh watch set on every repo switch (spec §23.1).
-    watch.switch(&app, &repo);
-    // Switching repo replaces the repo file and its watch (spec §11, §25).
+    // Its tab keeps it watched (spec §23.1).
+    watch.add(&app, &repo);
+    // Showing another repo replaces the repo file and its watch (spec §11, §25).
     let config = config.inner().clone();
     let root = repo.root.clone();
     let common_dir = repo.common_dir.clone();
@@ -205,60 +218,10 @@ async fn load_config(app: AppHandle, config: State<'_, Config>) -> Result<Config
     blocking(move || Ok(config.start(&app))).await
 }
 
-/// Saves `[settings] theme` (spec §13.5, §27); the watcher brings the change back.
-#[tauri::command]
-async fn set_theme(theme: String, config: State<'_, Config>) -> Result<(), String> {
-    let theme = match theme.as_str() {
-        "dark" => Theme::Dark,
-        "light" => Theme::Light,
-        other => return Err(format!("Unknown theme \"{other}\"")),
-    };
-    let config = config.inner().clone();
-    blocking(move || config.save_theme(theme)).await
-}
-
-/// Saves `[settings] time_format` (spec §27); the watcher brings the change back.
-#[tauri::command]
-async fn set_time_format(format: String, config: State<'_, Config>) -> Result<(), String> {
-    let format = TimeFormat::from_name(&format)
-        .ok_or_else(|| format!("Unknown time format \"{format}\""))?;
-    let config = config.inner().clone();
-    blocking(move || config.save_time_format(format)).await
-}
-
-/// Saves `[settings] graph` (spec §27); the watcher brings the change back.
-#[tauri::command]
-async fn set_graph(enabled: bool, config: State<'_, Config>) -> Result<(), String> {
-    let config = config.inner().clone();
-    blocking(move || config.save_graph(enabled)).await
-}
-
-/// Saves `[settings] collapse_merges` (spec §27); the watcher brings the change back.
-#[tauri::command]
-async fn set_collapse_merges(enabled: bool, config: State<'_, Config>) -> Result<(), String> {
-    let config = config.inner().clone();
-    blocking(move || config.save_collapse_merges(enabled)).await
-}
-
-/// Saves `[settings] graph_width` (spec §27); the watcher brings the change back.
-#[tauri::command]
-async fn set_graph_width(width: String, config: State<'_, Config>) -> Result<(), String> {
-    let width =
-        GraphWidth::from_name(&width).ok_or_else(|| format!("Unknown graph width \"{width}\""))?;
-    let config = config.inner().clone();
-    blocking(move || config.save_graph_width(width)).await
-}
-
 /// The OS regional format the history dates follow (spec §14).
 #[tauri::command]
 fn date_locale() -> locale::DateLocale {
     locale::date_locale()
-}
-
-#[tauri::command]
-async fn set_ai_actions(enabled: bool, config: State<'_, Config>) -> Result<(), String> {
-    let config = config.inner().clone();
-    blocking(move || config.save_ai_actions(enabled)).await
 }
 
 /// Read-only details include actions unavailable from every run entry point.
@@ -750,10 +713,11 @@ async fn open_file(path: String, open: State<'_, OpenRepo>) -> Result<(), String
     .await
 }
 
-/// Kills the run going (spec §9.2, the second Cancel click).
+/// Kills the run going in the repo at `root` (spec §9.2, the second Cancel
+/// click; closing its tab).
 #[tauri::command]
-fn cancel_run(runs: State<'_, Runs>) {
-    runs.cancel();
+fn cancel_run(root: String, runs: State<'_, Runs>) {
+    runs.cancel(&root);
 }
 
 /// Removes the open repo's leftover `index.lock` (spec §9.2).
@@ -937,6 +901,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             check_git,
             open_repo,
+            tabs::watch_repo,
+            tabs::unwatch_repo,
+            tabs::close_repo,
+            tabs::load_tabs,
+            tabs::save_tabs,
             launch_path,
             recent_repos,
             forget_repo,
@@ -965,12 +934,13 @@ pub fn run() {
             load_layout,
             save_layout,
             load_config,
-            set_theme,
-            set_ai_actions,
-            set_time_format,
-            set_graph,
-            set_graph_width,
-            set_collapse_merges,
+            settings::set_theme,
+            settings::set_ai_actions,
+            settings::set_time_format,
+            settings::set_graph,
+            settings::set_graph_width,
+            settings::set_collapse_merges,
+            settings::set_branch_tree_per_repo,
             date_locale,
             action_detail,
             open_config_file,

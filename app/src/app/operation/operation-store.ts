@@ -4,6 +4,7 @@ import { Commands, Operation, OperationStep } from '../commands/commands';
 import { CommitText } from '../commit-box/commit-text';
 import { TwoClick } from '../confirm/two-click';
 import { touchesZones } from '../refresh/repo-changes';
+import { RepoViews } from '../refresh/repo-views';
 import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { RunStore } from '../runs/run-store';
@@ -85,14 +86,21 @@ export class OperationStore {
     // The banner follows the markers; the index and the working tree change
     // the conflicts, and an operation ending moves a ref (spec §23.3).
     this.sync.addView((changes) => (touchesZones(changes) ? this.read() : undefined));
-    effect(() => {
-      const repo = this.repos.repo();
-      untracked(() => {
+    // A tab shown again gets its banner back at once (`docs/spec/tabs.md`).
+    inject(RepoViews).register<Operation | null>('operation', {
+      save: () => this.operation(),
+      restore: (kept) => {
+        this.generation++;
+        this.disarm();
+        this.operation.set(kept);
+      },
+      reset: (root) => {
         this.generation++;
         this.disarm();
         this.operation.set(null);
-        if (repo) void this.read().catch((message) => this.repos.toast.set(String(message)));
-      });
+        if (root !== null)
+          void this.read().catch((message) => this.repos.toast.set(String(message)));
+      },
     });
   }
 

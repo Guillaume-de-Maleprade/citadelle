@@ -78,7 +78,7 @@ describe('OperationStore', () => {
     await TestBed.inject(ViewSync).start();
     await runs.start();
     await repos.start();
-    await repos.openFolder();
+    await repos.openPath(mock.pickedFolder!);
     TestBed.tick();
     await vi.advanceTimersByTimeAsync(0);
     mock.calls = [];
@@ -109,8 +109,7 @@ describe('OperationStore', () => {
           finish = resolve;
         }),
     );
-    repos.repo.set({ ...REPO });
-    TestBed.tick();
+    repos.views.switchTo(ROOT, null);
     mock.operationInProgress = null;
     TestBed.inject(ViewSync).refreshAll();
     await vi.advanceTimersByTimeAsync(0);
@@ -274,7 +273,7 @@ describe('ZonesStore conflicted files', () => {
     TestBed.inject(OperationStore);
     const repos = TestBed.inject(RepoStore);
     await repos.start();
-    await repos.openFolder();
+    await repos.openPath(mock.pickedFolder!);
     TestBed.tick();
     await zones.load();
     mock.calls = [];

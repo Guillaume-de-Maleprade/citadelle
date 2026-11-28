@@ -46,6 +46,7 @@ describe('history list rows', () => {
         graph: true,
         graphWidth: options.width ?? 'per-row',
         collapseMerges: true,
+        branchTreePerRepo: false,
       },
     });
     TestBed.configureTestingModule({ providers: provideMockCommands(mock) });

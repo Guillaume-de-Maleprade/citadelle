@@ -106,6 +106,9 @@ pub struct Settings {
     /// Merges collapsed in the history list (spec §14), on by default; only
     /// with the graph on.
     pub collapse_merges: bool,
+    /// Each repo remembers whether its branch tree is shown, instead of one
+    /// window-wide state (spec §19.1); off by default.
+    pub branch_tree_per_repo: bool,
 }
 
 /// Twin of `DEFAULT_SETTINGS` in `app/src/app/commands/commands.ts`, the
@@ -119,6 +122,7 @@ impl Default for Settings {
             graph: true,
             graph_width: GraphWidth::default(),
             collapse_merges: true,
+            branch_tree_per_repo: false,
         }
     }
 }
@@ -132,6 +136,7 @@ pub struct SettingsEntry {
     pub graph: Option<bool>,
     pub graph_width: Option<GraphWidth>,
     pub collapse_merges: Option<bool>,
+    pub branch_tree_per_repo: Option<bool>,
 }
 
 /// Where an action shows (spec §6.2).

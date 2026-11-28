@@ -21,6 +21,7 @@ describe('BranchCheckout', () => {
     repos = TestBed.inject(RepoStore);
     checkout = TestBed.inject(BranchCheckout);
     await repos.start();
+    await repos.openPath('C:/code/app');
     mock.calls = [];
   });
 
@@ -45,8 +46,9 @@ describe('BranchCheckout', () => {
       message: 'feat1',
       stoppedAt: null,
     };
-    TestBed.tick();
-    await Promise.resolve();
+    // The repo opens again with the operation going.
+    await repos.openPath('C:/code/app');
+    await new Promise((resolve) => setTimeout(resolve));
 
     expect(checkout.blocked()).toBe(true);
     expect(checkout.busyReason()).toBe('Finish or abort the rebase first');
@@ -75,12 +77,19 @@ describe('BranchCheckout', () => {
   });
 
   it('keeps the branch when an action is running', async () => {
-    TestBed.inject(RunStore).active.set({
-      runId: 1,
-      actionId: 'fetch',
-      label: 'Fetch',
-      startedAt: 0,
-    });
+    TestBed.inject(RunStore).running.set(
+      new Map([
+        [
+          TestBed.inject(RepoStore).repo()?.root ?? '',
+          {
+            runId: 1,
+            actionId: 'fetch',
+            label: 'Fetch',
+            startedAt: 0,
+          },
+        ],
+      ]),
+    );
 
     expect(checkout.busyReason()).toBe('Fetch is running');
     await checkout.checkout('feature/login');

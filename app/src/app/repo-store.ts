@@ -3,13 +3,11 @@ import { Service, computed, effect, inject, signal, untracked } from '@angular/c
 import {
   Commands,
   Commit,
-  CommitDetails,
   HEAD_SCOPE,
   HISTORY_PAGE_SIZE,
   HeadState,
   HistoryOrder,
   HistoryScope,
-  RecentRepo,
   Repo,
   WorkingDirCounts,
 } from './commands/commands';
@@ -21,14 +19,15 @@ import {
   selectedShas,
 } from './history-list/history-selection';
 import { Layout, extendLayout } from './history-list/lane-layout';
-import { MergeStore } from './history-list/merge-store';
+import { KeptMerges, MergeStore } from './history-list/merge-store';
+import { CommitDetailsLoader } from './history-list/commit-details';
+import { KeptHistory, NO_HISTORY } from './history-list/kept-history';
 import { touchesHistory, touchesZones } from './refresh/repo-changes';
 import { ConfigStore } from './config-store';
+import { KeptView, RepoViews } from './refresh/repo-views';
 import { ViewSync } from './refresh/view-sync';
 import { CurrentSelection } from './current-selection';
-
-/** How many commits' details stay in memory for quick reselection. */
-const DETAILS_CACHE_SIZE = 50;
+import { RecentRepos } from './switchers/recent-repos';
 
 /**
  * The window's state: the git check, the recent repos, the open repo, where
@@ -40,14 +39,14 @@ export class RepoStore {
   private readonly commands = inject(Commands);
   private readonly sync = inject(ViewSync);
   private readonly config = inject(ConfigStore);
+  /** The parts of the view a repo switch replaces together. */
+  readonly views = inject(RepoViews);
 
   /** False until the startup git check has answered; nothing opens before. */
   readonly gitChecked = signal(false);
   /** Set when git is missing or too old; the window then opens no repo (spec §3). */
   readonly gitProblem = signal<string | null>(null);
   readonly repo = signal<Repo | null>(null);
-  /** The recent repos, most recent first, missing ones marked (spec §11). */
-  readonly recent = signal<RecentRepo[]>([]);
   /** The open repo's current branch or detached commit; `null` until read. */
   readonly head = signal<HeadState | null>(null);
   /** The one value the history list is built from: HEAD, one branch or all branches (spec §14). */
@@ -103,16 +102,20 @@ export class RepoStore {
     const shas = this.selectedShas();
     return shas.length === 1 && !this.selection().rows.has(WORKING_DIR) ? shas[0] : null;
   });
-  /** The details of `detailsSha`, once read; `null` while loading. */
-  readonly details = signal<CommitDetails | null>(null);
   /** The latest failure, shown as a toast. */
   readonly toast = signal<string | null>(null);
+  readonly recent = new RecentRepos(this.commands, (message) => this.toast.set(message));
+  private readonly detailsLoader = new CommitDetailsLoader(
+    this.commands,
+    () => this.detailsSha(),
+    (message) => this.toast.set(message),
+  );
+  /** The details of `detailsSha`, once read; `null` while loading. */
+  readonly details = this.detailsLoader.details;
 
   /** The repo folder's name, for the title bar. */
   readonly repoName = computed(() => this.repo()?.root.split('/').filter(Boolean).at(-1) ?? null);
 
-  /** Details already read, by SHA: a commit never changes (spec §15). */
-  private readonly detailsCache = new Map<string, CommitDetails>();
   /** The page being read, so scrolling asks for one page at a time. */
   private loading: Promise<void> | null = null;
   /** Bumped on every repo switch, so a late page from the old repo is dropped. */
@@ -122,8 +125,15 @@ export class RepoStore {
   private scopeRequest = 0;
   /** The graph laid out so far, which the next page continues. */
   private layout: Layout | null = null;
+  /** The reads a fresh repo opens with; `openPath` waits for them. */
+  private firstRead: Promise<void> = Promise.resolve();
 
   constructor() {
+    this.views.register<KeptHistory>('history', {
+      save: () => this.saveHistory(),
+      restore: (kept) => this.restoreHistory(kept),
+      reset: (root) => this.resetHistory(root),
+    });
     // A change of order reads the loaded history again in the new one.
     let order = untracked(this.order);
     effect(() => {
@@ -144,97 +154,105 @@ export class RepoStore {
     });
   }
 
-  /**
-   * Startup (spec §11, §28.2): the git check, then the path the app was
-   * started on, or else the most recent repo if it still exists; otherwise
-   * the empty state shows the recent repos. A path a later launch forwards
-   * switches the window to that repo.
-   */
+  /** Startup (spec §3, §11): the git check, then the recent repos. The tabs open after it. */
   async start(): Promise<void> {
-    void this.commands.onOpenPath((path) => void this.openPath(path));
     const check = await this.commands.checkGit();
     this.gitProblem.set(check.ok ? null : check.message);
     this.gitChecked.set(true);
     if (!check.ok) return;
-    await this.loadRecent();
-    const launch = await this.commands.launchPath().catch(() => null);
-    if (launch !== null) {
-      if (!this.repo()) await this.openPath(launch);
-      return;
-    }
-    const last = this.recent()[0];
-    if (last && !last.missing && !this.repo()) await this.openPath(last.path);
-  }
-
-  /** Asks for a folder and opens the repo holding it. */
-  async openFolder(): Promise<void> {
-    if (!this.gitChecked() || this.gitProblem()) return;
-    const path = await this.commands.pickFolder();
-    if (path === null) return;
-    await this.openPath(path);
-  }
-
-  /** Reads the recent repos list again, missing marks included. */
-  async loadRecent(): Promise<void> {
-    try {
-      this.recent.set(await this.commands.recentRepos());
-    } catch (message) {
-      this.toast.set(String(message));
-    }
-  }
-
-  /** Takes a repo off the recent repos list (a missing repo's Remove entry). */
-  async forgetRepo(path: string): Promise<void> {
-    try {
-      await this.commands.forgetRepo(path);
-    } catch (message) {
-      this.toast.set(String(message));
-    }
-    await this.loadRecent();
+    await this.recent.load();
   }
 
   /**
-   * Opens the repo holding `path`, with its first history page; it goes
-   * first on the recent repos list. Not a repo: a toast, the current repo kept.
+   * Opens the repo holding `path`; it goes first on the recent repos list.
+   * With `kept` (a tab shown again), every part of the view comes back as it
+   * was and the caller refreshes it; otherwise the first history page, the
+   * counts and HEAD are read. Not a repo: a toast, the current repo kept,
+   * and false.
    */
-  async openPath(path: string): Promise<void> {
-    if (!this.gitChecked() || this.gitProblem()) return;
+  async openPath(path: string, kept: KeptView | null = null): Promise<boolean> {
+    if (!this.gitChecked() || this.gitProblem()) return false;
     let repo: Repo;
     try {
       repo = await this.commands.openRepo(path);
     } catch (message) {
       this.toast.set(String(message));
-      return;
+      return false;
     }
     // Once opened, the backend has switched repo: the window follows at once
     // (spec §11, switching replaces everything), even if a read below fails.
-    this.generation++;
-    this.loading = null;
     this.repo.set(repo);
     this.sync.follow(repo.root);
-    this.scope.set(HEAD_SCOPE);
-    this.externalDetailsSha.set(null);
-    this.scopeRequest++;
-    this.pages.set([]);
-    this.merges.reset();
-    this.historyComplete.set(false);
-    this.counts.set(null);
-    this.head.set(null);
-    this.detailsCache.clear();
-    this.select(click(WORKING_DIR));
     this.toast.set(null);
-    await Promise.all([this.loadMore(), this.refreshCounts(), this.refreshHead()]);
-    await this.loadRecent();
+    this.views.switchTo(repo.root, kept);
+    await this.firstRead;
+    await this.recent.load();
+    return true;
+  }
+
+  /** The shown tab has no repo (empty or missing): the window shows none. */
+  async closeRepo(): Promise<void> {
+    this.repo.set(null);
+    this.sync.follow(null);
+    this.toast.set(null);
+    this.views.switchTo(null, null);
+    this.currentSelection.set({ kind: 'nothing' }, 'history');
+    try {
+      await this.commands.closeRepo();
+    } catch (message) {
+      this.toast.set(String(message));
+    }
+  }
+
+  /** The history's part of a tab's kept view. */
+  private saveHistory(): KeptHistory {
+    return {
+      scope: this.scope(),
+      pages: this.pages(),
+      merges: this.merges.save(),
+      complete: this.historyComplete(),
+      counts: this.counts(),
+      head: this.head(),
+      selection: this.selection(),
+      externalDetailsSha: this.externalDetailsSha(),
+      details: this.detailsLoader.save(),
+    };
+  }
+
+  private restoreHistory(kept: KeptHistory): void {
+    this.generation++;
+    this.loading = null;
+    this.scopeRequest++;
+    this.layout = null;
+    this.scope.set(kept.scope);
+    this.pages.set(kept.pages);
+    if (kept.merges) this.merges.restore(kept.merges);
+    else this.merges.reset();
+    this.historyComplete.set(kept.complete);
+    this.counts.set(kept.counts);
+    this.head.set(kept.head);
+    this.selection.set(kept.selection);
+    this.externalDetailsSha.set(kept.externalDetailsSha);
+    this.detailsLoader.restore(kept.details);
+    this.publishSelection();
+    this.firstRead = Promise.resolve();
+  }
+
+  /** Another repo (or none) shows with nothing kept: the history empties and `root` is read. */
+  private resetHistory(root: string | null): void {
+    this.restoreHistory(NO_HISTORY);
+    if (root === null) return;
+    void this.select(click(WORKING_DIR));
+    this.firstRead = Promise.all([
+      this.loadMore(),
+      this.refreshCounts(),
+      this.refreshHead(),
+    ]).then();
   }
 
   /** Reads where HEAD points again; a failure shows as a toast. */
-  async refreshHead(): Promise<void> {
-    const generation = this.generation;
-    try {
-      await this.readHead();
-    } catch (message) {
-      if (generation === this.generation) this.toast.set(String(message));
-    }
+  refreshHead(): Promise<void> {
+    return this.reporting(() => this.readHead());
   }
 
   private async readHead(): Promise<void> {
@@ -257,13 +275,8 @@ export class RepoStore {
   }
 
   /** Reloads the history and the working-directory counts; a failure shows as a toast. */
-  async refresh(): Promise<void> {
-    const generation = this.generation;
-    try {
-      await this.readHistory();
-    } catch (message) {
-      if (generation === this.generation) this.toast.set(String(message));
-    }
+  refresh(): Promise<void> {
+    return this.reporting(() => this.readHistory());
   }
 
   /**
@@ -454,44 +467,28 @@ export class RepoStore {
     }
   }
 
-  private async loadDetails(): Promise<void> {
-    const sha = this.detailsSha();
-    const cached = sha === null ? undefined : this.detailsCache.get(sha);
-    this.details.set(cached ?? null);
-    if (sha === null || cached) return;
-    const generation = this.generation;
-    // A late answer is dropped: the repo switched or the selection moved on.
-    const current = () => generation === this.generation && this.detailsSha() === sha;
-    try {
-      const details = await this.commands.commitDetails(sha);
-      if (generation !== this.generation) return;
-      this.cacheDetails(details);
-      if (current()) this.details.set(details);
-    } catch (message) {
-      if (current()) this.toast.set(String(message));
-    }
-  }
-
-  private cacheDetails(details: CommitDetails): void {
-    this.detailsCache.set(details.sha, details);
-    if (this.detailsCache.size > DETAILS_CACHE_SIZE) {
-      this.detailsCache.delete(this.detailsCache.keys().next().value!);
-    }
+  private loadDetails(): Promise<void> {
+    return this.detailsLoader.load();
   }
 
   /** Reads the working-directory row's counts again, after a change to the zones. */
-  async refreshCounts(): Promise<void> {
-    const generation = this.generation;
-    try {
-      await this.readCounts();
-    } catch (message) {
-      if (generation === this.generation) this.toast.set(String(message));
-    }
+  refreshCounts(): Promise<void> {
+    return this.reporting(() => this.readCounts());
   }
 
   private async readCounts(): Promise<void> {
     const generation = this.generation;
     const counts = await this.commands.workingDirCounts();
     if (generation === this.generation) this.counts.set(counts);
+  }
+
+  /** Runs `read`; a failure shows as a toast unless the repo switched meanwhile. */
+  private async reporting(read: () => Promise<void>): Promise<void> {
+    const generation = this.generation;
+    try {
+      await read();
+    } catch (message) {
+      if (generation === this.generation) this.toast.set(String(message));
+    }
   }
 }

@@ -59,7 +59,10 @@ export const MODE_VARIABLES: readonly SurfaceName[] = [
 /** Parts, matched with `[data-ui~="<name>"]`. */
 export const PARTS: readonly SurfaceName[] = [
   { name: 'title-bar', use: 'the title bar' },
-  { name: 'repo-switcher', use: 'the repo switcher in the title bar' },
+  { name: 'tab-row', use: 'the tab row under the title bar' },
+  { name: 'tab', use: 'one tab: its repo folder name and ✕' },
+  { name: 'tab-group', use: "a tab group's chip: its name or colored dot" },
+  { name: 'repo-switcher', use: 'the repo switcher: in an empty tab and the Ctrl+O popup' },
   { name: 'toolbar', use: 'the toolbar row under the title bar' },
   { name: 'toolbar-more', use: "the toolbar's ⋯ button holding the actions that don't fit" },
   { name: 'action', use: 'an action button anywhere' },
@@ -102,12 +105,16 @@ export const PARTS: readonly SurfaceName[] = [
 
 /** States, boolean attributes on a part, matched with `[data-ui-<state>]`. */
 export const STATES: readonly SurfaceName[] = [
-  { name: 'data-ui-selected', use: 'selected: history-row, branch-row, file-diff, palette-entry' },
+  {
+    name: 'data-ui-selected',
+    use: 'selected: history-row, branch-row, file-diff, palette-entry; the shown tab',
+  },
   { name: 'data-ui-current', use: 'the checked-out branch: branch-row, ref-chip' },
   { name: 'data-ui-greyed', use: "can't run now: action, commit-button, menu-item, palette-entry" },
   { name: 'data-ui-conflicted', use: 'unresolved conflict: file-diff' },
-  { name: 'data-ui-collapsed', use: 'a collapsed merge: graph-dot' },
-  { name: 'data-ui-running', use: 'run in progress: action in the commit box' },
+  { name: 'data-ui-collapsed', use: 'collapsed: a merge (graph-dot), a tab group (tab-group)' },
+  { name: 'data-ui-running', use: 'run in progress: action in the commit box, tab' },
+  { name: 'data-ui-changed', use: 'a background tab whose repo changed: tab' },
 ];
 
 /** What the reference copies for a part. */

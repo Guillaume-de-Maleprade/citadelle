@@ -67,9 +67,12 @@ Match with `[data-ui~="<name>"]`.
 
 | Part | What |
 | --- | --- |
-| `title-bar` | the title bar: branch tree toggle, icon, repo switcher, theme button, window buttons |
-| `repo-switcher` | the repo switcher in the title bar |
-| `toolbar` | the toolbar row under the title bar: the actions, the run indicator and the palette button |
+| `title-bar` | the title bar: branch tree toggle, icon, theme button, window buttons |
+| `tab-row` | the tab row under the title bar: the tabs, the group chips and `+` |
+| `tab` | one tab: its repo folder name and ✕ |
+| `tab-group` | a tab group's chip: its name, or a colored dot without one |
+| `repo-switcher` | the repo switcher: in an empty tab and the Ctrl+O popup |
+| `toolbar` | the toolbar row under the tab row: the actions, the run indicator and the palette button |
 | `toolbar-more` | the toolbar's `⋯` button holding the actions that don't fit |
 | `action` | an action button: toolbar, commit details, commit box, context menu |
 | `operation-banner` | the merge/rebase/… banner under the toolbar |
@@ -111,12 +114,13 @@ Boolean attributes on a part; match with `[data-ui-<state>]`.
 
 | State | On | Meaning |
 | --- | --- | --- |
-| `data-ui-selected` | `history-row`, `branch-row`, `file-diff`, `palette-entry` | selected (the active entry in the palette) |
+| `data-ui-selected` | `history-row`, `branch-row`, `file-diff`, `palette-entry`, `tab` | selected (the active entry in the palette, the shown tab) |
 | `data-ui-current` | `branch-row`, `ref-chip` | the checked-out branch |
 | `data-ui-greyed` | `action`, `commit-button`, `menu-item`, `palette-entry` | greyed out: can't run now (the tooltip says why) |
 | `data-ui-conflicted` | `file-diff` | a file with an unresolved conflict |
-| `data-ui-collapsed` | `graph-dot` | a collapsed merge, drawn as a ring with a dash |
-| `data-ui-running` | `action` in the commit box | its run is in progress |
+| `data-ui-collapsed` | `graph-dot`, `tab-group` | a collapsed merge, drawn as a ring with a dash; a collapsed tab group |
+| `data-ui-running` | `action` in the commit box, `tab` | its run is in progress |
+| `data-ui-changed` | `tab` | a background tab whose repo changed since it last showed |
 
 ## Examples
 

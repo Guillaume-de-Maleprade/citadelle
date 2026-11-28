@@ -44,7 +44,7 @@ describe('MenuStore', () => {
     TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
     const repos = TestBed.inject(RepoStore);
     await repos.start();
-    await repos.openFolder();
+    await repos.openPath(mock.pickedFolder!);
     menus = TestBed.inject(MenuStore);
     starter = TestBed.inject(ActionStarter);
     mock.calls = [];

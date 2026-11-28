@@ -17,6 +17,7 @@ import { BranchTreeStore } from '../branch-tree/branch-tree-store';
 import { SnippetsStore } from '../snippets/snippets-store';
 import { FileDiff } from '../commands/commands';
 import { DiffCollapse } from '../diff/collapse';
+import { TabStore } from '../tabs/tab-store';
 
 export interface UiCommand {
   id: string;
@@ -48,6 +49,7 @@ export class UiCommands {
   private readonly tree = inject(BranchTreeStore);
   private readonly snippets = inject(SnippetsStore);
   private readonly collapse = inject(DiffCollapse);
+  private readonly tabs = inject(TabStore);
 
   readonly dialog = this.hooks.dialog;
   readonly operationCommands = this.hooks.operationCommands;
@@ -95,7 +97,12 @@ export class UiCommands {
         () => this.hooks.showBranches(),
         noRepo,
       ),
-      entry('switch-repo', 'Switch repo', 'ctrl+o', () => this.recent.show()),
+      entry('switch-repo', 'Open repo in new tab', 'ctrl+o', () => this.recent.show()),
+      entry('new-tab', 'New tab', 'ctrl+t', () => this.tabs.newTab()),
+      entry('close-tab', 'Close tab', 'ctrl+w', () => this.tabs.close(this.tabs.row().shown)),
+      entry('next-tab', 'Next tab', 'ctrl+tab', () => this.tabs.step(1)),
+      entry('previous-tab', 'Previous tab', 'ctrl+shift+tab', () => this.tabs.step(-1)),
+      ...this.groupEntries(),
       entry('actions-list', 'Open actions list', 'ctrl+,', () => this.dialog.set('actions')),
       entry('new-action', 'New action', null, () =>
         this.editor.openNew(null, this.selection.snapshot()),
@@ -167,6 +174,45 @@ export class UiCommands {
       ...contributed,
     ];
   });
+
+  /**
+   * The group commands (`docs/spec/tabs.md`): collapse the shown tab's
+   * group, expand each collapsed group, close any group.
+   */
+  private groupEntries(): UiCommand[] {
+    const row = this.tabs.row();
+    const shown = row.groups.find((group) => group.id === this.tabs.shown()?.group);
+    const name = (group: { name: string }) => (group.name ? ` "${group.name}"` : '');
+    const entry = (id: string, label: string, run: UiCommand['run']): UiCommand => ({
+      id,
+      label,
+      run,
+      shortcut: null,
+      greyed: null,
+      description: null,
+    });
+    return [
+      ...(shown
+        ? [
+            entry('collapse-group', `Collapse group${name(shown)}`, () =>
+              this.tabs.setCollapsed(shown.id, true),
+            ),
+          ]
+        : []),
+      ...row.groups
+        .filter((group) => group.collapsed)
+        .map((group) =>
+          entry(`expand-group.${group.id}`, `Expand group${name(group)}`, () =>
+            this.tabs.setCollapsed(group.id, false),
+          ),
+        ),
+      ...row.groups.map((group) =>
+        entry(`close-group.${group.id}`, `Close group${name(group)}`, () =>
+          this.tabs.closeGroup(group.id),
+        ),
+      ),
+    ];
+  }
 
   /** The files collapse all acts on: the commit details' when that pane has
    * focus, else the changes pane's (spec §21). */

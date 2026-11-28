@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, io, path::Path};
 
-/// The branch tree's state for one repo: whether it is shown and its pinned
-/// branches are per repo; its width is shared by every repo.
+/// The branch tree's state for one repo: its pinned branches are per repo,
+/// its width is shared by every repo, and whether it is shown is shared too
+/// unless `[settings] branch_tree_per_repo` makes it per repo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BranchTreeState {
@@ -39,16 +40,24 @@ impl Default for RepoTree {
 #[serde(default)]
 struct Saved {
     width: Option<f64>,
+    /// The last shown or hidden, in any repo: the window-wide value.
+    shown: Option<bool>,
     repos: BTreeMap<String, RepoTree>,
 }
 
-pub fn load_branch_tree_state(path: &Path, root: &str) -> BranchTreeState {
+/// `root`'s tree state; `per_repo` reads whether it is shown from that repo
+/// instead of the window-wide value.
+pub fn load_branch_tree_state(path: &Path, root: &str, per_repo: bool) -> BranchTreeState {
     let mut saved: Saved = crate::state::read_key(path, "branchTree")
         .and_then(|v| serde_json::from_value(v).ok())
         .unwrap_or_default();
     let repo = saved.repos.remove(root).unwrap_or_default();
     BranchTreeState {
-        shown: repo.shown,
+        shown: if per_repo {
+            repo.shown
+        } else {
+            saved.shown.unwrap_or(true)
+        },
         width: saved.width.unwrap_or(260.0).clamp(180.0, 600.0),
         pins: repo.pins,
     }
@@ -64,6 +73,9 @@ pub fn save_branch_tree_state(path: &Path, root: &str, state: &BranchTreeState) 
         } else {
             260.0
         });
+        // Both values follow every change, so switching the setting keeps
+        // the last state the user saw.
+        saved.shown = Some(state.shown);
         saved.repos.insert(
             root.into(),
             RepoTree {

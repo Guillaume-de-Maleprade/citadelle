@@ -12,7 +12,6 @@ import {
   Commit,
   CommitDetails,
   ConfigView,
-  DEFAULT_SETTINGS,
   SnippetCheck,
   SnippetEntry,
   SnippetsView,
@@ -31,6 +30,7 @@ import {
   PlacedAction,
   RecentRepo,
   Repo,
+  SavedTabs,
   RepoChanged,
   RunEnded,
   RunOutput,
@@ -47,76 +47,9 @@ import {
   WorkingDirChanges,
   WorkingDirCounts,
 } from './commands';
+import { placedAction, editorViewWith, configView, snippetsView } from './mock-views';
 
-/** A runnable toolbar action; pass `changes` to shape it. */
-export function placedAction(changes: Partial<PlacedAction> = {}): PlacedAction {
-  return {
-    id: 'fetch',
-    layer: 'builtIn',
-    overriddenBy: [],
-    fieldSources: {},
-    entryLine: null,
-    label: 'Fetch',
-    description: null,
-    command: 'git fetch --all --prune',
-    places: ['toolbar'],
-    multi: false,
-    inputs: [],
-    confirm: null,
-    icon: null,
-    layout: 'icon-left',
-    shortcut: null,
-    enabled: true,
-    output: 'log',
-    timeout: null,
-    ai: false,
-    untrusted: false,
-    resolved: 'git fetch --all --prune',
-    greyed: null,
-    unreviewed: false,
-    ...changes,
-  };
-}
-
-/** An editor check with nothing to report and a runnable preview. */
-export function editorViewWith(changes: Partial<EditorView> = {}): EditorView {
-  return {
-    errors: {},
-    warnings: {},
-    alwaysGreyed: [],
-    unfillable: [],
-    overrideFields: null,
-    preview: { parts: [{ kind: 'text', text: 'make' }], status: 'Runnable' },
-    ...changes,
-  };
-}
-
-/** A config view with defaults and no actions or errors. */
-export function configView(changes: Partial<ConfigView> = {}): ConfigView {
-  return {
-    settings: { ...DEFAULT_SETTINGS },
-    actions: [],
-    errors: [],
-    warnings: [],
-    repoFile: null,
-    unreviewed: [],
-    ...changes,
-  };
-}
-
-/** A snippets view with no snippets, neither bypassed nor suspended. */
-export function snippetsView(changes: Partial<SnippetsView> = {}): SnippetsView {
-  return {
-    folder: 'C:/Citadelle/snippets',
-    snippets: [],
-    applied: [],
-    bypassed: false,
-    suspended: false,
-    manualOrder: false,
-    errors: [],
-    ...changes,
-  };
-}
+export { placedAction, editorViewWith, configView, snippetsView };
 
 /**
  * An in-memory `Commands` for tests (spec §10.1): set the fields to shape what
@@ -273,6 +206,10 @@ export class MockCommands implements Commands {
   async setGraph(enabled: boolean): Promise<void> {
     this.calls.push(`setGraph ${enabled}`);
     if (this.saveError) throw this.saveError;
+  }
+
+  async setBranchTreePerRepo(enabled: boolean): Promise<void> {
+    this.calls.push(`setBranchTreePerRepo ${enabled}`);
   }
 
   async setCollapseMerges(enabled: boolean): Promise<void> {
@@ -527,8 +464,8 @@ export class MockCommands implements Commands {
     return this.branches;
   }
 
-  async cancelRun(): Promise<void> {
-    this.calls.push('cancelRun');
+  async cancelRun(root: string): Promise<void> {
+    this.calls.push(`cancelRun ${root}`);
   }
 
   async operation(): Promise<Operation | null> {
@@ -629,6 +566,32 @@ export class MockCommands implements Commands {
       ...this.recent.filter((r) => r.path !== repo.root),
     ];
     return repo;
+  }
+
+  async watchRepo(path: string): Promise<Repo> {
+    this.calls.push(`watchRepo ${path}`);
+    const repo = this.repos.get(path);
+    if (!repo) throw `Not a Git repo: ${path}`;
+    return repo;
+  }
+
+  async unwatchRepo(root: string): Promise<void> {
+    this.calls.push(`unwatchRepo ${root}`);
+  }
+
+  async closeRepo(): Promise<void> {
+    this.calls.push('closeRepo');
+  }
+
+  /** What `loadTabs` answers; `saveTabs` replaces it. */
+  tabs: SavedTabs = { tabs: [], groups: [], shown: 0 };
+
+  async loadTabs(): Promise<SavedTabs> {
+    return structuredClone(this.tabs);
+  }
+
+  async saveTabs(tabs: SavedTabs): Promise<void> {
+    this.tabs = structuredClone(tabs);
   }
 
   async launchPath(): Promise<string | null> {

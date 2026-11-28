@@ -9,6 +9,7 @@ import { ActionStarter } from '../runs/action-starter';
 import { RunStore } from '../runs/run-store';
 import { RepoSwitcherStore } from '../switchers/repo-switcher-store';
 import { TrustStore } from '../trust/trust-store';
+import { TabStore } from '../tabs/tab-store';
 import { ActionEditorStore } from '../editor/action-editor-store';
 import { isTextField, matchesShortcut, reservedCommand } from './keymap';
 import { UiCommands } from './ui-commands';
@@ -29,6 +30,7 @@ export class KeyboardStore {
   private readonly recent = inject(RepoSwitcherStore);
   private readonly trust = inject(TrustStore);
   private readonly editor = inject(ActionEditorStore);
+  private readonly tabs = inject(TabStore);
 
   async handle(event: KeyboardEvent): Promise<void> {
     if (event.key === 'Escape') this.runs.disarmCancel();
@@ -45,7 +47,8 @@ export class KeyboardStore {
         (this.starter.dialog() ||
           this.ui.dialog() ||
           this.trust.review() ||
-          this.editor.isOpen()) &&
+          this.editor.isOpen() ||
+          this.tabs.pendingClose()) &&
         reserved !== 'refresh'
       )
         return;
@@ -70,6 +73,12 @@ export class KeyboardStore {
         return;
       }
       this.recent.close();
+      // Alt+1 … Alt+9 go to a tab by position (`docs/spec/tabs.md`).
+      const position = /^tab-(\d)$/.exec(reserved);
+      if (position) {
+        await this.tabs.goTo(Number(position[1]));
+        return;
+      }
       await this.ui.run(reserved);
       return;
     }
@@ -115,12 +124,14 @@ export class KeyboardStore {
       !!this.trust.review() ||
       this.editor.isOpen() ||
       this.recent.isOpen() ||
+      !!this.tabs.pendingClose() ||
       this.runs.logOpen() ||
       !!this.menus.menu()
     );
   }
   private escape(): void {
     this.runs.disarmCancel();
+    if (this.tabs.pendingClose()) return this.tabs.cancelClose();
     if (this.trust.review()) return this.trust.cancel();
     if (this.menus.menu()) return this.menus.close();
     if (this.palette.isOpen()) return this.palette.close();

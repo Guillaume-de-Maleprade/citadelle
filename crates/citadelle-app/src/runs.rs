@@ -1,4 +1,5 @@
-//! Runs in the window (spec §9): one at a time, their output sent to the
+//! Runs in the window (spec §9): one at a time per tab's repo
+//! (`docs/spec/tabs.md`), their output sent to the
 //! frontend as it comes, their end with what the toast and Run log need.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -200,9 +201,10 @@ struct Active {
     canceller: Canceller,
 }
 
-/// The one run going, if any (spec §9.2).
+/// The run going in each repo, by working tree root: one at a time per tab
+/// (spec §9.2, `docs/spec/tabs.md`).
 #[derive(Clone, Default)]
-pub struct Runs(Arc<Mutex<Option<Active>>>);
+pub struct Runs(Arc<Mutex<BTreeMap<String, Active>>>);
 
 impl Runs {
     /// Starts `action` on `repo` for `selection`, its inputs filled from
@@ -215,7 +217,7 @@ impl Runs {
         request: &RunRequest,
     ) -> Result<RunStarted, String> {
         let active = self.0.lock().unwrap();
-        if let Some(active) = active.as_ref() {
+        if let Some(active) = active.get(&repo.root) {
             return Err(format!("{} is running", active.label));
         }
         let head = repo.head().map_err(|error| error.to_string())?;
@@ -252,7 +254,7 @@ impl Runs {
         repo: Repo,
     ) -> Result<RunStarted, String> {
         let active = self.0.lock().unwrap();
-        if let Some(active) = active.as_ref() {
+        if let Some(active) = active.get(&repo.root) {
             return Err(format!("{} is running", active.label));
         }
         let operation = repo
@@ -268,12 +270,12 @@ impl Runs {
         self.launch(active, app, run_id, operation.label, spec, repo, keep)
     }
 
-    /// Runs `spec`, holding the one-run slot from `active` on; `keep` lives
+    /// Runs `spec`, holding `repo`'s run slot from `active` on; `keep` lives
     /// until the run ends.
     #[allow(clippy::too_many_arguments)]
     fn launch(
         &self,
-        mut active: MutexGuard<'_, Option<Active>>,
+        mut active: MutexGuard<'_, BTreeMap<String, Active>>,
         app: &AppHandle,
         run_id: u32,
         label: String,
@@ -287,10 +289,13 @@ impl Runs {
             let _ = sender.send(line);
         })
         .map_err(|error| error.to_string())?;
-        *active = Some(Active {
-            label,
-            canceller: handle.canceller(),
-        });
+        active.insert(
+            repo.root.clone(),
+            Active {
+                label,
+                canceller: handle.canceller(),
+            },
+        );
         drop(active);
 
         // Batches the output to the frontend until the runner drops its sender.
@@ -331,7 +336,7 @@ impl Runs {
                 && !citadelle_git::process::own_git_running()
                 && repo.index_lock_left().unwrap_or(false);
             let tail = end.stderr.len().saturating_sub(STDERR_TAIL);
-            *runs.0.lock().unwrap() = None;
+            runs.0.lock().unwrap().remove(&repo.root);
             let _ = app.emit(
                 ENDED_EVENT,
                 RunEnded {
@@ -348,9 +353,9 @@ impl Runs {
         Ok(started)
     }
 
-    /// Kills the run going, if any; it ends as cancelled.
-    pub fn cancel(&self) {
-        if let Some(active) = self.0.lock().unwrap().as_ref() {
+    /// Kills the run going in the repo at `root`, if any; it ends as cancelled.
+    pub fn cancel(&self, root: &str) {
+        if let Some(active) = self.0.lock().unwrap().get(root) {
             active.canceller.cancel();
         }
     }

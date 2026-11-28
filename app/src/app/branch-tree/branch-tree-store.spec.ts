@@ -70,6 +70,7 @@ describe('BranchTreeStore', () => {
     repos = TestBed.inject(RepoStore);
     tree = TestBed.inject(BranchTreeStore);
     await repos.start();
+    await repos.openPath(ROOT);
     await settle();
   });
 
