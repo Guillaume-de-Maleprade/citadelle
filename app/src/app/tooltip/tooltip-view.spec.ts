@@ -15,14 +15,14 @@ describe('TooltipView', () => {
     return fixture.nativeElement.querySelector('[data-ui="tooltip"]');
   }
 
-  /** Each labelled line: its label, then the value under it (#137). */
+  /** Each captioned line: its caption, then the value under it (#137). */
   const fields = (tip: HTMLElement) =>
     [...tip.querySelectorAll<HTMLElement>('.field')].map((field) => [
-      field.querySelector('.label')?.textContent?.trim(),
-      field.querySelector('.label + *')?.textContent?.trim(),
+      field.querySelector('.caption')?.textContent?.trim(),
+      field.querySelector('.caption + *')?.textContent?.trim(),
     ]);
 
-  it('stacks the Runs and Shortcut labels above their value', () => {
+  it('stacks the Runs and Shortcut captions above their value', () => {
     const tip = show('Draft\nWrites the commit message\nRuns: git diff --cached\nShortcut: Ctrl+D');
 
     expect(fields(tip)).toEqual([

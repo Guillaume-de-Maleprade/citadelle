@@ -13,7 +13,7 @@ import { TooltipStore } from './tooltip-store';
 /**
  * The window's one tooltip card (spec §6.7), placed under the hovered
  * element and kept inside the window. A `Runs: …` or `Shortcut: …` line
- * shows its muted label above the value: the command as a wrapping
+ * shows its muted caption above the value: the command as a wrapping
  * monospace block, the shortcut as a key (#137).
  */
 @Component({
@@ -34,12 +34,12 @@ import { TooltipStore } from './tooltip-store';
         @for (line of shown.lines; track $index) {
           @if (line.startsWith('Runs: ')) {
             <div class="field">
-              <span class="label">Runs</span>
+              <span class="caption">Runs</span>
               <code>{{ line.slice(6) }}</code>
             </div>
           } @else if (line.startsWith('Shortcut: ')) {
             <div class="field">
-              <span class="label">Shortcut</span>
+              <span class="caption">Shortcut</span>
               <kbd>{{ line.slice(10) }}</kbd>
             </div>
           } @else {
@@ -71,14 +71,14 @@ import { TooltipStore } from './tooltip-store';
     .first {
       font-weight: 600;
     }
-    /* A label above its value (#137). */
+    /* A caption above its value (#137). */
     .field {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
       gap: 2px;
     }
-    .label {
+    .caption {
       color: var(--muted);
     }
     code,

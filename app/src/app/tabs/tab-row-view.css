@@ -48,8 +48,9 @@
 .scroll:hover:enabled {
   background: var(--panel2);
 }
-/* Background tabs fade, in a group or not; the active one stands out (#137):
-   bold, on the accent in dark, a raised card in light. */
+/* Background tabs fade, in a group or not; the shown tab stands out (#137):
+   bold, on the accent in dark, a raised card in light (a dragged one keeps
+   its drag look). */
 .tab:not([aria-selected='true']) {
   color: color-mix(in srgb, var(--muted) 50%, var(--bg));
 }
@@ -58,7 +59,7 @@
   color: var(--text);
   font-weight: 600;
 }
-:host-context([data-theme='light']) .tab[aria-selected='true'] {
+:host-context([data-theme='light']) .tab[aria-selected='true']:not(.dragging) {
   background: var(--panel);
   box-shadow: var(--shadow-card);
 }

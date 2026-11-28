@@ -151,7 +151,7 @@
   stroke-dasharray: 2 3;
 }
 /* Centred on a half pixel, like the lanes (`graph-paths.ts`; the column is
-   43 px tall): a 9 px box then fills whole pixels, as the dots do. */
+   61 px tall): a 9 px box then fills whole pixels, as the dots do. */
 .square {
   position: absolute;
   top: 50%;
