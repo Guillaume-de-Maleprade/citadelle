@@ -90,7 +90,7 @@ describe('history list rows', () => {
       commit('b2', { authorTime: 1_700_000_000 }),
     ]);
 
-    expect(tagged.title).toBe('a1');
+    expect(tagged.getAttribute('aria-description')).toBe('a1');
     expect(text(tagged.querySelector('[data-ui~="file-count"]'))).toBe('3');
     expect(
       [...tagged.querySelectorAll('[data-ui~="ref-chip"]')].map((chip) => [

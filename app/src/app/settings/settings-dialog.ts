@@ -3,11 +3,12 @@ import { DiffView, GraphGlow, GraphWidth, TimeFormat } from '../commands/command
 import { Icon } from '../icon/icon';
 import { SnippetReference } from '../snippets/snippet-reference';
 import { SettingsDialogStore } from './settings-dialog-store';
+import { Tooltip } from '../tooltip/tooltip';
 
 /** The actions list (§26, picking opens the action editor §33.1) and the minimal Settings dialog (§27). */
 @Component({
   selector: 'app-settings-dialog',
-  imports: [Icon, SnippetReference],
+  imports: [Icon, SnippetReference, Tooltip],
   template: `
     @if (store.hooks.dialog(); as kind) {
       <dialog
@@ -48,7 +49,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
                 <button
                   type="button"
                   class="action-row"
-                  [title]="'Edit ' + row.action.label"
+                  [appTooltip]="'Edit ' + row.action.label"
                   (click)="store.pick(row.action.id)"
                 >
                   <strong>{{ row.action.label }}</strong>
@@ -57,7 +58,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
                   }
                   <span class="marks">
                     @for (mark of row.marks; track mark) {
-                      <span class="mark" [title]="mark">
+                      <span class="mark" [appTooltip]="mark">
                         @if (mark === row.action.shortcutWarning) {
                           <app-icon name="triangle-alert" />
                         }
@@ -177,7 +178,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
                   type="button"
                   role="switch"
                   aria-labelledby="tree-per-repo-label"
-                  title="Each repo remembers whether its branch tree is shown"
+                  appTooltip="Each repo remembers whether its branch tree is shown"
                   [attr.aria-checked]="store.config.branchTreePerRepo()"
                   (click)="store.config.setBranchTreePerRepo(!store.config.branchTreePerRepo())"
                 >
@@ -244,7 +245,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
                     <button
                       type="button"
                       class="drag-handle"
-                      title="Drag to change precedence; later snippets win ties"
+                      appTooltip="Drag to change precedence; later snippets win ties"
                       [attr.aria-label]="'Move ' + snippet.name + ' (arrow keys)'"
                       (pointerdown)="startDrag($event, $index)"
                       (pointermove)="dragTo($event)"
@@ -292,7 +293,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
                 </button>
                 <button
                   type="button"
-                  title="Opens the developer tools: pick an element to see its parts and styles"
+                  appTooltip="Opens the developer tools: pick an element to see its parts and styles"
                   (click)="store.snippets.inspect()"
                 >
                   Inspect interface
@@ -303,7 +304,7 @@ import { SettingsDialogStore } from './settings-dialog-store';
                 <div class="snippet-checks" aria-label="Snippet check results">
                   @for (check of checks; track check.name) {
                     <section class="snippet-check">
-                      <h4 [title]="check.file">{{ check.name }}</h4>
+                      <h4 [appTooltip]="check.file">{{ check.name }}</h4>
                       <ul>
                         @for (diagnostic of check.diagnostics; track $index) {
                           <li [class]="'diagnostic ' + diagnostic.kind">

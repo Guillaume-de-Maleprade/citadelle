@@ -10,6 +10,7 @@ import {
   partSelector,
   stateSelector,
 } from './css-surface';
+import { Tooltip } from '../tooltip/tooltip';
 
 /** One row of the reference: what it shows, and what clicking it copies. */
 interface Row {
@@ -27,6 +28,7 @@ interface Row {
  */
 @Component({
   selector: 'app-snippet-reference',
+  imports: [Tooltip],
   template: `
     <details class="snippet-reference" (toggle)="refresh()">
       <summary>Supported names</summary>
@@ -43,7 +45,7 @@ interface Row {
               <button
                 type="button"
                 class="name"
-                [title]="'Copy ' + row.copy"
+                [appTooltip]="'Copy ' + row.copy"
                 (click)="copy(row.copy)"
               >
                 <code>{{ row.label }}</code>

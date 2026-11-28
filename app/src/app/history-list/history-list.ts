@@ -15,6 +15,7 @@ import { Commit, HistoryScope, RefChip, WorkingDirCounts } from '../commands/com
 import { ConfigStore } from '../config-store';
 import { Icon } from '../icon/icon';
 import { Tooltip } from '../tooltip/tooltip';
+import { TooltipStore } from '../tooltip/tooltip-store';
 import { Glow, RowGraphView } from './row-graph';
 import { shownChips } from './chip-fold';
 import {
@@ -144,7 +145,7 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
         class="row"
         role="option"
         data-ui="history-row"
-        [title]="commit.sha"
+        [appTooltip]="commit.sha"
         [attr.data-ui-selected]="isSelected(selection(), row) ? '' : null"
         [attr.data-row]="row"
         [attr.data-sha]="commit.sha"
@@ -168,14 +169,21 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
         }
         <div class="body">
           <div class="line">
-            <span class="subject" [class.head]="commit.head" (mouseenter)="titleIfCut($event)">
+            <span
+              class="subject"
+              [class.head]="commit.head"
+              (mouseenter)="tipIfCut($event)"
+              (mouseleave)="tips.leave($any($event.target))"
+            >
               {{ commit.subject }}
             </span>
             @if (commit.files) {
               <span
                 class="badge"
                 data-ui="file-count"
-                [title]="commit.files === 1 ? '1 file changed' : commit.files + ' files changed'"
+                [appTooltip]="
+                  commit.files === 1 ? '1 file changed' : commit.files + ' files changed'
+                "
               >
                 {{ commit.files }}
               </span>
@@ -196,11 +204,17 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
                     {{ ref.name }}
                   </span>
                 }
-                <span class="chip more" data-ui="chip-pill" hidden></span>
+                <span
+                  class="chip more"
+                  data-ui="chip-pill"
+                  hidden
+                  (mouseenter)="tips.hover($any($event.target), $any($event.target).dataset.tip)"
+                  (mouseleave)="tips.leave($any($event.target))"
+                ></span>
               </span>
             } @else {
               @let date = dates()[row];
-              <span class="date" [title]="date.full">{{ date.short }}</span>
+              <span class="date" [appTooltip]="date.full">{{ date.short }}</span>
             }
           </div>
         </div>
@@ -248,6 +262,7 @@ export class HistoryList {
   protected readonly laneColor = laneColor;
   protected readonly isSelected = isSelected;
   protected readonly config = inject(ConfigStore);
+  protected readonly tips = inject(TooltipStore);
   /**
    * Each row's date and its tooltip, formatted once per list rather than on
    * every check of the view; "today" is read again with every new list, so
@@ -379,10 +394,10 @@ export class HistoryList {
   }
 
   /** A cut subject shows in full in its tooltip; a whole one leaves the row's SHA. */
-  protected titleIfCut(event: MouseEvent): void {
+  protected tipIfCut(event: MouseEvent): void {
     const subject = event.target as HTMLElement;
-    if (subject.scrollWidth > subject.clientWidth) subject.title = subject.textContent!.trim();
-    else subject.removeAttribute('title');
+    if (subject.scrollWidth > subject.clientWidth)
+      this.tips.hover(subject, subject.textContent!.trim());
   }
 
   /**
@@ -409,7 +424,7 @@ export class HistoryList {
       const folded = chips.slice(shown);
       pill.hidden = folded.length === 0;
       pill.textContent = `⑂ +${folded.length}`;
-      pill.title = folded.map((chip) => chip.textContent!.trim()).join(', ');
+      pill.dataset['tip'] = folded.map((chip) => chip.textContent!.trim()).join(', ');
     }
   }
 

@@ -21,6 +21,7 @@ import { DiffPane } from './diff-pane';
 import { rowLine, showsSplit, splitRows } from './split-rows';
 import { highlight } from './syntax';
 import { WordToken, lineHighlights, markWords } from './word-highlights';
+import { Tooltip } from '../tooltip/tooltip';
 
 interface Row {
   line: DiffLine;
@@ -57,7 +58,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
  */
 @Component({
   selector: 'app-file-diff',
-  imports: [ConfirmButton, Icon, NgTemplateOutlet],
+  imports: [ConfirmButton, Icon, NgTemplateOutlet, Tooltip],
   host: {
     'data-ui': 'file-diff',
     '[class.picked]': 'selected()',
@@ -89,8 +90,10 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       @if (conflicts() !== null) {
         <app-icon name="triangle-alert" />
       }
-      <span class="status s-{{ file().status }}" [title]="statusName()">{{ file().status }}</span>
-      <span class="path" [title]="file().path">
+      <span class="status s-{{ file().status }}" [appTooltip]="statusName()">{{
+        file().status
+      }}</span>
+      <span class="path" [appTooltip]="file().path">
         @if (file().oldPath; as oldPath) {
           <span class="old">{{ oldPath }}</span>
           <span class="arrow">→</span>

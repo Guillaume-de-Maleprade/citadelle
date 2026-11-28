@@ -67,7 +67,7 @@
                 class="mono"
                 [value]="fields.id"
                 [disabled]="!editor.isNew()"
-                [title]="editor.isNew() ? '' : 'An id never changes once saved'"
+                [appTooltip]="editor.isNew() ? '' : 'An id never changes once saved'"
                 (input)="editor.setId(value($event))"
               />
               <app-field-note field="id">{{
@@ -102,7 +102,7 @@
                 />
                 {{ place }}
                 @if (gap(place); as variable) {
-                  <span class="err inline" [title]="'This place never has ${' + variable + '}'"
+                  <span class="err inline" [appTooltip]="'This place never has ${' + variable + '}'"
                     >always greyed</span
                   >
                 }

@@ -6,6 +6,7 @@ import { ActionEditorStore } from './action-editor-store';
 import { blankInput } from './editor-fields';
 import { FieldNote } from './field-note';
 import { eventChecked, eventValue } from './field-events';
+import { Tooltip } from '../tooltip/tooltip';
 
 /**
  * The editor's Inputs table (spec §33.2 item 8): name, type, title and
@@ -13,7 +14,7 @@ import { eventChecked, eventValue } from './field-events';
  */
 @Component({
   selector: 'app-inputs-table',
-  imports: [Icon, FieldNote],
+  imports: [Icon, FieldNote, Tooltip],
   templateUrl: './inputs-table.html',
   styleUrl: './editor-controls.css',
   styles: `

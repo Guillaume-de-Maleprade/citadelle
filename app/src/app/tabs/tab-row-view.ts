@@ -16,6 +16,7 @@ import { folderName } from '../switchers/repo-switcher';
 import { TabDrag } from './tab-drag';
 import { GROUP_COLORS, Tab, TabGroup, colorToken } from './tab-row';
 import { TabStore } from './tab-store';
+import { Tooltip } from '../tooltip/tooltip';
 
 /** One piece of the row: a group (its chip and tabs) or a tab in no group. */
 type Segment = { kind: 'group'; group: TabGroup; tabs: Tab[] } | { kind: 'tab'; tab: Tab };
@@ -37,7 +38,7 @@ const ARROW_STEP_PX = 160;
  */
 @Component({
   selector: 'app-tab-row',
-  imports: [Icon, NgTemplateOutlet],
+  imports: [Icon, NgTemplateOutlet, Tooltip],
   host: {
     'data-ui': 'tab-row',
     '(document:pointerdown)': 'onOutside($event)',
@@ -59,7 +60,7 @@ const ARROW_STEP_PX = 160;
         [attr.data-ui-selected]="tab.id === tabs.row().shown ? '' : null"
         [attr.data-ui-running]="running(tab) ? '' : null"
         [attr.data-ui-changed]="tabs.changed().has(tab.id) ? '' : null"
-        [title]="tabs.rootOf(tab) ?? 'New tab'"
+        [appTooltip]="tabs.rootOf(tab) ?? 'New tab'"
         (pointerdown)="drag.pressOn($event, { kind: 'tab', id: tab.id })"
         (click)="tabs.show(tab.id)"
         (auxclick)="$event.button === 1 && tabs.close(tab.id)"
@@ -76,7 +77,7 @@ const ARROW_STEP_PX = 160;
           class="close"
           type="button"
           aria-label="Close tab"
-          title="Close tab (Ctrl+W)"
+          appTooltip="Close tab (Ctrl+W)"
           (click)="$event.stopPropagation(); tabs.close(tab.id)"
         >
           <app-icon name="x" />
@@ -122,7 +123,7 @@ const ARROW_STEP_PX = 160;
                 data-ui="tab-group"
                 [attr.data-group]="group.id"
                 [attr.data-ui-collapsed]="group.collapsed ? '' : null"
-                [title]="(group.collapsed ? 'Expand ' : 'Collapse ') + groupLabel(group)"
+                [appTooltip]="(group.collapsed ? 'Expand ' : 'Collapse ') + groupLabel(group)"
                 [attr.aria-expanded]="!group.collapsed"
                 (pointerdown)="drag.pressOn($event, { kind: 'group', id: group.id })"
                 (click)="drag.swallowClick() || tabs.setCollapsed(group.id, !group.collapsed)"
@@ -161,7 +162,7 @@ const ARROW_STEP_PX = 160;
         class="new"
         type="button"
         aria-label="New tab"
-        title="New tab (Ctrl+T)"
+        appTooltip="New tab (Ctrl+T)"
         (click)="tabs.newTab()"
       >
         <app-icon name="plus" />
@@ -240,7 +241,7 @@ const ARROW_STEP_PX = 160;
               role="radio"
               [attr.aria-checked]="choice === group.color"
               [attr.aria-label]="choice"
-              [title]="choice"
+              [appTooltip]="choice"
               [style.background]="color(choice)"
               (click)="tabs.recolor(group.id, choice)"
             ></button>

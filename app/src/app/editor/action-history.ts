@@ -4,6 +4,7 @@ import { Icon } from '../icon/icon';
 import { absoluteDate, relativeTime } from '../relative-time';
 import { ActionEditorStore } from './action-editor-store';
 import { writerLabel } from './editor-fields';
+import { Tooltip } from '../tooltip/tooltip';
 
 /**
  * The editor's History (spec §33.3): the action's config changes, newest
@@ -13,7 +14,7 @@ import { writerLabel } from './editor-fields';
  */
 @Component({
   selector: 'app-action-history',
-  imports: [Icon],
+  imports: [Icon, Tooltip],
   template: `
     @for (change of editor.history(); track change.id) {
       <div
@@ -24,14 +25,14 @@ import { writerLabel } from './editor-fields';
       >
         <div class="head">
           <strong>{{ writerLabel(change.writer) }}</strong>
-          <span class="muted" [title]="absolute(change.time)">{{ when(change.time) }}</span>
+          <span class="muted" [appTooltip]="absolute(change.time)">{{ when(change.time) }}</span>
           <span class="muted">{{ change.file === 'user' ? 'user file' : 'repo file' }}</span>
           <span class="grow"></span>
           @if (change.writer !== 'review') {
             <button
               type="button"
               [disabled]="!change.undoable"
-              [title]="
+              [appTooltip]="
                 change.undoable
                   ? 'Undo this change'
                   : 'Refused: the action changed since; undo the newer change first'

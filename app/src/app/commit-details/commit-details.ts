@@ -91,7 +91,7 @@ import { Tooltip } from '../tooltip/tooltip';
             <button
               class="icon-button"
               type="button"
-              title="Copy SHA"
+              appTooltip="Copy SHA"
               aria-label="Copy SHA"
               (click)="copy(commit.sha)"
             >
@@ -105,7 +105,7 @@ import { Tooltip } from '../tooltip/tooltip';
                 <button
                   class="parent"
                   type="button"
-                  [title]="parent"
+                  [appTooltip]="parent"
                   (click)="selectParent.emit(parent)"
                 >
                   {{ parent.slice(0, 7) }}

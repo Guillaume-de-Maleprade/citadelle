@@ -3,6 +3,7 @@ import { Component, inject, input, output } from '@angular/core';
 import { Commands } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { Theme } from '../theme';
+import { Tooltip } from '../tooltip/tooltip';
 
 /**
  * The custom title bar (spec §12, `docs/spec/tabs.md`): the app icon, drag
@@ -11,7 +12,7 @@ import { Theme } from '../theme';
  */
 @Component({
   selector: 'app-title-bar',
-  imports: [Icon],
+  imports: [Icon, Tooltip],
   host: { 'data-ui': 'title-bar' },
   template: `
     <header class="bar" data-tauri-drag-region>
@@ -24,7 +25,7 @@ import { Theme } from '../theme';
         class="theme"
         type="button"
         [attr.aria-label]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
-        [title]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+        [appTooltip]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
         (click)="toggleTheme.emit()"
       >
         <app-icon [name]="theme() === 'dark' ? 'moon' : 'sun'" />
