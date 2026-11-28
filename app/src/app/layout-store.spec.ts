@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { MockCommands, provideMockCommands } from './commands/mock-commands';
-import { LayoutStore, clampShare } from './layout-store';
+import { COMMIT_BOX_DIVIDER, LayoutStore, clampShare } from './layout-store';
 
 describe('LayoutStore', () => {
   let mock: MockCommands;
@@ -46,6 +46,13 @@ describe('LayoutStore', () => {
     store.resetShare('zones');
     expect(mock.layout.dividers).toEqual({});
     expect(clampShare(0.01)).toBe(0.15);
+  });
+
+  it('lets the commit box divider go all the way down: its pane keeps one line of message', () => {
+    store.setShare(COMMIT_BOX_DIVIDER, 0.99);
+    expect(store.share(COMMIT_BOX_DIVIDER, 0.78)).toBe(0.99);
+    store.setShare(COMMIT_BOX_DIVIDER, 0.01);
+    expect(store.share(COMMIT_BOX_DIVIDER, 0.78)).toBe(0.15);
   });
 
   it('keeps long lines unwrapped until told otherwise, and saves the toggle', () => {

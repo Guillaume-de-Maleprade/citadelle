@@ -1,5 +1,8 @@
 import { GraphRow } from './lane-layout';
-import { LANE_CAP, rowGraph } from './graph-paths';
+import { LANE_CAP, Stroke, laneAt, rowGraph } from './graph-paths';
+
+/** The crisp strokes alone, without their glow paths. */
+const crisp = (strokes: Stroke[]) => strokes.map(({ glow: _, ...stroke }) => stroke);
 
 const row = (fields: Partial<GraphRow>): GraphRow => ({
   lane: 0,
@@ -26,12 +29,32 @@ describe('drawing a graph row', () => {
     );
 
     expect(graph.width).toBe(28);
-    expect(graph.strokes).toEqual([
-      { d: 'M8 0V22M8 22V44', color: 0, dashed: false },
-      { d: 'M20 0C20 11 8 11 8 22', color: 3, dashed: false },
+    expect(crisp(graph.strokes)).toEqual([
+      { d: 'M8.5 0V22.5M8.5 22.5V44', color: 0, dashed: false },
+      { d: 'M20.5 0C20.5 11.25 8.5 11.25 8.5 22.5', color: 3, dashed: false },
     ]);
     expect(graph.fades).toEqual([]);
-    expect(graph.dot).toEqual({ x: 8, color: 0, merge: false });
+    expect(graph.dot).toEqual({ x: 8.5, color: 0, merge: false });
+  });
+
+  it('reaches the glow past the row, so it meets the next row at full strength (#135)', () => {
+    const graph = rowGraph(
+      row({
+        width: 2,
+        edges: [
+          { half: 'top', from: 1, to: 0, color: 3 },
+          { half: 'bottom', from: 0, to: 0, color: 0 },
+        ],
+      }),
+      2,
+    );
+
+    expect(graph.strokes.map((stroke) => stroke.glow)).toEqual([
+      'M20.5 -8V0C20.5 11.25 8.5 11.25 8.5 22.5',
+      'M8.5 22.5V44V52',
+    ]);
+    expect(graph.laneColors).toEqual([0, 3]);
+    expect([laneAt(3), laneAt(14), laneAt(15), laneAt(26)]).toEqual([0, 0, 1, 1]);
   });
 
   it('keeps dashed lines apart from solid ones of the same colour', () => {
@@ -65,19 +88,21 @@ describe('drawing a graph row', () => {
 
     expect(graph.width).toBe(4 + LANE_CAP * 12);
     expect(graph.dot).toBeNull();
-    expect(graph.strokes).toEqual([{ d: 'M56 0V22', color: 4, dashed: false }]);
-    expect(graph.fades).toEqual([{ d: 'M68 0C68 11 92 11 92 22', color: 5, dashed: false }]);
+    expect(crisp(graph.strokes)).toEqual([{ d: 'M56.5 0V22.5', color: 4, dashed: false }]);
+    expect(crisp(graph.fades)).toEqual([
+      { d: 'M68.5 0C68.5 11.25 92.5 11.25 92.5 22.5', color: 5, dashed: false },
+    ]);
   });
 
   it('takes the width it is given, as wide as the widest row when fixed', () => {
     expect(rowGraph(row({}), 1).width).toBe(16);
     expect(rowGraph(row({}), 4).width).toBe(52);
-    expect(rowGraph(row({ merge: true }), 1).dot).toEqual({ x: 8, color: 0, merge: true });
+    expect(rowGraph(row({ merge: true }), 1).dot).toEqual({ x: 8.5, color: 0, merge: true });
   });
 
   it('marks the dot of a merge that collapses, collapsed or expanded', () => {
     expect(rowGraph(row({ merge: true, collapse: 'collapsed' }), 1).dot).toEqual({
-      x: 8,
+      x: 8.5,
       color: 0,
       merge: true,
       collapse: 'collapsed',

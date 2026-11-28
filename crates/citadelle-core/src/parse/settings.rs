@@ -5,7 +5,7 @@ use std::ops::Range;
 use toml_edit::{Table, Value};
 
 use super::{Parser, Result};
-use crate::model::{GraphWidth, SettingsEntry, Theme, TimeFormat};
+use crate::model::{GraphGlow, GraphWidth, SettingsEntry, Theme, TimeFormat};
 
 impl Parser<'_> {
     pub(super) fn settings(&self, table: &Table) -> Result<SettingsEntry> {
@@ -28,6 +28,9 @@ impl Parser<'_> {
                 "graph_width" => {
                     settings.graph_width =
                         Some(setting.choice(&GraphWidth::ALL, GraphWidth::as_str)?);
+                }
+                "graph_glow" => {
+                    settings.graph_glow = Some(setting.choice(&GraphGlow::ALL, GraphGlow::as_str)?);
                 }
                 "collapse_merges" => settings.collapse_merges = Some(setting.bool()?),
                 "branch_tree_per_repo" => settings.branch_tree_per_repo = Some(setting.bool()?),

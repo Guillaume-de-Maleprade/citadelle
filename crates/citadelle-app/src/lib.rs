@@ -912,6 +912,7 @@ pub fn run() {
             settings::set_time_format,
             settings::set_graph,
             settings::set_graph_width,
+            settings::set_graph_glow,
             settings::set_collapse_merges,
             settings::set_branch_tree_per_repo,
             date_locale,

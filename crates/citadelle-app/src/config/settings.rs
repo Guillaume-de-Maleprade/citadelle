@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use citadelle_core::{GraphWidth, Theme, TimeFormat};
+use citadelle_core::{GraphGlow, GraphWidth, Theme, TimeFormat};
 
 use super::Config;
 
@@ -34,6 +34,12 @@ impl Config {
     /// Saves `graph_width` to the user file (spec §27), as `save_theme` does.
     pub fn save_graph_width(&self, width: GraphWidth) -> Result<(), String> {
         citadelle_core::save_graph_width(&self.settings_path()?, width)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Saves `graph_glow` to the user file (spec §27), as `save_theme` does.
+    pub fn save_graph_glow(&self, glow: GraphGlow) -> Result<(), String> {
+        citadelle_core::save_graph_glow(&self.settings_path()?, glow)
             .map_err(|error| error.to_string())
     }
 

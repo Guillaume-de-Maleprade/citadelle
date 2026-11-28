@@ -15,6 +15,7 @@ import type {
   Commit,
   DateLocale,
   TimeFormat,
+  GraphGlow,
   GraphWidth,
   HistoryOrder,
   SideChain,
@@ -230,6 +231,10 @@ export class TauriCommands implements Commands {
 
   setGraphWidth(width: GraphWidth): Promise<void> {
     return invoke<void>('set_graph_width', { width });
+  }
+
+  setGraphGlow(glow: GraphGlow): Promise<void> {
+    return invoke<void>('set_graph_glow', { glow });
   }
 
   dateLocale(): Promise<DateLocale> {

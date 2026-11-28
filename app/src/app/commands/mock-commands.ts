@@ -40,6 +40,7 @@ import {
   Theme,
   TimeFormat,
   DateLocale,
+  GraphGlow,
   GraphWidth,
   HistoryOrder,
   SideChain,
@@ -228,6 +229,11 @@ export class MockCommands implements Commands {
 
   async setGraphWidth(width: GraphWidth): Promise<void> {
     this.calls.push(`setGraphWidth ${width}`);
+    if (this.saveError) throw this.saveError;
+  }
+
+  async setGraphGlow(glow: GraphGlow): Promise<void> {
+    this.calls.push(`setGraphGlow ${glow}`);
     if (this.saveError) throw this.saveError;
   }
 

@@ -22,6 +22,7 @@ import { subjectOverflow } from './commit-text';
   template: `
     <textarea
       class="message"
+      rows="1"
       spellcheck="false"
       aria-label="Commit message"
       [class.filling]="box.text.filling() !== null"
@@ -119,7 +120,8 @@ import { subjectOverflow } from './commit-text';
     }
     .message {
       flex: 1;
-      min-height: 40px;
+      /* Exactly one line, padding and border included. */
+      min-height: calc(13px * 1.45 + 18px);
       resize: none;
       padding: 8px 10px;
       border: 1px solid var(--line);

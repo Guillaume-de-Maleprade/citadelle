@@ -1,6 +1,6 @@
 //! The `[settings]` table of the user file (spec §5.1, §5.5).
 
-use citadelle_core::{ConfigSet, GraphWidth, Settings, Theme, TimeFormat};
+use citadelle_core::{ConfigSet, GraphGlow, GraphWidth, Settings, Theme, TimeFormat};
 
 const USER: &str = "C:/Users/me/AppData/Roaming/Citadelle/config.toml";
 
@@ -11,7 +11,7 @@ fn reads_settings_from_the_user_file() {
         USER,
         Some(
             "[settings]\ntheme = \"light\"\nai_actions = true\ntime_format = \"12h\"\n\
-             graph = false\ngraph_width = \"fixed\"\ncollapse_merges = false\n\
+             graph = false\ngraph_width = \"fixed\"\ngraph_glow = \"hover\"\ncollapse_merges = false\n\
              branch_tree_per_repo = true\n",
         ),
     )
@@ -25,6 +25,7 @@ fn reads_settings_from_the_user_file() {
             time_format: TimeFormat::H12,
             graph: false,
             graph_width: GraphWidth::Fixed,
+            graph_glow: GraphGlow::Hover,
             collapse_merges: false,
             branch_tree_per_repo: true,
         }
@@ -95,4 +96,15 @@ fn refuses_a_collapse_merges_that_is_not_a_switch() {
             .contains("collapse_merges: expected true or false"),
         "{error}"
     );
+}
+
+#[test]
+fn glows_the_selected_lane_by_default_and_refuses_an_unknown_glow() {
+    assert_eq!(Settings::default().graph_glow, GraphGlow::Selected);
+    let mut set = ConfigSet::with_builtins(Vec::new());
+    let error = set
+        .load_user(USER, Some("[settings]\ngraph_glow = \"pulse\"\n"))
+        .unwrap_err();
+
+    assert!(error.to_string().contains("graph_glow"), "{error}");
 }

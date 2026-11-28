@@ -15,6 +15,7 @@ import { Commit, HistoryScope, RefChip, WorkingDirCounts } from '../commands/com
 import { ConfigStore } from '../config-store';
 import { Icon } from '../icon/icon';
 import { Tooltip } from '../tooltip/tooltip';
+import { Glow, RowGraphView } from './row-graph';
 import { shownChips } from './chip-fold';
 import {
   RowGraph,
@@ -65,7 +66,7 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
  */
 @Component({
   selector: 'app-history-list',
-  imports: [Icon, Tooltip],
+  imports: [Icon, Tooltip, RowGraphView],
   host: {
     'data-ui': 'history',
     tabindex: '0',
@@ -155,43 +156,15 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
         (contextmenu)="onMenu($event, row)"
       >
         @if (drawing) {
-          <div class="graph" data-ui="history-graph" [style.width.px]="drawing.width">
-            <svg class="lanes" [attr.viewBox]="drawing.viewBox" preserveAspectRatio="none">
-              @for (stroke of drawing.strokes; track $index) {
-                <path
-                  [attr.d]="stroke.d"
-                  [class.dashed]="stroke.dashed"
-                  [style.stroke]="laneColor(stroke.color)"
-                />
-              }
-            </svg>
-            @if (drawing.fades.length) {
-              <svg class="fades" [attr.viewBox]="drawing.viewBox" preserveAspectRatio="none">
-                @for (stroke of drawing.fades; track $index) {
-                  <path [attr.d]="stroke.d" [style.stroke]="laneColor(stroke.color)" />
-                }
-              </svg>
-            }
-            @if (drawing.dot; as dot) {
-              <span
-                class="dot"
-                data-ui="graph-dot"
-                [class.merge]="dot.merge"
-                [class.collapsed]="dot.collapse === 'collapsed'"
-                [attr.data-ui-collapsed]="dot.collapse === 'collapsed' ? '' : null"
-                [attr.title]="
-                  dot.collapse
-                    ? dot.collapse === 'collapsed'
-                      ? 'Expand merge'
-                      : 'Collapse merge'
-                    : null
-                "
-                [style.left.px]="dot.x"
-                [style.color]="laneColor(dot.color)"
-                (click)="dot.collapse && onDot($event, commit.sha, dot.collapse)"
-              ></span>
-            }
-          </div>
+          <app-row-graph
+            class="graph"
+            data-ui="history-graph"
+            [style.width.px]="drawing.width"
+            [graph]="drawing"
+            [glow]="glow()"
+            (hover)="hoverColor.set($event)"
+            (toggleMerge)="mergeOpen.emit({ sha: commit.sha, open: $event })"
+          />
         }
         <div class="body">
           <div class="line">
@@ -331,6 +304,18 @@ export class HistoryList {
       ? (this.graphs()?.[0]?.width ?? graphWidth(1))
       : graphWidth(1),
   );
+  /** The colour of the graph lane under the mouse. */
+  protected readonly hoverColor = signal<number | null>(null);
+  /** What glows, from `[settings] graph_glow` (#135). */
+  protected readonly glow = computed<Glow>(() => {
+    const glow = this.config.graphGlow();
+    if (glow === 'all') return 'all';
+    if (glow === 'hover') return this.hoverColor();
+    if (glow !== 'selected') return null;
+    const cursor = this.selection().cursor;
+    // The working-directory row leads down lane 0.
+    return cursor === WORKING_DIR ? 0 : (this.graph()?.[cursor]?.color ?? null);
+  });
   /** HEAD is in the list, on lane 0: a dashed line leads down to it. */
   protected readonly headBelow = computed(
     () => this.scope().kind !== 'branch' && this.commits().some((commit) => commit.head),
@@ -439,12 +424,6 @@ export class HistoryList {
     if (event.shiftKey) this.selectionChange.emit(extendTo(selection, row));
     else if (event.ctrlKey || event.metaKey) this.selectionChange.emit(toggle(selection, row));
     else this.selectionChange.emit(click(row));
-  }
-
-  /** A merge's dot toggles it, and selects nothing. */
-  protected onDot(event: MouseEvent, sha: string, collapse: MergeState): void {
-    event.stopPropagation();
-    this.mergeOpen.emit({ sha, open: collapse === 'collapsed' });
   }
 
   protected onMenu(event: MouseEvent, row: Row): void {

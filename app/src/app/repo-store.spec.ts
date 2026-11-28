@@ -225,6 +225,7 @@ describe('RepoStore', () => {
             timeFormat: 'system',
             graph: false,
             graphWidth: 'per-row',
+            graphGlow: 'selected',
             collapseMerges: true,
             branchTreePerRepo: false,
           },

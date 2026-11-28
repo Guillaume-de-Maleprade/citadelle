@@ -45,6 +45,7 @@ describe('history list rows', () => {
         timeFormat: 'system',
         graph: true,
         graphWidth: options.width ?? 'per-row',
+        graphGlow: 'selected',
         collapseMerges: true,
         branchTreePerRepo: false,
       },

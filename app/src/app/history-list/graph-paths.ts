@@ -4,8 +4,12 @@ import { Edge, GraphRow } from './lane-layout';
 export const LANE_CAP = 6;
 /** Horizontal distance between two lanes, in pixels. */
 const LANE_WIDTH = 12;
-/** Lane 0's centre from the column's left edge. */
-const FIRST_LANE = 8;
+/**
+ * Lane 0's centre from the column's left edge. Lane centres sit on half
+ * pixels, so a 1 px line and a 9 px dot (odd widths) share one exact centre
+ * and both fill whole pixels (#135).
+ */
+const FIRST_LANE = 8.5;
 /** The column is this much wider than its lanes. */
 const EDGE_PAD = 4;
 /**
@@ -14,14 +18,22 @@ const EDGE_PAD = 4;
  * changes it, and strokes never scale.
  */
 export const ROW_UNITS = 44;
-const MID = ROW_UNITS / 2;
+/** The dot's centre, on a half pixel like the lanes; `.dot` sits there too. */
+const MID = ROW_UNITS / 2 + 0.5;
 
 /** Every edge of one colour and style, as one SVG path. */
 export interface Stroke {
   d: string;
+  /** The same edges reaching past the row's top and bottom, for the blurred
+   *  glow under them: clipped at the row's edge, it meets the next row's
+   *  glow at full strength instead of fading out. */
+  glow: string;
   color: number;
   dashed: boolean;
 }
+
+/** How far a glow path reaches past its row, in drawing units. */
+const GLOW_REACH = 8;
 
 /** A row's graph, ready to draw. */
 export interface RowGraph {
@@ -34,6 +46,8 @@ export interface RowGraph {
   strokes: Stroke[];
   /** Edges to or from lanes past the cap, drawn faded out. */
   fades: Stroke[];
+  /** Each drawn lane's colour, by lane, for the lane under the mouse. */
+  laneColors: (number | undefined)[];
   /** `null` when the commit's lane is past the cap. */
   dot: { x: number; color: number; merge: boolean; collapse?: GraphRow['collapse'] } | null;
 }
@@ -56,13 +70,19 @@ export const graphWidth = (lanes: number) =>
 export function rowGraph(row: GraphRow, columns: number): RowGraph {
   const strokes = new Map<string, Stroke>();
   const fades = new Map<string, Stroke>();
+  const laneColors: (number | undefined)[] = [];
+  if (row.lane < LANE_CAP) laneColors[row.lane] = row.color;
+  for (const edge of row.edges)
+    if (edge.from === edge.to && edge.from < LANE_CAP) laneColors[edge.from] ??= edge.color;
   for (const edge of row.edges) {
     const inside = edge.from < LANE_CAP && edge.to < LANE_CAP;
     if (!inside && edge.from >= LANE_CAP && edge.to >= LANE_CAP) continue;
     const group = inside ? strokes : fades;
     const key = `${edge.color}${edge.dashed ? '~' : ''}`;
-    const stroke = group.get(key) ?? { d: '', color: edge.color, dashed: !!edge.dashed };
+    const stroke = group.get(key) ?? { d: '', glow: '', color: edge.color, dashed: !!edge.dashed };
     stroke.d += path(edge);
+    stroke.glow += path(edge, GLOW_REACH);
+    if (inside) for (const lane of [edge.from, edge.to]) laneColors[lane] ??= edge.color;
     group.set(key, stroke);
   }
   const width = graphWidth(columns);
@@ -72,6 +92,7 @@ export function rowGraph(row: GraphRow, columns: number): RowGraph {
     color: row.color,
     strokes: [...strokes.values()],
     fades: [...fades.values()],
+    laneColors,
     dot:
       row.lane < LANE_CAP
         ? {
@@ -84,11 +105,17 @@ export function rowGraph(row: GraphRow, columns: number): RowGraph {
   };
 }
 
-function path({ half, from, to }: Edge): string {
+/** The lane under `x`, a pixel offset in the graph column. */
+export const laneAt = (x: number) => Math.max(0, Math.round((x - FIRST_LANE) / LANE_WIDTH));
+
+/** One edge; `reach` extends it past the row's top and bottom edges. */
+function path({ half, from, to }: Edge, reach = 0): string {
   const top = half === 'top' ? 0 : MID;
-  const bottom = top + MID;
+  const bottom = half === 'top' ? MID : ROW_UNITS;
   const [x1, x2] = [laneX(from), laneX(to)];
-  if (x1 === x2) return `M${x1} ${top}V${bottom}`;
-  const bend = top + MID / 2;
-  return `M${x1} ${top}C${x1} ${bend} ${x2} ${bend} ${x2} ${bottom}`;
+  const start = top === 0 && reach ? `M${x1} ${-reach}V0` : `M${x1} ${top}`;
+  const end = bottom === ROW_UNITS && reach ? `V${ROW_UNITS + reach}` : '';
+  if (x1 === x2) return `${start}V${bottom}${end}`;
+  const bend = (top + bottom) / 2;
+  return `${start}C${x1} ${bend} ${x2} ${bend} ${x2} ${bottom}${end}`;
 }

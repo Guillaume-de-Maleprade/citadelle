@@ -93,6 +93,43 @@ impl GraphWidth {
     }
 }
 
+/// Which parts of the commit graph glow (spec §27): none, all, the selected
+/// row's lane, or the lane under the mouse.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GraphGlow {
+    Off,
+    All,
+    #[default]
+    Selected,
+    Hover,
+}
+
+impl GraphGlow {
+    /// Twin of the `GRAPH_GLOWS` labels in
+    /// `app/src/app/settings/settings-dialog.ts`, which list them in this order.
+    pub const ALL: [GraphGlow; 4] = [
+        GraphGlow::Off,
+        GraphGlow::All,
+        GraphGlow::Selected,
+        GraphGlow::Hover,
+    ];
+
+    /// The value as `[settings] graph_glow` writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GraphGlow::Off => "off",
+            GraphGlow::All => "all",
+            GraphGlow::Selected => "selected",
+            GraphGlow::Hover => "hover",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|glow| glow.as_str() == name)
+    }
+}
+
 /// The effective `[settings]`, defaults filled in (spec §5.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -103,6 +140,8 @@ pub struct Settings {
     /// The commit graph in the history list (spec §14), on by default.
     pub graph: bool,
     pub graph_width: GraphWidth,
+    /// The neon glow under the graph's lines (#135), on the selected row's lane by default.
+    pub graph_glow: GraphGlow,
     /// Merges collapsed in the history list (spec §14), on by default; only
     /// with the graph on.
     pub collapse_merges: bool,
@@ -121,6 +160,7 @@ impl Default for Settings {
             time_format: TimeFormat::default(),
             graph: true,
             graph_width: GraphWidth::default(),
+            graph_glow: GraphGlow::default(),
             collapse_merges: true,
             branch_tree_per_repo: false,
         }
@@ -135,6 +175,7 @@ pub struct SettingsEntry {
     pub time_format: Option<TimeFormat>,
     pub graph: Option<bool>,
     pub graph_width: Option<GraphWidth>,
+    pub graph_glow: Option<GraphGlow>,
     pub collapse_merges: Option<bool>,
     pub branch_tree_per_repo: Option<bool>,
 }

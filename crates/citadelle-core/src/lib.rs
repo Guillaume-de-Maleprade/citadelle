@@ -36,8 +36,8 @@ pub use editor_fields::{
 pub use error::{ConfigError, ConfigErrorKind};
 pub use icons::{Lucide, list_icons, lucide};
 pub use model::{
-    Action, ActionEntry, ActionLayout, Confirm, GraphWidth, Input, InputKind, Layer, LayerFile,
-    Output, Place, Settings, SettingsEntry, Theme, TimeFormat,
+    Action, ActionEntry, ActionLayout, Confirm, GraphGlow, GraphWidth, Input, InputKind, Layer,
+    LayerFile, Output, Place, Settings, SettingsEntry, Theme, TimeFormat,
 };
 pub use parse::parse_layer;
 pub use resolve::{
@@ -47,7 +47,7 @@ pub use resolve::{
 pub use review::{DiffLine, ReviewAction, TrustReview, line_diff};
 pub use save::{
     SaveError, save_ai_actions, save_branch_tree_per_repo, save_collapse_merges, save_graph,
-    save_graph_width, save_theme, save_time_format,
+    save_graph_glow, save_graph_width, save_theme, save_time_format,
 };
 pub use schema::{FieldSchema, InputTypeSchema, LucideSchema, PlaceSchema, Schema, schema};
 pub use set::ConfigSet;

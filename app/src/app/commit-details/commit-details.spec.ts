@@ -155,6 +155,7 @@ describe('commit details actions', () => {
           timeFormat: 'system',
           graph: true,
           graphWidth: 'per-row',
+          graphGlow: 'selected',
           collapseMerges: true,
           branchTreePerRepo: false,
         },

@@ -19,7 +19,7 @@ import { HistoryList } from './history-list/history-list';
 import { Row, WORKING_DIR, click, rightClick } from './history-list/history-selection';
 import { Icon } from './icon/icon';
 import { loadLucide } from './icon/lucide';
-import { LayoutStore } from './layout-store';
+import { COMMIT_BOX_DIVIDER, LayoutStore } from './layout-store';
 import { ContextMenuView } from './menus/context-menu';
 import { MenuStore } from './menus/menu-store';
 import { OperationBanner } from './operation/operation-banner';
@@ -53,8 +53,7 @@ import { TooltipView } from './tooltip/tooltip-view';
 /** The history | right side divider's name in app state, and its default share. */
 const HISTORY_DIVIDER = 'history';
 const HISTORY_DEFAULT = 0.42;
-/** The zones | commit box divider's name in app state, and its default share. */
-const COMMIT_BOX_DIVIDER = 'commit-box';
+/** The zones | commit box divider's default share. */
 const COMMIT_BOX_DEFAULT = 0.78;
 
 @Component({
@@ -115,7 +114,9 @@ const COMMIT_BOX_DEFAULT = 0.78;
           [commits]="store.commits()"
           [graph]="store.graph()"
           [scope]="store.scope()"
-          (clearScope)="store.scope().kind === 'all' ? store.setAllBranches(false) : store.showDefaultScope()"
+          (clearScope)="
+            store.scope().kind === 'all' ? store.setAllBranches(false) : store.showDefaultScope()
+          "
           (allBranches)="store.setAllBranches($event)"
           [counts]="store.counts()"
           [selection]="store.selection()"
@@ -134,7 +135,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
         />
         @if (workingDirSelected()) {
           <div class="right">
-            <app-zones-pane class="card" [style.flex]="'0 0 ' + commitBoxShare() * 100 + '%'" />
+            <app-zones-pane class="card" [style.flex]="'0 1 ' + commitBoxShare() * 100 + '%'" />
             <app-divider
               axis="y"
               (move)="layout.previewShare(COMMIT_BOX_DIVIDER, $event)"
@@ -314,9 +315,10 @@ const COMMIT_BOX_DEFAULT = 0.78;
       display: flex;
       min-height: 0;
     }
+    /* One line of message and the footer, however far the divider goes. */
     app-commit-box.card {
       flex: 1 1 0;
-      min-height: 96px;
+      min-height: min-content;
     }
     .empty,
     .message {

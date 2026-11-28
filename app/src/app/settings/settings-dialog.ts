@@ -1,5 +1,5 @@
 import { Component, ElementRef, afterRenderEffect, inject, signal } from '@angular/core';
-import { DiffView, GraphWidth, TimeFormat } from '../commands/commands';
+import { DiffView, GraphGlow, GraphWidth, TimeFormat } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { SnippetReference } from '../snippets/snippet-reference';
 import { SettingsDialogStore } from './settings-dialog-store';
@@ -140,6 +140,19 @@ import { SettingsDialogStore } from './settings-dialog-store';
                     [disabled]="!store.config.graph()"
                     [attr.aria-pressed]="store.config.graphWidth() === choice.value"
                     (click)="store.config.setGraphWidth(choice.value)"
+                  >
+                    {{ choice.label }}
+                  </button>
+                }
+              </div>
+              <h3 id="graph-glow-label">Glow</h3>
+              <div class="choice-group" role="group" aria-labelledby="graph-glow-label">
+                @for (choice of GRAPH_GLOWS; track choice.value) {
+                  <button
+                    type="button"
+                    [disabled]="!store.config.graph()"
+                    [attr.aria-pressed]="store.config.graphGlow() === choice.value"
+                    (click)="store.config.setGraphGlow(choice.value)"
                   >
                     {{ choice.label }}
                   </button>
@@ -386,6 +399,13 @@ export class SettingsDialog {
   });
   /** One label per graph width, in the order of its twin `GraphWidth::ALL`. */
   protected readonly GRAPH_WIDTHS = choices<GraphWidth>({ 'per-row': 'Per row', fixed: 'Fixed' });
+  /** One label per graph glow, in the order of its twin `GraphGlow::ALL`. */
+  protected readonly GRAPH_GLOWS = choices<GraphGlow>({
+    off: 'Off',
+    all: 'All',
+    selected: 'Selected lane',
+    hover: 'Hovered lane',
+  });
   /**
    * One label per Diff view, in the order spec §27 lists them (no `ALL` twin:
    * app state, not config).
