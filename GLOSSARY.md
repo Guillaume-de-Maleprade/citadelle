@@ -158,7 +158,7 @@ Reloading the window's views from the repo after it changed, whether the change 
 _Avoid_: Reload, sync, poll
 
 **History scope**:
-Which commits the history list shows: the current branch's history by default, one other branch's while the user is viewing it from the branch tree, or all branches, remote branches and tags together. The commit graph follows it.
+Which commits the history list shows: the current branch's history by default, one other branch's while the user is viewing it from the branch tree, or all branches, remote branches and tags together. The commit graph follows it. Whether all branches show is kept per repo; viewing one branch is not.
 _Avoid_: Filter, view, log range
 
 **Collapsed merge**:
@@ -182,15 +182,15 @@ A set of neighbouring tabs under one chip with an optional name and a color; col
 _Avoid_: Folder (the branch tree groups by folder), workspace, stack
 
 **Title bar**:
-The window's top strip, drawn by the client in place of the system's: the branch tree toggle, the app icon, the theme toggle and the window buttons, with empty space that drags the window.
+The window's top strip, drawn by the client in place of the system's: the app icon, the theme toggle and the window buttons, with empty space that drags the window.
 _Avoid_: Top bar, header
 
 **Toolbar**:
-The full-width row under the title bar holding the actions placed in the toolbar and the command palette button; not a pane.
+The full-width row under the title bar holding the branch tree toggle, the actions placed in the toolbar and the command palette button; not a pane.
 _Avoid_: Top bar, action bar, ribbon
 
 **Branch tree**:
-The pane listing the repo's pinned branches, local branches, remotes with their branches, tags and stashes, grouped into folders by `/`. It is a column left of the history, or hidden; the title bar's toggle button or Ctrl+B shows and hides it, per repo.
+The pane listing the repo's pinned branches, local branches, remotes with their branches, tags and stashes, grouped into folders by `/`. It is a column left of the history, or hidden; the toolbar's toggle button or Ctrl+B shows and hides it, per repo.
 _Avoid_: Branch list, sidebar, refs pane
 
 **Pinned branch**:

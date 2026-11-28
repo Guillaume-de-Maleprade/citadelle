@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Graph neon prototype</title>
+<style>
+:root, [data-theme="dark"] {
+  --bg: #100e22; --panel: #1a1834; --panel2: #221f40; --line: #2f2b52;
+  --text: #e8e5f5; --muted: #9893b8; --accent: #b6a4ff; --accent-soft: #2e2860;
+  --lane-0: var(--accent); --lane-1: #5aa9ff; --lane-2: #3fc98a; --lane-3: #ff9a5c;
+}
+[data-theme="light"] {
+  --bg: #ecebf4; --panel: #ffffff; --panel2: #f2f0f8; --line: #e0dcec;
+  --text: #1d1a33; --muted: #6e6a86; --accent: #463c9e; --accent-soft: #e7e3fa;
+  --lane-0: var(--accent); --lane-1: #1f6fd1; --lane-2: #17875c; --lane-3: #c45a1c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+  font: 13px/1.45 Inter, "Segoe UI", system-ui, sans-serif; }
+h1 { font-size: 15px; margin: 0 0 4px; }
+p.note { color: var(--muted); margin: 0 0 12px; max-width: 900px; }
+.controls { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px; margin-bottom: 16px; }
+.controls fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: 10px; align-items: center; }
+.controls legend { float: left; color: var(--muted); font-weight: 600; margin-right: 6px; }
+.controls label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+.controls output { min-width: 3.5em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cols { display: flex; flex-wrap: wrap; gap: 16px; }
+.pane { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; flex: 1 1 380px; min-width: 0; }
+.pane h2 { margin: 0; padding: 8px 12px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; border-bottom: 1px solid var(--line); }
+.list { position: relative; }
+.row { position: relative; height: 44px; display: flex; align-items: center; cursor: default; }
+.row.selected { background: var(--accent-soft); }
+.row .graph { flex: none; align-self: stretch; margin-right: 4px; }
+.row .body { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row .body small { display: block; color: var(--muted); }
+svg.lanes { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; fill: none; }
+svg.lanes path { stroke: currentColor; }
+.dot { position: absolute; border-radius: 50%; background: currentColor; pointer-events: auto; }
+.dot.merge { background: var(--panel); border: solid currentColor; }
+.dot.merge::after { content: ''; position: absolute; left: 50%; top: 50%; width: 3px; height: 1px; margin: -0.5px 0 0 -1.5px; background: currentColor; }
+.hit { position: absolute; top: 0; bottom: 0; pointer-events: auto; }
+</style>
+</head>
+<body data-theme="dark">
+<h1>Graph: 1px lines + neon glow</h1>
+<p class="note">Left: today (2px lines, lanes on whole pixels, 9px dots, 2px rings). Right: 1px lines, lane centers on x.5 so the 9px dots and the lines share one center, 1px rings, plus a glow layer drawn under the crisp line. Pick a variant; in <b>Selected</b> click a row, in <b>Hover</b> move over a lane. Crispness holds at 100% and 200% display scale; at 125%/150% it is best effort.</p>
+
+<div class="controls">
+  <fieldset id="variant"><legend>Glow</legend>
+    <label><input type="radio" name="v" value="off" />Off</label>
+    <label><input type="radio" name="v" value="all" checked />All</label>
+    <label><input type="radio" name="v" value="selected" />Selected row's lane</label>
+    <label><input type="radio" name="v" value="hover" />Hovered lane</label>
+  </fieldset>
+  <fieldset><legend>Blur</legend><input id="blur" type="range" min="1" max="10" step="0.5" value="3" /><output id="blurOut"></output></fieldset>
+  <fieldset><legend>Strength</legend><input id="strength" type="range" min="0.1" max="1" step="0.05" value="0.6" /><output id="strengthOut"></output></fieldset>
+  <fieldset><legend>Glow width</legend><input id="width" type="range" min="1" max="6" step="0.5" value="3" /><output id="widthOut"></output></fieldset>
+  <fieldset><legend>Theme</legend>
+    <label><input type="radio" name="t" value="dark" checked />Dark</label>
+    <label><input type="radio" name="t" value="light" />Light</label>
+  </fieldset>
+</div>
+
+<div class="cols">
+  <section class="pane"><h2>Current</h2><div class="list" id="old"></div></section>
+  <section class="pane"><h2>New</h2><div class="list" id="new"></div></section>
+</div>
+
+<script>
+const ROW = 44, LANE_W = 12;
+// lane, subject, merge?
+const commits = [
+  [0, 'Merge branch feat/login', true, 'main'],
+  [0, 'Bump version to 0.4.0'],
+  [1, 'Login form validation', false, 'feat/login'],
+  [1, 'Add login form'],
+  [0, 'Fix tab drag on second monitor'],
+  [0, 'Merge branch fix/crlf', true],
+  [0, 'Keep ligatures off outside diff code'],
+  [2, 'Normalize CRLF before matching'],
+  [1, 'Start login screen'],
+  [0, 'Bundle Inter and Fira Code'],
+  [0, 'Toolbar fits its actions'],
+  [0, 'Initial commit'],
+];
+// [fromRow, toRow, fromLane, toLane, kind]: 'out' curves on leaving, 'in' curves on arriving
+const edges = [
+  [0, 1, 0, 0], [0, 2, 0, 1, 'out'], [1, 4, 0, 0], [2, 3, 1, 1], [3, 8, 1, 1], [8, 9, 1, 0, 'in'],
+  [4, 5, 0, 0], [5, 6, 0, 0], [5, 7, 0, 2, 'out'], [7, 9, 2, 0, 'in'], [6, 9, 0, 0], [9, 10, 0, 0], [10, 11, 0, 0],
+];
+const laneColor = (l) => `var(--lane-${l})`;
+const edgeLane = (e) => (e[2] === e[3] ? e[2] : Math.max(e[2], e[3]));
+
+const state = { variant: 'all', blur: 3, strength: 0.6, width: 3, selected: 2, hover: null };
+
+function pathOf(e, first, half) {
+  const [a, b, la, lb, kind] = e;
+  const x1 = first + la * LANE_W, x2 = first + lb * LANE_W;
+  const y1 = a * ROW + half, y2 = b * ROW + half;
+  if (la === lb) return `M${x1} ${y1}V${y2}`;
+  if (kind === 'out') return `M${x1} ${y1}C${x1} ${y1 + ROW / 2} ${x2} ${y1 + ROW / 2} ${x2} ${y1 + ROW}V${y2}`;
+  return `M${x1} ${y1}V${y2 - ROW}C${x1} ${y2 - ROW / 2} ${x2} ${y2 - ROW / 2} ${x2} ${y2}`;
+}
+
+function glowOn(lane) {
+  if (state.variant === 'all') return true;
+  if (state.variant === 'selected') return lane === commits[state.selected][0];
+  if (state.variant === 'hover') return lane === state.hover;
+  return false;
+}
+
+function render(el, opts) {
+  const { first, half, stroke, ring, neon } = opts;
+  const lanes = 3, gw = 4 + lanes * LANE_W;
+  const svgNS = 'http://www.w3.org/2000/svg';
+  el.innerHTML = '';
+  commits.forEach(([lane, subject, merge, ref], i) => {
+    const row = document.createElement('div');
+    row.className = 'row' + (i === state.selected ? ' selected' : '');
+    row.innerHTML = `<div class="graph" style="width:${gw}px"></div><div class="body">${subject}<small>${ref ? ref + ' · ' : ''}Guillaume · ${i + 1}h ago</small></div>`;
+    row.onclick = () => { state.selected = i; draw(); };
+    el.appendChild(row);
+  });
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('class', 'lanes');
+  svg.setAttribute('width', gw); svg.setAttribute('height', commits.length * ROW);
+  const glow = document.createElementNS(svgNS, 'g');
+  const crisp = document.createElementNS(svgNS, 'g');
+  svg.append(glow, crisp);
+  for (const e of edges) {
+    const lane = edgeLane(e);
+    const d = pathOf(e, first, half);
+    const p = document.createElementNS(svgNS, 'path');
+    p.setAttribute('d', d); p.style.color = laneColor(lane); p.style.strokeWidth = stroke + 'px';
+    crisp.appendChild(p);
+    if (neon && glowOn(lane)) {
+      const g = document.createElementNS(svgNS, 'path');
+      g.setAttribute('d', d); g.style.color = laneColor(lane);
+      g.style.strokeWidth = state.width + 'px';
+      g.style.opacity = state.strength;
+      g.style.filter = `blur(${state.blur}px)`;
+      glow.appendChild(g);
+    }
+  }
+  el.appendChild(svg);
+  commits.forEach(([lane, , merge], i) => {
+    const dot = document.createElement('div');
+    dot.className = 'dot' + (merge ? ' merge' : '');
+    const cx = first + lane * LANE_W, cy = i * ROW + half;
+    Object.assign(dot.style, { left: cx - 4.5 + 'px', top: cy - 4.5 + 'px', width: '9px', height: '9px', color: laneColor(lane) });
+    if (merge) dot.style.borderWidth = ring + 'px';
+    if (neon && glowOn(lane)) {
+      const pct = Math.round(state.strength * 100);
+      dot.style.boxShadow = `0 0 ${state.blur * 2}px color-mix(in srgb, ${laneColor(lane)} ${pct}%, transparent)`;
+    }
+    el.appendChild(dot);
+  });
+  if (neon) {
+    for (let l = 0; l < lanes; l++) {
+      const hit = document.createElement('div');
+      hit.className = 'hit';
+      Object.assign(hit.style, { left: first + l * LANE_W - 6 + 'px', width: '12px' });
+      hit.onmouseenter = () => { state.hover = l; draw(); };
+      hit.onmouseleave = () => { state.hover = null; draw(); };
+      el.appendChild(hit);
+    }
+  }
+}
+
+function draw() {
+  render(document.getElementById('old'), { first: 8, half: 22, stroke: 2, ring: 2, neon: false });
+  render(document.getElementById('new'), { first: 8.5, half: 22.5, stroke: 1, ring: 1, neon: state.variant !== 'off' });
+  document.getElementById('blurOut').textContent = state.blur + 'px';
+  document.getElementById('strengthOut').textContent = Math.round(state.strength * 100) + '%';
+  document.getElementById('widthOut').textContent = state.width + 'px';
+}
+
+document.querySelectorAll('input[name=v]').forEach((r) => r.onchange = () => { state.variant = r.value; draw(); });
+document.querySelectorAll('input[name=t]').forEach((r) => r.onchange = () => { document.body.dataset.theme = r.value; });
+for (const k of ['blur', 'strength', 'width']) {
+  const input = document.getElementById(k);
+  input.oninput = () => { state[k] = +input.value; draw(); };
+}
+draw();
+</script>
+</body>
+</html>
