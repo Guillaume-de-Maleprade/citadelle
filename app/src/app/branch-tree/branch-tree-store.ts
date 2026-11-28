@@ -323,10 +323,19 @@ export class BranchTreeStore {
   }
 
   async checkout(node: TreeNode): Promise<void> {
-    if (!node.ref || this.branchCheckout.blocked() || this.writing()) return;
-    const ref = node.ref;
+    if (node.ref) await this.checkoutRef(node.ref);
+  }
+
+  /** What double-clicking the ref's row does; also Switch to on a commit row (#135). */
+  async checkoutRef(ref: Pick<TreeRef, 'kind' | 'name'>): Promise<void> {
+    if (this.branchCheckout.blocked() || this.writing()) return;
     if (ref.kind === 'local') await this.branchCheckout.checkout(ref.name);
     else await this.write(ref.kind === 'remote' ? 'checkoutRemote' : 'checkoutTag', ref.name);
+  }
+
+  /** Why a checkout can't start now, `null` when it can. */
+  checkoutReason(): string | null {
+    return this.writeReason(true);
   }
 
   private writeReason(checkout = false): string | null {

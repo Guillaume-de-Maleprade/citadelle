@@ -24,6 +24,8 @@ import { ContextMenuView } from './menus/context-menu';
 import { MenuStore } from './menus/menu-store';
 import { OperationBanner } from './operation/operation-banner';
 import { BranchTree } from './branch-tree/branch-tree';
+import { BranchTreeStore } from './branch-tree/branch-tree-store';
+import { switchToEntries } from './menus/switch-to';
 import { OperationStore } from './operation/operation-store';
 import { ViewSync } from './refresh/view-sync';
 import { RepoStore } from './repo-store';
@@ -458,6 +460,7 @@ export class App implements OnInit {
   protected readonly runs = inject(RunStore);
   protected readonly sync = inject(ViewSync);
   private readonly menus = inject(MenuStore);
+  private readonly tree = inject(BranchTreeStore);
   protected readonly keyboard = inject(KeyboardStore);
   protected readonly palette = inject(PaletteStore);
   private readonly currentSelection = inject(CurrentSelection);
@@ -529,10 +532,18 @@ export class App implements OnInit {
    * first), `${shas}` oldest first.
    */
   protected onRowMenu(event: MouseEvent, row: Row): void {
-    void this.store.select(rightClick(this.store.selection(), row));
+    const selection = rightClick(this.store.selection(), row);
+    void this.store.select(selection);
     const at = { x: event.clientX, y: event.clientY };
-    if (row === WORKING_DIR) void this.menus.open(at, 'working', { kind: 'nothing' });
-    else void this.menus.open(at, 'commit', selectionOf(this.store.selectedShas()));
+    if (row === WORKING_DIR) return void this.menus.open(at, 'working', { kind: 'nothing' });
+    const tree = this.tree;
+    const refs = selection.rows.size === 1 ? (this.store.commits()[row]?.refs ?? []) : [];
+    const entries = switchToEntries(
+      refs,
+      (ref) => void tree.checkoutRef(ref),
+      () => tree.checkoutReason(),
+    );
+    void this.menus.open(at, 'commit', selectionOf(this.store.selectedShas()), entries);
   }
 
   /**

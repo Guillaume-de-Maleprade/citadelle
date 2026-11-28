@@ -14,6 +14,8 @@ export interface MenuEntry {
   run: () => void;
   greyed?: () => string | null;
   confirm?: boolean;
+  /** A submenu, opened from this entry; its own `run` is never called. */
+  children?: MenuEntry[];
 }
 
 export interface MenuOptions {
@@ -148,7 +150,7 @@ export class MenuStore {
   }
 
   chooseEntry(entry: MenuEntry): void {
-    if (entry.greyed?.()) return;
+    if (entry.greyed?.() || entry.children) return;
     if (entry.confirm) {
       if (this.armedEntry() !== entry) {
         this.entryConfirm.disarm();
