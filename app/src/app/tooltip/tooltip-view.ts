@@ -12,8 +12,9 @@ import { TooltipStore } from './tooltip-store';
 
 /**
  * The window's one tooltip card (spec §6.7), placed under the hovered
- * element and kept inside the window. A `Runs: …` line shows its command in
- * monospace.
+ * element and kept inside the window. A `Runs: …` or `Shortcut: …` line
+ * shows its muted caption above the value: the command as a wrapping
+ * monospace block, the shortcut as a key (#137).
  */
 @Component({
   selector: 'app-tooltip',
@@ -32,12 +33,14 @@ import { TooltipStore } from './tooltip-store';
       >
         @for (line of shown.lines; track $index) {
           @if (line.startsWith('Runs: ')) {
-            <div class="runs">
-              <span class="key">Runs</span><code>{{ line.slice(6) }}</code>
+            <div class="field">
+              <span class="caption">Runs</span>
+              <code>{{ line.slice(6) }}</code>
             </div>
           } @else if (line.startsWith('Shortcut: ')) {
-            <div class="muted">
-              Shortcut <kbd>{{ line.slice(10) }}</kbd>
+            <div class="field">
+              <span class="caption">Shortcut</span>
+              <kbd>{{ line.slice(10) }}</kbd>
             </div>
           } @else {
             <div [class.first]="$first">{{ line }}</div>
@@ -68,13 +71,14 @@ import { TooltipStore } from './tooltip-store';
     .first {
       font-weight: 600;
     }
-    .runs {
+    /* A caption above its value (#137). */
+    .field {
       display: flex;
-      align-items: baseline;
-      gap: 6px;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
     }
-    .key,
-    .muted {
+    .caption {
       color: var(--muted);
     }
     code,
@@ -83,6 +87,12 @@ import { TooltipStore } from './tooltip-store';
       border-radius: 4px;
       background: var(--panel2);
       font: 11px var(--mono);
+    }
+    code {
+      display: block;
+      align-self: stretch;
+      padding: 3px 6px;
+      white-space: pre-wrap;
     }
   `,
 })

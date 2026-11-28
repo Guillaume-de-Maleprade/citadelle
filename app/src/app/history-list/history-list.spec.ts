@@ -249,11 +249,11 @@ describe('history list rows', () => {
       [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[data-sha]')].map(
         (row) => row.dataset['sha'],
       );
-    /** Gives the list a 440px view, and a scroll offset jsdom keeps. */
+    /** Gives the list a 610px view, and a scroll offset jsdom keeps. */
     function sized(): { scrollTo(top: number): void; top(): number } {
       const host: HTMLElement = fixture.nativeElement;
       let top = 0;
-      Object.defineProperty(host, 'clientHeight', { configurable: true, value: 440 });
+      Object.defineProperty(host, 'clientHeight', { configurable: true, value: 610 });
       Object.defineProperty(host, 'scrollTop', {
         configurable: true,
         get: () => top,
@@ -272,27 +272,27 @@ describe('history list rows', () => {
     it('renders only the rows in view, with spacers keeping the scrollbar true', () => {
       render(many(100));
       const view = sized();
-      view.scrollTo(44 * 30);
+      view.scrollTo(61 * 30);
 
-      // 440px of 44px rows: rows 30 to 39, plus 20 above and 20 below.
+      // 610px of 61px rows: rows 30 to 39, plus 20 above and 20 below.
       expect(shas()).toEqual(
         many(60)
           .slice(10)
           .map((c) => c.sha),
       );
       const after = fixture.nativeElement.querySelector('.spacer.after') as HTMLElement;
-      expect(after.style.height).toBe(`${40 * 44}px`);
+      expect(after.style.height).toBe(`${40 * 61}px`);
     });
 
     it('renders the rows that scroll into view', () => {
       render(many(100));
       const view = sized();
-      view.scrollTo(44 * 50);
+      view.scrollTo(61 * 50);
 
       expect(shas()[0]).toBe('c30');
       expect(shas().at(-1)).toBe('c79');
       const before = fixture.nativeElement.querySelector('.spacer.before') as HTMLElement;
-      expect(before.style.height).toBe(`${30 * 44}px`);
+      expect(before.style.height).toBe(`${30 * 61}px`);
     });
 
     it('scrolls a row the keys move to into view, by its index', () => {
@@ -302,19 +302,19 @@ describe('history list rows', () => {
 
       fixture.componentRef.setInput('selection', click(60));
       fixture.detectChanges();
-      // Row 60's bottom edge meets the view's: (60 + 1) × 44 − 440.
-      expect(view.top()).toBe(61 * 44 - 440);
+      // Row 60's bottom edge meets the view's: (60 + 1) × 61 − 610.
+      expect(view.top()).toBe(61 * 61 - 610);
 
       fixture.componentRef.setInput('selection', click(5));
       fixture.detectChanges();
-      expect(view.top()).toBe(5 * 44);
+      expect(view.top()).toBe(5 * 61);
     });
 
     it('keeps the top visible commit in place when commits arrive above it', () => {
       const commits = many(100);
       render(commits);
       const view = sized();
-      view.scrollTo(44 * 50 + 10);
+      view.scrollTo(61 * 50 + 10);
 
       fixture.componentRef.setInput('commits', [
         commit('new1', {}),
@@ -323,7 +323,7 @@ describe('history list rows', () => {
       ]);
       fixture.detectChanges();
 
-      expect(view.top()).toBe(44 * 52 + 10);
+      expect(view.top()).toBe(61 * 52 + 10);
     });
   });
 

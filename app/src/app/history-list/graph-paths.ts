@@ -14,10 +14,10 @@ const FIRST_LANE = 8.5;
 const EDGE_PAD = 4;
 /**
  * The height a row's drawing is made at. The SVG stretches it to the graph
- * column, so this is its default height: the row (`--row`, 44 px) less its
- * 1 px border. No stretch unless a snippet changes it; strokes never scale.
+ * column, so this is its default height: the whole row (`--row`, 61 px; rows
+ * have no border). No stretch unless a snippet changes it; strokes never scale.
  */
-export const ROW_UNITS = 43;
+export const ROW_UNITS = 61;
 /** The dot's centre: odd, so on a half pixel like the lanes; `.dot` sits at 50% too. */
 const MID = ROW_UNITS / 2;
 
