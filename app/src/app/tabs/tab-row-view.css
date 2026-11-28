@@ -48,9 +48,18 @@
 .scroll:hover:enabled {
   background: var(--panel2);
 }
+/* Background tabs fade, in a group or not; the active one stands out (#137):
+   bold, on the accent in dark, a raised card in light. */
+.tab:not([aria-selected='true']) {
+  color: color-mix(in srgb, var(--muted) 50%, var(--bg));
+}
 .tab[aria-selected='true'] {
-  background: var(--panel);
+  background: var(--accent-soft);
   color: var(--text);
+  font-weight: 600;
+}
+:host-context([data-theme='light']) .tab[aria-selected='true'] {
+  background: var(--panel);
   box-shadow: var(--shadow-card);
 }
 .tab.missing .name {
@@ -217,8 +226,8 @@
   gap: 8px;
 }
 
-/* A group: its chip and tabs over one continuous line of its color, the
-   names of its background tabs tinted with it (prototype variant D). */
+/* A group: its chip and tabs over one continuous line of its color
+   (prototype variant D). */
 .group {
   position: relative;
   flex: none;
@@ -238,9 +247,6 @@
   border-radius: 2px;
   background: var(--group);
   pointer-events: none;
-}
-.group .tab:not([aria-selected='true']) {
-  color: color-mix(in srgb, var(--group) 55%, var(--muted));
 }
 .chip:hover {
   background: color-mix(in srgb, var(--group) 32%, transparent);

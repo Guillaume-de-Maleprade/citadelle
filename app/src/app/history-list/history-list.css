@@ -16,7 +16,6 @@
   height: var(--row);
   box-sizing: border-box;
   padding: 0 12px;
-  border-bottom: 1px solid var(--line);
   white-space: nowrap;
   cursor: default;
 }

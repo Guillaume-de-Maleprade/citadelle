@@ -46,7 +46,7 @@ import { workingDirLabel } from './working-dir-label';
 /** How close to the end, in pixels, scrolling asks for the next page. */
 const LOAD_MORE_MARGIN = 600;
 /** A history row's height in px (`--row`) until a rendered row is measured. */
-const HISTORY_ROW_HEIGHT = 44;
+const HISTORY_ROW_HEIGHT = 61;
 /** The rows rendered above and below the view (#129). */
 const OVERSCAN = 20;
 /** The gap between the items of a row's second line, as its styles set it. */
