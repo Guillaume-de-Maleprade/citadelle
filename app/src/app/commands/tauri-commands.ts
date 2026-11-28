@@ -15,6 +15,7 @@ import type {
   Commit,
   DateLocale,
   TimeFormat,
+  GraphGlow,
   GraphWidth,
   HistoryOrder,
   SideChain,
@@ -61,6 +62,12 @@ export class TauriCommands implements Commands {
   }
   saveBranchTreeState(root: string, value: BranchTreeState): Promise<void> {
     return invoke('save_branch_tree_state', { root, value });
+  }
+  loadAllBranches(root: string): Promise<boolean> {
+    return invoke('load_all_branches', { root });
+  }
+  saveAllBranches(root: string, all: boolean): Promise<void> {
+    return invoke('save_all_branches', { root, all });
   }
   async checkGit(): Promise<GitCheck> {
     try {
@@ -224,6 +231,10 @@ export class TauriCommands implements Commands {
 
   setGraphWidth(width: GraphWidth): Promise<void> {
     return invoke<void>('set_graph_width', { width });
+  }
+
+  setGraphGlow(glow: GraphGlow): Promise<void> {
+    return invoke<void>('set_graph_glow', { glow });
   }
 
   dateLocale(): Promise<DateLocale> {

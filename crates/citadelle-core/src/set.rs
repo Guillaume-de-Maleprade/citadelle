@@ -176,6 +176,9 @@ impl ConfigSet {
             if let Some(graph_width) = entry.graph_width {
                 settings.graph_width = graph_width;
             }
+            if let Some(graph_glow) = entry.graph_glow {
+                settings.graph_glow = graph_glow;
+            }
             if let Some(collapse_merges) = entry.collapse_merges {
                 settings.collapse_merges = collapse_merges;
             }

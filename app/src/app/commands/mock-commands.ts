@@ -40,6 +40,7 @@ import {
   Theme,
   TimeFormat,
   DateLocale,
+  GraphGlow,
   GraphWidth,
   HistoryOrder,
   SideChain,
@@ -79,6 +80,15 @@ export class MockCommands implements Commands {
   async saveBranchTreeState(root: string, value: BranchTreeState): Promise<void> {
     this.treeState = { ...this.treeState, width: value.width };
     this.treeStates.set(root, structuredClone(value));
+  }
+  /** The repos whose history shows all branches. */
+  allBranches = new Set<string>();
+  async loadAllBranches(root: string): Promise<boolean> {
+    return this.allBranches.has(root);
+  }
+  async saveAllBranches(root: string, all: boolean): Promise<void> {
+    if (all) this.allBranches.add(root);
+    else this.allBranches.delete(root);
   }
   gitCheck: GitCheck = { ok: true, version: '2.49.0' };
   /** The folder the picker returns; `null` acts as a cancelled picker. */
@@ -219,6 +229,11 @@ export class MockCommands implements Commands {
 
   async setGraphWidth(width: GraphWidth): Promise<void> {
     this.calls.push(`setGraphWidth ${width}`);
+    if (this.saveError) throw this.saveError;
+  }
+
+  async setGraphGlow(glow: GraphGlow): Promise<void> {
+    this.calls.push(`setGraphGlow ${glow}`);
     if (this.saveError) throw this.saveError;
   }
 

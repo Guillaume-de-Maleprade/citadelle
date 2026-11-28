@@ -2,11 +2,13 @@ import { Service } from '@angular/core';
 
 import type { RepoChanges } from '../refresh/repo-changes';
 import type { GroupColor } from '../tabs/tab-row';
+import type { GraphGlow, GraphWidth, Settings, Theme, TimeFormat } from './settings-types';
 import type { SnippetsView, SnippetCheck } from './snippet-types';
 import { TauriCommands } from './tauri-commands';
 
 export type { RepoChanges };
 export * from './snippet-types';
+export * from './settings-types';
 
 /** An open repo, as `git rev-parse` locates it (Rust: `citadelle_git::Repo`). */
 export interface Repo {
@@ -267,45 +269,6 @@ export const HEAD_SCOPE: HistoryScope = { kind: 'head' };
 
 /** Commits per history page (spec §3); matches `HISTORY_PAGE_SIZE` in the app crate. */
 export const HISTORY_PAGE_SIZE = 500;
-
-import { DEFAULT_THEME, type Theme } from '../theme';
-
-export type { Theme };
-
-/** The effective `[settings]` (Rust: `citadelle_core::Settings`). */
-export interface Settings {
-  theme: Theme;
-  aiActions: boolean;
-  timeFormat: TimeFormat;
-  /** The commit graph in the history list. */
-  graph: boolean;
-  graphWidth: GraphWidth;
-  /** Merges collapsed in the history list, with the graph on. */
-  collapseMerges: boolean;
-  /** Each repo remembers whether its branch tree is shown; off: one window-wide state. */
-  branchTreePerRepo: boolean;
-}
-
-/**
- * The settings until the config first loads; every loaded view carries its
- * own, defaults filled in. Twin of `Settings::default()` in
- * `crates/citadelle-core/src/model.rs`: change both together.
- */
-export const DEFAULT_SETTINGS: Readonly<Settings> = {
-  theme: DEFAULT_THEME,
-  aiActions: false,
-  timeFormat: 'system',
-  graph: true,
-  graphWidth: 'per-row',
-  collapseMerges: true,
-  branchTreePerRepo: false,
-};
-
-/** How wide the graph column is (Rust: `citadelle_core::GraphWidth`). */
-export type GraphWidth = 'per-row' | 'fixed';
-
-/** How history dates show the time of day (Rust: `citadelle_core::TimeFormat`). */
-export type TimeFormat = 'system' | '24h' | '12h';
 
 /** The OS regional format; null falls back to the WebView's (Rust: `DateLocale`). */
 export interface DateLocale {
@@ -611,6 +574,9 @@ export abstract class Commands {
   abstract treeWrite(action: TreeWrite, name: string): Promise<void>;
   abstract loadBranchTreeState(root: string): Promise<BranchTreeState>;
   abstract saveBranchTreeState(root: string, value: BranchTreeState): Promise<void>;
+  /** Whether `root`'s history shows all branches, kept per repo (spec §14). */
+  abstract loadAllBranches(root: string): Promise<boolean>;
+  abstract saveAllBranches(root: string, all: boolean): Promise<void>;
   abstract checkGit(): Promise<GitCheck>;
   /** Opens the repo holding `path`; it becomes the open repo (the shown tab's). */
   abstract openRepo(path: string): Promise<Repo>;
@@ -694,6 +660,8 @@ export abstract class Commands {
   abstract setBranchTreePerRepo(enabled: boolean): Promise<void>;
   /** Saves `[settings] graph_width`; the change comes back through `onConfigChanged`. */
   abstract setGraphWidth(width: GraphWidth): Promise<void>;
+  /** Saves `[settings] graph_glow`; the change comes back through `onConfigChanged`. */
+  abstract setGraphGlow(glow: GraphGlow): Promise<void>;
   /** The OS regional format history dates follow. */
   abstract dateLocale(): Promise<DateLocale>;
   /** Read-only resolution of any effective action, even off or untrusted. Never a run path. */

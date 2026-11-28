@@ -19,6 +19,7 @@ fn window_geometry_roundtrips_without_changing_other_app_state() {
         y: 80,
         width: 1100,
         height: 740,
+        maximized: true,
     };
     save_window_geometry(&path, &geometry).unwrap();
     save_layout(&path, &Layout::default()).unwrap();
@@ -29,6 +30,21 @@ fn window_geometry_roundtrips_without_changing_other_app_state() {
     assert_eq!(saved["trust"]["known"], true);
     assert_eq!(saved["branchTree"]["width"], 300);
     assert_eq!(load_layout(&path), Layout::default());
+}
+
+#[test]
+fn window_geometry_saved_before_maximize_memory_reopens_unmaximized() {
+    use citadelle_core::load_window_geometry;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.json");
+    std::fs::write(
+        &path,
+        r#"{"windowGeometry":{"x":10,"y":20,"width":800,"height":600}}"#,
+    )
+    .unwrap();
+
+    assert!(!load_window_geometry(&path).unwrap().maximized);
 }
 
 #[test]

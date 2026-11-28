@@ -1,6 +1,7 @@
 import { Component, OnDestroy, input, output } from '@angular/core';
 
 import { TwoClick } from './two-click';
+import { Tooltip } from '../tooltip/tooltip';
 
 /**
  * A danger button behind a two-click confirm (spec §16.4): the first click
@@ -8,13 +9,14 @@ import { TwoClick } from './two-click';
  */
 @Component({
   selector: 'app-confirm-button',
+  imports: [Tooltip],
   host: { '(document:keydown.escape)': 'confirm.disarm()' },
   template: `
     <button
       class="act"
       type="button"
       [class.armed]="confirm.armed()"
-      [title]="confirm.armed() ? 'Click again to confirm' : label()"
+      [appTooltip]="confirm.armed() ? 'Click again to confirm' : label()"
       (click)="$event.stopPropagation(); click()"
       (pointerleave)="confirm.disarm()"
     >

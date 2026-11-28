@@ -19,7 +19,7 @@
         type="button"
         class="chip mono"
         [class.struck]="struck(name)"
-        [title]="struck(name) ? 'No ticked place can fill this' : 'Insert at the cursor'"
+        [appTooltip]="struck(name) ? 'No ticked place can fill this' : 'Insert at the cursor'"
         (click)="insert(command, name)"
       >
         {{ '${' + name + '}' }}
@@ -42,7 +42,7 @@
     </div>
     <pre
       class="cmd"
-    >@if (editor.view()?.preview; as preview) {@for (part of preview.parts; track $index) {@switch (part.kind) {@case ('text') {<span>{{ part.text }}</span>}@case ('filled') {<span class="filled" [title]="'${' + part.name + '}'">{{ part.text }}</span>}@case ('missing') {<span class="missing">{{ '${' + part.name + '}' }}</span>}}}} @else {<span class="muted">{{ editor.view() ? 'No repo is open' : 'Checking…' }}</span>}</pre>
+    >@if (editor.view()?.preview; as preview) {@for (part of preview.parts; track $index) {@switch (part.kind) {@case ('text') {<span>{{ part.text }}</span>}@case ('filled') {<span class="filled" [appTooltip]="'${' + part.name + '}'">{{ part.text }}</span>}@case ('missing') {<span class="missing">{{ '${' + part.name + '}' }}</span>}}}} @else {<span class="muted">{{ editor.view() ? 'No repo is open' : 'Checking…' }}</span>}</pre>
     <div class="row">
       <button type="button" class="small" [disabled]="!editor.view()" (click)="editor.test()">
         <app-icon name="play" /> Test

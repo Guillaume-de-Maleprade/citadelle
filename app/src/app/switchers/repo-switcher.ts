@@ -2,6 +2,7 @@ import { Component, ElementRef, afterNextRender, inject, input } from '@angular/
 
 import { Icon } from '../icon/icon';
 import { RepoPicker, RepoSwitcherStore } from './repo-switcher-store';
+import { Tooltip } from '../tooltip/tooltip';
 
 /** A path's last folder: the name a repo shows under. */
 export function folderName(path: string): string {
@@ -15,7 +16,7 @@ export function folderName(path: string): string {
  */
 @Component({
   selector: 'app-repo-picker',
-  imports: [Icon],
+  imports: [Icon, Tooltip],
   host: { 'data-ui': 'repo-switcher' },
   template: `
     <input
@@ -39,7 +40,7 @@ export function folderName(path: string): string {
           [class.greyed]="recent.missing"
           [attr.aria-selected]="i === picker().active()"
           [attr.aria-disabled]="recent.missing"
-          [title]="recent.path"
+          [appTooltip]="recent.path"
           (pointerenter)="picker().active.set(i)"
           (click)="picker().choose(recent)"
         >

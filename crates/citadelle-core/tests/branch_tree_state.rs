@@ -1,4 +1,7 @@
-use citadelle_core::{BranchTreeState, load_branch_tree_state, save_branch_tree_state};
+use citadelle_core::{
+    BranchTreeState, load_all_branches, load_branch_tree_state, save_all_branches,
+    save_branch_tree_state,
+};
 
 #[test]
 fn per_repo_the_tree_width_is_global_but_shown_and_pins_belong_to_each_repo() {
@@ -46,4 +49,27 @@ fn window_wide_the_last_shown_or_hidden_applies_to_every_repo() {
     save_branch_tree_state(&path, "b", &BranchTreeState::default()).unwrap();
     assert!(load_branch_tree_state(&path, "a", false).shown);
     assert!(!load_branch_tree_state(&path, "a", true).shown);
+}
+
+#[test]
+fn all_branches_is_kept_per_repo_beside_its_pins_and_survives_tree_saves() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.json");
+    assert!(!load_all_branches(&path, "a"));
+
+    save_all_branches(&path, "a", true).unwrap();
+    assert!(load_all_branches(&path, "a"));
+    assert!(!load_all_branches(&path, "b"));
+
+    // Saving the tree (a pin, a width) leaves the choice alone, and the
+    // choice leaves the pins alone.
+    let pinned = BranchTreeState {
+        pins: vec!["refs/heads/main".into()],
+        ..BranchTreeState::default()
+    };
+    save_branch_tree_state(&path, "a", &pinned).unwrap();
+    assert!(load_all_branches(&path, "a"));
+    save_all_branches(&path, "a", false).unwrap();
+    assert!(!load_all_branches(&path, "a"));
+    assert_eq!(load_branch_tree_state(&path, "a", true).pins, pinned.pins);
 }

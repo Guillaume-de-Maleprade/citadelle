@@ -11,6 +11,7 @@ mod runs;
 mod settings;
 mod snippets;
 mod tabs;
+mod tree_state;
 mod watcher;
 mod window;
 
@@ -43,36 +44,6 @@ async fn tree_write(
     writes
         .run(&open, move |repo| repo.tree_write(action, &name))
         .await
-}
-
-/// `root`'s branch tree state; shown or hidden comes from that repo only
-/// with `[settings] branch_tree_per_repo` on (spec §19.1).
-#[tauri::command]
-async fn load_branch_tree_state(
-    root: String,
-    config: State<'_, Config>,
-) -> Result<citadelle_core::BranchTreeState, String> {
-    let per_repo = config.view().settings.branch_tree_per_repo;
-    blocking(move || {
-        Ok(citadelle_core::load_branch_tree_state(
-            &state_path(),
-            &root,
-            per_repo,
-        ))
-    })
-    .await
-}
-
-#[tauri::command]
-async fn save_branch_tree_state(
-    root: String,
-    value: citadelle_core::BranchTreeState,
-) -> Result<(), String> {
-    blocking(move || {
-        citadelle_core::save_branch_tree_state(&state_path(), &root, &value)
-            .map_err(|e| e.to_string())
-    })
-    .await
 }
 
 /// History pages hold 500 commits (spec §3).
@@ -913,8 +884,10 @@ pub fn run() {
             switch_branch,
             branch_tree,
             tree_write,
-            load_branch_tree_state,
-            save_branch_tree_state,
+            tree_state::load_branch_tree_state,
+            tree_state::save_branch_tree_state,
+            tree_state::load_all_branches,
+            tree_state::save_all_branches,
             history_page,
             merge_sides,
             hiding_merges,
@@ -939,6 +912,7 @@ pub fn run() {
             settings::set_time_format,
             settings::set_graph,
             settings::set_graph_width,
+            settings::set_graph_glow,
             settings::set_collapse_merges,
             settings::set_branch_tree_per_repo,
             date_locale,

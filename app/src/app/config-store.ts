@@ -6,6 +6,7 @@ import {
   ConfigView,
   DEFAULT_SETTINGS,
   DateLocale,
+  GraphGlow,
   GraphWidth,
   TimeFormat,
 } from './commands/commands';
@@ -36,6 +37,7 @@ export class ConfigStore {
   /** The commit graph in the history list. */
   readonly graph = computed(() => this.settings().graph);
   readonly graphWidth = computed<GraphWidth>(() => this.settings().graphWidth);
+  readonly graphGlow = computed<GraphGlow>(() => this.settings().graphGlow);
   /** Merges collapsed in the history list, with the graph on. */
   readonly collapseMerges = computed(() => this.settings().collapseMerges);
   readonly branchTreePerRepo = computed(() => this.settings().branchTreePerRepo);
@@ -103,6 +105,10 @@ export class ConfigStore {
 
   async setGraphWidth(width: GraphWidth): Promise<void> {
     await this.save(() => this.commands.setGraphWidth(width));
+  }
+
+  async setGraphGlow(glow: GraphGlow): Promise<void> {
+    await this.save(() => this.commands.setGraphGlow(glow));
   }
 
   async setCollapseMerges(enabled: boolean): Promise<void> {

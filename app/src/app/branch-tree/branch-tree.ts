@@ -5,6 +5,7 @@ import { Icon } from '../icon/icon';
 import { PaneFocus } from '../keyboard/pane-focus';
 import { ViewSync } from '../refresh/view-sync';
 import { BranchTreeStore, TreeNode } from './branch-tree-store';
+import { Tooltip } from '../tooltip/tooltip';
 
 /** A leaf row has no icon: its name sits where a group row's name does,
  * after the 16 px chevron and the 5 px gap. */
@@ -12,7 +13,7 @@ const LEAF_OFFSET = 16 + 5;
 
 @Component({
   selector: 'app-branch-tree',
-  imports: [Icon, Divider],
+  imports: [Icon, Divider, Tooltip],
   host: {
     'data-ui': 'branch-tree',
     '[class.hidden]': '!tree.shown()',
@@ -60,7 +61,7 @@ const LEAF_OFFSET = 16 + 5;
               "
               [attr.aria-selected]="row.node.id === tree.selected()"
               [style.padding-left.px]="8 + row.depth * 12 + (isGroup(row.node) ? 0 : LEAF_OFFSET)"
-              [title]="row.node.ref?.name ?? row.node.label"
+              [appTooltip]="row.node.ref?.name ?? row.node.label"
               (click)="select(row.node)"
               (dblclick)="tree.checkout(row.node)"
               (contextmenu)="menu($event, row.node)"
@@ -76,12 +77,12 @@ const LEAF_OFFSET = 16 + 5;
                 <small>{{ row.node.count }}</small>
               }
               @if (row.node.ref?.ahead) {
-                <small [title]="row.node.ref?.ahead + ' ahead of upstream'"
+                <small [appTooltip]="row.node.ref?.ahead + ' ahead of upstream'"
                   >↑{{ row.node.ref?.ahead }}</small
                 >
               }
               @if (row.node.ref?.behind) {
-                <small [title]="row.node.ref?.behind + ' behind upstream'"
+                <small [appTooltip]="row.node.ref?.behind + ' behind upstream'"
                   >↓{{ row.node.ref?.behind }}</small
                 >
               }

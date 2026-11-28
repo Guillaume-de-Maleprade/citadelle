@@ -79,7 +79,7 @@ Match with `[data-ui~="<name>"]`.
 | `operation-banner` | the merge/rebase/… banner under the toolbar |
 | `trust-banner` | the "repo file not trusted" banner |
 | `workspace` | the area under the banners holding the panes |
-| `branch-tree-toggle` | the title bar button that shows and hides the branch tree |
+| `branch-tree-toggle` | the toolbar button that shows and hides the branch tree |
 | `branch-tree` | the branch tree pane, with its divider; absent from layout while hidden |
 | `branch-panel` | the tree panel with its filter and rows |
 | `branch-row` | one row: section, folder, branch, tag or stash |

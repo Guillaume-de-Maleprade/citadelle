@@ -139,3 +139,15 @@ fn saves_the_merge_collapse_switch() {
         "[settings]\ngraph = true\ncollapse_merges = false\n"
     );
 }
+
+#[test]
+fn saves_the_graph_glow() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    fs::write(&path, "[settings]\ngraph = true\n").unwrap();
+    citadelle_core::save_graph_glow(&path, citadelle_core::GraphGlow::Hover).unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "[settings]\ngraph = true\ngraph_glow = \"hover\"\n"
+    );
+}

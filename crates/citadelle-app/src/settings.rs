@@ -1,7 +1,7 @@
 //! The `[settings]` writes (spec §27). Each saves to the user file; the
 //! watcher brings the change back.
 
-use citadelle_core::{GraphWidth, Theme, TimeFormat};
+use citadelle_core::{GraphGlow, GraphWidth, Theme, TimeFormat};
 use tauri::State;
 
 use crate::blocking;
@@ -59,6 +59,15 @@ pub async fn set_graph_width(width: String, config: State<'_, Config>) -> Result
         GraphWidth::from_name(&width).ok_or_else(|| format!("Unknown graph width \"{width}\""))?;
     let config = config.inner().clone();
     blocking(move || config.save_graph_width(width)).await
+}
+
+/// Saves `[settings] graph_glow` (spec §27); the watcher brings the change back.
+#[tauri::command]
+pub async fn set_graph_glow(glow: String, config: State<'_, Config>) -> Result<(), String> {
+    let glow =
+        GraphGlow::from_name(&glow).ok_or_else(|| format!("Unknown graph glow \"{glow}\""))?;
+    let config = config.inner().clone();
+    blocking(move || config.save_graph_glow(glow)).await
 }
 
 #[tauri::command]

@@ -253,17 +253,18 @@ describe('customization surface', () => {
     expect(panel.firstElementChild?.matches('input[aria-label^="Filter"]')).toBe(true);
   });
 
-  it('shows and hides the branch tree from the title bar toggle, left of the logo', async () => {
+  it('shows and hides the branch tree from the toggle at the left end of the toolbar', async () => {
     await start();
     const [toggle] = part('branch-tree-toggle');
-    expect(toggle.nextElementSibling?.tagName).toBe('IMG');
+    expect(toggle.closest('[data-ui="toolbar"]')?.firstElementChild).toBe(toggle);
+    expect(part('title-bar')[0].querySelector('[data-ui="branch-tree-toggle"]')).toBeNull();
     expect(toggle.getAttribute('aria-label')).toBe('Hide branch tree');
-    expect(toggle.title).toBe('Hide branch tree (Ctrl+B)');
+    expect(toggle.getAttribute('aria-description')).toBe('Hide branch tree (Ctrl+B)');
     expect(part('branch-panel')).toHaveLength(1);
     toggle.click();
     await settle();
     expect(toggle.getAttribute('aria-label')).toBe('Show branch tree');
-    expect(toggle.title).toBe('Show branch tree (Ctrl+B)');
+    expect(toggle.getAttribute('aria-description')).toBe('Show branch tree (Ctrl+B)');
     expect(part('branch-panel')).toHaveLength(0);
     expect(mock.treeStates.get(ROOT)?.shown).toBe(false);
     toggle.click();

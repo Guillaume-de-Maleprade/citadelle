@@ -166,7 +166,7 @@ describe('BranchTreeStore', () => {
     });
     expect(mock.treeWrites).toEqual([]);
     expect(mock.calls.some((call) => call.startsWith('switchBranch'))).toBe(false);
-    await repos.returnToHead();
+    await repos.showDefaultScope();
     expect(repos.scope()).toEqual({ kind: 'head' });
   });
 

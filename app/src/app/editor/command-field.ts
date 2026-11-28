@@ -7,6 +7,7 @@ import { ActionEditorStore } from './action-editor-store';
 import { VARIABLES, insertToken } from './editor-fields';
 import { FieldNote } from './field-note';
 import { eventValue } from './field-events';
+import { Tooltip } from '../tooltip/tooltip';
 
 /** The Test output shows at most this many lines; the Run log keeps them all. */
 const TEST_LINES = 200;
@@ -18,7 +19,7 @@ const TEST_LINES = 200;
  */
 @Component({
   selector: 'app-command-field',
-  imports: [Icon, FieldNote],
+  imports: [Icon, FieldNote, Tooltip],
   templateUrl: './command-field.html',
   styleUrls: ['./editor-controls.css', './command-field.css'],
 })

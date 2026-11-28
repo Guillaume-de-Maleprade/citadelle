@@ -68,9 +68,9 @@ describe('RepoStore', () => {
       'checkGit',
       'recentRepos',
       'openRepo C:/code/citadelle/src',
-      'historyPage head 0',
       'workingDirCounts',
       'headState',
+      'historyPage head 0',
       'recentRepos',
     ]);
     expect(store.recent.list()).toEqual([{ path: 'C:/code/citadelle', missing: false }]);
@@ -225,6 +225,7 @@ describe('RepoStore', () => {
             timeFormat: 'system',
             graph: false,
             graphWidth: 'per-row',
+            graphGlow: 'selected',
             collapseMerges: true,
             branchTreePerRepo: false,
           },
@@ -240,11 +241,11 @@ describe('RepoStore', () => {
     });
 
     it('views all branches, then returns to HEAD', async () => {
-      await store.viewAll();
+      await store.setAllBranches(true);
       expect(store.scope()).toEqual({ kind: 'all' });
       expect(mock.calls).toContain('historyPage all 0');
 
-      await store.returnToHead();
+      await store.setAllBranches(false);
       expect(store.scope()).toEqual({ kind: 'head' });
     });
 

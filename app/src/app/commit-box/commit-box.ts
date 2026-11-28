@@ -22,6 +22,7 @@ import { subjectOverflow } from './commit-text';
   template: `
     <textarea
       class="message"
+      rows="1"
       spellcheck="false"
       aria-label="Commit message"
       [class.filling]="box.text.filling() !== null"
@@ -46,7 +47,9 @@ import { subjectOverflow } from './commit-text';
     }
     <footer class="bar">
       @if (overflow(); as length) {
-        <span class="counter" title="Subject length; keep it to 72 or fewer">{{ length }}</span>
+        <span class="counter" appTooltip="Subject length; keep it to 72 or fewer">{{
+          length
+        }}</span>
       }
       <span class="spacer"></span>
       @for (action of box.actions(); track action.id) {
@@ -57,7 +60,9 @@ import { subjectOverflow } from './commit-text';
             data-ui="action"
             data-ui-running
             [class.armed]="runs.cancelArmed()"
-            [title]="runs.cancelArmed() ? 'Click again to stop the run' : 'Cancel ' + action.label"
+            [appTooltip]="
+              runs.cancelArmed() ? 'Click again to stop the run' : 'Cancel ' + action.label
+            "
             (click)="runs.cancel()"
           >
             @if (runs.cancelArmed()) {
@@ -93,7 +98,7 @@ import { subjectOverflow } from './commit-text';
         [attr.data-ui-greyed]="box.commitReason() !== null ? '' : null"
         [class.greyed]="box.commitReason() !== null"
         [attr.aria-disabled]="box.commitReason() !== null"
-        [title]="commitTip()"
+        [appTooltip]="commitTip()"
         (click)="box.commit()"
       >
         <app-icon name="git-commit-horizontal" />
@@ -119,7 +124,8 @@ import { subjectOverflow } from './commit-text';
     }
     .message {
       flex: 1;
-      min-height: 40px;
+      /* Exactly one line, padding and border included. */
+      min-height: calc(13px * 1.45 + 18px);
       resize: none;
       padding: 8px 10px;
       border: 1px solid var(--line);

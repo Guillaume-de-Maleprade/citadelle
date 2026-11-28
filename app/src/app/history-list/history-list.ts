@@ -13,6 +13,10 @@ import {
 
 import { Commit, HistoryScope, RefChip, WorkingDirCounts } from '../commands/commands';
 import { ConfigStore } from '../config-store';
+import { TooltipStore } from '../tooltip/tooltip-store';
+import { Tooltip } from '../tooltip/tooltip';
+import { HistoryScopeView } from './history-scope';
+import { Glow, RowGraphView } from './row-graph';
 import { shownChips } from './chip-fold';
 import {
   RowGraph,
@@ -63,6 +67,7 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
  */
 @Component({
   selector: 'app-history-list',
+  imports: [HistoryScopeView, RowGraphView, Tooltip],
   host: {
     'data-ui': 'history',
     tabindex: '0',
@@ -72,32 +77,11 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
     '(keydown)': 'onKey($event)',
   },
   template: `
-    <div class="scope" data-ui="history-scope">
-      @switch (scope().kind) {
-        @case ('head') {
-          <span class="head-scope">HEAD</span>
-        }
-        @default {
-          <span class="viewing">
-            {{ viewingLabel() }}
-            @if (viewedBranch(); as branch) {
-              <code>{{ branch }}</code>
-            }
-            <button type="button" aria-label="Return to HEAD history" (click)="clearScope.emit()">
-              ×
-            </button>
-          </span>
-        }
-      }
-      <button
-        type="button"
-        class="all"
-        [attr.aria-pressed]="scope().kind === 'all'"
-        (click)="scope().kind === 'all' ? clearScope.emit() : viewAll.emit()"
-      >
-        All branches
-      </button>
-    </div>
+    <app-history-scope
+      [scope]="scope()"
+      (leave)="leaveScope()"
+      (allBranches)="allBranches.emit($event)"
+    />
     <div
       class="row working"
       role="option"
@@ -138,7 +122,7 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
         class="row"
         role="option"
         data-ui="history-row"
-        [title]="commit.sha"
+        [appTooltip]="commit.sha"
         [attr.data-ui-selected]="isSelected(selection(), row) ? '' : null"
         [attr.data-row]="row"
         [attr.data-sha]="commit.sha"
@@ -150,54 +134,33 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
         (contextmenu)="onMenu($event, row)"
       >
         @if (drawing) {
-          <div class="graph" data-ui="history-graph" [style.width.px]="drawing.width">
-            <svg class="lanes" [attr.viewBox]="drawing.viewBox" preserveAspectRatio="none">
-              @for (stroke of drawing.strokes; track $index) {
-                <path
-                  [attr.d]="stroke.d"
-                  [class.dashed]="stroke.dashed"
-                  [style.stroke]="laneColor(stroke.color)"
-                />
-              }
-            </svg>
-            @if (drawing.fades.length) {
-              <svg class="fades" [attr.viewBox]="drawing.viewBox" preserveAspectRatio="none">
-                @for (stroke of drawing.fades; track $index) {
-                  <path [attr.d]="stroke.d" [style.stroke]="laneColor(stroke.color)" />
-                }
-              </svg>
-            }
-            @if (drawing.dot; as dot) {
-              <span
-                class="dot"
-                data-ui="graph-dot"
-                [class.merge]="dot.merge"
-                [class.collapsed]="dot.collapse === 'collapsed'"
-                [attr.data-ui-collapsed]="dot.collapse === 'collapsed' ? '' : null"
-                [attr.title]="
-                  dot.collapse
-                    ? dot.collapse === 'collapsed'
-                      ? 'Expand merge'
-                      : 'Collapse merge'
-                    : null
-                "
-                [style.left.px]="dot.x"
-                [style.color]="laneColor(dot.color)"
-                (click)="dot.collapse && onDot($event, commit.sha, dot.collapse)"
-              ></span>
-            }
-          </div>
+          <app-row-graph
+            class="graph"
+            data-ui="history-graph"
+            [style.width.px]="drawing.width"
+            [graph]="drawing"
+            [glow]="glow()"
+            (hover)="hoverColor.set($event)"
+            (toggleMerge)="mergeOpen.emit({ sha: commit.sha, open: $event })"
+          />
         }
         <div class="body">
           <div class="line">
-            <span class="subject" [class.head]="commit.head" (mouseenter)="titleIfCut($event)">
+            <span
+              class="subject"
+              [class.head]="commit.head"
+              (mouseenter)="tipIfCut($event)"
+              (mouseleave)="tips.leave($any($event.target))"
+            >
               {{ commit.subject }}
             </span>
             @if (commit.files) {
               <span
                 class="badge"
                 data-ui="file-count"
-                [title]="commit.files === 1 ? '1 file changed' : commit.files + ' files changed'"
+                [appTooltip]="
+                  commit.files === 1 ? '1 file changed' : commit.files + ' files changed'
+                "
               >
                 {{ commit.files }}
               </span>
@@ -218,11 +181,17 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
                     {{ ref.name }}
                   </span>
                 }
-                <span class="chip more" data-ui="chip-pill" hidden></span>
+                <span
+                  class="chip more"
+                  data-ui="chip-pill"
+                  hidden
+                  (mouseenter)="tips.hover($any($event.target), $any($event.target).dataset.tip)"
+                  (mouseleave)="tips.leave($any($event.target))"
+                ></span>
               </span>
             } @else {
               @let date = dates()[row];
-              <span class="date" [title]="date.full">{{ date.short }}</span>
+              <span class="date" [appTooltip]="date.full">{{ date.short }}</span>
             }
           </div>
         </div>
@@ -241,9 +210,10 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
 })
 export class HistoryList {
   readonly scope = input<HistoryScope>({ kind: 'head' });
+  /** Leaving a viewed branch: back to HEAD or all branches, whichever is kept. */
   readonly clearScope = output<void>();
-  /** The All branches toggle at the top of the list. */
-  readonly viewAll = output<void>();
+  /** The eye toggle at the top of the list: show all branches, or HEAD only. */
+  readonly allBranches = output<boolean>();
   readonly commits = input.required<readonly Commit[]>();
   /** The graph's rows, one per commit; `null` with the graph off. */
   readonly graph = input<readonly GraphRow[] | null>(null);
@@ -270,6 +240,7 @@ export class HistoryList {
   protected readonly laneColor = laneColor;
   protected readonly isSelected = isSelected;
   protected readonly config = inject(ConfigStore);
+  protected readonly tips = inject(TooltipStore);
   /**
    * Each row's date and its tooltip, formatted once per list rather than on
    * every check of the view; "today" is read again with every new list, so
@@ -287,14 +258,6 @@ export class HistoryList {
   protected readonly clean = computed(() => {
     const counts = this.counts();
     return counts !== null && counts.unstaged + counts.staged === 0;
-  });
-
-  protected readonly viewingLabel = computed(() =>
-    this.scope().kind === 'all' ? 'Viewing all branches' : 'Viewing',
-  );
-  protected readonly viewedBranch = computed(() => {
-    const scope = this.scope();
-    return scope.kind === 'branch' ? scope.name.replace(/^refs\/(heads|remotes)\//, '') : null;
   });
 
   /** The drawings kept per row while the column width stays, so a new page only draws its own rows. */
@@ -326,6 +289,18 @@ export class HistoryList {
       ? (this.graphs()?.[0]?.width ?? graphWidth(1))
       : graphWidth(1),
   );
+  /** The colour of the graph lane under the mouse. */
+  protected readonly hoverColor = signal<number | null>(null);
+  /** What glows, from `[settings] graph_glow` (#135). */
+  protected readonly glow = computed<Glow>(() => {
+    const glow = this.config.graphGlow();
+    if (glow === 'all') return 'all';
+    if (glow === 'hover') return this.hoverColor();
+    if (glow !== 'selected') return null;
+    const cursor = this.selection().cursor;
+    // The working-directory row leads down lane 0.
+    return cursor === WORKING_DIR ? 0 : (this.graph()?.[cursor]?.color ?? null);
+  });
   /** HEAD is in the list, on lane 0: a dashed line leads down to it. */
   protected readonly headBelow = computed(
     () => this.scope().kind !== 'branch' && this.commits().some((commit) => commit.head),
@@ -389,10 +364,10 @@ export class HistoryList {
   }
 
   /** A cut subject shows in full in its tooltip; a whole one leaves the row's SHA. */
-  protected titleIfCut(event: MouseEvent): void {
+  protected tipIfCut(event: MouseEvent): void {
     const subject = event.target as HTMLElement;
-    if (subject.scrollWidth > subject.clientWidth) subject.title = subject.textContent!.trim();
-    else subject.removeAttribute('title');
+    if (subject.scrollWidth > subject.clientWidth)
+      this.tips.hover(subject, subject.textContent!.trim());
   }
 
   /**
@@ -419,7 +394,7 @@ export class HistoryList {
       const folded = chips.slice(shown);
       pill.hidden = folded.length === 0;
       pill.textContent = `⑂ +${folded.length}`;
-      pill.title = folded.map((chip) => chip.textContent!.trim()).join(', ');
+      pill.dataset['tip'] = folded.map((chip) => chip.textContent!.trim()).join(', ');
     }
   }
 
@@ -429,17 +404,17 @@ export class HistoryList {
     return this.chipWidths.get(chip) ?? 0;
   }
 
+  /** The Viewing chip's ✕ or Esc: all branches turn off; a viewed branch is left. */
+  protected leaveScope(): void {
+    if (this.scope().kind === 'all') this.allBranches.emit(false);
+    else this.clearScope.emit();
+  }
+
   protected onClick(event: MouseEvent, row: Row): void {
     const selection = this.selection();
     if (event.shiftKey) this.selectionChange.emit(extendTo(selection, row));
     else if (event.ctrlKey || event.metaKey) this.selectionChange.emit(toggle(selection, row));
     else this.selectionChange.emit(click(row));
-  }
-
-  /** A merge's dot toggles it, and selects nothing. */
-  protected onDot(event: MouseEvent, sha: string, collapse: MergeState): void {
-    event.stopPropagation();
-    this.mergeOpen.emit({ sha, open: collapse === 'collapsed' });
   }
 
   protected onMenu(event: MouseEvent, row: Row): void {
@@ -456,7 +431,7 @@ export class HistoryList {
   protected onKey(event: KeyboardEvent): void {
     if (event.key === 'Escape' && this.scope().kind !== 'head') {
       event.preventDefault();
-      this.clearScope.emit();
+      this.leaveScope();
       return;
     }
     if (event.ctrlKey || event.altKey || event.metaKey) return;

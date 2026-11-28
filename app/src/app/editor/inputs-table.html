@@ -41,7 +41,7 @@
                     [value]="input.value"
                     (input)="set(i, { value: value($event) })"
                   />
-                  <label class="check" title="Ticked by default">
+                  <label class="check" appTooltip="Ticked by default">
                     <input
                       type="checkbox"
                       [checked]="input.checked"

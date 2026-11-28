@@ -50,6 +50,9 @@ const LOCAL_ONLY = ['switch-branch', 'rename-branch', 'delete-branch', 'force-de
   (id) => `builtin.${id}`,
 );
 
+/** Whole pixels, so the history list and its graph start on a pixel edge (#135). */
+const treeWidth = (width: number) => Math.round(Math.max(180, Math.min(600, width)));
+
 /** Branches precede folders at every level; each group is alphabetic. */
 function group(refs: TreeRef[], prefix: string, path = ''): TreeNode[] {
   const leaves: TreeNode[] = [];
@@ -215,7 +218,7 @@ export class BranchTreeStore {
       ]);
       if (generation !== this.generation) return;
       this.snapshot.set(snapshot);
-      this.state.set({ ...state, width: Math.max(180, Math.min(600, state.width)) });
+      this.state.set({ ...state, width: treeWidth(state.width) });
       const current = snapshot.refs.find((ref) => ref.current);
       if (current) {
         const parts = current.name.split('/');
@@ -262,7 +265,7 @@ export class BranchTreeStore {
     if (wasShown && focus?.closest('app-branch-tree')) this.paneFocus.focus('history');
   }
   resize(width: number, save = false): void {
-    this.state.update((state) => ({ ...state, width: Math.max(180, Math.min(600, width)) }));
+    this.state.update((state) => ({ ...state, width: treeWidth(width) }));
     if (save) this.save();
   }
   togglePin(ref: TreeRef): void {
@@ -320,10 +323,19 @@ export class BranchTreeStore {
   }
 
   async checkout(node: TreeNode): Promise<void> {
-    if (!node.ref || this.branchCheckout.blocked() || this.writing()) return;
-    const ref = node.ref;
+    if (node.ref) await this.checkoutRef(node.ref);
+  }
+
+  /** What double-clicking the ref's row does; also Switch to on a commit row (#135). */
+  async checkoutRef(ref: Pick<TreeRef, 'kind' | 'name'>): Promise<void> {
+    if (this.branchCheckout.blocked() || this.writing()) return;
     if (ref.kind === 'local') await this.branchCheckout.checkout(ref.name);
     else await this.write(ref.kind === 'remote' ? 'checkoutRemote' : 'checkoutTag', ref.name);
+  }
+
+  /** Why a checkout can't start now, `null` when it can. */
+  checkoutReason(): string | null {
+    return this.writeReason(true);
   }
 
   private writeReason(checkout = false): string | null {
@@ -348,7 +360,7 @@ export class BranchTreeStore {
     }[action];
     try {
       await this.commands.treeWrite(action, name);
-      if (checkout) await this.repos.returnToHead();
+      if (checkout) await this.repos.showDefaultScope();
     } catch (error) {
       this.runs.reportWriteFailure(
         'Branch tree',

@@ -3,11 +3,12 @@ import { Component, computed, inject } from '@angular/core';
 import { Icon } from '../icon/icon';
 import { OperationStore } from './operation-store';
 import { bannerStatus, conflictStatus, continueLabel } from './operation-text';
+import { Tooltip } from '../tooltip/tooltip';
 
 /** The operation banner, above the other banners (spec §24.2). */
 @Component({
   selector: 'app-operation-banner',
-  imports: [Icon],
+  imports: [Icon, Tooltip],
   host: { '(document:keydown.escape)': 'store.disarm()' },
   template: `
     @if (store.operation(); as op) {
@@ -28,7 +29,7 @@ import { bannerStatus, conflictStatus, continueLabel } from './operation-text';
             type="button"
             [class.armed]="store.armed() === 'skip'"
             [disabled]="store.stepReason() !== null"
-            [title]="store.stepReason() ?? 'Skip commit'"
+            [appTooltip]="store.stepReason() ?? 'Skip commit'"
             (click)="store.request('skip')"
           >
             {{ store.armed() === 'skip' ? 'Click again to skip' : 'Skip' }}
@@ -38,7 +39,7 @@ import { bannerStatus, conflictStatus, continueLabel } from './operation-text';
           type="button"
           [class.armed]="store.armed() === 'abort'"
           [disabled]="store.stepReason() !== null"
-          [title]="store.stepReason() ?? 'Abort operation'"
+          [appTooltip]="store.stepReason() ?? 'Abort operation'"
           (click)="store.request('abort')"
         >
           {{ store.armed() === 'abort' ? 'Click again to abort' : 'Abort' }}
@@ -48,7 +49,7 @@ import { bannerStatus, conflictStatus, continueLabel } from './operation-text';
           type="button"
           [class.ready]="store.continueReason() === null"
           [disabled]="store.continueReason() !== null"
-          [title]="store.continueReason() ?? continueLabel(op.kind)"
+          [appTooltip]="store.continueReason() ?? continueLabel(op.kind)"
           (click)="store.request('continue')"
         >
           {{ continueLabel(op.kind) }}

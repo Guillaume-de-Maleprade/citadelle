@@ -10,6 +10,7 @@ import {
   signal,
 } from '@angular/core';
 
+import { BranchTreeStore } from '../branch-tree/branch-tree-store';
 import { PlacedAction } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { ActionFace } from '../icon/action-face-view';
@@ -28,7 +29,8 @@ const GAP = 4;
  * The toolbar (spec §12, §20), a row under the title bar: one button per
  * action, laid out as it says, in place order; greyed-out buttons stay with
  * their reason in the tooltip. Actions that don't fit go into a ⋯ menu after
- * the last one shown. While a run goes, the run indicator follows them (spec
+ * the last one shown. The branch tree toggle sits at the left end, before
+ * the actions. While a run goes, the run indicator follows them (spec
  * §9.2). The command palette button sits at the right end.
  */
 @Component({
@@ -36,6 +38,16 @@ const GAP = 4;
   imports: [Icon, ActionFace, Tooltip],
   host: { 'data-ui': 'toolbar', '(window:resize)': 'fit()' },
   template: `
+    <button
+      class="tree-toggle"
+      type="button"
+      data-ui="branch-tree-toggle"
+      [attr.aria-label]="treeToggleLabel()"
+      [appTooltip]="treeToggleLabel() + ' (Ctrl+B)'"
+      (click)="tree.toggleShown()"
+    >
+      <app-icon [name]="tree.shown() ? 'panel-left-close' : 'panel-left-open'" />
+    </button>
     <div class="actions">
       @for (action of runs.toolbar().slice(0, shown()); track action.id) {
         <button
@@ -64,7 +76,7 @@ const GAP = 4;
           data-ui="toolbar-more"
           aria-haspopup="menu"
           aria-label="More actions"
-          title="More actions"
+          appTooltip="More actions"
           (click)="openMore($event)"
         >
           ⋯
@@ -75,7 +87,7 @@ const GAP = 4;
           <button
             class="progress"
             type="button"
-            title="Open the Run log on this run"
+            appTooltip="Open the Run log on this run"
             (click)="runs.openLog(active.runId)"
           >
             <span class="spinner" aria-hidden="true"></span>
@@ -86,7 +98,7 @@ const GAP = 4;
             class="cancel"
             type="button"
             [class.armed]="runs.cancelArmed()"
-            [title]="runs.cancelArmed() ? 'Click again to stop the run' : 'Cancel the run'"
+            [appTooltip]="runs.cancelArmed() ? 'Click again to stop the run' : 'Cancel the run'"
             (click)="runs.cancel()"
           >
             @if (runs.cancelArmed()) {
@@ -102,7 +114,7 @@ const GAP = 4;
     <button
       class="palette-trigger"
       type="button"
-      title="Command palette (Ctrl+P)"
+      appTooltip="Command palette (Ctrl+P)"
       aria-label="Command palette"
       (click)="palette.show()"
     >
@@ -140,6 +152,21 @@ const GAP = 4;
       align-items: center;
       gap: 4px;
       overflow: hidden;
+    }
+    .tree-toggle {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .tree-toggle:hover {
+      background: var(--panel2);
     }
     .measure {
       position: absolute;
@@ -268,6 +295,10 @@ const GAP = 4;
 })
 export class Toolbar implements OnDestroy {
   protected readonly runs = inject(RunStore);
+  protected readonly tree = inject(BranchTreeStore);
+  protected readonly treeToggleLabel = computed(() =>
+    this.tree.shown() ? 'Hide branch tree' : 'Show branch tree',
+  );
   protected readonly palette = inject(PaletteStore);
   private readonly selection = inject(CurrentSelection);
   private readonly starter = inject(ActionStarter);
