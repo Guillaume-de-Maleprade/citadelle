@@ -13,6 +13,8 @@ import {
 
 import { Commit, HistoryScope, RefChip, WorkingDirCounts } from '../commands/commands';
 import { ConfigStore } from '../config-store';
+import { Icon } from '../icon/icon';
+import { Tooltip } from '../tooltip/tooltip';
 import { shownChips } from './chip-fold';
 import {
   RowGraph,
@@ -63,6 +65,7 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
  */
 @Component({
   selector: 'app-history-list',
+  imports: [Icon, Tooltip],
   host: {
     'data-ui': 'history',
     tabindex: '0',
@@ -92,10 +95,12 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
       <button
         type="button"
         class="all"
+        aria-label="All branches"
         [attr.aria-pressed]="scope().kind === 'all'"
-        (click)="scope().kind === 'all' ? clearScope.emit() : viewAll.emit()"
+        [appTooltip]="scope().kind === 'all' ? 'Show HEAD only' : 'Show all branches'"
+        (click)="allBranches.emit(scope().kind !== 'all')"
       >
-        All branches
+        <app-icon [name]="scope().kind === 'all' ? 'eye' : 'eye-off'" />
       </button>
     </div>
     <div
@@ -242,8 +247,8 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
 export class HistoryList {
   readonly scope = input<HistoryScope>({ kind: 'head' });
   readonly clearScope = output<void>();
-  /** The All branches toggle at the top of the list. */
-  readonly viewAll = output<void>();
+  /** The eye toggle at the top of the list: show all branches, or HEAD only. */
+  readonly allBranches = output<boolean>();
   readonly commits = input.required<readonly Commit[]>();
   /** The graph's rows, one per commit; `null` with the graph off. */
   readonly graph = input<readonly GraphRow[] | null>(null);

@@ -147,18 +147,27 @@
   border-radius: var(--radius);
 }
 .scope .all {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
   margin-left: auto;
-  padding: 1px 8px;
-  border: 1px solid var(--line);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
   cursor: pointer;
 }
+.scope .all:hover {
+  background: var(--panel2);
+}
 .scope .all[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
   color: var(--accent);
+}
+.scope .all app-icon {
+  width: 14px;
+  height: 14px;
 }
 .row.graphed {
   padding-left: 2px;

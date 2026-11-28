@@ -62,6 +62,12 @@ export class TauriCommands implements Commands {
   saveBranchTreeState(root: string, value: BranchTreeState): Promise<void> {
     return invoke('save_branch_tree_state', { root, value });
   }
+  loadAllBranches(root: string): Promise<boolean> {
+    return invoke('load_all_branches', { root });
+  }
+  saveAllBranches(root: string, all: boolean): Promise<void> {
+    return invoke('save_all_branches', { root, all });
+  }
   async checkGit(): Promise<GitCheck> {
     try {
       return { ok: true, version: await invoke<string>('check_git') };

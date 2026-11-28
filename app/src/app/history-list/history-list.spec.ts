@@ -330,16 +330,25 @@ describe('history list rows', () => {
     const key = (key: string) =>
       fixture.nativeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
 
-    it('switches to all branches from the top of the list', () => {
+    it('switches all branches on and off with the eye toggle at the top of the list', () => {
       render([commit('a1', {})]);
-      const viewAll = vi.fn();
-      fixture.componentInstance.viewAll.subscribe(viewAll);
+      const allBranches = vi.fn();
+      fixture.componentInstance.allBranches.subscribe(allBranches);
 
-      const toggle = fixture.nativeElement.querySelector('[data-ui~="history-scope"] button');
-      expect(text(toggle)).toBe('All branches');
+      const toggle = fixture.nativeElement.querySelector('[data-ui~="history-scope"] button.all');
+      expect(toggle.getAttribute('aria-label')).toBe('All branches');
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+      expect(toggle.getAttribute('aria-description')).toBe('Show all branches');
+      expect(text(toggle)).toBe('');
       toggle.click();
+      expect(allBranches).toHaveBeenLastCalledWith(true);
 
-      expect(viewAll).toHaveBeenCalled();
+      fixture.componentRef.setInput('scope', { kind: 'all' });
+      fixture.detectChanges();
+      expect(toggle.getAttribute('aria-pressed')).toBe('true');
+      expect(toggle.getAttribute('aria-description')).toBe('Show HEAD only');
+      toggle.click();
+      expect(allBranches).toHaveBeenLastCalledWith(false);
     });
 
     it('returns to HEAD with Esc or the chip’s ✕ while viewing all branches', () => {

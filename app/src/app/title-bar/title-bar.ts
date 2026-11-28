@@ -1,15 +1,12 @@
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, inject, input, output } from '@angular/core';
 
-import { BranchTreeStore } from '../branch-tree/branch-tree-store';
 import { Commands } from '../commands/commands';
 import { Icon } from '../icon/icon';
-import { RepoStore } from '../repo-store';
 import { Theme } from '../theme';
 
 /**
- * The custom title bar (spec §12, `docs/spec/tabs.md`): the branch tree
- * toggle (with a repo open, left of the logo so it never moves), the app
- * icon, drag space, the theme toggle and the window buttons. Empty space
+ * The custom title bar (spec §12, `docs/spec/tabs.md`): the app icon, drag
+ * space, the theme toggle and the window buttons. Empty space
  * drags the window; the repo switcher lives in the tabs.
  */
 @Component({
@@ -18,18 +15,6 @@ import { Theme } from '../theme';
   host: { 'data-ui': 'title-bar' },
   template: `
     <header class="bar" data-tauri-drag-region>
-      @if (switchers() && repos.repo()) {
-        <button
-          class="tree-toggle"
-          type="button"
-          data-ui="branch-tree-toggle"
-          [attr.aria-label]="treeToggleLabel()"
-          [title]="treeToggleLabel() + ' (Ctrl+B)'"
-          (click)="tree.toggleShown()"
-        >
-          <app-icon [name]="tree.shown() ? 'panel-left-close' : 'panel-left-open'" />
-        </button>
-      }
       <img class="icon" src="icon.svg" width="16" height="16" alt="" />
       @if (!switchers()) {
         <span class="title" data-tauri-drag-region>Citadelle</span>
@@ -98,11 +83,7 @@ import { Theme } from '../theme';
       background: #c42b1c;
       color: #fff;
     }
-    .bar:has(.tree-toggle) {
-      padding-left: 4px;
-    }
-    .theme,
-    .tree-toggle {
+    .theme {
       display: grid;
       place-items: center;
       width: 28px;
@@ -113,8 +94,7 @@ import { Theme } from '../theme';
       color: var(--text);
       cursor: pointer;
     }
-    .theme:hover,
-    .tree-toggle:hover {
+    .theme:hover {
       background: var(--panel2);
     }
     .window-buttons app-icon {
@@ -125,12 +105,7 @@ import { Theme } from '../theme';
 })
 export class TitleBar {
   protected readonly commands = inject(Commands);
-  protected readonly tree = inject(BranchTreeStore);
-  protected readonly repos = inject(RepoStore);
-  protected readonly treeToggleLabel = computed(() =>
-    this.tree.shown() ? 'Hide branch tree' : 'Show branch tree',
-  );
-  /** The branch tree toggle can show once git checks out (spec §3). */
+  /** Git checked out (spec §3): the tabs carry the repo name, so no title. */
   readonly switchers = input(false);
   readonly theme = input<Theme>('dark');
   readonly toggleTheme = output();

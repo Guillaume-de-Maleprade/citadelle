@@ -23,7 +23,10 @@ mod store;
 mod tabs_state;
 mod trust;
 
-pub use branch_tree_state::{BranchTreeState, load_branch_tree_state, save_branch_tree_state};
+pub use branch_tree_state::{
+    BranchTreeState, load_all_branches, load_branch_tree_state, save_all_branches,
+    save_branch_tree_state,
+};
 pub use builtins::builtins;
 pub use changes::{ConfigChange, Writer};
 pub use editor_fields::{

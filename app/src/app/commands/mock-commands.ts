@@ -80,6 +80,15 @@ export class MockCommands implements Commands {
     this.treeState = { ...this.treeState, width: value.width };
     this.treeStates.set(root, structuredClone(value));
   }
+  /** The repos whose history shows all branches. */
+  allBranches = new Set<string>();
+  async loadAllBranches(root: string): Promise<boolean> {
+    return this.allBranches.has(root);
+  }
+  async saveAllBranches(root: string, all: boolean): Promise<void> {
+    if (all) this.allBranches.add(root);
+    else this.allBranches.delete(root);
+  }
   gitCheck: GitCheck = { ok: true, version: '2.49.0' };
   /** The folder the picker returns; `null` acts as a cancelled picker. */
   pickedFolder: string | null = null;

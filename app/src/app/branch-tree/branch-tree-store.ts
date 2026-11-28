@@ -348,7 +348,7 @@ export class BranchTreeStore {
     }[action];
     try {
       await this.commands.treeWrite(action, name);
-      if (checkout) await this.repos.returnToHead();
+      if (checkout) await this.repos.showDefaultScope();
     } catch (error) {
       this.runs.reportWriteFailure(
         'Branch tree',

@@ -51,6 +51,8 @@ export class RepoStore {
   readonly head = signal<HeadState | null>(null);
   /** The one value the history list is built from: HEAD, one branch or all branches (spec §14). */
   readonly scope = signal<HistoryScope>(HEAD_SCOPE);
+  /** All branches rather than HEAD's when no branch is viewed; kept per repo. */
+  readonly allBranches = signal(false);
   /**
    * Topological with the graph on, so children stay above their parents,
    * and along first parents only with merges collapsed (spec §14).
@@ -208,6 +210,7 @@ export class RepoStore {
   private saveHistory(): KeptHistory {
     return {
       scope: this.scope(),
+      allBranches: this.allBranches(),
       pages: this.pages(),
       merges: this.merges.save(),
       complete: this.historyComplete(),
@@ -225,6 +228,7 @@ export class RepoStore {
     this.scopeRequest++;
     this.layout = null;
     this.scope.set(kept.scope);
+    this.allBranches.set(kept.allBranches);
     this.pages.set(kept.pages);
     if (kept.merges) this.merges.restore(kept.merges);
     else this.merges.reset();
@@ -243,8 +247,14 @@ export class RepoStore {
     this.restoreHistory(NO_HISTORY);
     if (root === null) return;
     void this.select(click(WORKING_DIR));
+    const generation = this.generation;
+    const scope = this.commands.loadAllBranches(root).then((all) => {
+      if (generation !== this.generation || !all) return;
+      this.allBranches.set(true);
+      this.scope.set({ kind: 'all' });
+    });
     this.firstRead = Promise.all([
-      this.loadMore(),
+      scope.catch(() => undefined).then(() => this.loadMore()),
       this.refreshCounts(),
       this.refreshHead(),
     ]).then();
@@ -334,17 +344,19 @@ export class RepoStore {
     await this.showCommit(sha, false);
   }
 
-  /** The All branches scope, switched from the top of the history list. */
-  async viewAll(): Promise<void> {
-    ++this.scopeRequest;
-    this.currentSelection.set({ kind: 'nothing' }, 'history');
-    await this.changeScope({ kind: 'all' });
+  /** The eye toggle at the top of the history list: saved for the repo. */
+  async setAllBranches(all: boolean): Promise<void> {
+    this.allBranches.set(all);
+    const root = this.repo()?.root;
+    if (root) this.commands.saveAllBranches(root, all).catch((e) => this.toast.set(String(e)));
+    await this.showDefaultScope();
   }
 
-  async returnToHead(): Promise<void> {
+  /** HEAD's history, or all branches when the repo keeps that choice. */
+  async showDefaultScope(): Promise<void> {
     ++this.scopeRequest;
     this.currentSelection.set({ kind: 'nothing' }, 'history');
-    await this.changeScope(HEAD_SCOPE);
+    await this.changeScope(this.allBranches() ? { kind: 'all' } : HEAD_SCOPE);
   }
 
   private async changeScope(scope: HistoryScope): Promise<void> {

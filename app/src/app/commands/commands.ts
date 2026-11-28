@@ -611,6 +611,9 @@ export abstract class Commands {
   abstract treeWrite(action: TreeWrite, name: string): Promise<void>;
   abstract loadBranchTreeState(root: string): Promise<BranchTreeState>;
   abstract saveBranchTreeState(root: string, value: BranchTreeState): Promise<void>;
+  /** Whether `root`'s history shows all branches, kept per repo (spec §14). */
+  abstract loadAllBranches(root: string): Promise<boolean>;
+  abstract saveAllBranches(root: string, all: boolean): Promise<void>;
   abstract checkGit(): Promise<GitCheck>;
   /** Opens the repo holding `path`; it becomes the open repo (the shown tab's). */
   abstract openRepo(path: string): Promise<Repo>;

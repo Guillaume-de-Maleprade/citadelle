@@ -16,7 +16,7 @@ This feature is scheduled **after the currently specified version 1**; it does n
 - **A tab's repo never changes.** There is no "switch this tab to another repo".
 - **Empty tab:** a tab with no repo yet. It shows the repo switcher in its middle: the recent repos that have no tab (fuzzy filter) plus **Open folder…**. Picking one opens it in that tab. An empty tab cannot join a group.
 - **Tab row:** a full-width row between the title bar and the toolbar, always shown while at least one tab exists, even a single one. Each tab shows the repo folder name and a ✕; a `+` after the last tab opens an empty tab. Tabs reorder by dragging, Chrome-style: the dragged tab follows the pointer and the other tabs slide aside to open the gap where it will land. When the tabs are wider than the window, the row scrolls sideways with the mouse wheel, and a ‹ and a › arrow at its ends (shown only then, each disabled at its end) scroll it a step.
-- **Title bar:** the repo switcher leaves it. The title bar becomes: branch tree toggle, app icon, drag space, theme toggle, window buttons.
+- **Title bar:** the repo switcher leaves it. The title bar becomes: app icon, drag space, theme toggle, window buttons. The branch tree toggle lives at the left end of the toolbar (#135).
 - **Closing:** Ctrl+W or ✕. A tab with a run going asks "<label> is running. Close and stop it?"; confirming kills the run's process tree and the Run log records it as *cancelled*. Closing drops the tab's commit box text. Closing the last tab leaves one empty tab; it never closes the window.
 
 ### Background tabs
