@@ -64,7 +64,8 @@ pub async fn set_graph_width(width: String, config: State<'_, Config>) -> Result
 /// Saves `[settings] graph_glow` (spec §27); the watcher brings the change back.
 #[tauri::command]
 pub async fn set_graph_glow(glow: String, config: State<'_, Config>) -> Result<(), String> {
-    let glow = GraphGlow::from_name(&glow).ok_or_else(|| format!("Unknown graph glow "{glow}""))?;
+    let glow =
+        GraphGlow::from_name(&glow).ok_or_else(|| format!("Unknown graph glow \"{glow}\""))?;
     let config = config.inner().clone();
     blocking(move || config.save_graph_glow(glow)).await
 }
