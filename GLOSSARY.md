@@ -25,12 +25,20 @@ The small picture an action shows beside its label, picked by its Lucide name (o
 _Avoid_: Glyph, image, symbol
 
 **Layout**:
-How an action's button arranges its icon and label: icon left of the label, icon right of it, or icon only. Not the Settings dialog's Layout section (see **Layout section**).
+How an action's button arranges its icon and label: icon left of the label, icon right of it, or icon only.
 _Avoid_: Display, style, icon position
 
-**Layout section**:
-The Settings dialog's section for the Diff view, saved in app state rather than the config. Always called the Layout section, never just "layout", which is a button's icon-and-label arrangement.
-_Avoid_: View settings, window settings
+**Settings window**:
+The separate window, owned by the main window, where the user changes the client's settings, one settings section at a time.
+_Avoid_: Settings dialog, preferences, options
+
+**Settings section**:
+One page of the Settings window, picked from the list on its left: Appearance, History, Diffs, Branch tree, Actions, CSS snippets, Command line or About.
+_Avoid_: Tab (that is an open repo), panel, category
+
+**Diffs section**:
+The settings section for the Diff view, whose choice is saved in app state rather than the config.
+_Avoid_: Layout section, view settings
 
 **Place**:
 A spot in the window where an action can appear: the toolbar, the command palette, the commit box, or the context menu of a commit, the working directory, a file or a branch.
