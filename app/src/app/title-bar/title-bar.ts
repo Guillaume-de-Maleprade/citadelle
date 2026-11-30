@@ -4,10 +4,11 @@ import { Commands } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { Theme } from '../theme';
 import { Tooltip } from '../tooltip/tooltip';
+import { UiCommands } from '../keyboard/ui-commands';
 
 /**
  * The custom title bar (spec §12, `docs/spec/tabs.md`): the app icon, drag
- * space, the theme toggle and the window buttons. Empty space
+ * space, the Settings gear, the theme toggle and the window buttons. Empty space
  * drags the window; the repo switcher lives in the tabs.
  */
 @Component({
@@ -21,6 +22,15 @@ import { Tooltip } from '../tooltip/tooltip';
         <span class="title" data-tauri-drag-region>Citadelle</span>
       }
       <span class="fill" data-tauri-drag-region></span>
+      <button
+        class="theme"
+        type="button"
+        aria-label="Settings"
+        appTooltip="Settings (Ctrl+,)"
+        (click)="ui.run('settings')"
+      >
+        <app-icon name="settings" />
+      </button>
       <button
         class="theme"
         type="button"
@@ -106,6 +116,8 @@ import { Tooltip } from '../tooltip/tooltip';
 })
 export class TitleBar {
   protected readonly commands = inject(Commands);
+  /** The gear runs Open settings (spec §27). */
+  protected readonly ui = inject(UiCommands);
   /** Git checked out (spec §3): the tabs carry the repo name, so no title. */
   readonly switchers = input(false);
   readonly theme = input<Theme>('dark');

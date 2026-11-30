@@ -277,11 +277,11 @@ describe('customization surface', () => {
 
     TestBed.inject(UiCommandHooks).dialog.set('settings');
     await settle();
-    expect(part('settings-dialog')).toHaveLength(1);
+    expect(part('settings')).toHaveLength(1);
     TestBed.inject(UiCommandHooks).dialog.set('actions');
     await settle();
     expect(part('actions-list')).toHaveLength(1);
-    expect(part('settings-dialog')).toHaveLength(0);
+    expect(part('settings')).toHaveLength(0);
     TestBed.inject(UiCommandHooks).closeDialog();
 
     TestBed.inject(ActionEditorStore).openNew('toolbar', { kind: 'nothing' });

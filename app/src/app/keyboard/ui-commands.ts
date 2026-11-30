@@ -103,12 +103,12 @@ export class UiCommands {
       entry('next-tab', 'Next tab', 'ctrl+tab', () => this.tabs.step(1)),
       entry('previous-tab', 'Previous tab', 'ctrl+shift+tab', () => this.tabs.step(-1)),
       ...this.groupEntries(),
-      entry('actions-list', 'Open actions list', 'ctrl+,', () => this.dialog.set('actions')),
+      entry('actions-list', 'Open actions list', 'ctrl+shift+a', () => this.dialog.set('actions')),
       entry('new-action', 'New action', null, () =>
         this.editor.openNew(null, this.selection.snapshot()),
       ),
       entry('run-log', 'Open Run log', null, () => this.runs.openLog()),
-      entry('settings', 'Open settings', null, () => this.dialog.set('settings')),
+      entry('settings', 'Open settings', 'ctrl+,', () => this.dialog.set('settings')),
       entry('theme', 'Toggle theme', null, () => this.config.toggleTheme()),
       entry(
         'snippets-suspend',

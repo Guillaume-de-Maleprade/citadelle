@@ -1,0 +1,131 @@
+dialog::backdrop {
+  background: var(--backdrop);
+}
+dialog {
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  box-sizing: border-box;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+h2,
+h3,
+p {
+  margin: 0;
+}
+h2 {
+  font-size: 16px;
+}
+h3 {
+  font-size: 13px;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel2);
+  cursor: pointer;
+}
+button:hover {
+  background: var(--accent-soft);
+}
+.close {
+  padding: 4px;
+  border: 0;
+  background: transparent;
+}
+.filter {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel2);
+}
+.list-tools {
+  display: flex;
+  gap: 8px;
+}
+.new-action {
+  flex: none;
+}
+.actions-body {
+  margin-top: 12px;
+  height: min(62vh, 650px);
+  min-width: 0;
+  overflow: auto;
+}
+nav h3 {
+  margin: 12px 0 6px;
+  color: var(--muted);
+}
+nav h3:first-child {
+  margin-top: 0;
+}
+.action-row {
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  margin-bottom: 5px;
+  padding: 8px;
+  background: transparent;
+  border-color: transparent;
+}
+.action-row strong {
+  font-weight: 600;
+}
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.marks:empty {
+  display: none;
+}
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.mark app-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+.error {
+  color: var(--del-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 10px;
+}

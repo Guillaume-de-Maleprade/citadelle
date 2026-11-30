@@ -2,42 +2,37 @@ import { Service, computed, effect, inject, signal } from '@angular/core';
 import { CommandLineState, Commands, SnippetEntry } from '../commands/commands';
 import { ConfigStore } from '../config-store';
 import { LayoutStore } from '../layout-store';
-import { CurrentSelection } from '../current-selection';
-import { ActionEditorStore } from '../editor/action-editor-store';
 import { UiCommandHooks } from '../keyboard/ui-command-hooks';
 import { ViewSync } from '../refresh/view-sync';
 import { SnippetsStore } from '../snippets/snippets-store';
-import { actionGroups } from './actions-list';
+import { SettingsSection } from './settings-sections';
 
+/** Settings (spec §27): one settings section at a time. */
 @Service()
-export class SettingsDialogStore {
+export class SettingsStore {
   readonly hooks = inject(UiCommandHooks);
   readonly config = inject(ConfigStore);
-  /** The Layout section: app state, not config (spec §27). */
+  /** The Diffs section: app state, not config (spec §27). */
   readonly layout = inject(LayoutStore);
   /** The CSS snippets section. */
   readonly snippets = inject(SnippetsStore);
   private readonly commands = inject(Commands);
-  private readonly selection = inject(CurrentSelection);
   private readonly sync = inject(ViewSync);
-  private readonly editor = inject(ActionEditorStore);
-  readonly query = signal('');
   readonly error = signal<string | null>(null);
-  readonly groups = computed(() =>
-    actionGroups(
-      this.config.actions(),
-      this.query(),
-      this.config.aiActions(),
-      this.config.unreviewed(),
-    ),
-  );
+  /** The section shown; kept until the app closes, never saved. */
+  readonly section = signal<SettingsSection>('appearance');
+  /** What the red strip at the top of the section shows: config and save errors. */
+  readonly errors = computed(() => [
+    ...[this.error(), this.config.saveError()].filter((error) => error !== null),
+    ...this.config.errors().map((error) => error.message),
+  ]);
 
   /** The Command line section (spec §28.3), read each time Settings opens. */
   readonly commandLine = signal<CommandLineState | null>(null);
 
   constructor() {
     effect((onCleanup) => {
-      if (this.hooks.dialog()) onCleanup(this.sync.hold());
+      if (this.hooks.dialog() === 'settings') onCleanup(this.sync.hold());
     });
     effect(() => {
       if (this.hooks.dialog() === 'settings') void this.readCommandLine();
@@ -86,14 +81,9 @@ export class SettingsDialogStore {
     return this.snippets.setSuspended(!this.snippets.suspended());
   }
 
-  /** Picking an action opens the action editor on it (spec §26, §33.1). */
-  pick(id: string): void {
-    this.editor.openEdit(id, this.selection.snapshot(), { fromList: true });
-  }
-
-  /** The list's New action button. */
-  newAction(): void {
-    this.editor.openNew(null, this.selection.snapshot(), { fromList: true });
+  /** The Actions section's Open actions list. */
+  openActionsList(): void {
+    this.hooks.dialog.set('actions');
   }
 
   /** Settings' Licenses link (§27): the third-party notices file. */

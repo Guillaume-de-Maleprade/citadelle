@@ -8,7 +8,7 @@ const CONTENT: &str = "[[action]]\nid = \"deploy\"\nlabel = \"Deploy\"\ncommand 
 fn settings_saves_reload_through_the_watcher_and_ai_off_never_removes_list_entries() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(USER_FILE);
-    fs::write(&path, "# keep\n[[action]]\nid = 'ai'\nlabel = 'AI'\ncommand = 'echo agent'\nai = true\nplaces = ['palette']\nshortcut = 'ctrl+shift+a'\n").unwrap();
+    fs::write(&path, "# keep\n[[action]]\nid = 'ai'\nlabel = 'AI'\ncommand = 'echo agent'\nai = true\nplaces = ['palette']\nshortcut = 'ctrl+shift+y'\n").unwrap();
     let config = Config::new(dir.path().join("state.json"));
     config.inner.lock().unwrap().user_path = path.clone();
     let app = tauri::test::mock_app();

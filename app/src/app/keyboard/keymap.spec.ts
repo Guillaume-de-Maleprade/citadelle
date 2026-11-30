@@ -6,7 +6,7 @@ describe('keyboard map', () => {
       ['p', 'palette'],
       ['b', 'toggle-branch-tree'],
       ['o', 'switch-repo'],
-      [',', 'actions-list'],
+      [',', 'settings'],
       ['Enter', 'commit'],
     ] as const) {
       expect(reservedCommand(new KeyboardEvent('keydown', { key, ctrlKey: true }))).toBe(command);
@@ -24,6 +24,9 @@ describe('keyboard map', () => {
     expect(
       reservedCommand(new KeyboardEvent('keydown', { key: 'B', ctrlKey: true, shiftKey: true })),
     ).toBe('switch-branch');
+    expect(
+      reservedCommand(new KeyboardEvent('keydown', { key: 'A', ctrlKey: true, shiftKey: true })),
+    ).toBe('actions-list');
     expect(reservedCommand(new KeyboardEvent('keydown', { key: 'F5' }))).toBe('refresh');
     expect(reservedCommand(new KeyboardEvent('keydown', { key: 'Escape' }))).toBe('escape');
     expect(

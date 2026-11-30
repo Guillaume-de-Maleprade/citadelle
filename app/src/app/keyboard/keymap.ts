@@ -22,7 +22,8 @@ export const RESERVED_KEYS = [
   ['ctrl+2', 'focus-history'],
   ['ctrl+3', 'focus-details'],
   ['ctrl+4', 'focus-commit'],
-  ['ctrl+,', 'actions-list'],
+  ['ctrl+,', 'settings'],
+  ['ctrl+shift+a', 'actions-list'],
   ['escape', 'escape'],
 ] as const;
 export type ReservedCommand = (typeof RESERVED_KEYS)[number][1];

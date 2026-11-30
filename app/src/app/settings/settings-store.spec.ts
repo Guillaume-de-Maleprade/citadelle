@@ -12,14 +12,15 @@ import { ActionEditorStore } from '../editor/action-editor-store';
 import { UiCommandHooks } from '../keyboard/ui-command-hooks';
 import { ViewSync } from '../refresh/view-sync';
 import { SnippetsStore } from '../snippets/snippets-store';
-import { SettingsDialogStore } from './settings-dialog-store';
+import { ActionsListStore } from './actions-list-store';
+import { SettingsStore } from './settings-store';
 
-describe('SettingsDialogStore', () => {
+describe('SettingsStore', () => {
   it('holds repo refreshes while Settings is open and applies them when it closes', async () => {
     TestBed.configureTestingModule({ providers: provideMockCommands() });
     const hooks = TestBed.inject(UiCommandHooks);
     const sync = TestBed.inject(ViewSync);
-    TestBed.inject(SettingsDialogStore);
+    TestBed.inject(SettingsStore);
     sync.follow('C:/repo');
     let refreshes = 0;
     sync.addView(() => {
@@ -44,7 +45,7 @@ describe('SettingsDialogStore', () => {
     await TestBed.inject(ConfigStore).start();
     const hooks = TestBed.inject(UiCommandHooks);
     const selection = TestBed.inject(CurrentSelection);
-    const store = TestBed.inject(SettingsDialogStore);
+    const store = TestBed.inject(ActionsListStore);
     const editor = TestBed.inject(ActionEditorStore);
     hooks.dialog.set('actions');
     selection.set({ kind: 'files', files: ['one.txt'], sha: null });
@@ -65,7 +66,7 @@ describe('SettingsDialogStore', () => {
     async function openSettings(mock: MockCommands) {
       TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
       const hooks = TestBed.inject(UiCommandHooks);
-      const store = TestBed.inject(SettingsDialogStore);
+      const store = TestBed.inject(SettingsStore);
       hooks.dialog.set('settings');
       TestBed.tick();
       await new Promise((resolve) => setTimeout(resolve));
@@ -84,7 +85,7 @@ describe('SettingsDialogStore', () => {
     it('does not read the command line for the actions list', async () => {
       const mock = new MockCommands();
       TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
-      TestBed.inject(SettingsDialogStore);
+      TestBed.inject(SettingsStore);
       TestBed.inject(UiCommandHooks).dialog.set('actions');
       TestBed.tick();
       await Promise.resolve();
@@ -137,7 +138,7 @@ describe('SettingsDialogStore', () => {
       mock.snippets = snippetsView({ snippets: [{ name: 'new.css', enabled: false }] });
       TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
       await TestBed.inject(SnippetsStore).start();
-      const store = TestBed.inject(SettingsDialogStore);
+      const store = TestBed.inject(SettingsStore);
 
       await store.toggleSnippet({ name: 'new.css', enabled: false });
       expect(store.snippets.snippets()).toEqual([{ name: 'new.css', enabled: true }]);
@@ -172,7 +173,7 @@ describe('SettingsDialogStore', () => {
       });
       TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
       await TestBed.inject(SnippetsStore).start();
-      const store = TestBed.inject(SettingsDialogStore);
+      const store = TestBed.inject(SettingsStore);
       const styles = () =>
         [...document.head.querySelectorAll('style[data-snippet]')].map((style) =>
           style.getAttribute('data-snippet'),
@@ -219,7 +220,7 @@ describe('SettingsDialogStore', () => {
       mock.snippetError = 'Snippet order not saved: denied';
       TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
       await TestBed.inject(SnippetsStore).start();
-      const store = TestBed.inject(SettingsDialogStore);
+      const store = TestBed.inject(SettingsStore);
 
       await store.dropSnippet(0, 1);
 
@@ -233,7 +234,7 @@ describe('SettingsDialogStore', () => {
       mock.snippets = snippetsView({ snippets: [{ name: 'a.css', enabled: true }] });
       TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
       await TestBed.inject(SnippetsStore).start();
-      const store = TestBed.inject(SettingsDialogStore);
+      const store = TestBed.inject(SettingsStore);
       TestBed.inject(UiCommandHooks).dialog.set('settings');
       TestBed.tick();
       const error = { file: 'C:/Citadelle/snippets/a.css', message: 'Could not read a.css' };
@@ -261,7 +262,7 @@ describe('SettingsDialogStore', () => {
       mock.snippets = snippetsView({ snippets: [{ name: 'a.css', enabled: true }] });
       TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
       await TestBed.inject(SnippetsStore).start();
-      const store = TestBed.inject(SettingsDialogStore);
+      const store = TestBed.inject(SettingsStore);
 
       await store.toggleSuspended();
       expect(store.snippets.suspended()).toBe(true);
@@ -278,7 +279,7 @@ describe('SettingsDialogStore', () => {
 
   it('opens a blank editor from New action', () => {
     TestBed.configureTestingModule({ providers: provideMockCommands() });
-    const store = TestBed.inject(SettingsDialogStore);
+    const store = TestBed.inject(ActionsListStore);
     const editor = TestBed.inject(ActionEditorStore);
 
     store.newAction();
@@ -287,10 +288,10 @@ describe('SettingsDialogStore', () => {
     expect(editor.fields()?.places).toEqual([]);
   });
 
-  describe('Layout (§27)', () => {
+  describe('Diffs section (§27)', () => {
     it('shows the diffs split until told otherwise', () => {
       TestBed.configureTestingModule({ providers: provideMockCommands() });
-      const store = TestBed.inject(SettingsDialogStore);
+      const store = TestBed.inject(SettingsStore);
 
       expect(store.layout.layout().diffView).toBe('split');
     });
@@ -298,7 +299,7 @@ describe('SettingsDialogStore', () => {
     it('saves the picked diff view to app state, not config, and applies it live', () => {
       const mock = new MockCommands();
       TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
-      const store = TestBed.inject(SettingsDialogStore);
+      const store = TestBed.inject(SettingsStore);
 
       store.layout.setDiffView('unified');
 
@@ -310,7 +311,7 @@ describe('SettingsDialogStore', () => {
     it('does not save a choice that is already on', () => {
       const mock = new MockCommands();
       TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
-      const store = TestBed.inject(SettingsDialogStore);
+      const store = TestBed.inject(SettingsStore);
 
       store.layout.setDiffView('split');
 
@@ -321,7 +322,7 @@ describe('SettingsDialogStore', () => {
   it('opens the third-party notices from Licenses', async () => {
     const commands = new MockCommands();
     TestBed.configureTestingModule({ providers: provideMockCommands(commands) });
-    const store = TestBed.inject(SettingsDialogStore);
+    const store = TestBed.inject(SettingsStore);
 
     await store.openLicenses();
 
