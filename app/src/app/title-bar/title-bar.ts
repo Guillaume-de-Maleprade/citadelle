@@ -4,7 +4,6 @@ import { Commands } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { Theme } from '../theme';
 import { Tooltip } from '../tooltip/tooltip';
-import { SettingsOpener } from '../settings/settings-opener';
 import { APP_WINDOW } from '../app-window';
 
 /**
@@ -32,7 +31,7 @@ import { APP_WINDOW } from '../app-window';
           type="button"
           aria-label="Settings"
           appTooltip="Settings (Ctrl+,)"
-          (click)="settings.open()"
+          (click)="commands.openSettingsWindow()"
         >
           <app-icon name="settings" />
         </button>
@@ -122,8 +121,6 @@ import { APP_WINDOW } from '../app-window';
 })
 export class TitleBar {
   protected readonly commands = inject(Commands);
-  /** The gear runs Open settings (spec §27). */
-  protected readonly settings = inject(SettingsOpener);
   /** The Settings window's bar has its own title, and no gear or theme toggle. */
   protected readonly window = inject(APP_WINDOW);
   /** Git checked out (spec §3): the tabs carry the repo name, so no title. */

@@ -52,8 +52,7 @@ describe('keyboard routing', () => {
   it('opens Settings with Ctrl+, and the actions list with Ctrl+Shift+A', async () => {
     const ui = TestBed.inject(UiCommands);
     await keyboard.handle(new KeyboardEvent('keydown', { key: ',', ctrlKey: true }));
-    expect(ui.dialog()).toBe('settings');
-    ui.closeDialog();
+    expect(mock.calls).toContain('openSettingsWindow');
     await keyboard.handle(
       new KeyboardEvent('keydown', { key: 'A', ctrlKey: true, shiftKey: true }),
     );

@@ -767,11 +767,8 @@ export abstract class Commands {
   abstract minimizeWindow(): Promise<void>;
   abstract toggleMaximizeWindow(): Promise<void>;
   abstract closeWindow(): Promise<void>;
-  /**
-   * Shows the Settings window, or brings it forward; `false` when the
-   * temporary switch asks for the modal instead (spec §27).
-   */
-  abstract openSettingsWindow(): Promise<boolean>;
+  /** Shows the Settings window, or brings it forward (spec §27). */
+  abstract openSettingsWindow(): Promise<void>;
   /** From the Settings window: brings the main window forward and opens the Actions list there. */
   abstract showActionsList(): Promise<void>;
   /** In the main window: calls `listener` when the Settings window asks for the Actions list. */

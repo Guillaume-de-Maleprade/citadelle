@@ -45,7 +45,6 @@ import { KeyboardStore } from './keyboard/keyboard-store';
 import { PaneFocus } from './keyboard/pane-focus';
 import { CommandPalette } from './palette/command-palette';
 import { PaletteStore } from './palette/palette-store';
-import { SettingsModal } from './settings/settings-modal';
 import { ActionsListDialog } from './settings/actions-list-dialog';
 import { ActionEditor } from './editor/action-editor';
 import { TooltipView } from './tooltip/tooltip-view';
@@ -71,7 +70,6 @@ const COMMIT_BOX_DEFAULT = 0.78;
     ContextMenuView,
     ActionDialog,
     CommandPalette,
-    SettingsModal,
     ActionsListDialog,
     ActionEditor,
     TrustBanner,
@@ -182,7 +180,6 @@ const COMMIT_BOX_DEFAULT = 0.78;
     <app-repo-switcher />
     <app-action-dialog />
     <app-trust-review />
-    <app-settings-modal />
     <app-actions-list-dialog />
     <app-action-editor />
     <app-tooltip />

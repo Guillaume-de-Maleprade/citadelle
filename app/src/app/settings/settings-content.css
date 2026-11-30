@@ -30,10 +30,9 @@
   background: var(--panel2);
   color: var(--text);
 }
-/* The selected section has the current branch's look. */
+/* The selected section: the current branch's tint. */
 .section-tab[aria-selected='true'] {
   background: var(--accent-soft);
-  box-shadow: inset 3px 0 var(--accent);
   color: var(--text);
   font-weight: 600;
 }

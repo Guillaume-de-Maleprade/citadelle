@@ -15,10 +15,9 @@ import { ActionEditorStore } from '../editor/action-editor-store';
 import { CurrentSelection } from '../current-selection';
 import { BranchTreeStore } from '../branch-tree/branch-tree-store';
 import { SnippetsStore } from '../snippets/snippets-store';
-import { FileDiff } from '../commands/commands';
+import { Commands, FileDiff } from '../commands/commands';
 import { DiffCollapse } from '../diff/collapse';
 import { TabStore } from '../tabs/tab-store';
-import { SettingsOpener } from '../settings/settings-opener';
 
 export interface UiCommand {
   id: string;
@@ -51,7 +50,7 @@ export class UiCommands {
   private readonly snippets = inject(SnippetsStore);
   private readonly collapse = inject(DiffCollapse);
   private readonly tabs = inject(TabStore);
-  private readonly settings = inject(SettingsOpener);
+  private readonly commands = inject(Commands);
 
   readonly dialog = this.hooks.dialog;
   readonly operationCommands = this.hooks.operationCommands;
@@ -110,7 +109,7 @@ export class UiCommands {
         this.editor.openNew(null, this.selection.snapshot()),
       ),
       entry('run-log', 'Open Run log', null, () => this.runs.openLog()),
-      entry('settings', 'Open settings', 'ctrl+,', () => this.settings.open()),
+      entry('settings', 'Open settings', 'ctrl+,', () => this.commands.openSettingsWindow()),
       entry('theme', 'Toggle theme', null, () => this.config.toggleTheme()),
       entry(
         'snippets-suspend',

@@ -454,8 +454,8 @@ export class TauriCommands implements Commands {
     return getCurrentWindow().close();
   }
 
-  openSettingsWindow(): Promise<boolean> {
-    return invoke<boolean>('open_settings_window');
+  openSettingsWindow(): Promise<void> {
+    return invoke<void>('open_settings_window');
   }
 
   showActionsList(): Promise<void> {

@@ -15,24 +15,14 @@ async function settle(): Promise<void> {
 
 describe('Settings in its own window', () => {
   describe('from the main window', () => {
-    it('opens the Settings window, and no modal, with Open settings', async () => {
+    it('opens the Settings window, and no dialog, with Open settings', async () => {
       const mock = new MockCommands();
-      mock.settingsWindow = true;
       TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
 
       await TestBed.inject(UiCommands).run('settings');
 
       expect(mock.calls).toContain('openSettingsWindow');
       expect(TestBed.inject(UiCommandHooks).dialog()).toBeNull();
-    });
-
-    it('opens the modal when the temporary switch asks for it', async () => {
-      const mock = new MockCommands();
-      TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
-
-      await TestBed.inject(UiCommands).run('settings');
-
-      expect(TestBed.inject(UiCommandHooks).dialog()).toBe('settings');
     });
 
     it("opens the Actions list when the Settings window's link asks for it", async () => {

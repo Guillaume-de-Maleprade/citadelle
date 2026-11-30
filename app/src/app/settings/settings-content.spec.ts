@@ -1,33 +1,32 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { APP_WINDOW } from '../app-window';
 import { MockCommands, provideMockCommands } from '../commands/mock-commands';
 import { ConfigStore } from '../config-store';
-import { UiCommandHooks } from '../keyboard/ui-command-hooks';
-import { SettingsModal } from './settings-modal';
+import { SettingsContent } from './settings-content';
 
-describe('Settings modal', () => {
+describe('Settings content', () => {
   let mock: MockCommands;
+  let fixture: ComponentFixture<SettingsContent>;
   let host: HTMLElement;
-
-  beforeAll(() => {
-    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
-      this.open = true;
-    };
-  });
 
   beforeEach(async () => {
     mock = new MockCommands();
-    TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
+    TestBed.configureTestingModule({
+      providers: [...provideMockCommands(mock), { provide: APP_WINDOW, useValue: 'settings' }],
+    });
     await TestBed.inject(ConfigStore).start();
-    const fixture = TestBed.createComponent(SettingsModal);
-    host = fixture.nativeElement;
-    document.body.append(host);
+    await show();
   });
 
   afterEach(() => host.remove());
 
-  async function open(): Promise<void> {
-    TestBed.inject(UiCommandHooks).dialog.set('settings');
+  /** Renders the content and focuses its section list, as the Settings window does on show. */
+  async function show(): Promise<void> {
+    fixture = TestBed.createComponent(SettingsContent);
+    host = fixture.nativeElement;
+    document.body.append(host);
     await settle();
+    fixture.componentInstance.focusSelected();
   }
 
   async function settle(): Promise<void> {
@@ -42,9 +41,7 @@ describe('Settings modal', () => {
   const press = (target: Element, key: string) =>
     target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 
-  it('lists the eight sections and opens on Appearance with focus in the list', async () => {
-    await open();
-
+  it('lists the eight sections and starts on Appearance with focus in the list', () => {
     expect(tabs().map((tab) => tab.textContent?.trim())).toEqual([
       'Appearance',
       'History',
@@ -57,12 +54,9 @@ describe('Settings modal', () => {
     ]);
     expect(document.activeElement?.textContent?.trim()).toBe('Appearance');
     expect(heading()).toBe('Appearance');
-    expect(host.querySelector('footer')).toBeNull();
   });
 
   it('moves through the sections with ↑/↓/Home/End, showing each at once', async () => {
-    await open();
-
     press(document.activeElement!, 'ArrowDown');
     await settle();
     expect(selected()).toBe('History');
@@ -88,22 +82,19 @@ describe('Settings modal', () => {
     expect(tabs().filter((tab) => tab.tabIndex === 0)).toHaveLength(1);
   });
 
-  it('shows the last section viewed when Settings opens again', async () => {
-    await open();
+  it('shows the last section viewed when Settings shows again', async () => {
     tabs()[2].click();
     await settle();
-    TestBed.inject(UiCommandHooks).closeDialog();
-    await settle();
-    expect(host.querySelector('dialog')).toBeNull();
+    fixture.destroy();
+    host.remove();
 
-    await open();
+    await show();
 
     expect(heading()).toBe('Diffs');
     expect(document.activeElement?.textContent?.trim()).toBe('Diffs');
   });
 
-  it('gives each choice group one Tab stop, and the arrow keys pick', async () => {
-    await open();
+  it('gives each choice group one Tab stop, and the arrow keys pick', () => {
     const group = host.querySelector('[role=radiogroup][aria-label="Time format"]')!;
     const radios = [...group.querySelectorAll<HTMLElement>('[role=radio]')];
     expect(radios.map((radio) => radio.tabIndex)).toEqual([0, -1, -1]);
@@ -122,7 +113,6 @@ describe('Settings modal', () => {
   it('greys out the graph rows while the commit graph is off', async () => {
     mock.config = { ...mock.config, settings: { ...mock.config.settings, graph: false } };
     await TestBed.inject(ConfigStore).start();
-    await open();
     tabs()[1].click();
     await settle();
 
@@ -134,8 +124,7 @@ describe('Settings modal', () => {
     ).toBe(true);
   });
 
-  it('opens the actions list from the Actions section', async () => {
-    await open();
+  it('opens the actions list in the main window from the Actions section', async () => {
     tabs()[4].click();
     await settle();
 
@@ -143,12 +132,11 @@ describe('Settings modal', () => {
       .find((button) => button.textContent?.includes('Open actions list'))!
       .click();
 
-    expect(TestBed.inject(UiCommandHooks).dialog()).toBe('actions');
+    expect(mock.calls).toContain('showActionsList');
   });
 
   it('shows a settings save error in the strip at the top of the section', async () => {
     mock.saveError = 'config.toml has a config error';
-    await open();
 
     host.querySelector<HTMLElement>('[role=radio]:not([aria-checked=true])')!.click();
     await settle();

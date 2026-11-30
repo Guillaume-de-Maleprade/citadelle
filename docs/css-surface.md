@@ -101,7 +101,6 @@ Match with `[data-ui~="<name>"]`.
 | `context-menu`, `menu-item` | a context menu and its entries |
 | `command-palette`, `palette-entry` | the command palette and its entries |
 | `action-dialog` | an action's inputs or confirm dialog |
-| `settings` | Settings |
 | `actions-list` | the actions list dialog |
 | `action-editor` | the action editor (stage 2) |
 | `trust-review` | the repo file review dialog |

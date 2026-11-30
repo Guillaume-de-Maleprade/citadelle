@@ -771,11 +771,8 @@ export class MockCommands implements Commands {
     this.calls.push('closeWindow');
   }
 
-  /** What `openSettingsWindow` answers: `false` asks for the modal. */
-  settingsWindow = false;
-  async openSettingsWindow(): Promise<boolean> {
+  async openSettingsWindow(): Promise<void> {
     this.calls.push('openSettingsWindow');
-    return this.settingsWindow;
   }
   async showActionsList(): Promise<void> {
     this.calls.push('showActionsList');

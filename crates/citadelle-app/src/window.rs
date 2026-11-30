@@ -18,9 +18,6 @@ const SETTINGS_SHOWN_EVENT: &str = "settings-shown";
 const SHOW_ACTIONS_LIST_EVENT: &str = "show-actions-list";
 /// Sent to the other window with the layout one window saved.
 const LAYOUT_CHANGED_EVENT: &str = "layout-changed";
-/// Temporary switch until #144 keeps one presentation: set, Settings opens
-/// as the modal over the main window instead of in its own window.
-const SETTINGS_MODAL_ENV: &str = "CITADELLE_SETTINGS_MODAL";
 /// Tells the frontend which window it runs in, before it bootstraps; read in `app/src/main.ts`.
 const SETTINGS_SCRIPT: &str = "window.__CITADELLE_WINDOW__ = 'settings';";
 
@@ -56,17 +53,13 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
 }
 
 /// Ctrl+, and the gear: shows the Settings window, creating it the first
-/// time, and brings it forward. `false` when the temporary switch asks for
-/// the modal instead. Async: creating a window from a sync command
-/// deadlocks on Windows.
+/// time, and brings it forward. Async: creating a window from a sync
+/// command deadlocks on Windows.
 #[tauri::command]
 pub async fn open_settings_window(
     app: AppHandle,
     settings: State<'_, SettingsWindow>,
-) -> Result<bool, String> {
-    if std::env::var_os(SETTINGS_MODAL_ENV).is_some() {
-        return Ok(false);
-    }
+) -> Result<(), String> {
     let window = {
         let mut slot = settings.0.lock().unwrap();
         match slot.as_ref() {
@@ -85,7 +78,7 @@ pub async fn open_settings_window(
         .and_then(|()| window.set_focus());
     shown.map_err(|error| error.to_string())?;
     let _ = app.emit_to(SETTINGS_LABEL, SETTINGS_SHOWN_EVENT, ());
-    Ok(true)
+    Ok(())
 }
 
 /// Settings' Open actions list from the Settings window: hides it, since an

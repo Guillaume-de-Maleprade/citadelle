@@ -1,25 +1,19 @@
-import { Service, computed, effect, inject, signal } from '@angular/core';
+import { Service, computed, inject, signal } from '@angular/core';
 import { CommandLineState, Commands, SnippetEntry } from '../commands/commands';
 import { ConfigStore } from '../config-store';
 import { LayoutStore } from '../layout-store';
-import { UiCommandHooks } from '../keyboard/ui-command-hooks';
-import { ViewSync } from '../refresh/view-sync';
 import { SnippetsStore } from '../snippets/snippets-store';
 import { SettingsSection } from './settings-sections';
-import { APP_WINDOW } from '../app-window';
 
-/** Settings (spec §27): one settings section at a time. */
+/** The Settings window (spec §27): one settings section at a time. */
 @Service()
 export class SettingsStore {
-  readonly hooks = inject(UiCommandHooks);
   readonly config = inject(ConfigStore);
   /** The Diffs section: app state, not config (spec §27). */
   readonly layout = inject(LayoutStore);
   /** The CSS snippets section. */
   readonly snippets = inject(SnippetsStore);
   private readonly commands = inject(Commands);
-  private readonly sync = inject(ViewSync);
-  private readonly window = inject(APP_WINDOW);
   readonly error = signal<string | null>(null);
   /** The section shown; kept until the app closes, never saved. */
   readonly section = signal<SettingsSection>('appearance');
@@ -29,17 +23,8 @@ export class SettingsStore {
     ...this.config.errors().map((error) => error.message),
   ]);
 
-  /** The Command line section (spec §28.3), read each time Settings opens. */
+  /** The Command line section (spec §28.3), read each time Settings shows. */
   readonly commandLine = signal<CommandLineState | null>(null);
-
-  constructor() {
-    effect((onCleanup) => {
-      if (this.hooks.dialog() === 'settings') onCleanup(this.sync.hold());
-    });
-    effect(() => {
-      if (this.hooks.dialog() === 'settings') void this.readCommandLine();
-    });
-  }
 
   /** Add to PATH (`true`) or Remove from PATH. */
   setOnPath(on: boolean): Promise<void> {
@@ -86,13 +71,9 @@ export class SettingsStore {
 
   /**
    * The Actions section's Open actions list: a dialog in the main window,
-   * which the Settings window brings forward.
+   * which the backend brings forward.
    */
   async openActionsList(): Promise<void> {
-    if (this.window === 'main') {
-      this.hooks.dialog.set('actions');
-      return;
-    }
     this.error.set(null);
     try {
       await this.commands.showActionsList();

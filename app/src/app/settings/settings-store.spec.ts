@@ -16,17 +16,17 @@ import { ActionsListStore } from './actions-list-store';
 import { SettingsStore } from './settings-store';
 
 describe('SettingsStore', () => {
-  it('holds repo refreshes while Settings is open and applies them when it closes', async () => {
+  it('holds repo refreshes while the actions list is open and applies them when it closes', async () => {
     TestBed.configureTestingModule({ providers: provideMockCommands() });
     const hooks = TestBed.inject(UiCommandHooks);
     const sync = TestBed.inject(ViewSync);
-    TestBed.inject(SettingsStore);
+    TestBed.inject(ActionsListStore);
     sync.follow('C:/repo');
     let refreshes = 0;
     sync.addView(() => {
       refreshes++;
     });
-    hooks.dialog.set('settings');
+    hooks.dialog.set('actions');
     TestBed.tick();
     sync.refreshAll();
     await Promise.resolve();
@@ -65,11 +65,8 @@ describe('SettingsStore', () => {
 
     async function openSettings(mock: MockCommands) {
       TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
-      const hooks = TestBed.inject(UiCommandHooks);
       const store = TestBed.inject(SettingsStore);
-      hooks.dialog.set('settings');
-      TestBed.tick();
-      await new Promise((resolve) => setTimeout(resolve));
+      await store.readCommandLine();
       return store;
     }
 
@@ -80,17 +77,6 @@ describe('SettingsStore', () => {
       const store = await openSettings(mock);
 
       expect(store.commandLine()).toEqual({ folder: FOLDER, onPath: true, alias: false });
-    });
-
-    it('does not read the command line for the actions list', async () => {
-      const mock = new MockCommands();
-      TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
-      TestBed.inject(SettingsStore);
-      TestBed.inject(UiCommandHooks).dialog.set('actions');
-      TestBed.tick();
-      await Promise.resolve();
-
-      expect(mock.calls).not.toContain('commandLineState');
     });
 
     it('adds the folder to PATH, then removes it, showing the new state each time', async () => {
@@ -229,14 +215,12 @@ describe('SettingsStore', () => {
       TestBed.resetTestingModule();
     });
 
-    it('updates the list and errors from file changes while repo refreshes are held', async () => {
+    it('updates the list and errors from file changes', async () => {
       const mock = new MockCommands();
       mock.snippets = snippetsView({ snippets: [{ name: 'a.css', enabled: true }] });
       TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
       await TestBed.inject(SnippetsStore).start();
       const store = TestBed.inject(SettingsStore);
-      TestBed.inject(UiCommandHooks).dialog.set('settings');
-      TestBed.tick();
       const error = { file: 'C:/Citadelle/snippets/a.css', message: 'Could not read a.css' };
 
       mock.emitSnippets(
