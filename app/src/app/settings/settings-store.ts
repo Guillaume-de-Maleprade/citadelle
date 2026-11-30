@@ -6,6 +6,7 @@ import { UiCommandHooks } from '../keyboard/ui-command-hooks';
 import { ViewSync } from '../refresh/view-sync';
 import { SnippetsStore } from '../snippets/snippets-store';
 import { SettingsSection } from './settings-sections';
+import { APP_WINDOW } from '../app-window';
 
 /** Settings (spec §27): one settings section at a time. */
 @Service()
@@ -18,6 +19,7 @@ export class SettingsStore {
   readonly snippets = inject(SnippetsStore);
   private readonly commands = inject(Commands);
   private readonly sync = inject(ViewSync);
+  private readonly window = inject(APP_WINDOW);
   readonly error = signal<string | null>(null);
   /** The section shown; kept until the app closes, never saved. */
   readonly section = signal<SettingsSection>('appearance');
@@ -49,7 +51,8 @@ export class SettingsStore {
     return this.writeCommandLine(() => this.commands.setCitAlias(on));
   }
 
-  private async readCommandLine(): Promise<void> {
+  /** Reads the Command line section's state: each time Settings opens or shows. */
+  async readCommandLine(): Promise<void> {
     try {
       this.commandLine.set(await this.commands.commandLineState());
     } catch (error) {
@@ -81,9 +84,21 @@ export class SettingsStore {
     return this.snippets.setSuspended(!this.snippets.suspended());
   }
 
-  /** The Actions section's Open actions list. */
-  openActionsList(): void {
-    this.hooks.dialog.set('actions');
+  /**
+   * The Actions section's Open actions list: a dialog in the main window,
+   * which the Settings window brings forward.
+   */
+  async openActionsList(): Promise<void> {
+    if (this.window === 'main') {
+      this.hooks.dialog.set('actions');
+      return;
+    }
+    this.error.set(null);
+    try {
+      await this.commands.showActionsList();
+    } catch (error) {
+      this.error.set(String(error));
+    }
   }
 
   /** Settings' Licenses link (§27): the third-party notices file. */

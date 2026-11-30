@@ -1,5 +1,6 @@
 import { DOCUMENT, DestroyRef, Service, computed, inject, signal } from '@angular/core';
 
+import { APP_WINDOW } from '../app-window';
 import {
   Commands,
   ConfigFileError,
@@ -23,6 +24,8 @@ export class SnippetsStore {
   private readonly commands = inject(Commands);
   private readonly head = inject(DOCUMENT).head;
   private readonly view = signal<SnippetsView | null>(null);
+  /** Snippets style the main window only: the Settings window keeps the built-in look. */
+  private readonly styled = inject(APP_WINDOW) === 'main';
   private styles: HTMLStyleElement[] = [];
 
   /** The last snippet action that failed (a save, Open folder, Check), shown in Settings. */
@@ -116,7 +119,7 @@ export class SnippetsStore {
     this.view.set(view);
     for (const style of this.styles) style.remove();
     // Suspended or bypassed, no update brings snippet styling back.
-    const applied = snippetStylingOff(view) ? [] : view.applied;
+    const applied = snippetStylingOff(view) || !this.styled ? [] : view.applied;
     this.styles = applied.map((snippet) => {
       const style = this.head.ownerDocument.createElement('style');
       style.setAttribute(SNIPPET_ATTRIBUTE, snippet.name);

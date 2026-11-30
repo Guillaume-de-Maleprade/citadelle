@@ -53,9 +53,9 @@ pub use schema::{FieldSchema, InputTypeSchema, LucideSchema, PlaceSchema, Schema
 pub use set::ConfigSet;
 pub use shortcut::{KeyStroke, shortcut_matches};
 pub use state::{
-    DiffView, Layout, RecentRepo, SnippetPrefs, WindowGeometry, forget_repo, load_layout,
-    load_recent_repos, load_snippet_prefs, load_window_geometry, remember_repo, save_layout,
-    save_window_geometry, update_snippet_prefs, user_folder,
+    AppWindow, DiffView, Layout, RecentRepo, SnippetPrefs, WindowGeometry, forget_repo,
+    load_layout, load_recent_repos, load_snippet_prefs, load_window_geometry, remember_repo,
+    save_layout, save_window_geometry, update_snippet_prefs, user_folder,
 };
 pub use store::{
     ConfigChangeView, ConfigStore, FieldChange, RepoFile, Target, WriteError, Written,

@@ -50,14 +50,36 @@ pub struct WindowGeometry {
     pub maximized: bool,
 }
 
-pub fn load_window_geometry(path: &Path) -> Option<WindowGeometry> {
-    read_key(path, "windowGeometry").and_then(|value| serde_json::from_value(value).ok())
+/// The app's native windows, each with its own saved geometry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppWindow {
+    Main,
+    /// The Settings window (see `GLOSSARY.md`), owned by the main window.
+    Settings,
 }
 
-pub fn save_window_geometry(path: &Path, geometry: &WindowGeometry) -> io::Result<()> {
+impl AppWindow {
+    /// The key its geometry lives under in `state.json`.
+    fn geometry_key(self) -> &'static str {
+        match self {
+            AppWindow::Main => "windowGeometry",
+            AppWindow::Settings => "settingsWindowGeometry",
+        }
+    }
+}
+
+pub fn load_window_geometry(path: &Path, window: AppWindow) -> Option<WindowGeometry> {
+    read_key(path, window.geometry_key()).and_then(|value| serde_json::from_value(value).ok())
+}
+
+pub fn save_window_geometry(
+    path: &Path,
+    window: AppWindow,
+    geometry: &WindowGeometry,
+) -> io::Result<()> {
     write_key(
         path,
-        "windowGeometry",
+        window.geometry_key(),
         serde_json::to_value(geometry).map_err(io::Error::other)?,
     )
 }

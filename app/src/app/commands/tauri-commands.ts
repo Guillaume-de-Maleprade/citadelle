@@ -193,6 +193,10 @@ export class TauriCommands implements Commands {
     return invoke<void>('save_layout', { layout });
   }
 
+  onLayoutChanged(listener: (layout: Layout) => void): Promise<() => void> {
+    return listen<Layout>('layout-changed', (event) => listener(event.payload));
+  }
+
   loadConfig(): Promise<ConfigView> {
     return invoke<ConfigView>('load_config');
   }
@@ -447,5 +451,21 @@ export class TauriCommands implements Commands {
 
   closeWindow(): Promise<void> {
     return getCurrentWindow().close();
+  }
+
+  openSettingsWindow(): Promise<boolean> {
+    return invoke<boolean>('open_settings_window');
+  }
+
+  showActionsList(): Promise<void> {
+    return invoke<void>('show_actions_list');
+  }
+
+  onShowActionsList(listener: () => void): Promise<() => void> {
+    return listen('show-actions-list', () => listener());
+  }
+
+  onSettingsShown(listener: () => void): Promise<() => void> {
+    return listen('settings-shown', () => listener());
   }
 }

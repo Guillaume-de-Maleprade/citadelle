@@ -4,11 +4,11 @@ use citadelle_core::{DiffView, Layout, load_layout, save_layout};
 
 #[test]
 fn window_geometry_roundtrips_without_changing_other_app_state() {
-    use citadelle_core::{WindowGeometry, load_window_geometry, save_window_geometry};
+    use citadelle_core::{AppWindow, WindowGeometry, load_window_geometry, save_window_geometry};
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("state.json");
-    assert_eq!(load_window_geometry(&path), None);
+    assert_eq!(load_window_geometry(&path, AppWindow::Main), None);
     std::fs::write(
         &path,
         r#"{"recentRepos":["C:/code/a"],"trust":{"known":true},"branchTree":{"width":300}}"#,
@@ -21,9 +21,9 @@ fn window_geometry_roundtrips_without_changing_other_app_state() {
         height: 740,
         maximized: true,
     };
-    save_window_geometry(&path, &geometry).unwrap();
+    save_window_geometry(&path, AppWindow::Main, &geometry).unwrap();
     save_layout(&path, &Layout::default()).unwrap();
-    assert_eq!(load_window_geometry(&path), Some(geometry));
+    assert_eq!(load_window_geometry(&path, AppWindow::Main), Some(geometry));
     let saved: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(saved["recentRepos"][0], "C:/code/a");
@@ -33,8 +33,40 @@ fn window_geometry_roundtrips_without_changing_other_app_state() {
 }
 
 #[test]
+fn the_settings_window_keeps_its_own_geometry_apart_from_the_main_window() {
+    use citadelle_core::{AppWindow, WindowGeometry, load_window_geometry, save_window_geometry};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.json");
+    let main = WindowGeometry {
+        x: 0,
+        y: 0,
+        width: 1280,
+        height: 800,
+        maximized: true,
+    };
+    let settings = WindowGeometry {
+        x: 300,
+        y: 120,
+        width: 720,
+        height: 560,
+        maximized: false,
+    };
+    save_window_geometry(&path, AppWindow::Main, &main).unwrap();
+    assert_eq!(load_window_geometry(&path, AppWindow::Settings), None);
+
+    save_window_geometry(&path, AppWindow::Settings, &settings).unwrap();
+
+    assert_eq!(load_window_geometry(&path, AppWindow::Main), Some(main));
+    assert_eq!(
+        load_window_geometry(&path, AppWindow::Settings),
+        Some(settings)
+    );
+}
+
+#[test]
 fn window_geometry_saved_before_maximize_memory_reopens_unmaximized() {
-    use citadelle_core::load_window_geometry;
+    use citadelle_core::{AppWindow, load_window_geometry};
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("state.json");
@@ -44,7 +76,11 @@ fn window_geometry_saved_before_maximize_memory_reopens_unmaximized() {
     )
     .unwrap();
 
-    assert!(!load_window_geometry(&path).unwrap().maximized);
+    assert!(
+        !load_window_geometry(&path, AppWindow::Main)
+            .unwrap()
+            .maximized
+    );
 }
 
 #[test]

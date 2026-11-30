@@ -107,7 +107,7 @@ A saved switch in Settings that removes all CSS snippet styling until resumed, a
 _Avoid_: Disable all (that would change each snippet's choice), safe mode
 
 **Startup bypass**:
-Starting Citadelle with `--no-snippets`, so that session applies no CSS snippet and the launch saves nothing; the recovery path when a snippet hides the controls needed to suspend it.
+Starting Citadelle with `--no-snippets`, so that session applies no CSS snippet and the launch saves nothing; the recovery path when a snippet makes the main window unusable before Settings can be reached. The Settings window itself never applies a snippet, so Suspend all snippets stays reachable there.
 _Avoid_: Safe mode, snippet suspension (that one is saved)
 
 **Repo file**:

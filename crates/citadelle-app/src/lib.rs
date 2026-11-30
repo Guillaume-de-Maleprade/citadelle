@@ -303,14 +303,6 @@ async fn open_snippets_folder(
     blocking(move || files.open_folder(&folder)).await
 }
 
-/// Opens the WebView developer tools: Settings' Inspect interface, to find
-/// the parts and values a CSS snippet targets. Enabled in release builds by
-/// the `devtools` feature.
-#[tauri::command]
-fn open_devtools(window: tauri::WebviewWindow) {
-    window.open_devtools();
-}
-
 /// Opens the third-party notices the installer ships: Settings' Licenses link (§27).
 #[tauri::command]
 async fn open_licenses(
@@ -827,13 +819,21 @@ async fn load_layout() -> Result<Layout, String> {
     blocking(|| Ok(citadelle_core::load_layout(&state_path()))).await
 }
 
-/// Saves the window layout to app state.
+/// Saves the window layout to app state, and hands it to the other window
+/// so the Diff view agrees in both at once.
 #[tauri::command]
-async fn save_layout(layout: Layout) -> Result<(), String> {
+async fn save_layout(
+    layout: Layout,
+    app: AppHandle,
+    webview: tauri::WebviewWindow,
+) -> Result<(), String> {
+    let saved = layout.clone();
     blocking(move || {
-        citadelle_core::save_layout(&state_path(), &layout).map_err(|error| error.to_string())
+        citadelle_core::save_layout(&state_path(), &saved).map_err(|error| error.to_string())
     })
-    .await
+    .await?;
+    window::share_layout(&app, &webview, &layout);
+    Ok(())
 }
 
 pub fn run() {
@@ -868,6 +868,7 @@ pub fn run() {
         .manage(snippets)
         .manage(Writes::default())
         .manage(Runs::default())
+        .manage(window::SettingsWindow::default())
         .manage(RepoWatch::default())
         .invoke_handler(tauri::generate_handler![
             check_git,
@@ -925,7 +926,9 @@ pub fn run() {
             reset_snippet_order,
             set_snippets_suspended,
             open_snippets_folder,
-            open_devtools,
+            window::open_devtools,
+            window::open_settings_window,
+            window::show_actions_list,
             check_snippets,
             place_actions,
             commit_box_actions,

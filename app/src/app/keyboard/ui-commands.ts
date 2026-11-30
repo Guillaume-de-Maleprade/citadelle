@@ -18,6 +18,7 @@ import { SnippetsStore } from '../snippets/snippets-store';
 import { FileDiff } from '../commands/commands';
 import { DiffCollapse } from '../diff/collapse';
 import { TabStore } from '../tabs/tab-store';
+import { SettingsOpener } from '../settings/settings-opener';
 
 export interface UiCommand {
   id: string;
@@ -50,6 +51,7 @@ export class UiCommands {
   private readonly snippets = inject(SnippetsStore);
   private readonly collapse = inject(DiffCollapse);
   private readonly tabs = inject(TabStore);
+  private readonly settings = inject(SettingsOpener);
 
   readonly dialog = this.hooks.dialog;
   readonly operationCommands = this.hooks.operationCommands;
@@ -108,7 +110,7 @@ export class UiCommands {
         this.editor.openNew(null, this.selection.snapshot()),
       ),
       entry('run-log', 'Open Run log', null, () => this.runs.openLog()),
-      entry('settings', 'Open settings', 'ctrl+,', () => this.dialog.set('settings')),
+      entry('settings', 'Open settings', 'ctrl+,', () => this.settings.open()),
       entry('theme', 'Toggle theme', null, () => this.config.toggleTheme()),
       entry(
         'snippets-suspend',

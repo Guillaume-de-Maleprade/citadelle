@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { MockCommands, provideMockCommands, snippetsView } from '../commands/mock-commands';
 import { ThemeStore } from '../theme';
 import { SnippetsStore } from './snippets-store';
+import { APP_WINDOW } from '../app-window';
 
 /** The snippet stylesheets in `<head>`, in document order. */
 function applied(): string[] {
@@ -35,6 +36,19 @@ describe('SnippetsStore', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     document.head.querySelectorAll('style').forEach((style) => style.remove());
+  });
+
+  it('never styles the Settings window, which still lists the snippets', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [...provideMockCommands(mock), { provide: APP_WINDOW, useValue: 'settings' }],
+    });
+    store = TestBed.inject(SnippetsStore);
+
+    await store.start();
+
+    expect(applied()).toEqual([]);
+    expect(store.snippets().map((snippet) => snippet.name)).toEqual(['a.css', 'b.css']);
   });
 
   it('applies the enabled snippets at startup, after the styles already in place', async () => {

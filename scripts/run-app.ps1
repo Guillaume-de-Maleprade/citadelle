@@ -1,6 +1,6 @@
 # Launches Citadelle for a smoke check or screenshots, and fails fast.
 #
-#   powershell -File scripts\run-app.ps1 [-Repo <folder>] [-Release] [-DebugPort 9222] [-TimeoutSec 900]
+#   powershell -File scripts\run-app.ps1 [-Repo <folder>] [-Release] [-DebugPort 9222] [-TimeoutSec 900] [-SettingsModal]
 #   powershell -File scripts\run-app.ps1 -Stop
 #
 # - Runs from the repo root (the Tauri CLI panics when started from app\).
@@ -10,6 +10,8 @@
 #   chrome-devtools screenshots.
 # - -Release builds a standalone exe with scripts\build-release.ps1 instead
 #   of running `tauri dev`.
+# - -SettingsModal opens Settings as the modal instead of its own window
+#   (CITADELLE_SETTINGS_MODAL, the temporary switch until #144).
 # - Returns once the window is up (exit 0), or as soon as the build or app
 #   panics or exits (exit 1, with the log tail). The app keeps running;
 #   -Stop closes everything this script started.
@@ -23,6 +25,7 @@ param(
     [int]$DebugPort = 9222,
     [int]$TimeoutSec = 900,
     [switch]$RealAppData,
+    [switch]$SettingsModal,
     [switch]$Stop
 )
 
@@ -76,6 +79,7 @@ if (-not $RealAppData) {
 if ($DebugPort -gt 0) {
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$DebugPort"
 }
+if ($SettingsModal) { $env:CITADELLE_SETTINGS_MODAL = '1' }
 $repoArgs = @()
 if ($Repo) { $repoArgs = @('"' + [IO.Path]::GetFullPath($Repo) + '"') }
 

@@ -1,4 +1,5 @@
-import { Service, computed, effect, inject, signal } from '@angular/core';
+import { DestroyRef, Service, computed, effect, inject, signal } from '@angular/core';
+import { Commands } from '../commands/commands';
 import { ConfigStore } from '../config-store';
 import { CurrentSelection } from '../current-selection';
 import { ActionEditorStore } from '../editor/action-editor-store';
@@ -28,6 +29,9 @@ export class ActionsListStore {
     effect((onCleanup) => {
       if (this.hooks.dialog() === 'actions') onCleanup(this.sync.hold());
     });
+    // The Settings window's Open actions list (spec §27).
+    const stop = inject(Commands).onShowActionsList(() => this.hooks.dialog.set('actions'));
+    inject(DestroyRef).onDestroy(() => void stop.then((unlisten) => unlisten()));
   }
 
   /** Picking an action opens the action editor on it (spec §26, §33.1). */
