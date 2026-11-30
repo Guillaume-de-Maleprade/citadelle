@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { MockCommands, provideMockCommands, snippetsView } from '../commands/mock-commands';
-import { SettingsDialogStore } from '../settings/settings-dialog-store';
+import { SettingsStore } from '../settings/settings-store';
 import { SnippetsStore } from './snippets-store';
 
 describe('Check enabled snippets', () => {
@@ -54,7 +54,7 @@ describe('Check enabled snippets', () => {
 
   it('lists the diagnostics by file and changes no preference or styling', async () => {
     await TestBed.inject(SnippetsStore).start();
-    const store = TestBed.inject(SettingsDialogStore);
+    const store = TestBed.inject(SettingsStore);
     const snippetsBefore = store.snippets.snippets();
     const stylesBefore = document.head.querySelectorAll('style[data-snippet]').length;
 

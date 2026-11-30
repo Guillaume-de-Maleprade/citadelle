@@ -178,8 +178,6 @@ describe('customization surface', () => {
 
   it("lists every part the window renders in Settings' reference", async () => {
     await start();
-    TestBed.inject(UiCommandHooks).dialog.set('settings');
-    await settle();
     const listed = new Set(PARTS.map((part) => part.name));
     const rendered = [...document.querySelectorAll<HTMLElement>('[data-ui]')].flatMap((element) =>
       element.dataset['ui']!.split(/\s+/),
@@ -275,13 +273,9 @@ describe('customization surface', () => {
   it('names the dialogs and overlays, the stage 2 action editor included', async () => {
     await start();
 
-    TestBed.inject(UiCommandHooks).dialog.set('settings');
-    await settle();
-    expect(part('settings-dialog')).toHaveLength(1);
     TestBed.inject(UiCommandHooks).dialog.set('actions');
     await settle();
     expect(part('actions-list')).toHaveLength(1);
-    expect(part('settings-dialog')).toHaveLength(0);
     TestBed.inject(UiCommandHooks).closeDialog();
 
     TestBed.inject(ActionEditorStore).openNew('toolbar', { kind: 'nothing' });

@@ -739,6 +739,14 @@ export class MockCommands implements Commands {
     this.layout = layout;
   }
 
+  private readonly layoutListeners = new Listeners<Layout>();
+  onLayoutChanged = this.layoutListeners.on;
+  /** Acts as the other window saving its layout. */
+  emitLayout(layout: Layout): void {
+    this.layout = layout;
+    this.layoutListeners.emit(layout);
+  }
+
   private write(call: string): void {
     this.calls.push(call);
     const error = this.writeError;
@@ -761,6 +769,33 @@ export class MockCommands implements Commands {
 
   async closeWindow(): Promise<void> {
     this.calls.push('closeWindow');
+  }
+
+  async openSettingsWindow(): Promise<void> {
+    this.calls.push('openSettingsWindow');
+  }
+  async showActionsList(): Promise<void> {
+    this.calls.push('showActionsList');
+  }
+  private readonly showActionsListListeners = new Listeners<void>();
+  onShowActionsList = this.showActionsListListeners.on;
+  /** Acts as the Settings window's Open actions list reaching the main window. */
+  emitShowActionsList = () => this.showActionsListListeners.emit();
+  private readonly settingsShownListeners = new Listeners<void>();
+  onSettingsShown = this.settingsShownListeners.on;
+  /** Acts as the backend showing the Settings window again. */
+  emitSettingsShown = () => this.settingsShownListeners.emit();
+}
+
+/** A backend event's listeners: `on` subscribes, resolving to an unsubscribe. */
+class Listeners<T> {
+  private all: ((value: T) => void)[] = [];
+  readonly on = async (listener: (value: T) => void): Promise<() => void> => {
+    this.all.push(listener);
+    return () => (this.all = this.all.filter((known) => known !== listener));
+  };
+  emit(value: T): void {
+    for (const listener of this.all) listener(value);
   }
 }
 

@@ -27,6 +27,16 @@ describe('LayoutStore', () => {
     expect(store.layout().diffView).toBe('unified');
   });
 
+  it('takes the layout the other window saved, without saving it again', async () => {
+    await store.start();
+    mock.calls.length = 0;
+
+    mock.emitLayout({ dividers: {}, diffView: 'unified', wrapLines: false });
+
+    expect(store.layout().diffView).toBe('unified');
+    expect(mock.calls).toEqual([]);
+  });
+
   it('shows split diffs until told otherwise, and saves the toggle', () => {
     expect(store.layout().diffView).toBe('split');
 

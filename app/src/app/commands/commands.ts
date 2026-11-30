@@ -641,6 +641,8 @@ export abstract class Commands {
   /** The window layout from app state. */
   abstract loadLayout(): Promise<Layout>;
   abstract saveLayout(layout: Layout): Promise<void>;
+  /** Calls `listener` with the layout the other window saved; resolves to an unsubscribe. */
+  abstract onLayoutChanged(listener: (layout: Layout) => void): Promise<() => void>;
   /** Loads the config files and starts watching them. */
   abstract loadConfig(): Promise<ConfigView>;
   /** Calls `listener` with the new config after every reload; resolves to an unsubscribe. */
@@ -684,7 +686,7 @@ export abstract class Commands {
   abstract setSnippetsSuspended(suspended: boolean): Promise<void>;
   /** Opens the snippets folder in the file manager. */
   abstract openSnippetsFolder(): Promise<void>;
-  /** Opens the WebView developer tools, to inspect the parts a snippet targets. */
+  /** Opens the main window's developer tools, to inspect the parts a snippet targets. */
   abstract openDevtools(): Promise<void>;
   /** Checks the enabled snippets as saved now, one entry per file; changes nothing. */
   abstract checkSnippets(): Promise<SnippetCheck[]>;
@@ -765,4 +767,12 @@ export abstract class Commands {
   abstract minimizeWindow(): Promise<void>;
   abstract toggleMaximizeWindow(): Promise<void>;
   abstract closeWindow(): Promise<void>;
+  /** Shows the Settings window, or brings it forward (spec §27). */
+  abstract openSettingsWindow(): Promise<void>;
+  /** From the Settings window: brings the main window forward and opens the Actions list there. */
+  abstract showActionsList(): Promise<void>;
+  /** In the main window: calls `listener` when the Settings window asks for the Actions list. */
+  abstract onShowActionsList(listener: () => void): Promise<() => void>;
+  /** In the Settings window: calls `listener` each time the window is shown. */
+  abstract onSettingsShown(listener: () => void): Promise<() => void>;
 }

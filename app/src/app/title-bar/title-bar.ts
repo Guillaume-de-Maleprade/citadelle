@@ -4,10 +4,12 @@ import { Commands } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { Theme } from '../theme';
 import { Tooltip } from '../tooltip/tooltip';
+import { APP_WINDOW } from '../app-window';
 
 /**
  * The custom title bar (spec §12, `docs/spec/tabs.md`): the app icon, drag
- * space, the theme toggle and the window buttons. Empty space
+ * space, the Settings gear, the theme toggle and the window buttons. The
+ * Settings window shows the same bar, titled Settings. Empty space
  * drags the window; the repo switcher lives in the tabs.
  */
 @Component({
@@ -18,18 +20,31 @@ import { Tooltip } from '../tooltip/tooltip';
     <header class="bar" data-tauri-drag-region>
       <img class="icon" src="icon.svg" width="16" height="16" alt="" />
       @if (!switchers()) {
-        <span class="title" data-tauri-drag-region>Citadelle</span>
+        <span class="title" data-tauri-drag-region>{{
+          window === 'settings' ? 'Settings' : 'Citadelle'
+        }}</span>
       }
       <span class="fill" data-tauri-drag-region></span>
-      <button
-        class="theme"
-        type="button"
-        [attr.aria-label]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
-        [appTooltip]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
-        (click)="toggleTheme.emit()"
-      >
-        <app-icon [name]="theme() === 'dark' ? 'moon' : 'sun'" />
-      </button>
+      @if (window === 'main') {
+        <button
+          class="bar-button"
+          type="button"
+          aria-label="Settings"
+          appTooltip="Settings (Ctrl+,)"
+          (click)="commands.openSettingsWindow()"
+        >
+          <app-icon name="settings" />
+        </button>
+        <button
+          class="bar-button"
+          type="button"
+          [attr.aria-label]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+          [appTooltip]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+          (click)="toggleTheme.emit()"
+        >
+          <app-icon [name]="theme() === 'dark' ? 'moon' : 'sun'" />
+        </button>
+      }
       <div class="window-buttons">
         <button type="button" aria-label="Minimize" (click)="commands.minimizeWindow()">
           <app-icon name="minus" />
@@ -84,7 +99,7 @@ import { Tooltip } from '../tooltip/tooltip';
       background: #c42b1c;
       color: #fff;
     }
-    .theme {
+    .bar-button {
       display: grid;
       place-items: center;
       width: 28px;
@@ -95,7 +110,7 @@ import { Tooltip } from '../tooltip/tooltip';
       color: var(--text);
       cursor: pointer;
     }
-    .theme:hover {
+    .bar-button:hover {
       background: var(--panel2);
     }
     .window-buttons app-icon {
@@ -106,6 +121,8 @@ import { Tooltip } from '../tooltip/tooltip';
 })
 export class TitleBar {
   protected readonly commands = inject(Commands);
+  /** The Settings window's bar has its own title, and no gear or theme toggle. */
+  protected readonly window = inject(APP_WINDOW);
   /** Git checked out (spec §3): the tabs carry the repo name, so no title. */
   readonly switchers = input(false);
   readonly theme = input<Theme>('dark');

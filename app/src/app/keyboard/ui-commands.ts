@@ -15,7 +15,7 @@ import { ActionEditorStore } from '../editor/action-editor-store';
 import { CurrentSelection } from '../current-selection';
 import { BranchTreeStore } from '../branch-tree/branch-tree-store';
 import { SnippetsStore } from '../snippets/snippets-store';
-import { FileDiff } from '../commands/commands';
+import { Commands, FileDiff } from '../commands/commands';
 import { DiffCollapse } from '../diff/collapse';
 import { TabStore } from '../tabs/tab-store';
 
@@ -50,6 +50,7 @@ export class UiCommands {
   private readonly snippets = inject(SnippetsStore);
   private readonly collapse = inject(DiffCollapse);
   private readonly tabs = inject(TabStore);
+  private readonly commands = inject(Commands);
 
   readonly dialog = this.hooks.dialog;
   readonly operationCommands = this.hooks.operationCommands;
@@ -103,12 +104,12 @@ export class UiCommands {
       entry('next-tab', 'Next tab', 'ctrl+tab', () => this.tabs.step(1)),
       entry('previous-tab', 'Previous tab', 'ctrl+shift+tab', () => this.tabs.step(-1)),
       ...this.groupEntries(),
-      entry('actions-list', 'Open actions list', 'ctrl+,', () => this.dialog.set('actions')),
+      entry('actions-list', 'Open actions list', 'ctrl+shift+a', () => this.dialog.set('actions')),
       entry('new-action', 'New action', null, () =>
         this.editor.openNew(null, this.selection.snapshot()),
       ),
       entry('run-log', 'Open Run log', null, () => this.runs.openLog()),
-      entry('settings', 'Open settings', null, () => this.dialog.set('settings')),
+      entry('settings', 'Open settings', 'ctrl+,', () => this.commands.openSettingsWindow()),
       entry('theme', 'Toggle theme', null, () => this.config.toggleTheme()),
       entry(
         'snippets-suspend',

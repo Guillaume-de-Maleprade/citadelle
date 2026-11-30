@@ -36,6 +36,8 @@ export class LayoutStore {
 
   /** Restores the saved layout; a failed read keeps the default. */
   async start(): Promise<void> {
+    // The other window's saves (the Diff view in Settings) apply here at once.
+    await this.commands.onLayoutChanged((layout) => this.layout.set(layout));
     try {
       this.layout.set(await this.commands.loadLayout());
     } catch {
@@ -67,7 +69,7 @@ export class LayoutStore {
     this.update({ dividers });
   }
 
-  /** The Layout section in Settings (spec §27): unified or split. */
+  /** The Diffs section in Settings (spec §27): unified or split. */
   setDiffView(diffView: DiffView): void {
     if (this.layout().diffView !== diffView) this.update({ diffView });
   }

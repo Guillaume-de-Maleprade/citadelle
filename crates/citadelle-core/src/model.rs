@@ -47,7 +47,7 @@ pub enum TimeFormat {
 
 impl TimeFormat {
     /// Twin of the `TIME_FORMATS` labels in
-    /// `app/src/app/settings/settings-dialog.ts`, which list them in this order.
+    /// `app/src/app/settings/settings-content.ts`, which list them in this order.
     pub const ALL: [TimeFormat; 3] = [TimeFormat::System, TimeFormat::H24, TimeFormat::H12];
 
     /// The value as `[settings] time_format` writes it.
@@ -77,7 +77,7 @@ pub enum GraphWidth {
 
 impl GraphWidth {
     /// Twin of the `GRAPH_WIDTHS` labels in
-    /// `app/src/app/settings/settings-dialog.ts`, which list them in this order.
+    /// `app/src/app/settings/settings-content.ts`, which list them in this order.
     pub const ALL: [GraphWidth; 2] = [GraphWidth::PerRow, GraphWidth::Fixed];
 
     /// The value as `[settings] graph_width` writes it.
@@ -107,7 +107,7 @@ pub enum GraphGlow {
 
 impl GraphGlow {
     /// Twin of the `GRAPH_GLOWS` labels in
-    /// `app/src/app/settings/settings-dialog.ts`, which list them in this order.
+    /// `app/src/app/settings/settings-content.ts`, which list them in this order.
     pub const ALL: [GraphGlow; 4] = [
         GraphGlow::Off,
         GraphGlow::All,

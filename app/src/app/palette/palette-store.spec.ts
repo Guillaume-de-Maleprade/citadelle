@@ -156,7 +156,7 @@ describe('command palette', () => {
     await palette.choose(palette.items().find((row) => row.id === 'ui:continue-rebase')!);
     expect(palette.isOpen()).toBe(true);
     await palette.choose(palette.items().find((row) => row.id === 'ui:settings')!);
-    expect(ui.dialog()).toBe('settings');
+    expect(mock.calls).toContain('openSettingsWindow');
   });
   it('uses the integrated operation commands, conflict greying and shared Abort confirmation', async () => {
     mock.operationInProgress = {

@@ -5,7 +5,7 @@ import type { UiCommand } from './ui-commands';
  * without depending on the dispatcher, commit box, zones or palette. */
 @Service()
 export class UiCommandHooks {
-  readonly dialog = signal<'actions' | 'settings' | null>(null);
+  readonly dialog = signal<'actions' | null>(null);
   readonly operationCommands = signal<UiCommand[]>([]);
   /** Opens the palette on its branch picker; the palette fills it in. */
   showBranches: () => Promise<void> = () => Promise.resolve();

@@ -97,7 +97,6 @@ export const PARTS: readonly SurfaceName[] = [
   { name: 'command-palette', use: 'the command palette' },
   { name: 'palette-entry', use: 'a palette entry' },
   { name: 'action-dialog', use: "an action's inputs or confirm dialog" },
-  { name: 'settings-dialog', use: 'Settings' },
   { name: 'actions-list', use: 'the actions list dialog' },
   { name: 'action-editor', use: 'the action editor' },
   { name: 'trust-review', use: 'the repo file review dialog' },

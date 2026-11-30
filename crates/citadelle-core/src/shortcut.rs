@@ -72,7 +72,8 @@ pub(crate) const RESERVED: &[(&str, &str)] = &[
     ("ctrl+2", "Focus history"),
     ("ctrl+3", "Focus details"),
     ("ctrl+4", "Focus commit box"),
-    ("ctrl+,", "Open actions list"),
+    ("ctrl+,", "Open settings"),
+    ("ctrl+shift+a", "Open actions list"),
 ];
 
 /// Why `text` is not a valid shortcut, or `None` when it is.

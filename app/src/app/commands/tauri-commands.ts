@@ -193,6 +193,11 @@ export class TauriCommands implements Commands {
     return invoke<void>('save_layout', { layout });
   }
 
+  /** Twin of `LAYOUT_CHANGED_EVENT` in `crates/citadelle-app/src/window.rs`. */
+  onLayoutChanged(listener: (layout: Layout) => void): Promise<() => void> {
+    return listen<Layout>('layout-changed', (event) => listener(event.payload));
+  }
+
   loadConfig(): Promise<ConfigView> {
     return invoke<ConfigView>('load_config');
   }
@@ -447,5 +452,23 @@ export class TauriCommands implements Commands {
 
   closeWindow(): Promise<void> {
     return getCurrentWindow().close();
+  }
+
+  openSettingsWindow(): Promise<void> {
+    return invoke<void>('open_settings_window');
+  }
+
+  showActionsList(): Promise<void> {
+    return invoke<void>('show_actions_list');
+  }
+
+  /** Twin of `SHOW_ACTIONS_LIST_EVENT` in `crates/citadelle-app/src/window.rs`. */
+  onShowActionsList(listener: () => void): Promise<() => void> {
+    return listen('show-actions-list', () => listener());
+  }
+
+  /** Twin of `SETTINGS_SHOWN_EVENT` in `crates/citadelle-app/src/window.rs`. */
+  onSettingsShown(listener: () => void): Promise<() => void> {
+    return listen('settings-shown', () => listener());
   }
 }

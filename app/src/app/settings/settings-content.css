@@ -1,0 +1,67 @@
+:host {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  background: var(--panel);
+  color: var(--text);
+}
+.sections {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 184px;
+  padding: 8px 0;
+  border-right: 1px solid var(--line);
+}
+.section-tab {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.section-tab:hover {
+  background: var(--panel2);
+  color: var(--text);
+}
+/* The selected section: the current branch's tint. */
+.section-tab[aria-selected='true'] {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+.section-tab:focus-visible {
+  outline-offset: -2px;
+}
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.errors p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--del);
+  color: var(--del-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 18px 20px;
+}
+.folder {
+  overflow-wrap: anywhere;
+}
