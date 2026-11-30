@@ -790,7 +790,6 @@ export class MockCommands implements Commands {
   emitSettingsShown = () => this.settingsShownListeners.emit();
 }
 
-/** A selection as the call log writes it: `nothing`, `a,b`, `files x,y@sha`, `branch main`. */
 /** A backend event's listeners: `on` subscribes, resolving to an unsubscribe. */
 class Listeners<T> {
   private all: ((value: T) => void)[] = [];
@@ -803,6 +802,7 @@ class Listeners<T> {
   }
 }
 
+/** A selection as the call log writes it: `nothing`, `a,b`, `files x,y@sha`, `branch main`. */
 function describe(selection: Selection): string {
   switch (selection.kind) {
     case 'nothing':

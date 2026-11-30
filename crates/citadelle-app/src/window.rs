@@ -9,6 +9,7 @@ use tauri::{
     WebviewWindowBuilder, WindowEvent,
 };
 
+/// The window labels; twin of `AppWindowKind` in `app/src/app/app-window.ts`.
 const MAIN_LABEL: &str = "main";
 const SETTINGS_LABEL: &str = "settings";
 /// Sent to the Settings window each time it is shown, so it puts focus on its section list.
@@ -20,7 +21,7 @@ const LAYOUT_CHANGED_EVENT: &str = "layout-changed";
 /// Temporary switch until #144 keeps one presentation: set, Settings opens
 /// as the modal over the main window instead of in its own window.
 const SETTINGS_MODAL_ENV: &str = "CITADELLE_SETTINGS_MODAL";
-/// Tells the frontend which window it runs in, before it bootstraps.
+/// Tells the frontend which window it runs in, before it bootstraps; read in `app/src/main.ts`.
 const SETTINGS_SCRIPT: &str = "window.__CITADELLE_WINDOW__ = 'settings';";
 
 /// The Settings window once created: hidden rather than closed, so it keeps
@@ -87,10 +88,14 @@ pub async fn open_settings_window(
     Ok(true)
 }
 
-/// Settings' Open actions list from the Settings window: brings the main
-/// window forward and opens the Actions list there.
+/// Settings' Open actions list from the Settings window: hides it, since an
+/// owned window always sits above the main window and would cover the
+/// list, then brings the main window forward and opens the Actions list there.
 #[tauri::command]
 pub fn show_actions_list(app: AppHandle) -> Result<(), String> {
+    if let Some(settings) = app.get_webview_window(SETTINGS_LABEL) {
+        let _ = settings.close();
+    }
     let main = main_window(&app)?;
     let _ = main.unminimize();
     main.set_focus().map_err(|error| error.to_string())?;

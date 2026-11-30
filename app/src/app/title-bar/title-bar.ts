@@ -28,7 +28,7 @@ import { APP_WINDOW } from '../app-window';
       <span class="fill" data-tauri-drag-region></span>
       @if (window === 'main') {
         <button
-          class="theme"
+          class="bar-button"
           type="button"
           aria-label="Settings"
           appTooltip="Settings (Ctrl+,)"
@@ -37,7 +37,7 @@ import { APP_WINDOW } from '../app-window';
           <app-icon name="settings" />
         </button>
         <button
-          class="theme"
+          class="bar-button"
           type="button"
           [attr.aria-label]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
           [appTooltip]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
@@ -100,7 +100,7 @@ import { APP_WINDOW } from '../app-window';
       background: #c42b1c;
       color: #fff;
     }
-    .theme {
+    .bar-button {
       display: grid;
       place-items: center;
       width: 28px;
@@ -111,7 +111,7 @@ import { APP_WINDOW } from '../app-window';
       color: var(--text);
       cursor: pointer;
     }
-    .theme:hover {
+    .bar-button:hover {
       background: var(--panel2);
     }
     .window-buttons app-icon {

@@ -1,6 +1,10 @@
 import { InjectionToken } from '@angular/core';
 
-/** Which native window this frontend runs in: the main window or the Settings window. */
+/**
+ * Which native window this frontend runs in: the main window or the Settings
+ * window. Twin of `AppWindow` and the window labels in
+ * `crates/citadelle-app/src/window.rs`.
+ */
 export type AppWindowKind = 'main' | 'settings';
 
 /**
