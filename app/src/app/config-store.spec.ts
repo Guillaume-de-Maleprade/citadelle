@@ -70,46 +70,22 @@ describe('ConfigStore', () => {
     expect(store.theme()).toBe('light');
   });
 
-  it('toggles by saving the other theme and applies it when the reload comes', async () => {
-    await store.start();
-
-    await store.toggleTheme();
-
-    expect(mock.calls).toEqual(['loadConfig', 'setTheme light']);
-    // Nothing changes until the watcher reloads the saved file (spec §2).
-    expect(store.theme()).toBe('dark');
-    mock.emitConfig(
-      configView({
-        settings: {
-          theme: 'light',
-          aiActions: false,
-          timeFormat: 'system',
-          graph: true,
-          graphWidth: 'per-row',
-          graphGlow: 'selected',
-          collapseMerges: true,
-          branchTreePerRepo: false,
-        },
-      }),
-    );
-    expect(store.theme()).toBe('light');
-  });
-
   it('shows a refused save as a toast', async () => {
     mock.saveError = 'Settings not saved: the user file has an error.';
     await store.start();
 
-    await store.toggleTheme();
+    await store.setTheme('light');
 
     expect(store.saveError()).toBe('Settings not saved: the user file has an error.');
-    expect(store.theme()).toBe('dark');
+    expect(store.theme()).toBe('system');
   });
 
   it('saves explicit settings choices and applies both only on the config reload', async () => {
     await store.start();
     await store.setTheme('light');
     await store.setAiActions(true);
-    expect(store.theme()).toBe('dark');
+    // Nothing changes until the watcher reloads the saved file (spec §2).
+    expect(store.theme()).toBe('system');
     expect(store.aiActions()).toBe(false);
     mock.emitConfig(
       configView({

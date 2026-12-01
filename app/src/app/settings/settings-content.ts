@@ -1,6 +1,5 @@
 import { Component, ElementRef, inject } from '@angular/core';
-import { DiffView, GraphGlow, GraphWidth, TimeFormat } from '../commands/commands';
-import { Theme } from '../theme';
+import { DiffView, GraphGlow, GraphWidth, Theme, TimeFormat } from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { ChoiceGroup, choices } from './choice-group';
 import { SETTINGS_SECTIONS, SettingsSection, stepIndex } from './settings-sections';
@@ -59,7 +58,10 @@ import { SnippetsSection } from './snippets-section';
             <h3>Appearance</h3>
             <div class="rows">
               <div class="row">
-                <div class="name">Theme</div>
+                <div>
+                  <div class="name">Theme</div>
+                  <div class="help">System follows your OS light or dark setting.</div>
+                </div>
                 <app-choice-group
                   label="Theme"
                   [choices]="THEMES"
@@ -306,7 +308,8 @@ export class SettingsContent {
   protected readonly store = inject(SettingsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly SECTIONS = SETTINGS_SECTIONS;
-  protected readonly THEMES = choices<Theme>({ dark: 'Dark', light: 'Light' });
+  /** One label per theme, in the order of its twin `Theme::ALL` in `crates/citadelle-core/src/model.rs`. */
+  protected readonly THEMES = choices<Theme>({ system: 'System', light: 'Light', dark: 'Dark' });
   /**
    * One label per time format, so a new `TimeFormat` fails to compile until
    * it has one; listed in the order of its twin `TimeFormat::ALL` in

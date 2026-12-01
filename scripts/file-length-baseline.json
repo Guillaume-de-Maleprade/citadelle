@@ -1,7 +1,7 @@
 {
-  "app/src/app/app.ts": 521,
-  "app/src/app/commands/commands.ts": 778,
-  "app/src/app/commands/mock-commands.ts": 819,
+  "app/src/app/app.ts": 513,
+  "app/src/app/commands/commands.ts": 781,
+  "app/src/app/commands/mock-commands.ts": 831,
   "app/src/app/diff/file-diff.ts": 812,
   "app/src/app/history-list/history-list.ts": 549,
   "app/src/app/repo-store.spec.ts": 534,

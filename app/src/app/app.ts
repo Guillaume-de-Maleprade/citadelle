@@ -34,7 +34,6 @@ import { TabStore } from './tabs/tab-store';
 import { RunLog } from './runs/run-log';
 import { RunStore } from './runs/run-store';
 import { Toolbar } from './runs/toolbar';
-import { ThemeStore } from './theme';
 import { TitleBar } from './title-bar/title-bar';
 import { TrustBanner } from './trust/trust-banner';
 import { TrustReview } from './trust/trust-review';
@@ -87,11 +86,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     '(window:blur)': 'sync.blurred()',
   },
   template: `
-    <app-title-bar
-      [switchers]="store.gitChecked() && !store.gitProblem()"
-      [theme]="config.theme()"
-      (toggleTheme)="config.toggleTheme()"
-    />
+    <app-title-bar [switchers]="store.gitChecked() && !store.gitProblem()" />
     @if (store.gitChecked() && !store.gitProblem()) {
       <app-tab-row />
     }
@@ -429,9 +424,6 @@ const COMMIT_BOX_DEFAULT = 0.78;
 export class App implements OnInit {
   protected readonly store = inject(RepoStore);
   protected readonly operation = inject(OperationStore);
-  // Applies the app default theme to the document from the first frame on;
-  // ConfigStore then sets the one from [settings].
-  protected readonly theme = inject(ThemeStore);
   protected readonly config = inject(ConfigStore);
   private readonly snippets = inject(SnippetsStore);
   protected readonly layout = inject(LayoutStore);

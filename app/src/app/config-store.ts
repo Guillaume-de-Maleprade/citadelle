@@ -8,10 +8,11 @@ import {
   DateLocale,
   GraphGlow,
   GraphWidth,
+  Theme,
   TimeFormat,
 } from './commands/commands';
 import { DateStyle, dateStyle } from './history-list/row-date';
-import { Theme, ThemeStore } from './theme';
+import { ThemeStore } from './theme';
 
 /**
  * The config as the window sees it (spec §25): settings, actions and the
@@ -61,12 +62,6 @@ export class ConfigStore {
     await this.commands.onConfigChanged((view) => this.apply(view));
     this.apply(await this.commands.loadConfig());
     this.osDateLocale.set(await this.commands.dateLocale());
-  }
-
-  /** Saves the other theme (spec §13.5); the reload applies it. */
-  async toggleTheme(): Promise<void> {
-    const next: Theme = this.theme() === 'dark' ? 'light' : 'dark';
-    await this.setTheme(next);
   }
 
   async setTheme(theme: Theme): Promise<void> {

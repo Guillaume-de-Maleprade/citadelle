@@ -1,34 +1,43 @@
-import { DOCUMENT, Injectable, effect, inject, signal } from '@angular/core';
+import {
+  DOCUMENT,
+  DestroyRef,
+  Injectable,
+  WritableSignal,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 
-export type Theme = 'dark' | 'light';
+import { Commands, DEFAULT_THEME, type ResolvedTheme, type Theme } from './commands/commands';
 
 /**
- * The app default (spec §13.5), until `ConfigStore` reads `[settings] theme`.
- * Twin of `Theme::default()` in `crates/citadelle-core/src/model.rs`.
- */
-export const DEFAULT_THEME: Theme = 'dark';
-
-/**
- * The current theme, mirrored onto `<html data-theme>` where the Crest tokens
- * in styles.css pick it up.
+ * The theme setting and the OS light or dark choice, resolved onto
+ * `<html data-theme>` (only ever `dark` or `light`) where the Crest tokens in
+ * styles.css pick it up. An OS change applies at once and saves nothing.
  */
 @Injectable({ providedIn: 'root' })
 export class ThemeStore {
   private readonly current = signal<Theme>(DEFAULT_THEME);
   readonly theme = this.current.asReadonly();
+  /** The OS choice, seeded from the first-frame guess `index.html` puts on the document. */
+  private readonly os: WritableSignal<ResolvedTheme>;
+  readonly resolved = computed<ResolvedTheme>(() => {
+    const theme = this.current();
+    return theme === 'system' ? this.os() : theme;
+  });
 
   constructor() {
     const root = inject(DOCUMENT).documentElement;
+    this.os = signal(root.dataset['theme'] === 'light' ? 'light' : 'dark');
     effect(() => {
-      root.dataset['theme'] = this.current();
+      root.dataset['theme'] = this.resolved();
     });
+    const unsubscribe = inject(Commands).watchOsTheme((theme) => this.os.set(theme));
+    inject(DestroyRef).onDestroy(() => void unsubscribe.then((stop) => stop()));
   }
 
   set(theme: Theme): void {
     this.current.set(theme);
-  }
-
-  toggle(): void {
-    this.current.update((theme) => (theme === 'dark' ? 'light' : 'dark'));
   }
 }

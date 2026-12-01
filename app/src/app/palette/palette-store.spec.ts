@@ -141,7 +141,6 @@ describe('command palette', () => {
         'Open actions list',
         'Open Run log',
         'Open settings',
-        'Toggle theme',
         'Turn AI actions on',
         'Stage all',
         'Unstage all',

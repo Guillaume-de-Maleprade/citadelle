@@ -3,6 +3,7 @@ import { Service } from '@angular/core';
 import type { RepoChanges } from '../refresh/repo-changes';
 import type { GroupColor } from '../tabs/tab-row';
 import type { GraphGlow, GraphWidth, Settings, Theme, TimeFormat } from './settings-types';
+import type { ResolvedTheme } from './settings-types';
 import type { SnippetsView, SnippetCheck } from './snippet-types';
 import { TauriCommands } from './tauri-commands';
 
@@ -651,6 +652,8 @@ export abstract class Commands {
   abstract onRepoChanged(listener: (changed: RepoChanged) => void): Promise<() => void>;
   /** Saves `[settings] theme`; the change comes back through `onConfigChanged`. */
   abstract setTheme(theme: Theme): Promise<void>;
+  /** Calls `listener` with the OS light or dark choice now and on each change; resolves to an unsubscribe. */
+  abstract watchOsTheme(listener: (theme: ResolvedTheme) => void): Promise<() => void>;
   abstract setAiActions(enabled: boolean): Promise<void>;
   /** Saves `[settings] time_format`; the change comes back through `onConfigChanged`. */
   abstract setTimeFormat(format: TimeFormat): Promise<void>;

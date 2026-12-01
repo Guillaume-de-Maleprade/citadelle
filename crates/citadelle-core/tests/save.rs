@@ -151,3 +151,17 @@ fn saves_the_graph_glow() {
         "[settings]\ngraph = true\ngraph_glow = \"hover\"\n"
     );
 }
+
+#[test]
+fn saves_the_system_theme() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    fs::write(&path, "[settings]\ntheme = \"dark\"\n").unwrap();
+
+    save_theme(&path, Theme::System).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "[settings]\ntheme = \"system\"\n"
+    );
+}

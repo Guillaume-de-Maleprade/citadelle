@@ -10,11 +10,7 @@ use crate::config::Config;
 /// Saves `[settings] theme` (spec §13.5, §27); the watcher brings the change back.
 #[tauri::command]
 pub async fn set_theme(theme: String, config: State<'_, Config>) -> Result<(), String> {
-    let theme = match theme.as_str() {
-        "dark" => Theme::Dark,
-        "light" => Theme::Light,
-        other => return Err(format!("Unknown theme \"{other}\"")),
-    };
+    let theme = Theme::from_name(&theme).ok_or_else(|| format!("Unknown theme \"{theme}\""))?;
     let config = config.inner().clone();
     blocking(move || config.save_theme(theme)).await
 }
