@@ -110,7 +110,6 @@ export class UiCommands {
       ),
       entry('run-log', 'Open Run log', null, () => this.runs.openLog()),
       entry('settings', 'Open settings', 'ctrl+,', () => this.commands.openSettingsWindow()),
-      entry('theme', 'Toggle theme', null, () => this.config.toggleTheme()),
       entry(
         'snippets-suspend',
         `${this.snippets.suspended() ? 'Resume' : 'Suspend'} CSS snippets`,

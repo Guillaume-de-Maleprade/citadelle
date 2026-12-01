@@ -36,6 +36,10 @@ _Avoid_: Settings dialog, preferences, options
 One page of the Settings window, picked from the list on its left: Appearance, History, Diffs, Branch tree, Actions, CSS snippets, Command line or About.
 _Avoid_: Tab (that is an open repo), panel, category
 
+**Theme**:
+The client's colours, light or dark; set to _System_ (the default), it follows the OS light or dark setting as it changes. Chosen only in the Settings window.
+_Avoid_: Mode, color scheme (except the CSS `color-scheme` names), appearance (that is a settings section)
+
 **Diffs section**:
 The settings section for the Diff view, whose choice is saved in app state rather than the config.
 _Avoid_: Layout section, view settings
@@ -190,7 +194,7 @@ A set of neighbouring tabs under one chip with an optional name and a color; col
 _Avoid_: Folder (the branch tree groups by folder), workspace, stack
 
 **Title bar**:
-The window's top strip, drawn by the client in place of the system's: the app icon, the theme toggle and the window buttons, with empty space that drags the window.
+The window's top strip, drawn by the client in place of the system's: the app icon, the Settings gear and the window buttons, with empty space that drags the window.
 _Avoid_: Top bar, header
 
 **Toolbar**:

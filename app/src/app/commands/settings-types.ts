@@ -1,8 +1,16 @@
 /** The `[settings]` the backend sends with every config view (spec §27). */
 
-import { DEFAULT_THEME, type Theme } from '../theme';
+/** `[settings] theme`: the OS choice, or a forced light or dark (Rust: `citadelle_core::Theme`). */
+export type Theme = 'system' | 'light' | 'dark';
 
-export type { Theme };
+/** What the document shows: `system` resolved to the OS choice. */
+export type ResolvedTheme = 'dark' | 'light';
+
+/**
+ * The app default (spec §13.5), until `ConfigStore` reads `[settings] theme`.
+ * Twin of `Theme::default()` in `crates/citadelle-core/src/model.rs`.
+ */
+export const DEFAULT_THEME: Theme = 'system';
 
 /** The effective `[settings]` (Rust: `citadelle_core::Settings`). */
 export interface Settings {

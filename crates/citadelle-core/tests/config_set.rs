@@ -53,7 +53,7 @@ fn missing_files_leave_the_built_ins_and_default_settings() {
     assert_eq!(
         set.settings(),
         Settings {
-            theme: Theme::Dark,
+            theme: Theme::System,
             ai_actions: false,
             time_format: TimeFormat::System,
             graph: true,
@@ -180,7 +180,7 @@ fn rejects_the_rules_of_spec_5_and_6() {
         ),
         (
             "[settings]\ntheme = \"blue\"\n",
-            "2: settings: theme: unknown \"blue\", expected \"dark\" or \"light\"",
+            "2: settings: theme: unknown \"blue\", expected \"system\", \"light\" or \"dark\"",
         ),
         (
             "[[action]]\nid = \"a\"\nlabel = \"A\"\ncommand = \"x\"\nlable = \"typo\"\n",
@@ -362,7 +362,7 @@ fn a_broken_file_keeps_its_last_good_version() {
 
     set.load_user(USER, Some("")).unwrap();
     assert_eq!(set.user_error(), None);
-    assert_eq!(set.settings().theme, Theme::Dark);
+    assert_eq!(set.settings().theme, Theme::System);
 }
 
 #[test]

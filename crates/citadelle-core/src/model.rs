@@ -15,20 +15,27 @@ pub enum Layer {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Theme {
+    /// Follows the OS light or dark setting (spec §13.5).
     #[default]
-    Dark,
+    System,
     Light,
+    Dark,
 }
 
 impl Theme {
-    pub const ALL: [Theme; 2] = [Theme::Dark, Theme::Light];
+    pub const ALL: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
 
     /// The value as `[settings] theme` writes it.
     pub fn as_str(self) -> &'static str {
         match self {
-            Theme::Dark => "dark",
+            Theme::System => "system",
             Theme::Light => "light",
+            Theme::Dark => "dark",
         }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|theme| theme.as_str() == name)
     }
 }
 

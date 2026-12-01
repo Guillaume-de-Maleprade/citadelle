@@ -108,3 +108,17 @@ fn glows_the_selected_lane_by_default_and_refuses_an_unknown_glow() {
 
     assert!(error.to_string().contains("graph_glow"), "{error}");
 }
+
+#[test]
+fn reads_each_theme() {
+    for (text, theme) in [
+        ("system", Theme::System),
+        ("light", Theme::Light),
+        ("dark", Theme::Dark),
+    ] {
+        let mut set = ConfigSet::with_builtins(Vec::new());
+        set.load_user(USER, Some(&format!("[settings]\ntheme = \"{text}\"\n")))
+            .unwrap();
+        assert_eq!(set.settings().theme, theme);
+    }
+}

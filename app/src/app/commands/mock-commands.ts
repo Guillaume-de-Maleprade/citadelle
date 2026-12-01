@@ -37,6 +37,7 @@ import {
   RunStarted,
   StartRunOptions,
   Selection,
+  ResolvedTheme,
   Theme,
   TimeFormat,
   DateLocale,
@@ -565,6 +566,17 @@ export class MockCommands implements Commands {
   async setTheme(theme: Theme): Promise<void> {
     this.calls.push(`setTheme ${theme}`);
     if (this.saveError) throw this.saveError;
+  }
+
+  /** The OS light or dark choice; `emitOsTheme` acts as the OS switching it. */
+  osTheme: ResolvedTheme = 'dark';
+  private readonly osThemes = new Listeners<ResolvedTheme>();
+  async watchOsTheme(listener: (theme: ResolvedTheme) => void): Promise<() => void> {
+    listener(this.osTheme);
+    return this.osThemes.on(listener);
+  }
+  emitOsTheme(theme: ResolvedTheme): void {
+    this.osThemes.emit((this.osTheme = theme));
   }
 
   async checkGit(): Promise<GitCheck> {

@@ -1,7 +1,13 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
+    <!-- First-frame theme (spec §13.5): the OS choice until ThemeStore applies [settings] theme. -->
+    <script>
+      document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: light)').matches
+        ? 'light'
+        : 'dark';
+    </script>
     <title>App</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />

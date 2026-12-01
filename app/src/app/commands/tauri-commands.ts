@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -43,6 +43,7 @@ import type {
   StartRunOptions,
   TestDraft,
   Selection,
+  ResolvedTheme,
   Theme,
   TrustReviewView,
   WorkingDirChanges,
@@ -212,6 +213,24 @@ export class TauriCommands implements Commands {
 
   setTheme(theme: Theme): Promise<void> {
     return invoke<void>('set_theme', { theme });
+  }
+
+  /**
+   * Tauri's window theme, cross-platform (ADR 0006); outside Tauri, or where the
+   * window cannot tell, `prefers-color-scheme`.
+   */
+  async watchOsTheme(listener: (theme: ResolvedTheme) => void): Promise<() => void> {
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    const fromMedia = (): ResolvedTheme => (media.matches ? 'dark' : 'light');
+    if (!isTauri()) {
+      const onChange = (): void => listener(fromMedia());
+      listener(fromMedia());
+      media.addEventListener('change', onChange);
+      return () => media.removeEventListener('change', onChange);
+    }
+    const appWindow = getCurrentWindow();
+    listener((await appWindow.theme()) ?? fromMedia());
+    return appWindow.onThemeChanged(({ payload }) => listener(payload));
   }
 
   setAiActions(enabled: boolean): Promise<void> {

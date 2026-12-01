@@ -1,14 +1,13 @@
-import { Component, inject, input, output } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
 
 import { Commands } from '../commands/commands';
 import { Icon } from '../icon/icon';
-import { Theme } from '../theme';
 import { Tooltip } from '../tooltip/tooltip';
 import { APP_WINDOW } from '../app-window';
 
 /**
  * The custom title bar (spec §12, `docs/spec/tabs.md`): the app icon, drag
- * space, the Settings gear, the theme toggle and the window buttons. The
+ * space, the Settings gear and the window buttons. The
  * Settings window shows the same bar, titled Settings. Empty space
  * drags the window; the repo switcher lives in the tabs.
  */
@@ -34,15 +33,6 @@ import { APP_WINDOW } from '../app-window';
           (click)="commands.openSettingsWindow()"
         >
           <app-icon name="settings" />
-        </button>
-        <button
-          class="bar-button"
-          type="button"
-          [attr.aria-label]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
-          [appTooltip]="theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
-          (click)="toggleTheme.emit()"
-        >
-          <app-icon [name]="theme() === 'dark' ? 'moon' : 'sun'" />
         </button>
       }
       <div class="window-buttons">
@@ -121,10 +111,8 @@ import { APP_WINDOW } from '../app-window';
 })
 export class TitleBar {
   protected readonly commands = inject(Commands);
-  /** The Settings window's bar has its own title, and no gear or theme toggle. */
+  /** The Settings window's bar has its own title, and no gear. */
   protected readonly window = inject(APP_WINDOW);
   /** Git checked out (spec §3): the tabs carry the repo name, so no title. */
   readonly switchers = input(false);
-  readonly theme = input<Theme>('dark');
-  readonly toggleTheme = output();
 }
