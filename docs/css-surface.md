@@ -86,7 +86,7 @@ Match with `[data-ui~="<name>"]`.
 | `history` | the history pane |
 | `history-row` | one row, the Working directory row first |
 | `file-count` | a commit row's count of changed files, on its first line |
-| `ref-chip` | a branch or tag chip on a commit row |
+| `ref-chip` | a branch or tag chip, on a commit row or in commit details |
 | `chip-pill` | the `⑂ +N` pill holding the chips a narrow row folded |
 | `history-scope` | the bar at the top of the history: the "Viewing" chip and the All branches toggle |
 | `history-graph` | a history row's slice of the commit graph, the working-directory row's square included |

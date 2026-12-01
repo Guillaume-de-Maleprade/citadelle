@@ -62,6 +62,33 @@ describe('commit details actions', () => {
     await settle();
   });
 
+  it('shows its refs as the shared ref chips, the checked-out branch marked current', async () => {
+    fixture.componentRef.setInput('details', {
+      ...COMMIT,
+      refs: [
+        { kind: 'local', name: 'main', head: true },
+        { kind: 'remote', name: 'origin/main' },
+        { kind: 'tag', name: 'v1' },
+      ],
+    });
+    await settle();
+
+    const chips = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll('[data-ui~="ref-chip"]'),
+    ];
+    expect(
+      chips.map((chip) => [
+        chip.textContent!.trim(),
+        [...chip.classList].sort(),
+        chip.hasAttribute('data-ui-current'),
+      ]),
+    ).toEqual([
+      ['main', ['current', 'local', 'ref-chip'], true],
+      ['origin/main', ['ref-chip', 'remote'], false],
+      ['v1', ['ref-chip', 'tag'], false],
+    ]);
+  });
+
   it('starts commit actions for the displayed commit even after a file is selected', async () => {
     TestBed.inject(CurrentSelection).set({ kind: 'files', files: ['other.txt'], sha: 'xyz' });
     buttons()[0].click();

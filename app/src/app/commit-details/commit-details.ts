@@ -118,8 +118,10 @@ import { Tooltip } from '../tooltip/tooltip';
             <dd>
               @for (ref of commit.refs; track ref.kind + ref.name) {
                 <span
-                  class="chip {{ ref.kind }}"
-                  [class.head]="ref.kind === 'local' && ref.head"
+                  class="ref-chip {{ ref.kind }}"
+                  data-ui="ref-chip"
+                  [class.current]="ref.kind === 'local' && ref.head"
+                  [attr.data-ui-current]="ref.kind === 'local' && ref.head ? '' : null"
                   (contextmenu)="onRefMenu($event, ref)"
                   >{{ ref.name }}</span
                 >
@@ -244,24 +246,6 @@ import { Tooltip } from '../tooltip/tooltip';
       font-family: var(--mono);
       font-size: 12px;
       cursor: pointer;
-    }
-    .chip {
-      padding: 1px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      background: var(--accent-soft);
-      color: var(--accent);
-    }
-    .chip.remote {
-      background: var(--panel2);
-      color: var(--muted);
-    }
-    .chip.tag {
-      background: var(--warn-soft);
-      color: var(--warn);
-    }
-    .chip.head {
-      font-weight: 700;
     }
     .files {
       display: flex;
