@@ -1,4 +1,6 @@
-# Builds the standalone release exe: target\release\citadelle-app.exe.
+# Builds both release exes, which ship in one folder (spec §2):
+#   target\release\citadelle-app.exe   the app
+#   target\release\citadelle.exe       the CLI and MCP server
 #
 #   powershell -File scripts\build-release.ps1 [-Frontend]
 #
@@ -6,11 +8,12 @@
 #   than the last build. -Frontend forces it. An Angular build rewrites
 #   app\dist, which makes cargo recompile citadelle-app, so skipping an
 #   unneeded one saves that too.
-# - Always uses the same cargo flags (release, custom-protocol on), so cargo
-#   reuses target\release. A plain `cargo build --release` flips the tauri
-#   feature set and rebuilds tauri and everything above it; the exe it gives
-#   is also blank (it points at the dev server).
-# - Refuses while that exe is running, since Windows locks it.
+# - Always builds both exes in one cargo call with the same flags (release,
+#   custom-protocol on), so cargo reuses target\release and the CLI never
+#   lags behind the app. A plain `cargo build --release` flips the tauri
+#   feature set and rebuilds tauri and everything above it; the app exe it
+#   gives is also blank (it points at the dev server).
+# - Refuses while either exe is running, since Windows locks it.
 
 param([switch]$Frontend)
 
@@ -18,12 +21,14 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $app = Join-Path $root 'app'
 $exe = Join-Path $root 'target\release\citadelle-app.exe'
+$cli = Join-Path $root 'target\release\citadelle.exe'
 $index = Join-Path $app 'dist\app\browser\index.html'
 $started = Get-Date
 
-$running = Get-Process citadelle-app -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
+$running = @(Get-Process citadelle-app, citadelle -ErrorAction SilentlyContinue | Where-Object { $_.Path -in $exe, $cli })
 if ($running) {
-    Write-Host "The release exe is running (PID $($running.Id -join ', ')); close it first."
+    $list = ($running | ForEach-Object { "$($_.Name) (PID $($_.Id))" }) -join ', '
+    Write-Host "A release exe is running: $list; close it first."
     exit 1
 }
 
@@ -51,12 +56,14 @@ if ($stale) {
     Write-Host '==> Frontend unchanged since the last build, skipped (-Frontend forces it)'
 }
 
-Write-Host '==> Building the release exe'
+Write-Host '==> Building the release exes (app and CLI)'
 Push-Location $root
 try {
-    cargo build --release -p citadelle-app --features tauri/custom-protocol | Out-Host
+    cargo build --release -p citadelle-app -p citadelle-cli --features tauri/custom-protocol | Out-Host
     if ($LASTEXITCODE -ne 0) { exit 1 }
 } finally { Pop-Location }
 
 $took = [int]((Get-Date) - $started).TotalSeconds
-Write-Host "Built in $took s: $exe"
+Write-Host "Built in $took s:"
+Write-Host "  $exe"
+Write-Host "  $cli"
