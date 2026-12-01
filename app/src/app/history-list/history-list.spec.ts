@@ -139,7 +139,7 @@ describe('history list rows', () => {
       expect(graphOf(side)!.querySelector('.dot')!.getAttribute('style')).toContain('--lane-1');
     });
 
-    it('colours a local branch chip’s stripe with its lane', async () => {
+    it('outlines a local branch chip in its lane colour', async () => {
       const [, , side] = render(merged(), undefined, { graph: true });
       await TestBed.inject(ConfigStore).start();
       fixture.detectChanges();

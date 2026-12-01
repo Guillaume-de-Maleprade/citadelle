@@ -68,36 +68,6 @@
   flex: none;
   margin-left: auto;
 }
-.chip {
-  flex: none;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  font-size: 11px;
-  line-height: 17px;
-  background: var(--panel2);
-  color: var(--accent);
-}
-.chip[hidden] {
-  display: none;
-}
-/* A local branch takes its lane's colour, set on the row, with the graph on. */
-.chip.local {
-  border-left: 3px solid var(--stripe, var(--accent));
-}
-.chip.local.current {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 700;
-}
-.chip.remote,
-.chip.more {
-  color: var(--muted);
-}
-.chip.tag {
-  color: var(--warn);
-}
 .badge {
   flex: none;
   padding: 0 5px;

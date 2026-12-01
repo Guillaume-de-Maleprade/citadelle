@@ -172,7 +172,7 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
               <span class="chips">
                 @for (ref of commit.refs; track ref.kind + ref.name) {
                   <span
-                    class="chip {{ ref.kind }}"
+                    class="ref-chip {{ ref.kind }}"
                     data-ui="ref-chip"
                     [class.current]="ref.kind === 'local' && ref.head"
                     [attr.data-ui-current]="ref.kind === 'local' && ref.head ? '' : null"
@@ -182,7 +182,7 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
                   </span>
                 }
                 <span
-                  class="chip more"
+                  class="ref-chip more"
                   data-ui="chip-pill"
                   hidden
                   (mouseenter)="tips.hover($any($event.target), $any($event.target).dataset.tip)"
