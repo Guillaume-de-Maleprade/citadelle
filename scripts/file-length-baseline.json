@@ -1,7 +1,7 @@
 {
-  "app/src/app/app.ts": 513,
-  "app/src/app/commands/commands.ts": 781,
-  "app/src/app/commands/mock-commands.ts": 831,
+  "app/src/app/app.ts": 512,
+  "app/src/app/commands/commands.ts": 783,
+  "app/src/app/commands/mock-commands.ts": 837,
   "app/src/app/diff/file-diff.ts": 812,
   "app/src/app/history-list/history-list.ts": 549,
   "app/src/app/repo-store.spec.ts": 534,
@@ -18,6 +18,6 @@
   "crates/citadelle-core/tests/config_set.rs": 530,
   "crates/citadelle-core/tests/editor_fields.rs": 709,
   "crates/citadelle-git/src/diff.rs": 518,
-  "crates/citadelle-git/src/repo.rs": 948,
+  "crates/citadelle-git/src/repo.rs": 886,
   "crates/citadelle-git/tests/builtins.rs": 708
 }

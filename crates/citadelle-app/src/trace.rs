@@ -106,17 +106,12 @@ fn change_kinds(changes: &RepoChanges) -> String {
 
 /// The hook for the watcher's fingerprint gate (#167): whether the batch of
 /// the repo at `root` was skipped (nothing changed) or emitted, and why.
-#[expect(dead_code, reason = "the watcher's fingerprint gate (#167) calls it")]
 pub fn trace_gate_verdict(root: &str, skipped: bool, reason: &str) {
     if enabled() {
         line(&gate_line(root, skipped, reason));
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the watcher's fingerprint gate (#167) calls it")
-)]
 fn gate_line(root: &str, skipped: bool, reason: &str) -> String {
     let verdict = if skipped { "skipped" } else { "emitted" };
     format!("gate {root}: {verdict} ({reason})")

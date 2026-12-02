@@ -614,8 +614,10 @@ export abstract class Commands {
   abstract hidingMerges(scope: HistoryScope, sha: string): Promise<string[] | null>;
   /** How many files sit in each zone of the open repo. */
   abstract workingDirCounts(): Promise<WorkingDirCounts>;
-  /** A hash of what the views show; equal means a full refresh reads nothing new (spec §23.6). */
-  abstract repoFingerprint(): Promise<string>;
+  /** A refresh is about to read the views: the fingerprint becomes the gate's baseline (#167). */
+  abstract repoRefreshing(): Promise<void>;
+  /** Whether the open repo is as its last refresh read it (spec §23.6). */
+  abstract repoUnchanged(): Promise<boolean>;
   /** One commit of the open repo: its header and file diffs (spec §15). */
   abstract commitDetails(sha: string): Promise<CommitDetails>;
   /** Both zones of the open repo's changes pane (spec §16.1). */

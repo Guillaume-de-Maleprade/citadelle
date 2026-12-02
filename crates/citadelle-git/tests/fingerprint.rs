@@ -65,3 +65,25 @@ fn changes_when_head_moves_to_another_branch() {
     fixture.git(&["switch", "-q", "side"]);
     assert_ne!(before, print(&fixture));
 }
+
+#[test]
+fn stays_the_same_when_the_index_is_rewritten_with_the_same_content() {
+    let fixture = base();
+    let before = print(&fixture);
+    let index = fixture.path().join(".git/index");
+    let bytes = std::fs::read(&index).unwrap();
+    // A later modified time, as an outside `git status` rewriting it leaves.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(&index, bytes).unwrap();
+    assert_eq!(before, print(&fixture));
+}
+
+#[test]
+fn stays_the_same_when_an_ignored_file_changes() {
+    let fixture = base();
+    fixture.write(".gitignore", "target/\n");
+    fixture.commit_all("ignore target");
+    let before = print(&fixture);
+    fixture.write("target/out.bin", "built\n");
+    assert_eq!(before, print(&fixture));
+}

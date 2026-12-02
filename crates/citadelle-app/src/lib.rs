@@ -1,6 +1,7 @@
 //! The Citadelle window: the Tauri commands the Angular frontend calls
 //! (spec §2). Each command's TypeScript twin lives in `app/src/app/commands`.
 
+mod baseline;
 mod command_line;
 mod config;
 mod editor;
@@ -18,6 +19,7 @@ mod window;
 
 use std::sync::{Arc, Mutex};
 
+use baseline::Baselines;
 use citadelle_core::{Action, EditorFields, Layout, Place, RecentRepo, Selection, Trust};
 use citadelle_git::{
     Commit, CommitDetails, HeadState, HistoryOrder, HistoryScope, HunkPick, Operation,
@@ -116,15 +118,19 @@ async fn open_repo(
     open: State<'_, OpenRepo>,
     config: State<'_, Config>,
     watch: State<'_, RepoWatch>,
+    baselines: State<'_, Baselines>,
 ) -> Result<Repo, String> {
     let repo =
         blocking(move || Repo::open(path.as_ref()).map_err(|error| error.to_string())).await?;
     *open.0.lock().unwrap() = Some(repo.clone());
-    // The opened repo goes first on the recent repos list (spec §11); a
-    // failed save only costs the list its update.
+    // The opened repo goes first on the recent repos list (spec §11; a failed
+    // save only costs the list its update) and its views are read next (#167).
     let root = repo.root.clone();
+    let baselines = baselines.inner().clone();
+    let opened = repo.clone();
     blocking(move || {
         let _ = citadelle_core::remember_repo(&state_path(), &root);
+        baselines.record(&opened);
         Ok(())
     })
     .await?;
@@ -370,14 +376,6 @@ async fn hiding_merges(
 async fn working_dir_counts(open: State<'_, OpenRepo>) -> Result<WorkingDirCounts, String> {
     let repo = open.get()?;
     blocking(move || repo.working_dir_counts().map_err(|error| error.to_string())).await
-}
-
-/// The open repo's fingerprint (spec §23.6): window focus compares it with
-/// the one taken when the window lost focus.
-#[tauri::command]
-async fn repo_fingerprint(open: State<'_, OpenRepo>) -> Result<String, String> {
-    let repo = open.get()?;
-    blocking(move || repo.fingerprint().map_err(|error| error.to_string())).await
 }
 
 /// The `place` actions in place order, each resolved for `selection` or
@@ -871,6 +869,7 @@ pub fn run() {
         .manage(Runs::default())
         .manage(window::SettingsWindow::default())
         .manage(RepoWatch::default())
+        .manage(Baselines::default())
         .invoke_handler(tauri::generate_handler![
             check_git,
             open_repo,
@@ -894,7 +893,8 @@ pub fn run() {
             merge_sides,
             hiding_merges,
             working_dir_counts,
-            repo_fingerprint,
+            baseline::repo_refreshing,
+            baseline::repo_unchanged,
             trace::trace_refresh_enabled,
             trace::trace_refresh_log,
             commit_details,

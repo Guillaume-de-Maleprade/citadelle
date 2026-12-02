@@ -142,8 +142,12 @@ export class TauriCommands implements Commands {
     return invoke<WorkingDirCounts>('working_dir_counts');
   }
 
-  repoFingerprint(): Promise<string> {
-    return invoke<string>('repo_fingerprint');
+  repoRefreshing(): Promise<void> {
+    return invoke<void>('repo_refreshing');
+  }
+
+  repoUnchanged(): Promise<boolean> {
+    return invoke<boolean>('repo_unchanged');
   }
 
   commitDetails(sha: string): Promise<CommitDetails> {

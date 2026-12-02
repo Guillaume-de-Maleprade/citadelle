@@ -5,6 +5,7 @@ mod collapse;
 mod details;
 mod diff;
 mod error;
+mod fingerprint;
 mod log;
 mod operation;
 mod patch;

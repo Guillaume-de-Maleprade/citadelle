@@ -108,8 +108,10 @@ export class MockCommands implements Commands {
   historyError: string | null = null;
   /** What `workingDirCounts` answers. */
   counts: WorkingDirCounts = { unstaged: 0, staged: 0 };
-  /** What `repoFingerprint` answers; `null` makes it fail. */
-  fingerprint: string | null = 'print-1';
+  /** What `repoUnchanged` answers; `null` makes it fail. */
+  unchanged: boolean | null = false;
+  /** `calls.length` at each `repoRefreshing`, kept out of `calls` (the views' reads). */
+  refreshing: number[] = [];
   /** Commit details by SHA; any other SHA is not a commit. */
   details = new Map<string, CommitDetails>();
   /** What `workingDirChanges` answers. */
@@ -687,10 +689,14 @@ export class MockCommands implements Commands {
     return this.counts;
   }
 
-  async repoFingerprint(): Promise<string> {
-    this.calls.push('repoFingerprint');
-    if (this.fingerprint === null) throw 'Not a repo';
-    return this.fingerprint;
+  async repoRefreshing(): Promise<void> {
+    this.refreshing.push(this.calls.length);
+  }
+
+  async repoUnchanged(): Promise<boolean> {
+    this.calls.push('repoUnchanged');
+    if (this.unchanged === null) throw 'Not a repo';
+    return this.unchanged;
   }
 
   async commitDetails(sha: string): Promise<CommitDetails> {
