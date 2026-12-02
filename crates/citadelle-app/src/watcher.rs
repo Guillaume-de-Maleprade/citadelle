@@ -17,6 +17,8 @@ use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
+use crate::trace::{self, Seen};
+
 /// The frontend listens for this event.
 const CHANGED_EVENT: &str = "repo-changed";
 /// Events this close together go out as one batch, so a burst of thousands of
@@ -69,20 +71,28 @@ impl RepoWatch {
 /// Classifies events into batches and emits each batch that changes a view,
 /// until the watcher is dropped.
 fn forward(app: &AppHandle, root: &str, set: &WatchSet, receive: &Receiver<notify::Result<Event>>) {
+    let tracing = trace::enabled();
+    let mut seen = Vec::new();
     while let Ok(first) = receive.recv() {
         let mut changes = RepoChanges::default();
-        add(&mut changes, set, first);
+        // Only the refresh trace keeps the paths: nothing is collected when it is off.
+        let mut trace = tracing.then_some(&mut seen);
+        add(&mut changes, set, first, trace.as_deref_mut());
         let start = Instant::now();
         loop {
             let left = BATCH_CAP.saturating_sub(start.elapsed());
             match receive.recv_timeout(BATCH_QUIET.min(left)) {
-                Ok(next) => add(&mut changes, set, next),
+                Ok(next) => add(&mut changes, set, next, trace.as_deref_mut()),
                 Err(RecvTimeoutError::Timeout) => break,
                 Err(RecvTimeoutError::Disconnected) => return,
             }
             if left.is_zero() {
                 break;
             }
+        }
+        if tracing {
+            trace::trace_watcher_batch(root, &seen, &changes);
+            seen.clear();
         }
         if !changes.is_empty() {
             let batch = RepoChanged {
@@ -94,11 +104,24 @@ fn forward(app: &AppHandle, root: &str, set: &WatchSet, receive: &Receiver<notif
     }
 }
 
-fn add(changes: &mut RepoChanges, set: &WatchSet, event: notify::Result<Event>) {
+/// Adds one event to the batch; `seen`, when the refresh trace is on, keeps
+/// what each event was classified as.
+fn add(
+    changes: &mut RepoChanges,
+    set: &WatchSet,
+    event: notify::Result<Event>,
+    mut seen: Option<&mut Vec<Seen>>,
+) {
     match event {
         // An overflow or watch error: refresh everything (§23.6).
-        Err(_) => changes.overflow = true,
-        Ok(event) if event.need_rescan() => changes.overflow = true,
+        Err(_) => {
+            changes.overflow = true;
+            seen.into_iter().for_each(|seen| seen.push(Seen::Overflow));
+        }
+        Ok(event) if event.need_rescan() => {
+            changes.overflow = true;
+            seen.into_iter().for_each(|seen| seen.push(Seen::Overflow));
+        }
         // Reads (ours included) change nothing.
         Ok(Event {
             kind: EventKind::Access(_),
@@ -106,8 +129,12 @@ fn add(changes: &mut RepoChanges, set: &WatchSet, event: notify::Result<Event>) 
         }) => {}
         Ok(event) => {
             for path in &event.paths {
-                if let Some(change) = set.classify(path) {
+                let change = set.classify(path);
+                if let Some(change) = change {
                     changes.add(change);
+                }
+                if let Some(seen) = seen.as_deref_mut() {
+                    seen.push(Seen::Path(path.clone(), change));
                 }
             }
         }

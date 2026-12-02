@@ -3,7 +3,11 @@ import { Subject } from 'rxjs';
 
 import { Commands } from '../commands/commands';
 import { RefreshScheduler } from './refresh-scheduler';
+import { RefreshTrace, changeKinds } from './refresh-trace';
 import { EVERYTHING, RepoChanges } from './repo-changes';
+
+/** Stores declare their traced signals with it; they all import `ViewSync` already. */
+export { traced } from './refresh-trace';
 
 /**
  * A view that reloads itself from disk for the changes it cares about
@@ -21,6 +25,7 @@ export type ViewRefresh = (changes: RepoChanges) => Promise<void> | void;
 export class ViewSync {
   private readonly commands = inject(Commands);
   private readonly scheduler = inject(RefreshScheduler);
+  private readonly trace = inject(RefreshTrace);
   private readonly views: ViewRefresh[] = [];
   /** The open repo's root; batches from any other repo go to `elsewhere`. */
   private root: string | null = null;
@@ -41,8 +46,13 @@ export class ViewSync {
 
   /** Starts following the repo watcher. */
   async start(): Promise<void> {
+    await this.trace.start();
     await this.commands.onRepoChanged(({ root, changes }) => {
-      if (root === this.root) this.scheduler.notify(changes);
+      const shown = root === this.root;
+      this.trace.log(
+        `batch ${changeKinds(changes)} for ${shown ? 'the shown' : 'a background'} tab`,
+      );
+      if (shown) this.scheduler.notify(changes);
       else this.elsewhere.next(root);
     });
   }
@@ -79,7 +89,10 @@ export class ViewSync {
       const root = this.root;
       const [then, now] = await Promise.all([before, this.print()]);
       if (root !== this.root) return;
-      if (then !== null && then === now) return;
+      if (then !== null && then === now) {
+        this.trace.log('focus: fingerprint unchanged, no refresh');
+        return;
+      }
     }
     this.refreshAll();
   }
@@ -104,6 +117,7 @@ export class ViewSync {
 
   private async apply(changes: RepoChanges): Promise<void> {
     if (this.root === null) return;
+    this.trace.log(`refresh: ${changeKinds(changes)}`);
     await Promise.all(this.views.map((view) => view(changes)));
     this.problem.set(null);
   }

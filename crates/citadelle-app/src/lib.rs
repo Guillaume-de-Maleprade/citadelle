@@ -11,6 +11,7 @@ mod runs;
 mod settings;
 mod snippets;
 mod tabs;
+mod trace;
 mod tree_state;
 mod watcher;
 mod window;
@@ -894,6 +895,8 @@ pub fn run() {
             hiding_merges,
             working_dir_counts,
             repo_fingerprint,
+            trace::trace_refresh_enabled,
+            trace::trace_refresh_log,
             commit_details,
             working_dir_changes,
             stage_files,
