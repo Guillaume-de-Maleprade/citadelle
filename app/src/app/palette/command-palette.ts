@@ -32,7 +32,9 @@ import { PaletteStore } from './palette-store';
                 ? 'Switch branch'
                 : store.mode() === 'repos'
                   ? 'Open repo in new tab'
-                  : 'Search actions and commands'
+                  : store.mode() === 'worktrees'
+                    ? 'Remove worktree'
+                    : 'Search actions and commands'
             "
             [value]="store.query()"
             (input)="store.setQuery($any($event.target).value)"

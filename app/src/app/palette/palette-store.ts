@@ -9,6 +9,7 @@ import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { ActionStarter } from '../runs/action-starter';
 import { BranchCheckout } from '../branch-checkout';
+import { BranchTreeStore } from '../branch-tree/branch-tree-store';
 import { fuzzyFilter } from '../runs/fuzzy';
 import { RunStore, tooltip } from '../runs/run-store';
 import { RepoSwitcherStore } from '../switchers/repo-switcher-store';
@@ -40,9 +41,10 @@ export class PaletteStore {
   private readonly ui = inject(UiCommands);
   private readonly branchCheckout = inject(BranchCheckout);
   private readonly recent = inject(RepoSwitcherStore);
+  private readonly tree = inject(BranchTreeStore);
   readonly isOpen = signal(false);
   readonly query = signal('');
-  readonly mode = signal<'commands' | 'branches' | 'repos'>('commands');
+  readonly mode = signal<'commands' | 'branches' | 'repos' | 'worktrees'>('commands');
   readonly active = signal(0);
   readonly recents = signal<string[]>([]);
   readonly loading = signal(false);
@@ -61,6 +63,7 @@ export class PaletteStore {
   constructor() {
     // Ctrl+Shift+B and the Switch branch command open the branch picker here (spec §18.1).
     inject(UiCommandHooks).showBranches = () => this.showBranches();
+    inject(UiCommandHooks).showWorktrees = () => this.showWorktrees();
     this.runs.actionStarted.pipe(takeUntilDestroyed()).subscribe(({ id, place }) => {
       if (place === 'palette') this.remember(`action:${id}`);
     });
@@ -88,6 +91,24 @@ export class PaletteStore {
         tip: busy ?? `Switch to ${branch}`,
         run: () => this.branchCheckout.checkout(branch),
       }));
+    }
+    if (this.mode() === 'worktrees') {
+      const store = this.tree.worktrees;
+      const removable = this.tree.snapshot().worktrees.filter((w) => !w.main && !w.missing);
+      const entries = removable.map((worktree) => {
+        const greyed = store.removeReason(worktree);
+        return {
+          id: `worktree:${worktree.path}`,
+          label: worktree.path,
+          description: worktree.branch,
+          shortcut: null,
+          repo: false,
+          greyed,
+          tip: greyed ?? `Remove ${worktree.path}`,
+          run: () => store.remove(worktree),
+        };
+      });
+      return rankEntries(this.query(), entries, []);
     }
     if (this.mode() === 'repos') {
       const entries: PaletteEntry[] = this.repos.recent.list().map((repo) => ({
@@ -185,9 +206,14 @@ export class PaletteStore {
     const current = this.items().find((item) => item.id === entry.id);
     if (!current || current.greyed !== null) return;
     entry = current;
-    if (entry.id === 'ui:switch-branch' || entry.id === 'ui:switch-repo') {
+    const pickers = {
+      'ui:switch-branch': 'branches',
+      'ui:switch-repo': 'repos',
+      'ui:remove-worktree': 'worktrees',
+    } as const;
+    if (entry.id in pickers) {
       this.remember(entry.id);
-      await this.openPicker(entry.id === 'ui:switch-branch' ? 'branches' : 'repos');
+      await this.openPicker(pickers[entry.id as keyof typeof pickers]);
       return;
     }
     if (this.mode() === 'commands' && entry.id.startsWith('ui:')) this.remember(entry.id);
@@ -200,10 +226,17 @@ export class PaletteStore {
     if (!this.isOpen()) await this.show();
     await this.openPicker('branches');
   }
-  private async openPicker(mode: 'branches' | 'repos'): Promise<void> {
+  /** Opens the palette straight on its worktree picker (Remove worktree…). */
+  async showWorktrees(): Promise<void> {
+    if (!this.repos.repo()) return;
+    if (!this.isOpen()) await this.show();
+    await this.openPicker('worktrees');
+  }
+  private async openPicker(mode: 'branches' | 'repos' | 'worktrees'): Promise<void> {
     this.mode.set(mode);
     this.branchNames.set([]);
     this.setQuery('');
+    if (mode === 'worktrees') return;
     const generation = ++this.generation;
     this.loading.set(true);
     try {

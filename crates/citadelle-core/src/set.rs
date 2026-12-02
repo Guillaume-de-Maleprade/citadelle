@@ -185,6 +185,9 @@ impl ConfigSet {
             if let Some(per_repo) = entry.branch_tree_per_repo {
                 settings.branch_tree_per_repo = per_repo;
             }
+            if let Some(group) = entry.group_worktree_tabs {
+                settings.group_worktree_tabs = group;
+            }
         }
         settings
     }

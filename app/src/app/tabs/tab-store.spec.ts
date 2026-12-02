@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 
 import { Commit } from '../commands/commands';
-import { MockCommands, provideMockCommands } from '../commands/mock-commands';
+import { MockCommands, configView, provideMockCommands } from '../commands/mock-commands';
+import { DEFAULT_SETTINGS } from '../commands/settings-types';
+import { ConfigStore } from '../config-store';
 import { click } from '../history-list/history-selection';
 import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
@@ -96,11 +98,25 @@ describe('TabStore', () => {
     expect(mock.tabs.shown).toBe(1);
   });
 
-  it("shows the repo's tab when one of its worktrees opens", async () => {
+  it('opens a worktree of the shown repo in its own tab (#172)', async () => {
+    mock.repos.set('C:/code/a-wt', repo('a-wt', 'a'));
+    mock.tabs = { tabs: [{ path: 'C:/code/a', group: null }], groups: [], shown: 0 };
+    await tabs.start();
+
+    await tabs.open('C:/code/a-wt', 'new');
+
+    expect(paths()).toEqual(['C:/code/a', 'C:/code/a-wt']);
+    expect(repos.repo()?.root).toBe('C:/code/a-wt');
+    expect(mock.calls).not.toContain('unwatchRepo C:/code/a-wt');
+    expect(tabs.tooltipOf(tabs.row().tabs[1])).toBe('C:/code/a-wt · worktree of a');
+    expect(tabs.tooltipOf(tabs.row().tabs[0])).toBe('C:/code/a');
+  });
+
+  it("focuses a working tree's tab when it opens again", async () => {
     mock.repos.set('C:/code/a-wt', repo('a-wt', 'a'));
     mock.tabs = {
       tabs: [
-        { path: 'C:/code/a', group: null },
+        { path: 'C:/code/a-wt', group: null },
         { path: 'C:/code/b', group: null },
       ],
       groups: [],
@@ -110,9 +126,102 @@ describe('TabStore', () => {
 
     await tabs.open('C:/code/a-wt', 'new');
 
-    expect(paths()).toEqual(['C:/code/a', 'C:/code/b']);
-    expect(repos.repo()?.root).toBe('C:/code/a');
-    expect(mock.calls).toContain('unwatchRepo C:/code/a-wt');
+    expect(paths()).toEqual(['C:/code/a-wt', 'C:/code/b']);
+    expect(repos.repo()?.root).toBe('C:/code/a-wt');
+  });
+
+  it("groups a worktree's tab with its repo's ungrouped tab, named after the repo", async () => {
+    mock.repos.set('C:/code/a-wt', repo('a-wt', 'a'));
+    mock.tabs = {
+      tabs: [
+        { path: 'C:/code/a', group: null },
+        { path: 'C:/code/b', group: null },
+      ],
+      groups: [{ id: 1, name: 'Other', color: 'purple', collapsed: false }],
+      shown: 0,
+    };
+    await tabs.start();
+
+    await tabs.open('C:/code/a-wt', 'new');
+
+    expect(paths()).toEqual(['C:/code/a', 'C:/code/a-wt', 'C:/code/b']);
+    const [a, wt] = tabs.row().tabs;
+    const group = tabs.row().groups.find((g) => g.id === a.group);
+    expect(group).toMatchObject({ name: 'a', color: 'purple', collapsed: false });
+    expect(wt.group).toBe(a.group);
+    expect(repos.repo()?.root).toBe('C:/code/a-wt');
+  });
+
+  it("names a worktree's new group after the repo in the next unused color", async () => {
+    mock.repos.set('C:/code/a-wt', repo('a-wt', 'a'));
+    mock.tabs = {
+      tabs: [
+        { path: 'C:/code/b', group: 1 },
+        { path: 'C:/code/a', group: null },
+      ],
+      groups: [{ id: 1, name: 'Work', color: 'purple', collapsed: false }],
+      shown: 1,
+    };
+    await tabs.start();
+
+    await tabs.open('C:/code/a-wt', 'new');
+
+    const groups = tabs.row().groups;
+    expect(groups.map((g) => [g.name, g.color])).toEqual([
+      ['Work', 'purple'],
+      ['a', 'blue'],
+    ]);
+  });
+
+  it("puts a worktree's tab in the group its repo's tab is in, even a mixed one", async () => {
+    mock.repos.set('C:/code/a-wt', repo('a-wt', 'a'));
+    mock.tabs = {
+      tabs: [
+        { path: 'C:/code/b', group: 1 },
+        { path: 'C:/code/a', group: 1 },
+        { path: 'C:/code/c', group: null },
+      ],
+      groups: [{ id: 1, name: 'Work', color: 'blue', collapsed: false }],
+      shown: 0,
+    };
+    await tabs.start();
+
+    await tabs.open('C:/code/a-wt', 'new');
+
+    expect(paths()).toEqual(['C:/code/b', 'C:/code/a', 'C:/code/a-wt', 'C:/code/c']);
+    expect(tabs.row().tabs[2].group).toBe(1);
+    expect(tabs.row().groups).toHaveLength(1);
+  });
+
+  it("leaves a worktree's tab ungrouped when no other tab of its repo is open", async () => {
+    mock.repos.set('C:/code/a-wt', repo('a-wt', 'a'));
+    mock.tabs = { tabs: [{ path: 'C:/code/b', group: null }], groups: [], shown: 0 };
+    await tabs.start();
+
+    await tabs.open('C:/code/a-wt', 'new');
+
+    expect(tabs.row().tabs.map((tab) => tab.group)).toEqual([null, null]);
+    expect(tabs.row().groups).toEqual([]);
+  });
+
+  it("leaves a worktree's tab standalone at the end with Group worktree tabs off", async () => {
+    mock.repos.set('C:/code/a-wt', repo('a-wt', 'a'));
+    mock.config = configView({ settings: { ...DEFAULT_SETTINGS, groupWorktreeTabs: false } });
+    await TestBed.inject(ConfigStore).start();
+    mock.tabs = {
+      tabs: [
+        { path: 'C:/code/a', group: 1 },
+        { path: 'C:/code/b', group: null },
+      ],
+      groups: [{ id: 1, name: 'Work', color: 'blue', collapsed: false }],
+      shown: 0,
+    };
+    await tabs.start();
+
+    await tabs.open('C:/code/a-wt', 'new');
+
+    expect(paths()).toEqual(['C:/code/a', 'C:/code/b', 'C:/code/a-wt']);
+    expect(tabs.row().tabs[2].group).toBeNull();
   });
 
   it('only marks a background tab as changed, and reads it fresh when shown', async () => {

@@ -8,6 +8,8 @@ import {
   CommandLineState,
   BranchTreeSnapshot,
   BranchTreeState,
+  NewWorktree,
+  Removal,
   TreeWrite,
   Commit,
   CommitDetails,
@@ -58,7 +60,7 @@ export { placedAction, editorViewWith, configView, snippetsView };
  * the "backend" answers, then read `calls` to see what was asked.
  */
 export class MockCommands implements Commands {
-  tree: BranchTreeSnapshot = { refs: [], stashes: [] };
+  tree: BranchTreeSnapshot = { refs: [], stashes: [], worktrees: [] };
   /** What an unseen repo loads; saving keeps only the shared width here. */
   treeState: BranchTreeState = { shown: true, width: 260, pins: [] };
   treeStates = new Map<string, BranchTreeState>();
@@ -66,6 +68,25 @@ export class MockCommands implements Commands {
   async branchTree(): Promise<BranchTreeSnapshot> {
     this.calls.push('branchTree');
     return this.tree;
+  }
+  /** Paths `removeWorktree` answers `hasChanges` for, unless forced. */
+  worktreesWithChanges = new Set<string>();
+  async addWorktree(worktree: NewWorktree): Promise<void> {
+    this.calls.push(`addWorktree ${worktree.path} ${worktree.branch} ${worktree.create}`);
+  }
+  async removeWorktree(path: string, force: boolean): Promise<Removal> {
+    this.calls.push(`removeWorktree ${path} ${force}`);
+    return !force && this.worktreesWithChanges.has(path) ? 'hasChanges' : 'removed';
+  }
+  async worktreeHasChanges(path: string): Promise<boolean> {
+    this.calls.push(`worktreeHasChanges ${path}`);
+    return this.worktreesWithChanges.has(path);
+  }
+  async pruneWorktrees(): Promise<void> {
+    this.calls.push('pruneWorktrees');
+  }
+  async unlockWorktree(path: string): Promise<void> {
+    this.calls.push(`unlockWorktree ${path}`);
   }
   async treeWrite(action: TreeWrite, name: string): Promise<void> {
     this.treeWrites.push({ action, name });
@@ -221,6 +242,9 @@ export class MockCommands implements Commands {
     if (this.saveError) throw this.saveError;
   }
 
+  async setGroupWorktreeTabs(enabled: boolean): Promise<void> {
+    this.calls.push(`setGroupWorktreeTabs ${enabled}`);
+  }
   async setBranchTreePerRepo(enabled: boolean): Promise<void> {
     this.calls.push(`setBranchTreePerRepo ${enabled}`);
   }

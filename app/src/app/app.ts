@@ -23,6 +23,7 @@ import { ContextMenuView } from './menus/context-menu';
 import { HistoryMenus } from './menus/history-menus';
 import { OperationBanner } from './operation/operation-banner';
 import { BranchTree } from './branch-tree/branch-tree';
+import { WorktreeDialog } from './branch-tree/worktree-dialog';
 import { OperationStore } from './operation/operation-store';
 import { ViewSync } from './refresh/view-sync';
 import { RepoStore } from './repo-store';
@@ -68,6 +69,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     RunLog,
     ContextMenuView,
     ActionDialog,
+    WorktreeDialog,
     CommandPalette,
     ActionsListDialog,
     ActionEditor,
@@ -173,6 +175,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     <app-command-palette />
     <app-repo-switcher />
     <app-action-dialog />
+    <app-worktree-dialog />
     <app-trust-review />
     <app-actions-list-dialog />
     <app-action-editor />

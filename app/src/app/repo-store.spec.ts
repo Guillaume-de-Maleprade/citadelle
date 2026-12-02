@@ -228,6 +228,7 @@ describe('RepoStore', () => {
             graphGlow: 'selected',
             collapseMerges: true,
             branchTreePerRepo: false,
+            groupWorktreeTabs: true,
           },
         }),
       );

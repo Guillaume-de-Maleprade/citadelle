@@ -26,6 +26,8 @@ export interface Settings {
   collapseMerges: boolean;
   /** Each repo remembers whether its branch tree is shown; off: one window-wide state. */
   branchTreePerRepo: boolean;
+  /** A worktree's tab joins a group with its repo's other tab (#173). */
+  groupWorktreeTabs: boolean;
 }
 
 /**
@@ -42,6 +44,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   graphGlow: 'selected',
   collapseMerges: true,
   branchTreePerRepo: false,
+  groupWorktreeTabs: true,
 };
 
 /** How wide the graph column is (Rust: `citadelle_core::GraphWidth`). */

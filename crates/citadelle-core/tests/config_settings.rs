@@ -12,7 +12,7 @@ fn reads_settings_from_the_user_file() {
         Some(
             "[settings]\ntheme = \"light\"\nai_actions = true\ntime_format = \"12h\"\n\
              graph = false\ngraph_width = \"fixed\"\ngraph_glow = \"hover\"\ncollapse_merges = false\n\
-             branch_tree_per_repo = true\n",
+             branch_tree_per_repo = true\ngroup_worktree_tabs = false\n",
         ),
     )
     .unwrap();
@@ -28,6 +28,7 @@ fn reads_settings_from_the_user_file() {
             graph_glow: GraphGlow::Hover,
             collapse_merges: false,
             branch_tree_per_repo: true,
+            group_worktree_tabs: false,
         }
     );
 }

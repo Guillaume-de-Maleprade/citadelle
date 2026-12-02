@@ -48,6 +48,7 @@ describe('history list rows', () => {
         graphGlow: 'selected',
         collapseMerges: true,
         branchTreePerRepo: false,
+        groupWorktreeTabs: true,
       },
     });
     TestBed.configureTestingModule({ providers: provideMockCommands(mock) });

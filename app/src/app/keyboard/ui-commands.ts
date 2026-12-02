@@ -104,6 +104,20 @@ export class UiCommands {
       entry('next-tab', 'Next tab', 'ctrl+tab', () => this.tabs.step(1)),
       entry('previous-tab', 'Previous tab', 'ctrl+shift+tab', () => this.tabs.step(-1)),
       ...this.groupEntries(),
+      entry(
+        'create-worktree',
+        'Create worktree…',
+        null,
+        () => this.tree.worktrees.openCreate(),
+        this.tree.worktrees.busyReason(),
+      ),
+      entry(
+        'remove-worktree',
+        'Remove worktree…',
+        null,
+        () => this.hooks.showWorktrees(),
+        this.tree.worktrees.busyReason(),
+      ),
       entry('actions-list', 'Open actions list', 'ctrl+shift+a', () => this.dialog.set('actions')),
       entry('new-action', 'New action', null, () =>
         this.editor.openNew(null, this.selection.snapshot()),

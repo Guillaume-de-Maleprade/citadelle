@@ -77,7 +77,13 @@ describe('BranchTreeStore', () => {
   afterEach(() => vi.useRealTimers());
 
   it('starts with Local and current branch ancestors open, branches before alphabetic folders', () => {
-    expect(tree.tree().map((node) => node.label)).toEqual(['Local', 'Remotes', 'Tags', 'Stashes']);
+    expect(tree.tree().map((node) => node.label)).toEqual([
+      'Local',
+      'Remotes',
+      'Tags',
+      'Stashes',
+      'Worktrees',
+    ]);
     expect(tree.rows().map((row) => row.node.label)).toEqual([
       'Local',
       'alpha',
@@ -88,6 +94,7 @@ describe('BranchTreeStore', () => {
       'Remotes',
       'Tags',
       'Stashes',
+      'Worktrees',
     ]);
     expect(tree.tree()[0].children.map((node) => node.label)).toEqual([
       'alpha',
@@ -99,7 +106,7 @@ describe('BranchTreeStore', () => {
         .tree()
         .slice(1)
         .map((node) => node.count),
-    ).toEqual([1, 1, 1]);
+    ).toEqual([1, 1, 1, 0]);
   });
 
   it('toggles shown, moving focus to the history only when hiding from inside the tree', () => {
@@ -257,6 +264,7 @@ describe('BranchTreeStore', () => {
       'Remotes',
       'Tags',
       'Stashes',
+      'Worktrees',
     ]);
     tree.key('ArrowRight');
     tree.key('ArrowRight');

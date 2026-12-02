@@ -60,7 +60,7 @@ const ARROW_STEP_PX = 160;
         [attr.data-ui-selected]="tab.id === tabs.row().shown ? '' : null"
         [attr.data-ui-running]="running(tab) ? '' : null"
         [attr.data-ui-changed]="tabs.changed().has(tab.id) ? '' : null"
-        [appTooltip]="tabs.rootOf(tab) ?? 'New tab'"
+        [appTooltip]="tabs.tooltipOf(tab)"
         (pointerdown)="drag.pressOn($event, { kind: 'tab', id: tab.id })"
         (click)="tabs.show(tab.id)"
         (auxclick)="$event.button === 1 && tabs.close(tab.id)"

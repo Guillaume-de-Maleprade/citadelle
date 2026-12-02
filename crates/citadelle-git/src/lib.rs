@@ -17,6 +17,7 @@ mod status;
 mod trash;
 mod version;
 pub mod watch;
+mod worktree;
 mod zones;
 
 pub use branch_tree::{BranchTree, Stash, TreeRef, TreeRefKind, TreeWrite};
@@ -33,4 +34,5 @@ pub use scope::{HistoryOrder, HistoryScope};
 pub use status::WorkingDirCounts;
 pub use trash::{Trash, recycle};
 pub use version::{GitVersion, check_git};
+pub use worktree::{NewWorktree, Removal, Worktree};
 pub use zones::{ConflictedFile, HunkPick, WorkingDirChanges, Zone, ZoneFile};
