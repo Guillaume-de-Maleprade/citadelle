@@ -64,6 +64,7 @@ fn run_builtin(
         dir: repo.path().to_owned(),
         timeout: Some(std::time::Duration::from_secs(60)),
         keep_stdout: builtin(id).output == Output::Message,
+        detach: false,
     };
     run::start(spec, |_| {}).unwrap().wait()
 }

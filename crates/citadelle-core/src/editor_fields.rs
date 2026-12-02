@@ -10,7 +10,7 @@ use toml_edit::{Array, InlineTable, Table, Value};
 use crate::model::{
     Action, ActionEntry, ActionLayout, Confirm, Input, InputKind, Layer, Output, Place,
 };
-use crate::parse::{BUILT_IN_VARIABLES, parse_layer, valid_id, variables};
+use crate::parse::{ACTION_KEYS, BUILT_IN_VARIABLES, parse_layer, valid_id, variables};
 use crate::shortcut::{RESERVED, canonical};
 use crate::store::FieldChange;
 
@@ -35,6 +35,7 @@ pub struct EditorFields {
     /// Seconds; `None` for no limit. Not above 0 is an error.
     pub timeout: Option<i64>,
     pub ai: bool,
+    pub detach: bool,
 }
 
 /// One row of the inputs table: `default` is a text default (text, branch)
@@ -77,22 +78,10 @@ pub enum EditorConfirm {
 }
 
 /// The field names in spec order, `id` left out.
-const FIELDS: &[&str] = &[
-    "label",
-    "description",
-    "command",
-    "places",
-    "multi",
-    "inputs",
-    "confirm",
-    "icon",
-    "layout",
-    "shortcut",
-    "enabled",
-    "output",
-    "timeout",
-    "ai",
-];
+const FIELDS: &[&str] = ACTION_KEYS
+    .split_first()
+    .expect("ACTION_KEYS starts with id")
+    .1;
 
 /// What the editor shows about its fields as they are typed (spec §33.2). An error
 /// blocks Save; a warning doesn't.
@@ -365,7 +354,7 @@ fn text(value: &Option<Value>) -> Option<String> {
 fn is_default(field: &str, value: &Value) -> bool {
     match field {
         "places" | "inputs" => value.as_array().is_some_and(Array::is_empty),
-        "multi" | "ai" => value.as_bool() == Some(false),
+        "multi" | "ai" | "detach" => value.as_bool() == Some(false),
         "enabled" => value.as_bool() == Some(true),
         "output" => value.as_str() == Some("log"),
         "layout" => value.as_str() == Some(ActionLayout::IconLeft.as_str()),
@@ -404,6 +393,7 @@ fn action_values(action: &Action) -> Vec<(&'static str, Option<Value>)> {
         output: Some(action.output),
         timeout: action.timeout,
         ai: Some(action.ai),
+        detach: Some(action.detach),
     })
 }
 
@@ -433,6 +423,7 @@ fn fields_entry(fields: &EditorFields) -> ActionEntry {
         output: Some(fields.output),
         timeout: None,
         ai: Some(fields.ai),
+        detach: Some(fields.detach),
     }
 }
 
@@ -499,6 +490,7 @@ fn entry_values(entry: &ActionEntry) -> Vec<(&'static str, Option<Value>)> {
                 }),
                 "timeout" => entry.timeout.map(|seconds| Value::from(seconds as i64)),
                 "ai" => entry.ai.map(Value::from),
+                "detach" => entry.detach.map(Value::from),
                 _ => unreachable!("every field is matched"),
             };
             (field, value)

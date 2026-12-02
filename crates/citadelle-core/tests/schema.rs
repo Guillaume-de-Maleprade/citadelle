@@ -81,7 +81,8 @@ fn lists_every_action_field_the_parser_accepts_and_marks_the_required_ones() {
             "enabled",
             "output",
             "timeout",
-            "ai"
+            "ai",
+            "detach"
         ]
     );
     let required: Vec<_> = schema

@@ -522,6 +522,24 @@ fn a_run_past_its_timeout_is_killed() {
 }
 
 #[test]
+fn a_detached_action_returns_started_without_output() {
+    let home = Home::new(Some(
+        "[[action]]\nid = \"serve\"\nlabel = \"Serve\"\ncommand = \"echo hi; sleep 3\"\ndetach = true\n",
+    ));
+    let repo = repo(None);
+    let started = Instant::now();
+
+    let ran = home.server().ok(
+        "run_action",
+        json!({ "id": "serve", "repo": arg(repo.path()) }),
+    );
+
+    assert_eq!(ran["outcome"], json!({ "kind": "started" }), "{ran}");
+    assert_eq!(ran.get("stdout"), None, "{ran}");
+    assert!(started.elapsed() < Duration::from_secs(20));
+}
+
+#[test]
 fn an_ai_action_is_refused_while_ai_actions_are_off() {
     let home = Home::new(Some(&format!("[settings]\nai_actions = false\n{ACTIONS}")));
     let repo = repo(None);

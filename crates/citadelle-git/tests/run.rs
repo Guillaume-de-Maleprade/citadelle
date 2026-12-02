@@ -23,6 +23,7 @@ fn run_to_end(
         dir: repo.path().to_owned(),
         timeout,
         keep_stdout: false,
+        detach: false,
     };
     let end = run::start(spec, move |line| sink.lock().unwrap().push(line))
         .unwrap()
@@ -131,6 +132,7 @@ fn cancelling_kills_the_run() {
         dir: repo.path().to_owned(),
         timeout: None,
         keep_stdout: false,
+        detach: false,
     };
     let started = Instant::now();
     let handle = run::start(spec, |_| {}).unwrap();
@@ -156,6 +158,7 @@ fn a_message_run_keeps_its_stdout_as_text_apart_from_stderr() {
         dir: repo.path().to_owned(),
         timeout: None,
         keep_stdout: true,
+        detach: false,
     };
 
     let end = run::start(spec, |_| {}).unwrap().wait();

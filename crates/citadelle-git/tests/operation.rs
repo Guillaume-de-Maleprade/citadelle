@@ -63,6 +63,7 @@ fn run_step(repo: &Repo, step: OperationStep, message: &str) -> bool {
         dir: repo.root.clone().into(),
         timeout: None,
         keep_stdout: false,
+        detach: false,
     };
     let end = run::start(spec, |_| {}).unwrap().wait();
     drop(operation);

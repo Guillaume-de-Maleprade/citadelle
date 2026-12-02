@@ -3,15 +3,14 @@
 
 use std::ops::Range;
 
-use toml_edit::{Document, InlineTable, Item, Table, Value};
+use toml_edit::{Document, Item, Table, Value};
 
 use crate::error::{ConfigError, line_and_column};
 use crate::icons;
-use crate::model::{
-    Action, ActionEntry, ActionLayout, Confirm, Input, InputKind, Layer, LayerFile, Output, Place,
-};
+use crate::model::{Action, ActionEntry, ActionLayout, Confirm, Layer, LayerFile, Output, Place};
 use crate::shortcut;
 
+mod inputs;
 mod settings;
 
 /// Variables every command may use, whatever its place (spec §6.2, §6.3).
@@ -34,6 +33,7 @@ pub(crate) const ACTION_KEYS: &[&str] = &[
     "output",
     "timeout",
     "ai",
+    "detach",
 ];
 
 /// Reads one file of `layer`, named `file` in error text. `lower` is the
@@ -202,6 +202,13 @@ impl Parser<'_> {
                             .ok_or_else(|| field_error(key, "expected true or false"))?,
                     )
                 }
+                "detach" => {
+                    entry.detach = Some(
+                        value
+                            .as_bool()
+                            .ok_or_else(|| field_error(key, "expected true or false"))?,
+                    )
+                }
                 "confirm" => {
                     entry.confirm = Some(match value {
                         Value::Boolean(b) if *b.value() => Confirm::Yes,
@@ -290,6 +297,9 @@ impl Parser<'_> {
             };
             return Err(field_error(field, "A hidden label needs an icon"));
         }
+        if let Some((field, message)) = detach_conflict(&entry, target) {
+            return Err(field_error(field, message));
+        }
 
         // Unknown `${name}` in the effective command is a config error (§6.3).
         let command = entry
@@ -320,135 +330,39 @@ impl Parser<'_> {
         }
         Ok(entry)
     }
+}
 
-    fn inputs(
-        &self,
-        value: &Value,
-        id: &str,
-        field_error: &dyn Fn(&str, &str) -> ConfigError,
-    ) -> Result<Vec<Input>> {
-        let list = value
-            .as_array()
-            .ok_or_else(|| field_error("inputs", "expected a list of input tables"))?;
-        let mut inputs: Vec<Input> = Vec::new();
-        for item in list.iter() {
-            let Some(table) = item.as_inline_table() else {
-                return Err(field_error("inputs", "expected a list of input tables"));
-            };
-            let input = self.input(table, id, item.span())?;
-            if inputs.iter().any(|other| other.name == input.name) {
-                return Err(self.error(
-                    item.span(),
-                    format!(
-                        "action \"{id}\": inputs: input \"{}\" is defined twice",
-                        input.name
-                    ),
-                ));
-            }
-            inputs.push(input);
-        }
-        Ok(inputs)
+/// A detached action keeps no output and is never stopped (spec §6.1): the
+/// effective fields that contradict that, as the field to blame and why. The
+/// blame goes to the conflicting field when this entry sets it, else to `detach`.
+fn detach_conflict(
+    entry: &ActionEntry,
+    target: Option<&Action>,
+) -> Option<(&'static str, &'static str)> {
+    if !entry.detach.or(target.map(|a| a.detach)).unwrap_or(false) {
+        return None;
     }
-
-    fn input(&self, table: &InlineTable, id: &str, span: Option<Range<usize>>) -> Result<Input> {
-        let error = |message: String| {
-            self.error(span.clone(), format!("action \"{id}\": inputs: {message}"))
-        };
-        let name = table
-            .get("name")
-            .and_then(Value::as_str)
-            .ok_or_else(|| error("each input needs a name".to_owned()))?;
-        if !valid_input_name(name) {
-            return Err(error(format!(
-                "input \"{name}\": names are letters, digits, dashes and underscores"
-            )));
-        }
-        if BUILT_IN_VARIABLES.contains(&name) {
-            return Err(error(format!(
-                "input \"{name}\": the name is a built-in variable"
-            )));
-        }
-        let error = |message: &str| error(format!("input \"{name}\": {message}"));
-        let kind_name = table.get("type").and_then(Value::as_str).ok_or_else(|| {
-            error("type: expected \"text\", \"choice\", \"checkbox\" or \"branch\"")
-        })?;
-        let allowed: &[&str] = match kind_name {
-            "text" | "branch" => &["name", "type", "title", "default"],
-            "choice" => &["name", "type", "title", "default", "options"],
-            "checkbox" => &["name", "type", "title", "default", "value"],
-            other => return Err(error(&format!("type: unknown input type \"{other}\""))),
-        };
-        for (key, _) in table.iter() {
-            if !allowed.contains(&key) {
-                return Err(error(&format!("unknown field \"{key}\"")));
-            }
-        }
-        let title = match table.get("title") {
-            None => None,
-            Some(v) => Some(
-                v.as_str()
-                    .ok_or_else(|| error("title: expected a string"))?
-                    .to_owned(),
-            ),
-        };
-        let string_default = || -> Result<Option<String>> {
-            match table.get("default") {
-                None => Ok(None),
-                Some(v) => Ok(Some(
-                    v.as_str()
-                        .ok_or_else(|| error("default: expected a string"))?
-                        .to_owned(),
-                )),
-            }
-        };
-        let kind = match kind_name {
-            "text" => InputKind::Text {
-                default: string_default()?,
-            },
-            "branch" => InputKind::Branch {
-                default: string_default()?,
-            },
-            "choice" => {
-                let options: Vec<String> = table
-                    .get("options")
-                    .and_then(Value::as_array)
-                    .and_then(|list| list.iter().map(|v| v.as_str().map(str::to_owned)).collect())
-                    .filter(|options: &Vec<String>| !options.is_empty())
-                    .ok_or_else(|| error("options: a choice needs a list of options"))?;
-                let default = string_default()?;
-                if let Some(default) = &default
-                    && !options.contains(default)
-                {
-                    return Err(error(&format!(
-                        "default: \"{default}\" is not one of the options"
-                    )));
-                }
-                InputKind::Choice { options, default }
-            }
-            "checkbox" => {
-                let value = table
-                    .get("value")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| {
-                        error("value: a checkbox needs the value it substitutes when ticked")
-                    })?
-                    .to_owned();
-                let default = match table.get("default") {
-                    None => false,
-                    Some(v) => v
-                        .as_bool()
-                        .ok_or_else(|| error("default: expected true or false"))?,
-                };
-                InputKind::Checkbox { value, default }
-            }
-            _ => unreachable!("input types are matched above"),
-        };
-        Ok(Input {
-            name: name.to_owned(),
-            title,
-            kind,
-        })
-    }
+    let output = entry.output.or(target.map(|a| a.output));
+    let timeout = entry.timeout.or(target.and_then(|a| a.timeout));
+    let ai = entry.ai.or(target.map(|a| a.ai)).unwrap_or(false);
+    let (field, set_here, message) = if output == Some(Output::Message) {
+        (
+            "output",
+            entry.output.is_some(),
+            "A detached action keeps no output, so it can't fill the commit box",
+        )
+    } else if timeout.is_some() {
+        (
+            "timeout",
+            entry.timeout.is_some(),
+            "A detached action is never stopped, so it has no timeout",
+        )
+    } else if ai {
+        ("ai", entry.ai.is_some(), "An AI action can't be detached")
+    } else {
+        return None;
+    };
+    Some((if set_here { field } else { "detach" }, message))
 }
 
 fn string(value: &Value) -> Option<String> {
@@ -462,13 +376,6 @@ pub(crate) fn valid_id(id: &str) -> bool {
         .next()
         .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-}
-
-fn valid_input_name(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// The `${name}` tokens in a command, in order.

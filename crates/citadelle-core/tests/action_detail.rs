@@ -24,7 +24,7 @@ fn detail_tracks_each_effective_fields_layer_and_last_applied_entry_line() {
     assert_eq!(action.field_sources["enabled"], Layer::User);
     assert_eq!(action.field_sources["places"], Layer::Repo);
     assert_eq!(action.field_sources["ai"], Layer::Repo);
-    assert_eq!(action.field_sources.len(), 15);
+    assert_eq!(action.field_sources.len(), 16);
     assert_eq!(action.entry_line, Some(3));
     assert!(!action.enabled);
     assert!(action.places.is_empty());

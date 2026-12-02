@@ -60,6 +60,7 @@ export function actionFields(action: Action) {
       'output',
       'timeout',
       'ai',
+      'detach',
     ] as const
   ).map((name) => {
     let value: unknown = action[name];

@@ -594,6 +594,7 @@ name = "citadelle-git"
 version = "0.1.0"
 dependencies = [
  "citadelle-core",
+ "libc",
  "serde",
  "tempfile",
  "thiserror 2.0.21",

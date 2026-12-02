@@ -17,6 +17,9 @@ use windows_sys::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUS
 
 pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub(crate) const CREATE_SUSPENDED: u32 = 0x0000_0004;
+pub(crate) const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+/// What `CreateProcess` fails with when the job it runs in refuses breakaway.
+pub(crate) const ERROR_ACCESS_DENIED: i32 = 5;
 
 /// Exit code given to processes killed through the job.
 const KILLED: u32 = 1;

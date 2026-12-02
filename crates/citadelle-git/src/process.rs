@@ -131,8 +131,10 @@ fn ssh_command(env_sets_it: bool, config_sets_it: bool) -> Option<&'static str> 
     (!env_sets_it && !config_sets_it).then_some(BATCH_SSH_COMMAND)
 }
 
-/// A started process inside its own Job Object with kill-on-close: killing it,
-/// or dropping it, ends the process and every process it started.
+/// A started process inside its own Job Object with kill-on-close (on Linux
+/// and macOS, its own process group): killing it, dropping it, or waiting for
+/// it with [`Process::wait_with_output`] ends the process and every process
+/// it started.
 pub struct Process {
     child: Child,
     #[cfg(windows)]
@@ -174,20 +176,30 @@ impl Process {
 
     /// Kills the process and every process it started.
     pub fn kill(&mut self) -> io::Result<()> {
+        self.kill_tree()?;
+        self.child.wait().map(drop)
+    }
+
+    /// Kills every process of the tree still going, without waiting.
+    fn kill_tree(&mut self) -> io::Result<()> {
         #[cfg(windows)]
-        self.job.terminate()?;
+        return self.job.terminate();
         #[cfg(not(windows))]
         {
-            let group = format!("-{}", self.child.id());
-            let killed = Command::new("kill")
-                .args(["-KILL", "--", &group])
-                .stderr(Stdio::null())
-                .status();
-            if !killed.is_ok_and(|status| status.success()) {
-                self.child.kill()?;
+            // The group outlives its leader while any member is left, and its
+            // id isn't reused while it exists.
+            let group = -(self.child.id() as libc::pid_t);
+            // SAFETY: a plain signal to a process group this process created.
+            if unsafe { libc::kill(group, libc::SIGKILL) } == 0 {
+                return Ok(());
             }
+            let error = io::Error::last_os_error();
+            if error.raw_os_error() == Some(libc::ESRCH) {
+                // Nothing left in the group: the leader may still be unreaped.
+                return self.child.kill();
+            }
+            Err(error)
         }
-        self.child.wait().map(drop)
     }
 
     pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
@@ -200,13 +212,55 @@ impl Process {
         let stdout = self.child.stdout.take().map(read_to_end);
         let stderr = self.child.stderr.take().map(read_to_end);
         let status = self.child.wait()?;
-        #[cfg(windows)]
-        self.job.terminate()?;
+        self.kill_tree()?;
         Ok(Output {
             status,
             stdout: join(stdout)?,
             stderr: join(stderr)?,
         })
+    }
+}
+
+#[cfg(not(windows))]
+impl Drop for Process {
+    /// Windows ends the tree when the job handle closes; here, the group is killed.
+    fn drop(&mut self) {
+        let _ = self.kill_tree();
+    }
+}
+
+/// Starts `command` outside any Job Object or process group a run kills, its
+/// stdio thrown away, and leaves it going: nothing tracks or stops it (a
+/// detached action, spec §9.1). Returns once it has started. On Windows it
+/// breaks away from a job Citadelle itself sits in, where that job allows it.
+pub fn spawn_detached(command: &mut Command) -> io::Result<()> {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(job::CREATE_NO_WINDOW | job::CREATE_BREAKAWAY_FROM_JOB);
+        let child = match command.spawn() {
+            // The job Citadelle sits in refuses breakaway: start it inside.
+            Err(error) if error.raw_os_error() == Some(job::ERROR_ACCESS_DENIED) => {
+                command.creation_flags(job::CREATE_NO_WINDOW);
+                command.spawn()?
+            }
+            other => other?,
+        };
+        drop(child);
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+        let mut child = command.spawn()?;
+        // Reaped when it exits, so it never lingers as a zombie.
+        std::thread::spawn(move || child.wait());
+        Ok(())
     }
 }
 

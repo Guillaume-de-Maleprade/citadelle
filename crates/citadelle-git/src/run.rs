@@ -1,6 +1,7 @@
 //! The action runner (spec §9): a resolved command run by Git for Windows'
 //! `sh -c` in the repo folder, with the shared process setup (§4), in its own
-//! Job Object so a timeout or a cancel kills the whole process tree.
+//! Job Object so a timeout, a cancel or the command's exit kills the whole
+//! process tree. A detached run's command is started and left alone.
 
 mod hint;
 mod lines;
@@ -43,6 +44,10 @@ pub struct RunSpec {
     /// Keep stdout whole for the end, as an `output = "message"` action
     /// needs it (spec §17.3).
     pub keep_stdout: bool,
+    /// A detached action (spec §9.1): start the command outside the run's
+    /// Job Object, throw its output away, and end the run once it started.
+    /// `timeout` and `keep_stdout` don't apply.
+    pub detach: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -72,11 +77,13 @@ pub enum RunOutcome {
         seconds: u64,
     },
     Cancelled,
+    /// A detached run: its command started and was left going.
+    Started,
 }
 
 impl RunOutcome {
     pub fn succeeded(self) -> bool {
-        self == RunOutcome::Exited { code: 0 }
+        matches!(self, RunOutcome::Exited { code: 0 } | RunOutcome::Started)
     }
 }
 
@@ -129,11 +136,39 @@ enum Event {
 }
 
 /// Starts `spec` as `sh -c "<command>"`; `on_line` gets every output line,
-/// stdout and stderr together, in the order they arrive.
+/// stdout and stderr together, in the order they arrive. A detached run
+/// sends none and ends as soon as its command started.
 pub fn start(
     spec: RunSpec,
     on_line: impl FnMut(OutputLine) + Send + 'static,
 ) -> Result<RunHandle, GitError> {
+    let mut command = sh_command(&spec)?;
+    let started = Instant::now();
+    if spec.detach {
+        process::spawn_detached(&mut command)?;
+        let end = RunEnd {
+            outcome: RunOutcome::Started,
+            duration: started.elapsed(),
+            stderr: Vec::new(),
+            stdout: None,
+        };
+        let thread = thread::spawn(move || end);
+        return Ok(RunHandle {
+            canceller: Canceller::default(),
+            thread,
+        });
+    }
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = Process::spawn(&mut command)?;
+    let canceller = Canceller::default();
+    let cancelled = canceller.clone();
+    let events = read_pipes(&mut child);
+    let thread = thread::spawn(move || supervise(events, child, spec, started, cancelled, on_line));
+    Ok(RunHandle { canceller, thread })
+}
+
+/// `sh -c "<command>"` in the repo folder, with the shared process setup.
+fn sh_command(spec: &RunSpec) -> Result<std::process::Command, GitError> {
     let sh = process::sh()?;
     let mut command = process::command(&sh, &spec.dir);
     // Git for Windows' PATH usually holds only `<git root>\cmd`, so `sh` would
@@ -146,18 +181,8 @@ pub fn start(
             command.env("PATH", path);
         }
     }
-    command
-        .arg("-c")
-        .arg(&spec.command)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let started = Instant::now();
-    let mut child = Process::spawn(&mut command)?;
-    let canceller = Canceller::default();
-    let cancelled = canceller.clone();
-    let events = read_pipes(&mut child);
-    let thread = thread::spawn(move || supervise(events, child, spec, started, cancelled, on_line));
-    Ok(RunHandle { canceller, thread })
+    command.arg("-c").arg(&spec.command);
+    Ok(command)
 }
 
 /// Starts one reader thread per pipe, all sending to one channel.

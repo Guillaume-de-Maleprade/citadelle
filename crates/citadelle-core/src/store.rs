@@ -874,6 +874,7 @@ fn same_fields(a: &Action, b: &Action) -> bool {
         && a.output == b.output
         && a.timeout == b.timeout
         && a.ai == b.ai
+        && a.detach == b.detach
 }
 
 /// The file's text; `None` when it doesn't exist or can't be read, which the

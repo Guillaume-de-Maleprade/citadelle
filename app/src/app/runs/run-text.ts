@@ -9,14 +9,19 @@ export function greyedReason(action: PlacedAction, active: ActiveRun | null): st
   return action.greyed;
 }
 
+/** The tooltip line of a detached action (spec §6.7). */
+const DETACHED_TIP = "Keeps running after it starts; Citadelle won't stop it";
+
 /**
  * An action's tooltip (spec §6.7): its description, then "Runs" with the
- * resolved command, then its shortcut, then the greyed-out reason.
+ * resolved command, then that a detached action keeps running, then its
+ * shortcut, then the greyed-out reason.
  */
 export function tooltip(action: PlacedAction, reason: string | null): string {
   const parts: string[] = [];
   if (action.description) parts.push(action.description);
   if (action.resolved) parts.push(`Runs: ${action.resolved}`);
+  if (action.detach) parts.push(DETACHED_TIP);
   if (action.shortcut) parts.push(`Shortcut: ${action.shortcut}`);
   if (reason) parts.push(reason);
   return parts.join('\n');
@@ -32,7 +37,7 @@ export function buttonTooltip(action: PlacedAction, reason: string | null): stri
   return tip ? `${action.label}\n${tip}` : action.label;
 }
 
-/** "exit code 1", "timed out after 30 s", "cancelled". */
+/** "exit code 1", "timed out after 30 s", "cancelled", "started". */
 export function outcomeText(outcome: RunEnd['outcome']): string {
   switch (outcome.kind) {
     case 'exited':
@@ -41,6 +46,8 @@ export function outcomeText(outcome: RunEnd['outcome']): string {
       return `timed out after ${outcome.seconds} s`;
     case 'cancelled':
       return 'cancelled';
+    case 'started':
+      return 'started';
     case 'notStarted':
       return 'not started';
   }

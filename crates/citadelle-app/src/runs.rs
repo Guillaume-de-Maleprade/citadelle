@@ -238,6 +238,7 @@ impl Runs {
             dir: repo.root.clone().into(),
             timeout: action.timeout.map(Duration::from_secs),
             keep_stdout: action.output == Output::Message,
+            detach: action.detach,
         };
         let label = action.label.clone();
         self.launch(active, app, request.run_id, label, spec, repo, None)
@@ -265,6 +266,7 @@ impl Runs {
             dir: repo.root.clone().into(),
             timeout: None,
             keep_stdout: false,
+            detach: false,
         };
         let keep = operation.message_file;
         self.launch(active, app, run_id, operation.label, spec, repo, keep)

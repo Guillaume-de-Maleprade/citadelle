@@ -77,6 +77,7 @@ fn combines_overrides_and_new_actions_in_place_order() {
 id = "open-in-code"
 label = "Open in VS Code"
 command = "code ${repo}"
+detach = true
 places = ["toolbar", "palette"]
 
 [[action]]
@@ -427,6 +428,7 @@ enabled = false
 id = "open-in-code"
 label = "Open in VS Code"
 command = "code ${repo}"
+detach = true
 places = ["toolbar", "palette"]
 
 [[action]]
