@@ -5,7 +5,7 @@ import { CommitText } from '../commit-box/commit-text';
 import { TwoClick } from '../confirm/two-click';
 import { touchesZones } from '../refresh/repo-changes';
 import { RepoViews } from '../refresh/repo-views';
-import { ViewSync, traced } from '../refresh/view-sync';
+import { ViewSync, deepEqual, traced } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { RunStore } from '../runs/run-store';
 import { ZonesStore } from '../zones/zones-store';
@@ -26,7 +26,7 @@ export class OperationStore {
   private readonly sync = inject(ViewSync);
 
   /** The operation in progress; `null` when none (or not read yet). */
-  readonly operation = traced('operation', signal<Operation | null>(null));
+  readonly operation = traced('operation', signal<Operation | null>(null, { equal: deepEqual }));
 
   /** Files left in the Conflicted group. */
   readonly conflicted = computed(() => this.zones.changes()?.conflicted.length ?? 0);

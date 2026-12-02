@@ -4,7 +4,7 @@
   "app/src/app/commands/mock-commands.ts": 837,
   "app/src/app/diff/file-diff.ts": 812,
   "app/src/app/history-list/history-list.ts": 549,
-  "app/src/app/repo-store.spec.ts": 534,
+  "app/src/app/repo-store.spec.ts": 561,
   "app/src/app/repo-store.ts": 506,
   "app/src/app/zones/zones-store.ts": 551,
   "crates/citadelle-app/src/config.rs": 545,

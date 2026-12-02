@@ -25,7 +25,7 @@ import { KeptHistory, NO_HISTORY } from './history-list/kept-history';
 import { touchesHistory, touchesZones } from './refresh/repo-changes';
 import { ConfigStore } from './config-store';
 import { KeptView, RepoViews } from './refresh/repo-views';
-import { ViewSync, traced } from './refresh/view-sync';
+import { ViewSync, deepEqual, traced } from './refresh/view-sync';
 import { CurrentSelection } from './current-selection';
 import { RecentRepos } from './switchers/recent-repos';
 
@@ -48,7 +48,7 @@ export class RepoStore {
   readonly gitProblem = signal<string | null>(null);
   readonly repo = signal<Repo | null>(null);
   /** The open repo's current branch or detached commit; `null` until read. */
-  readonly head = traced('head', signal<HeadState | null>(null));
+  readonly head = traced('head', signal<HeadState | null>(null, { equal: deepEqual }));
   /** The one value the history list is built from: HEAD, one branch or all branches (spec §14). */
   readonly scope = signal<HistoryScope>(HEAD_SCOPE);
   /** All branches rather than HEAD's when no branch is viewed; kept per repo. */
@@ -62,7 +62,7 @@ export class RepoStore {
     return this.config.collapseMerges() ? 'firstParent' : 'topo';
   });
   /** The scope's pages read so far, in `order` (newest first). */
-  private readonly pages = traced('history', signal<Commit[]>([]));
+  private readonly pages = traced('history', signal<Commit[]>([], { equal: deepEqual }));
   /** The merges expanded now and their sides (spec §14). */
   private readonly merges: MergeStore = new MergeStore({
     commands: this.commands,
@@ -93,8 +93,8 @@ export class RepoStore {
   /** True once a page came back short: the scope has no more commits. */
   readonly historyComplete = signal(false);
   /** The counts on the working-directory row; `null` until read. */
-  readonly counts = traced('counts', signal<WorkingDirCounts | null>(null));
-  readonly selection = signal<HistorySelection>(click(WORKING_DIR));
+  readonly counts = traced('counts', signal<WorkingDirCounts | null>(null, { equal: deepEqual }));
+  readonly selection = signal<HistorySelection>(click(WORKING_DIR), { equal: deepEqual });
   readonly externalDetailsSha = signal<string | null>(null);
   /** The selected commits, oldest first (`${shas}`). */
   readonly selectedShas = computed(() => selectedShas(this.selection(), this.commits()));

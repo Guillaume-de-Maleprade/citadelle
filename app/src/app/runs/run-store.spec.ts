@@ -46,6 +46,15 @@ describe('RunStore', () => {
     vi.useRealTimers();
   });
 
+  it('keeps the placed toolbar actions when they read again identical', async () => {
+    const before = store.toolbar();
+    mock.toolbar = structuredClone(mock.toolbar);
+
+    await store.refreshToolbar();
+
+    expect(store.toolbar()).toBe(before);
+  });
+
   it('lists the toolbar actions for the current selection', async () => {
     mock.history = [
       {

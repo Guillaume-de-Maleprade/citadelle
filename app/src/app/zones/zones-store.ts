@@ -10,7 +10,7 @@ import {
 } from '../commands/commands';
 import { touchesZones } from '../refresh/repo-changes';
 import { RepoViews } from '../refresh/repo-views';
-import { ViewSync, traced } from '../refresh/view-sync';
+import { ViewSync, deepEqual, traced } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { RunStore } from '../runs/run-store';
 import { CurrentSelection } from '../current-selection';
@@ -42,11 +42,11 @@ export class ZonesStore {
   private readonly sync = inject(ViewSync);
 
   /** Both zones; `null` until read. */
-  readonly changes = traced('zones', signal<WorkingDirChanges | null>(null));
+  readonly changes = traced('zones', signal<WorkingDirChanges | null>(null, { equal: deepEqual }));
   readonly files = signal<FileSelection>(NO_FILES);
   readonly lines = signal<LineSelection | null>(null);
   readonly activeZone = signal<Zone>('unstaged');
-  readonly focused = signal<Record<Zone, HunkFocus | null>>({ unstaged: null, staged: null });
+  readonly focused = signal(NO_ZONES.focused, { equal: deepEqual });
   /** Every file the pane lists, conflicted ones included: what collapse all acts on. */
   readonly allFiles = computed((): FileDiff[] => {
     const changes = this.changes();
