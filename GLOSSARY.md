@@ -70,6 +70,14 @@ _Avoid_: Disabled (that is a different thing)
 **Multi action**:
 An action that accepts several selected items at once, its plural variables expanding to all of them.
 
+**Run**:
+One execution of an action, or of one of the client's own multi-step writes. It owns every program its command starts, until it ends: when the command exits, or is cancelled or timed out, everything still going is stopped.
+_Avoid_: Job, execution, task
+
+**Detached action**:
+An action whose command is started and then left alone: its run ends once the command has started, and the client never stops what it started, keeps no output and offers no cancel.
+_Avoid_: Background action, fire-and-forget, daemon
+
 **Action editor**:
 The dialog for creating or changing one action: its fields, a preview of the resolved command for the selection, a Test button that runs it, and its history of config changes.
 _Avoid_: Action form, settings
