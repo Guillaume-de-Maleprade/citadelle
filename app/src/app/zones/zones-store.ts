@@ -10,7 +10,7 @@ import {
 } from '../commands/commands';
 import { touchesZones } from '../refresh/repo-changes';
 import { RepoViews } from '../refresh/repo-views';
-import { ViewSync } from '../refresh/view-sync';
+import { ViewSync, traced } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { RunStore } from '../runs/run-store';
 import { CurrentSelection } from '../current-selection';
@@ -42,7 +42,7 @@ export class ZonesStore {
   private readonly sync = inject(ViewSync);
 
   /** Both zones; `null` until read. */
-  readonly changes = signal<WorkingDirChanges | null>(null);
+  readonly changes = traced('zones', signal<WorkingDirChanges | null>(null));
   readonly files = signal<FileSelection>(NO_FILES);
   readonly lines = signal<LineSelection | null>(null);
   readonly activeZone = signal<Zone>('unstaged');

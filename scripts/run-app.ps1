@@ -1,6 +1,6 @@
 # Launches Citadelle for a smoke check or screenshots, and fails fast.
 #
-#   powershell -File scripts\run-app.ps1 [-Repo <folder>] [-Release] [-DebugPort 9222] [-TimeoutSec 900]
+#   powershell -File scripts\run-app.ps1 [-Repo <folder>] [-Release] [-DebugPort 9222] [-TimeoutSec 900] [-TraceRefresh]
 #   powershell -File scripts\run-app.ps1 -Stop
 #
 # - Runs from the repo root (the Tauri CLI panics when started from app\).
@@ -10,6 +10,8 @@
 #   chrome-devtools screenshots.
 # - -Release builds a standalone exe with scripts\build-release.ps1 instead
 #   of running `tauri dev`.
+# - -TraceRefresh sets CITADELLE_TRACE_REFRESH=1: each watcher batch's paths,
+#   each refresh and the stores it changed go to the log, timestamped.
 # - Returns once the window is up (exit 0), or as soon as the build or app
 #   panics or exits (exit 1, with the log tail). The app keeps running;
 #   -Stop closes everything this script started.
@@ -23,6 +25,7 @@ param(
     [int]$DebugPort = 9222,
     [int]$TimeoutSec = 900,
     [switch]$RealAppData,
+    [switch]$TraceRefresh,
     [switch]$Stop
 )
 
@@ -76,6 +79,7 @@ if (-not $RealAppData) {
 if ($DebugPort -gt 0) {
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$DebugPort"
 }
+if ($TraceRefresh) { $env:CITADELLE_TRACE_REFRESH = '1' }
 $repoArgs = @()
 if ($Repo) { $repoArgs = @('"' + [IO.Path]::GetFullPath($Repo) + '"') }
 

@@ -1,5 +1,6 @@
 import { Service, signal } from '@angular/core';
 import { Selection } from './commands/commands';
+import { traced } from './refresh/refresh-trace';
 
 export function copySelection(selection: Selection): Selection {
   if (selection.kind === 'commits') return { ...selection, shas: [...selection.shas] };
@@ -11,7 +12,7 @@ export function copySelection(selection: Selection): Selection {
  * `{kind:'branch', branch}` here. Opening an overlay never changes it. */
 @Service()
 export class CurrentSelection {
-  private readonly selected = signal<Selection>({ kind: 'nothing' });
+  private readonly selected = traced('currentSelection', signal<Selection>({ kind: 'nothing' }));
   private readonly origin = signal<string | null>(null);
   readonly value = this.selected.asReadonly();
   readonly source = this.origin.asReadonly();

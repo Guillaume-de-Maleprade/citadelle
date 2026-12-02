@@ -16,7 +16,7 @@ import {
 import { CommitText } from '../commit-box/commit-text';
 import { WORKING_DIR, click } from '../history-list/history-selection';
 import { EVERYTHING, RepoChanges } from '../refresh/repo-changes';
-import { ViewSync } from '../refresh/view-sync';
+import { ViewSync, traced } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { CurrentSelection } from '../current-selection';
 import { ARMED_MS, TwoClick } from '../confirm/two-click';
@@ -109,7 +109,7 @@ export class RunStore {
   private readonly sync = inject(ViewSync);
 
   /** The toolbar actions for the current selection, in place order. */
-  readonly toolbar = signal<PlacedAction[]>([]);
+  readonly toolbar = traced('toolbar', signal<PlacedAction[]>([]));
   /** The run going in each tab's repo, by root (`''` with no repo open). */
   readonly running = signal<ReadonlyMap<string, ActiveRun>>(new Map());
   /** The shown tab's run going: the one the toolbar indicator shows. */
