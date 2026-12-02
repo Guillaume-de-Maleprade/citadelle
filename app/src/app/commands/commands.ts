@@ -603,6 +603,8 @@ export abstract class Commands {
   abstract addWorktree(worktree: NewWorktree): Promise<void>;
   /** `git worktree remove`; without `force`, one with changes stays and answers `hasChanges`. */
   abstract removeWorktree(path: string, force: boolean): Promise<Removal>;
+  /** Whether a linked worktree has uncommitted changes or untracked files. */
+  abstract worktreeHasChanges(path: string): Promise<boolean>;
   /** `git worktree prune`. */
   abstract pruneWorktrees(): Promise<void>;
   abstract unlockWorktree(path: string): Promise<void>;

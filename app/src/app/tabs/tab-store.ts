@@ -137,7 +137,7 @@ export class TabStore {
       this.repos.toast.set(String(message));
       return;
     }
-    const holding = [...this.located()].find(([, other]) => other.root === repo.root);
+    const holding = [...this.located()].find(([, other]) => samePath(other.root, repo.root));
     if (holding) {
       await this.show(holding[0]);
       return;

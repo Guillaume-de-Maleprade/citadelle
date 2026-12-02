@@ -86,8 +86,10 @@ fn a_worktree_with_untracked_files_stays_unless_forced() {
             create: false,
         })
         .unwrap();
-    std::fs::write(path.join("new.txt"), "x").unwrap();
     let linked = opened.worktrees().unwrap()[1].path.clone();
+    assert!(!opened.worktree_has_changes(&linked).unwrap());
+    std::fs::write(path.join("new.txt"), "x").unwrap();
+    assert!(opened.worktree_has_changes(&linked).unwrap());
 
     assert_eq!(
         opened.remove_worktree(&linked, false).unwrap(),

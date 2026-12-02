@@ -888,6 +888,7 @@ pub fn run() {
             tree_write,
             worktrees::add_worktree,
             worktrees::remove_worktree,
+            worktrees::worktree_has_changes,
             worktrees::prune_worktrees,
             worktrees::unlock_worktree,
             tree_state::load_branch_tree_state,

@@ -92,6 +92,16 @@ impl Repo {
         run(&mut command).map(|_| Removal::Removed)
     }
 
+    /// Whether the linked working tree at `path` has uncommitted changes or
+    /// untracked files: Remove asks before forcing (a missing one has none).
+    pub fn worktree_has_changes(&self, path: &str) -> Result<bool, GitError> {
+        let worktree = self.linked_worktree(path)?;
+        if worktree.missing {
+            return Ok(false);
+        }
+        has_changes(&worktree.path)
+    }
+
     /// `git worktree prune`: forgets the working trees whose folder is gone.
     pub fn prune_worktrees(&self) -> Result<(), GitError> {
         run(git(self.root.as_ref()).args(["worktree", "prune"])).map(drop)
@@ -118,7 +128,7 @@ impl Repo {
             .ok_or_else(|| GitError::Failed(format!("{path} is not a worktree of this repo")))?;
         if worktree.main {
             return Err(GitError::Failed(
-                "The main worktree can't be removed".into(),
+                "The main worktree can't be removed or unlocked".into(),
             ));
         }
         Ok(worktree)

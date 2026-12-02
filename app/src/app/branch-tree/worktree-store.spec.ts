@@ -75,19 +75,32 @@ describe('WorktreeStore', () => {
     expect(store.createReason(dialog() as never)).toBeNull();
   });
 
-  it('asks before removing a worktree with changes, then forces it', async () => {
+  it('asks before removing a worktree with changes, keeping its tab until confirmed', async () => {
+    await tabs.open('C:/code/app-fix', 'new');
     const linked = worktree('C:/code/app-fix', { branch: 'fix' });
     mock.worktreesWithChanges.add(linked.path);
 
     await store.remove(linked);
 
-    expect(mock.calls).toContain('removeWorktree C:/code/app-fix false');
+    expect(mock.calls).not.toContain('removeWorktree C:/code/app-fix false');
     expect(store.dialog()).toEqual({ kind: 'removeAnyway', path: 'C:/code/app-fix' });
+    expect(tabs.row().tabs.map((tab) => tab.path)).toContain('C:/code/app-fix');
 
     await store.removeAnyway();
 
     expect(mock.calls).toContain('removeWorktree C:/code/app-fix true');
+    expect(tabs.row().tabs.map((tab) => tab.path)).toEqual(['C:/code/app']);
     expect(store.dialog()).toBeNull();
+  });
+
+  it('opens a worktree made in a relative folder by its full path', async () => {
+    await store.openCreate('fix');
+    store.edit({ folder: '../app-fix' });
+
+    await store.create();
+
+    expect(mock.calls).toContain('addWorktree C:/code/app/../app-fix fix false');
+    expect(mock.calls).toContain('watchRepo C:/code/app/../app-fix');
   });
 
   it('closes the worktree tab before removing it', async () => {

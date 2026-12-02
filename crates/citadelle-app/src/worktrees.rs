@@ -4,7 +4,7 @@
 use citadelle_git::{NewWorktree, Removal};
 use tauri::State;
 
-use crate::{OpenRepo, Writes};
+use crate::{OpenRepo, Writes, blocking};
 
 /// `git worktree add`, from Check out in new worktree… and Create worktree….
 #[tauri::command]
@@ -16,6 +16,13 @@ pub async fn add_worktree(
     writes
         .run(&open, move |repo| repo.add_worktree(&worktree))
         .await
+}
+
+/// Whether a worktree has changes, so Remove asks before its tab closes.
+#[tauri::command]
+pub async fn worktree_has_changes(path: String, open: State<'_, OpenRepo>) -> Result<bool, String> {
+    let repo = open.get()?;
+    blocking(move || repo.worktree_has_changes(&path).map_err(|e| e.to_string())).await
 }
 
 /// `git worktree remove`; without `force`, one with changes is left and says so.

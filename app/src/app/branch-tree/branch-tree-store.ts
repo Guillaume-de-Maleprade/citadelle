@@ -54,6 +54,9 @@ const LOCAL_ONLY = ['switch-branch', 'rename-branch', 'delete-branch', 'force-de
   (id) => `builtin.${id}`,
 );
 
+/** A branch, tag, stash or worktree row: no children, it selects and checks out. */
+const isLeaf = (node: TreeNode) => node.kind !== 'section' && node.kind !== 'folder';
+
 /** Whole pixels, so the history list and its graph start on a pixel edge (#135). */
 const treeWidth = (width: number) => Math.round(Math.max(180, Math.min(600, width)));
 
@@ -163,7 +166,7 @@ export class BranchTreeStore {
   readonly rows = computed(() => {
     const query = this.query().toLowerCase();
     const matches = (node: TreeNode): boolean =>
-      node.kind === 'ref' || node.kind === 'stash' || node.kind === 'worktree'
+      isLeaf(node)
         ? !query || span(query, (node.ref?.name ?? node.label).toLowerCase()) !== null
         : node.children.some(matches);
     const rows: TreeRow[] = [];
@@ -306,9 +309,7 @@ export class BranchTreeStore {
   setQuery(query: string): void {
     this.query.set(query);
     this.active.set(
-      this.rows().find((row) => row.node.ref || row.node.stash || row.node.worktree)?.node.id ??
-        this.rows()[0]?.node.id ??
-        null,
+      this.rows().find((row) => isLeaf(row.node))?.node.id ?? this.rows()[0]?.node.id ?? null,
     );
   }
 
@@ -483,7 +484,7 @@ export class BranchTreeStore {
       return true;
     }
     if (key === 'Enter') {
-      if (row.node.ref || row.node.stash || row.node.worktree) void this.checkout(row.node);
+      if (isLeaf(row.node)) void this.checkout(row.node);
       else this.toggle(row.node);
       return true;
     }

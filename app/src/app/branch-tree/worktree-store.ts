@@ -1,6 +1,6 @@
 import { Service, inject, signal } from '@angular/core';
 
-import { Commands, Repo, Worktree } from '../commands/commands';
+import { Commands, Removal, Repo, TreeRef, Worktree } from '../commands/commands';
 import { MenuEntry } from '../menus/menu-store';
 import { NO_CHANGES } from '../refresh/repo-changes';
 import { ViewSync } from '../refresh/view-sync';
@@ -33,7 +33,7 @@ export type WorktreeDialog = CreateWorktree | RemoveAnyway;
 /** The other worktree a local branch is checked out in, if any. */
 export function checkedOutElsewhere(
   worktrees: readonly Worktree[],
-  ref: { kind: string; name: string },
+  ref: Pick<TreeRef, 'kind' | 'name'>,
 ): Worktree | null {
   if (ref.kind !== 'local') return null;
   return worktrees.find((w) => !w.current && !w.missing && w.branch === ref.name) ?? null;
@@ -137,7 +137,10 @@ export class WorktreeStore {
     if (dialog?.kind !== 'create' || this.createReason(dialog) !== null) return;
     this.dialog.set(null);
     const { branch, create } = dialog;
-    const path = dialog.folder.trim();
+    const typed = dialog.folder.trim();
+    // Git reads a relative folder from the repo root; the tab needs it whole.
+    const absolute = /^([a-z]:)?[\\/]/i.test(typed);
+    const path = absolute ? typed : `${this.repos.repo()?.root ?? '.'}/${typed}`;
     const command = create
       ? `git worktree add -b ${branch} ${path}`
       : `git worktree add ${path} ${branch}`;
@@ -146,21 +149,21 @@ export class WorktreeStore {
   }
 
   /**
-   * Remove: its tab closes first, then `git worktree remove`. One with
-   * uncommitted changes or untracked files stays, and Remove anyway asks.
+   * Remove: one with uncommitted changes or untracked files asks Remove
+   * anyway first; then its tab closes and `git worktree remove` runs.
    */
   async remove(worktree: Worktree): Promise<void> {
     if (this.removeReason(worktree) !== null) return;
-    const running = await this.tabs.closeWorkingTree(worktree.path);
-    if (running) {
-      this.repos.toast.set(`${running} is running in that worktree`);
+    try {
+      if (await this.commands.worktreeHasChanges(worktree.path)) {
+        this.dialog.set({ kind: 'removeAnyway', path: worktree.path });
+        return;
+      }
+    } catch (error) {
+      this.repos.toast.set(String(error));
       return;
     }
-    let removal: string | null = null;
-    await this.write(`git worktree remove ${worktree.path}`, async () => {
-      removal = await this.commands.removeWorktree(worktree.path, false);
-    });
-    if (removal === 'hasChanges') this.dialog.set({ kind: 'removeAnyway', path: worktree.path });
+    await this.removeNow(worktree.path, false);
   }
 
   /** Remove anyway confirmed: `git worktree remove --force`. */
@@ -168,9 +171,21 @@ export class WorktreeStore {
     const dialog = this.dialog();
     if (dialog?.kind !== 'removeAnyway') return;
     this.dialog.set(null);
-    await this.write(`git worktree remove --force ${dialog.path}`, async () => {
-      await this.commands.removeWorktree(dialog.path, true);
+    await this.removeNow(dialog.path, true);
+  }
+
+  /** Closes the worktree's tab, then removes it; changes made meanwhile still ask. */
+  private async removeNow(path: string, force: boolean): Promise<void> {
+    const running = await this.tabs.closeWorkingTree(path);
+    if (running) {
+      this.repos.toast.set(`${running} is running in that worktree`);
+      return;
+    }
+    let removal: Removal | null = null;
+    await this.write(`git worktree remove ${force ? '--force ' : ''}${path}`, async () => {
+      removal = await this.commands.removeWorktree(path, force);
     });
+    if (removal === 'hasChanges') this.dialog.set({ kind: 'removeAnyway', path });
   }
 
   /** A missing worktree's Prune: `git worktree prune`. */

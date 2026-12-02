@@ -78,6 +78,10 @@ export class MockCommands implements Commands {
     this.calls.push(`removeWorktree ${path} ${force}`);
     return !force && this.worktreesWithChanges.has(path) ? 'hasChanges' : 'removed';
   }
+  async worktreeHasChanges(path: string): Promise<boolean> {
+    this.calls.push(`worktreeHasChanges ${path}`);
+    return this.worktreesWithChanges.has(path);
+  }
   async pruneWorktrees(): Promise<void> {
     this.calls.push('pruneWorktrees');
   }

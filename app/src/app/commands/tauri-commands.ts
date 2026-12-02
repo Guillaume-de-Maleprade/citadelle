@@ -66,6 +66,9 @@ export class TauriCommands implements Commands {
   removeWorktree(path: string, force: boolean): Promise<Removal> {
     return invoke('remove_worktree', { path, force });
   }
+  worktreeHasChanges(path: string): Promise<boolean> {
+    return invoke('worktree_has_changes', { path });
+  }
   pruneWorktrees(): Promise<void> {
     return invoke('prune_worktrees');
   }

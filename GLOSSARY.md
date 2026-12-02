@@ -33,8 +33,8 @@ The separate window, owned by the main window, where the user changes the client
 _Avoid_: Settings dialog, preferences, options
 
 **Settings section**:
-One page of the Settings window, picked from the list on its left: Appearance, History, Diffs, Branch tree, Actions, CSS snippets, Command line or About.
-_Avoid_: Tab (that is an open repo), panel, category
+One page of the Settings window, picked from the list on its left: Appearance, History, Diffs, Tabs, Branch tree, Actions, CSS snippets, Command line or About.
+_Avoid_: Tab (that is an open working tree), panel, category
 
 **Theme**:
 The client's colours, light or dark; set to _System_ (the default), it follows the OS light or dark setting as it changes. Chosen only in the Settings window.

@@ -152,6 +152,27 @@ describe('TabStore', () => {
     expect(repos.repo()?.root).toBe('C:/code/a-wt');
   });
 
+  it("names a worktree's new group after the repo in the next unused color", async () => {
+    mock.repos.set('C:/code/a-wt', repo('a-wt', 'a'));
+    mock.tabs = {
+      tabs: [
+        { path: 'C:/code/b', group: 1 },
+        { path: 'C:/code/a', group: null },
+      ],
+      groups: [{ id: 1, name: 'Work', color: 'purple', collapsed: false }],
+      shown: 1,
+    };
+    await tabs.start();
+
+    await tabs.open('C:/code/a-wt', 'new');
+
+    const groups = tabs.row().groups;
+    expect(groups.map((g) => [g.name, g.color])).toEqual([
+      ['Work', 'purple'],
+      ['a', 'blue'],
+    ]);
+  });
+
   it("puts a worktree's tab in the group its repo's tab is in, even a mixed one", async () => {
     mock.repos.set('C:/code/a-wt', repo('a-wt', 'a'));
     mock.tabs = {
