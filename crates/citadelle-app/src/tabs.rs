@@ -4,6 +4,7 @@
 use citadelle_git::Repo;
 use tauri::{AppHandle, State};
 
+use crate::baseline::Baselines;
 use crate::config::Config;
 use crate::watcher::RepoWatch;
 use crate::{OpenRepo, blocking, state_path};
@@ -15,9 +16,16 @@ pub async fn watch_repo(
     path: String,
     app: AppHandle,
     watch: State<'_, RepoWatch>,
+    baselines: State<'_, Baselines>,
 ) -> Result<Repo, String> {
-    let repo =
-        blocking(move || Repo::open(path.as_ref()).map_err(|error| error.to_string())).await?;
+    // The repo as the tab first finds it: only a change from there marks it.
+    let baselines = baselines.inner().clone();
+    let repo = blocking(move || {
+        let repo = Repo::open(path.as_ref()).map_err(|error| error.to_string())?;
+        baselines.record(&repo);
+        Ok(repo)
+    })
+    .await?;
     watch.add(&app, &repo);
     Ok(repo)
 }

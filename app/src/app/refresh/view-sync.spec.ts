@@ -119,34 +119,38 @@ describe('ViewSync', () => {
 
   const fullRefresh = ['headState', 'historyPage head 0', 'workingDirChanges', 'workingDirCounts'];
 
-  it('skips the focus refresh when the fingerprint is the one taken on blur', async () => {
-    sync.blurred();
+  it('skips the focus refresh when the repo is as its last refresh read it', async () => {
+    mock.unchanged = true;
     await sync.focused();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(mock.calls).toEqual(['repoFingerprint', 'repoFingerprint']);
+    expect(mock.calls).toEqual(['repoUnchanged']);
   });
 
-  it('refreshes everything on focus when the fingerprint changed while away', async () => {
-    sync.blurred();
-    mock.fingerprint = 'print-2';
+  it('refreshes everything on focus when the repo changed or the check failed', async () => {
+    mock.unchanged = false;
     await sync.focused();
     await vi.advanceTimersByTimeAsync(0);
-
-    expect(mock.calls.filter((call) => call !== 'repoFingerprint').sort()).toEqual(fullRefresh);
-  });
-
-  it('refreshes everything on focus when there is no blur fingerprint or it failed', async () => {
-    await sync.focused();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(mock.calls.sort()).toEqual(fullRefresh);
+    expect(mock.calls.filter((call) => call !== 'repoUnchanged').sort()).toEqual(fullRefresh);
 
     mock.calls = [];
-    mock.fingerprint = null;
-    sync.blurred();
+    mock.unchanged = null;
     await sync.focused();
     await vi.advanceTimersByTimeAsync(0);
-    expect(mock.calls.filter((call) => call !== 'repoFingerprint').sort()).toEqual(fullRefresh);
+    expect(mock.calls.filter((call) => call !== 'repoUnchanged').sort()).toEqual(fullRefresh);
+  });
+
+  it('moves the baseline before each refresh reads the views, F5 and watcher alike', async () => {
+    mock.refreshing = [];
+    sync.refreshAll();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.refreshing).toEqual([0]);
+
+    mock.calls = [];
+    changed({ refs: true });
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+    expect(mock.refreshing).toEqual([0, 0]);
+    expect(mock.calls.length).toBeGreaterThan(0);
   });
 
   it('keeps the selected commit by SHA when a new commit lands above it', async () => {

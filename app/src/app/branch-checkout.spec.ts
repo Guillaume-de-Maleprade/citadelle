@@ -29,6 +29,8 @@ describe('BranchCheckout', () => {
 
   it('checks out the branch, then reads HEAD and the history again', async () => {
     await checkout.checkout('fix-typo');
+    // The refresh first moves the fingerprint baseline, then reads.
+    await new Promise((resolve) => setTimeout(resolve));
 
     expect(mock.calls).toContain('switchBranch fix-typo');
     expect(repos.head()).toEqual({ kind: 'branch', name: 'fix-typo' });

@@ -33,7 +33,8 @@ describe('SettingsStore', () => {
     expect(refreshes).toBe(0);
     hooks.closeDialog();
     TestBed.tick();
-    await Promise.resolve();
+    // The refresh first moves the fingerprint baseline, then reads.
+    await new Promise((resolve) => setTimeout(resolve));
     expect(refreshes).toBe(1);
   });
 

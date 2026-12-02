@@ -1,8 +1,10 @@
 //! The watches on the tabs' repos (spec §23.1, `docs/spec/tabs.md`): one
 //! recursive OS watch per folder of each repo's watch set, kept while its tab
 //! is open, shown or in the background. Events are classified by
-//! the git module and sent to the frontend as `repo-changed` in small batches;
-//! the debounce, the holds and the refresh table live in the frontend (§23.2).
+//! the git module and sent to the frontend as `repo-changed` in small batches,
+//! unless the fingerprint gate finds the repo as its last refresh left it
+//! (#167); the debounce, the holds and the refresh table live in the
+//! frontend (§23.2).
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -15,8 +17,9 @@ use citadelle_git::watch::{RepoChanges, WatchSet};
 use notify::event::EventKind;
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
+use crate::baseline::{Baselines, Gate};
 use crate::trace::{self, Seen};
 
 /// The frontend listens for this event.
@@ -55,9 +58,10 @@ impl RepoWatch {
         for folder in set.folders() {
             let _ = watcher.watch(&folder, RecursiveMode::Recursive);
         }
+        let baselines = app.state::<Baselines>().inner().clone();
         let app = app.clone();
-        let root = repo.root.clone();
-        thread::spawn(move || forward(&app, &root, &set, &receive));
+        let watched = repo.clone();
+        thread::spawn(move || forward(&app, &watched, &baselines, &set, &receive));
         watches.insert(repo.root.clone(), watcher);
     }
 
@@ -68,9 +72,16 @@ impl RepoWatch {
     }
 }
 
-/// Classifies events into batches and emits each batch that changes a view,
-/// until the watcher is dropped.
-fn forward(app: &AppHandle, root: &str, set: &WatchSet, receive: &Receiver<notify::Result<Event>>) {
+/// Classifies events into batches and emits each batch that changes a view
+/// and gets past the fingerprint gate, until the watcher is dropped.
+fn forward(
+    app: &AppHandle,
+    repo: &Repo,
+    baselines: &Baselines,
+    set: &WatchSet,
+    receive: &Receiver<notify::Result<Event>>,
+) {
+    let root = repo.root.as_str();
     let tracing = trace::enabled();
     let mut seen = Vec::new();
     while let Ok(first) = receive.recv() {
@@ -94,12 +105,19 @@ fn forward(app: &AppHandle, root: &str, set: &WatchSet, receive: &Receiver<notif
             trace::trace_watcher_batch(root, &seen, &changes);
             seen.clear();
         }
-        if !changes.is_empty() {
-            let batch = RepoChanged {
-                root: root.to_owned(),
-                changes,
-            };
-            let _ = app.emit(CHANGED_EVENT, batch);
+        if changes.is_empty() {
+            continue;
+        }
+        match baselines.gate(repo, &changes) {
+            Gate::Skip(reason) => trace::trace_gate_verdict(root, true, reason),
+            Gate::Emit(reason) => {
+                trace::trace_gate_verdict(root, false, reason);
+                let batch = RepoChanged {
+                    root: root.to_owned(),
+                    changes,
+                };
+                let _ = app.emit(CHANGED_EVENT, batch);
+            }
         }
     }
 }

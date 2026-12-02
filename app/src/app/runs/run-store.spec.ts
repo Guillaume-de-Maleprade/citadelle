@@ -116,6 +116,8 @@ describe('RunStore', () => {
       indexLockLeft: false,
       message: null,
     });
+    // The refresh first moves the fingerprint baseline, then reads.
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(store.active()).toBeNull();
     expect(store.toasts()).toEqual([{ id: 1, kind: 'success', text: 'Fetch done' }]);
