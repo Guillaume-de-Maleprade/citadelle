@@ -33,6 +33,7 @@ fn new_fields(id: &str, label: &str, command: &str) -> EditorFields {
         output: Output::Log,
         timeout: None,
         ai: false,
+        detach: false,
     }
 }
 
@@ -143,6 +144,7 @@ fn fields_of(action: &citadelle_core::Action) -> EditorFields {
         output: action.output,
         timeout: action.timeout.map(|seconds| seconds as i64),
         ai: action.ai,
+        detach: action.detach,
     }
 }
 
@@ -235,6 +237,17 @@ fn hiding_the_label_without_an_icon_is_an_error_on_the_layout() {
     new.layout = ActionLayout::IconOnly;
     let checked = check(&new, true);
     assert_eq!(checked.errors["layout"], "A hidden label needs an icon");
+}
+
+#[test]
+fn a_detached_action_with_a_timeout_is_an_error_on_the_timeout() {
+    let mut new = new_fields("serve", "Serve", "npm start");
+    (new.detach, new.timeout) = (true, Some(30));
+    let checked = check(&new, true);
+    assert_eq!(
+        checked.errors["timeout"],
+        "A detached action is never stopped, so it has no timeout"
+    );
 }
 
 #[test]

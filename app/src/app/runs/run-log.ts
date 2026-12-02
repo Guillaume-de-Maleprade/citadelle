@@ -231,6 +231,7 @@ export class RunLog {
     return (
       !!outcome &&
       outcome.kind !== 'cancelled' &&
+      outcome.kind !== 'started' &&
       !(outcome.kind === 'exited' && outcome.code === 0)
     );
   }

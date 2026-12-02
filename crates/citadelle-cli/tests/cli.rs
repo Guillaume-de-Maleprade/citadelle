@@ -68,6 +68,7 @@ const GOOD_USER_FILE: &str = r#"
 id = "open-in-code"
 label = "Open in VS Code"
 command = "code ${repo}"
+detach = true
 places = ["toolbar"]
 
 [[action]]

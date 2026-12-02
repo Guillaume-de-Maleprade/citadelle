@@ -350,6 +350,8 @@ export interface Action {
   output: 'log' | 'message';
   timeout: number | null;
   ai: boolean;
+  /** A detached action: its run ends once the command started, which keeps going (spec §6.1). */
+  detach: boolean;
   /** It comes from an untrusted or ignored repo file: greyed, with a `repo` tag (spec §8). */
   untrusted: boolean;
 }
@@ -396,7 +398,11 @@ export interface RunOutput {
 
 /** How a run ended (Rust: `citadelle_git::run::RunOutcome`). */
 export type RunOutcome =
-  { kind: 'exited'; code: number } | { kind: 'timedOut'; seconds: number } | { kind: 'cancelled' };
+  | { kind: 'exited'; code: number }
+  | { kind: 'timedOut'; seconds: number }
+  | { kind: 'cancelled' }
+  /** A detached action's run: its command started and was left going. */
+  | { kind: 'started' };
 
 /** A sign-in hint (spec §9.5; Rust: `SignInHint`). */
 export interface SignInHint {
@@ -514,6 +520,7 @@ export interface EditorFields {
   output: 'log' | 'message';
   timeout: number | null;
   ai: boolean;
+  detach: boolean;
 }
 
 /** The editor's fields a Test runs, built against the file its Save to names (spec §33.2). */

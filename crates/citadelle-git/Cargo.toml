@@ -19,6 +19,9 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_Shell",
 ] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 citadelle-core.workspace = true
 tempfile.workspace = true

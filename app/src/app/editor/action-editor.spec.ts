@@ -73,6 +73,21 @@ describe('ActionEditor', () => {
     expect(text('.body > .err')).toEqual(['form: Broken']);
   });
 
+  it('explains the Detached field and saves it ticked', async () => {
+    editor.openEdit('deploy', COMMIT);
+    await settle();
+    const root = fixture.nativeElement as HTMLElement;
+    const detached = [...root.querySelectorAll('label.check')].find(
+      (label) => label.textContent?.trim() === 'Detached',
+    )!;
+
+    expect(text('app-field-note .hint')).toContain(
+      'Starts the command and lets it keep running. No output, no Cancel, no timeout.',
+    );
+    detached.querySelector('input')!.click();
+    expect(editor.fields()?.detach).toBe(true);
+  });
+
   it('picks the icon from one searchable grid of every Lucide icon, and the layout', async () => {
     await loadLucide();
     editor.openEdit('deploy', COMMIT);

@@ -326,6 +326,7 @@ pub struct ActionEntry {
     pub output: Option<Output>,
     pub timeout: Option<u64>,
     pub ai: Option<bool>,
+    pub detach: Option<bool>,
 }
 
 /// A file that loaded: its settings, its entries in file order, and warnings
@@ -366,6 +367,8 @@ pub struct Action {
     pub output: Output,
     pub timeout: Option<u64>,
     pub ai: bool,
+    /// A detached action (spec §6.1): its run ends once the command started.
+    pub detach: bool,
     /// It comes from an untrusted or ignored repo file: it shows greyed out
     /// and never runs (spec §8).
     pub untrusted: bool,
@@ -378,26 +381,10 @@ impl Action {
             id: entry.id.clone(),
             layer,
             overridden_by: Vec::new(),
-            field_sources: [
-                "id",
-                "label",
-                "description",
-                "command",
-                "places",
-                "multi",
-                "inputs",
-                "confirm",
-                "icon",
-                "layout",
-                "shortcut",
-                "enabled",
-                "output",
-                "timeout",
-                "ai",
-            ]
-            .into_iter()
-            .map(|field| (field.to_owned(), layer))
-            .collect(),
+            field_sources: crate::parse::ACTION_KEYS
+                .iter()
+                .map(|field| ((*field).to_owned(), layer))
+                .collect(),
             entry_line: None,
             label: String::new(),
             description: None,
@@ -414,6 +401,7 @@ impl Action {
             output: Output::Log,
             timeout: None,
             ai: false,
+            detach: false,
             untrusted: false,
         };
         action.apply(entry, layer);
@@ -443,6 +431,7 @@ impl Action {
             ("output", entry.output.is_some()),
             ("timeout", entry.timeout.is_some()),
             ("ai", entry.ai.is_some()),
+            ("detach", entry.detach.is_some()),
         ] {
             if present {
                 self.field_sources.insert(field.to_owned(), layer);
@@ -494,6 +483,9 @@ impl Action {
         }
         if let Some(v) = entry.ai {
             self.ai = v;
+        }
+        if let Some(v) = entry.detach {
+            self.detach = v;
         }
     }
 }

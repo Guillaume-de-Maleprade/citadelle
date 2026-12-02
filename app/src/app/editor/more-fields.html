@@ -64,6 +64,17 @@
       <label class="check">
         <input
           type="checkbox"
+          [checked]="fields.detach"
+          (change)="editor.update({ detach: checked($event) })"
+        />
+        Detached
+      </label>
+      <app-field-note field="detach">
+        Starts the command and lets it keep running. No output, no Cancel, no timeout.
+      </app-field-note>
+      <label class="check">
+        <input
+          type="checkbox"
           [checked]="fields.enabled"
           (change)="editor.update({ enabled: checked($event) })"
         />

@@ -20,5 +20,5 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ## Working in the repo
 
-- Launch the app with `scripts/run-app.ps1` (header lists its flags); build the standalone exe with `scripts/build-release.ps1` (incremental; never a plain `cargo build --release`); run every CI check with `scripts/check.ps1`.
+- Launch the app with `scripts/run-app.ps1` (header lists its flags); build the standalone exe with `scripts/build-release.ps1` (incremental; never a plain `cargo build --release`); zip both exes with the README for download with `scripts/package-release.ps1` (`package` skill); run every CI check with `scripts/check.ps1`.
 - `docs/spec/v1.md` is over 100 KB: list its headings with `grep -n "^#"` and read only the sections the task names.

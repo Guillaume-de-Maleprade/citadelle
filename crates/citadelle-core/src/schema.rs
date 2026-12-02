@@ -245,6 +245,11 @@ fn field(name: &str) -> (&'static str, &'static str, &'static str) {
             "no",
             "Marks an AI action, off unless [settings] ai_actions = true.",
         ),
+        "detach" => (
+            "bool",
+            "no",
+            "Default false. true: starts the command and lets it keep running; the run ends once it started. No output, no cancel, no timeout; Citadelle never stops it. Can't be combined with output = \"message\", timeout or ai.",
+        ),
         _ => ("", "no", ""),
     }
 }

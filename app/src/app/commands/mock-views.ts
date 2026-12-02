@@ -24,6 +24,7 @@ export function placedAction(changes: Partial<PlacedAction> = {}): PlacedAction 
     output: 'log',
     timeout: null,
     ai: false,
+    detach: false,
     untrusted: false,
     resolved: 'git fetch --all --prune',
     greyed: null,

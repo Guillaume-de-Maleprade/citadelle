@@ -43,6 +43,7 @@ describe('read-only actions list', () => {
       'output',
       'timeout',
       'ai',
+      'detach',
     ]);
     expect(fields.find((field) => field.name === 'enabled')).toEqual({
       name: 'enabled',

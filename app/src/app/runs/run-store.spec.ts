@@ -9,6 +9,7 @@ import {
   RunStore,
   SUCCESS_TOAST_MS,
   buttonTooltip,
+  outcomeText,
   tooltip,
 } from './run-store';
 
@@ -186,6 +187,26 @@ describe('RunStore', () => {
     expect(toast.kind === 'failure' && toast.detail).toBe('timed out after 30 s');
   });
 
+  it('ends a detached run with a short started toast and no exit code', async () => {
+    await store.run(FETCH);
+
+    mock.emitRunEnded({
+      runId: 1,
+      outcome: { kind: 'started' },
+      durationMs: 40,
+      stderrTail: [],
+      hint: null,
+      indexLockLeft: false,
+      message: null,
+    });
+
+    expect(store.active()).toBeNull();
+    expect(store.toasts()).toEqual([{ id: 1, kind: 'success', text: 'Fetch started' }]);
+    expect(outcomeText(store.log()[0].end!.outcome)).toBe('started');
+    vi.advanceTimersByTime(SUCCESS_TOAST_MS);
+    expect(store.toasts()).toEqual([]);
+  });
+
   it('shows a run that cannot start as a failure and frees the toolbar', async () => {
     mock.startError = "Could not find Git for Windows' sh.exe";
 
@@ -331,6 +352,14 @@ describe('tooltip', () => {
     const action = placedAction({ layout: 'icon-right', description: 'Downloads' });
 
     expect(buttonTooltip(action, null)).toBe('Downloads\nRuns: git fetch --all --prune');
+  });
+
+  it('says a detached action keeps running and is never stopped, after what it runs', () => {
+    const action = placedAction({ description: 'Opens VS Code', detach: true });
+
+    expect(tooltip(action, null)).toBe(
+      "Opens VS Code\nRuns: git fetch --all --prune\nKeeps running after it starts; Citadelle won't stop it",
+    );
   });
 
   it('leaves out what an action does not have', () => {

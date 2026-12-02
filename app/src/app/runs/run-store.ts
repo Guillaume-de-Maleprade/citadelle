@@ -408,6 +408,8 @@ export class RunStore {
       });
     } else if (outcome.kind === 'exited' && outcome.code === 0) {
       this.addToast({ kind: 'success', text: `${entry.label} done` });
+    } else if (outcome.kind === 'started') {
+      this.addToast({ kind: 'success', text: `${entry.label} started` });
     } else if (outcome.kind === 'cancelled') {
       this.addToast({ kind: 'success', text: `${entry.label} cancelled` });
     } else {

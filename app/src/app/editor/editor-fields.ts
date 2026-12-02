@@ -49,6 +49,7 @@ export function newFields(place: Place | null): EditorFields {
     output: 'log',
     timeout: null,
     ai: false,
+    detach: false,
   };
 }
 
@@ -80,6 +81,7 @@ export function fieldsOf(action: Action): EditorFields {
     output: action.output,
     timeout: action.timeout,
     ai: action.ai,
+    detach: action.detach,
   };
 }
 
@@ -176,6 +178,7 @@ export function draftAction(fields: EditorFields, preview: EditorView['preview']
     output: fields.output,
     timeout: fields.timeout,
     ai: fields.ai,
+    detach: fields.detach,
     untrusted: false,
     resolved: runnable
       ? preview!.parts.map((part) => ('text' in part ? part.text : '')).join('')
