@@ -22,6 +22,7 @@ import { CurrentSelection } from '../current-selection';
 import { ARMED_MS, TwoClick } from '../confirm/two-click';
 import type { DraftRun } from './action-starter';
 import { greyedReason, outcomeText } from './run-text';
+import { deepEqual } from '../refresh/deep-equal';
 
 export { greyedReason, tooltip, buttonTooltip, outcomeText } from './run-text';
 
@@ -109,7 +110,7 @@ export class RunStore {
   private readonly sync = inject(ViewSync);
 
   /** The toolbar actions for the current selection, in place order. */
-  readonly toolbar = traced('toolbar', signal<PlacedAction[]>([]));
+  readonly toolbar = traced('toolbar', signal<PlacedAction[]>([], { equal: deepEqual }));
   /** The run going in each tab's repo, by root (`''` with no repo open). */
   readonly running = signal<ReadonlyMap<string, ActiveRun>>(new Map());
   /** The shown tab's run going: the one the toolbar indicator shows. */

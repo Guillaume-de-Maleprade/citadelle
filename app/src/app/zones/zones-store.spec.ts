@@ -1,3 +1,4 @@
+import { effect } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { DiffLine, ZoneFile } from '../commands/commands';
@@ -291,5 +292,36 @@ describe('ZonesStore', () => {
 
     const [toast] = TestBed.inject(RunStore).toasts();
     expect(toast.kind === 'failure' && toast.title).toBe('Discard hunk failed');
+  });
+
+  it('keeps its signals and the current selection when a refresh reads identical changes', async () => {
+    zones.key('ArrowDown');
+    zones.clickFile('unstaged', 'a.txt', { ctrl: false, shift: false });
+    const selection = TestBed.inject(CurrentSelection);
+    const before = {
+      changes: zones.changes(),
+      focused: zones.focused(),
+      selected: selection.value(),
+    };
+    let notified = 0;
+    TestBed.runInInjectionContext(() =>
+      effect(() => {
+        zones.changes();
+        zones.focused();
+        selection.value();
+        notified++;
+      }),
+    );
+    TestBed.tick();
+    notified = 0;
+    mock.changes = structuredClone(mock.changes);
+
+    await zones.load();
+    TestBed.tick();
+
+    expect(zones.changes()).toBe(before.changes);
+    expect(zones.focused()).toBe(before.focused);
+    expect(selection.value()).toBe(before.selected);
+    expect(notified).toBe(0);
   });
 });

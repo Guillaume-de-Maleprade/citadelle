@@ -7,6 +7,7 @@ import { RefreshTrace, changeKinds } from './refresh-trace';
 import { EVERYTHING, RepoChanges } from './repo-changes';
 
 /** Stores declare their traced signals with it; they all import `ViewSync` already. */
+export { deepEqual } from './deep-equal';
 export { traced } from './refresh-trace';
 
 /**

@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 
 import { Commands, CommitDetails } from '../commands/commands';
+import { deepEqual } from '../refresh/deep-equal';
 
 /** How many commits' details stay in memory for quick reselection. */
 const DETAILS_CACHE_SIZE = 50;
@@ -17,7 +18,7 @@ export interface KeptDetails {
  */
 export class CommitDetailsLoader {
   /** The details of `sha()`, once read; `null` while loading. */
-  readonly details = signal<CommitDetails | null>(null);
+  readonly details = signal<CommitDetails | null>(null, { equal: deepEqual });
   private readonly cache = new Map<string, CommitDetails>();
   /** Bumped on every repo switch, so a late answer from the old repo is dropped. */
   private generation = 0;

@@ -92,6 +92,16 @@ describe('OperationStore', () => {
     expect(operation.operation()).toEqual(REBASE);
   });
 
+  it('keeps the operation when a refresh reads an identical one', async () => {
+    const before = operation.operation();
+    mock.operationInProgress = structuredClone(REBASE);
+
+    await markerChanged();
+
+    expect(mock.calls).toContain('operation');
+    expect(operation.operation()).toBe(before);
+  });
+
   it('follows the operation markers', async () => {
     mock.operationInProgress = null;
 

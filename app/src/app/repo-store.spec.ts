@@ -276,6 +276,33 @@ describe('RepoStore', () => {
         expect(mock.calls).toEqual([`commitDetails ${commit(3).sha}`]);
       });
 
+      it('keeps history, counts, HEAD, details and the current selection on a refresh reading identical output', async () => {
+        mock.details.set(commit(3).sha, detailsOf(3));
+        await store.select(click(3));
+        await store.refreshHead();
+        const selection = TestBed.inject(CurrentSelection);
+        const before = {
+          commits: store.commits(),
+          counts: store.counts(),
+          head: store.head(),
+          selection: store.selection(),
+          details: store.details(),
+          selected: selection.value(),
+        };
+        mock.history = structuredClone(mock.history);
+        mock.counts = structuredClone(mock.counts);
+        mock.head = structuredClone(mock.head);
+
+        await Promise.all([store.refresh(), store.refreshHead()]);
+
+        expect(store.commits()).toBe(before.commits);
+        expect(store.counts()).toBe(before.counts);
+        expect(store.head()).toBe(before.head);
+        expect(store.selection()).toBe(before.selection);
+        expect(store.details()).toBe(before.details);
+        expect(selection.value()).toBe(before.selected);
+      });
+
       it('reads nothing for the working-directory row or several commits', async () => {
         await store.select(toggle(click(1), 2));
         await store.select(click(WORKING_DIR));
