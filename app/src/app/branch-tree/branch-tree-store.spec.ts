@@ -170,6 +170,25 @@ describe('BranchTreeStore', () => {
     expect(repos.scope()).toEqual({ kind: 'head' });
   });
 
+  it('keeps its snapshot, tree and rows when a refresh reads an identical tree', async () => {
+    await tree.select(find('alpha'));
+    const selection = TestBed.inject(CurrentSelection);
+    const before = {
+      snapshot: tree.snapshot(),
+      tree: tree.tree(),
+      rows: tree.rows(),
+      selected: selection.value(),
+    };
+    mock.tree = structuredClone(mock.tree);
+
+    await tree.refresh();
+
+    expect(tree.snapshot()).toBe(before.snapshot);
+    expect(tree.tree()).toBe(before.tree);
+    expect(tree.rows()).toBe(before.rows);
+    expect(selection.value()).toBe(before.selected);
+  });
+
   it('selects tags and stashes without changing scope or paging unrelated history', async () => {
     await tree.select(find('alpha'));
     mock.history = [commit('v1')];

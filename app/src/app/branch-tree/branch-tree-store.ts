@@ -14,7 +14,7 @@ import { PaneFocus } from '../keyboard/pane-focus';
 import { MenuEntry, MenuStore } from '../menus/menu-store';
 import { NO_CHANGES, touchesHistory } from '../refresh/repo-changes';
 import { RepoViews } from '../refresh/repo-views';
-import { ViewSync, traced } from '../refresh/view-sync';
+import { ViewSync, deepEqual, traced } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
 import { span } from '../runs/fuzzy';
 import { RunStore } from '../runs/run-store';
@@ -100,7 +100,10 @@ export class BranchTreeStore {
   private readonly runs = inject(RunStore);
   private readonly paneFocus = inject(PaneFocus);
   readonly branchCheckout = inject(BranchCheckout);
-  readonly snapshot = traced('branchTree', signal<BranchTreeSnapshot>({ refs: [], stashes: [] }));
+  readonly snapshot = traced(
+    'branchTree',
+    signal<BranchTreeSnapshot>({ refs: [], stashes: [] }, { equal: deepEqual }),
+  );
   readonly state = signal<BranchTreeState>(DEFAULT_STATE);
   readonly query = signal('');
   readonly expanded = signal(new Set<string>(['local', 'pinned']));
