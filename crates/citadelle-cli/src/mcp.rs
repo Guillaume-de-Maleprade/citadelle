@@ -91,7 +91,7 @@ impl Citadelle {
     }
 
     #[tool(
-        description = "Runs an action in a repo: fills its variables from `values` (sha, shas, file, files, branch; plural values in your order) and `inputs`, quotes them, and runs `sh -c` in the repo folder. Returns the resolved command, stdout, stderr and exit code. `dry_run: true` returns the resolved command only. An action with `confirm` is refused unless `confirmed: true`: show the user the command first. Refused for an untrusted repo file's actions (see review_repo_file) and for AI actions while AI actions are off."
+        description = "Runs an action in a repo: fills its variables from `values` (sha, shas, file, files, branch; plural values in your order) and `inputs`, quotes them, and runs `sh -c` in the repo folder. Returns the resolved command, stdout, stderr and exit code; a detached action (`detach = true`) returns the command and the outcome `started` at once, with no output. `dry_run: true` returns the resolved command only. An action with `confirm` is refused unless `confirmed: true`: show the user the command first. Refused for an untrusted repo file's actions (see review_repo_file) and for AI actions while AI actions are off."
     )]
     async fn run_action(&self, Parameters(args): Parameters<RunArgs>) -> Answer {
         tokio::task::spawn_blocking(move || run_tool::run_action(args))

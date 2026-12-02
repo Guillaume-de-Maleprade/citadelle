@@ -44,12 +44,19 @@ fn a_program_a_run_leaves_going_is_stopped_once_its_command_exits() {
     let repo = TestRepo::new();
     let survived = repo.path().join("survived");
     let command = format!("(sleep 2; touch '{}') & echo left", sh_path(&survived));
+    let started = Instant::now();
 
     let end = run::start(spec(&repo, command, false), |_| {})
         .unwrap()
         .wait();
 
     assert_eq!(end.outcome, RunOutcome::Exited { code: 0 });
+    // The program held the run's stdout: the run didn't wait for it.
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "took {:?}",
+        started.elapsed()
+    );
     assert!(
         !appears(&survived, Duration::from_secs(5)),
         "a program the run started outlived it"

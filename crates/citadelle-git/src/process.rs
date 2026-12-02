@@ -139,6 +139,10 @@ pub struct Process {
     child: Child,
     #[cfg(windows)]
     job: job::Job,
+    /// The tree was killed after the process exited: nothing is left to kill,
+    /// so `Drop` sends no signal to a process group id that may be reused.
+    #[cfg(not(windows))]
+    ended: bool,
 }
 
 impl Process {
@@ -165,6 +169,7 @@ impl Process {
             command.process_group(0);
             Ok(Process {
                 child: command.spawn()?,
+                ended: false,
             })
         }
     }
@@ -177,7 +182,12 @@ impl Process {
     /// Kills the process and every process it started.
     pub fn kill(&mut self) -> io::Result<()> {
         self.kill_tree()?;
-        self.child.wait().map(drop)
+        self.child.wait()?;
+        #[cfg(not(windows))]
+        {
+            self.ended = true;
+        }
+        Ok(())
     }
 
     /// Kills every process of the tree still going, without waiting.
@@ -213,6 +223,10 @@ impl Process {
         let stderr = self.child.stderr.take().map(read_to_end);
         let status = self.child.wait()?;
         self.kill_tree()?;
+        #[cfg(not(windows))]
+        {
+            self.ended = true;
+        }
         Ok(Output {
             status,
             stdout: join(stdout)?,
@@ -225,7 +239,9 @@ impl Process {
 impl Drop for Process {
     /// Windows ends the tree when the job handle closes; here, the group is killed.
     fn drop(&mut self) {
-        let _ = self.kill_tree();
+        if !self.ended {
+            let _ = self.kill_tree();
+        }
     }
 }
 
