@@ -41,11 +41,12 @@ describe('Settings content', () => {
   const press = (target: Element, key: string) =>
     target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 
-  it('lists the eight sections and starts on Appearance with focus in the list', () => {
+  it('lists the nine sections and starts on Appearance with focus in the list', () => {
     expect(tabs().map((tab) => tab.textContent?.trim())).toEqual([
       'Appearance',
       'History',
       'Diffs',
+      'Tabs',
       'Branch tree',
       'Actions',
       'CSS snippets',
@@ -125,7 +126,7 @@ describe('Settings content', () => {
   });
 
   it('opens the actions list in the main window from the Actions section', async () => {
-    tabs()[4].click();
+    tabs()[5].click();
     await settle();
 
     [...host.querySelectorAll<HTMLElement>('button')]

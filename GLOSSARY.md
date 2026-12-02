@@ -186,7 +186,7 @@ A self-contained part of the main window with its own divider: the branch tree, 
 _Avoid_: Panel, view, section
 
 **Tab**:
-One repo open in the window, with its own selection, commit box text and run; several tabs can be open, one shown at a time. A repo has at most one tab. An _empty tab_ holds no repo yet and shows the repo switcher, listing only repos without a tab.
+One working tree open in the window, with its own selection, commit box text and run; several tabs can be open, one shown at a time. A working tree has at most one tab, so each linked worktree of a repo gets its own. An _empty tab_ holds no repo yet and shows the repo switcher, listing only repos without a tab.
 _Avoid_: Project, workspace, window
 
 **Tab group**:

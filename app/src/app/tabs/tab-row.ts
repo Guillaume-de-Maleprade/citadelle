@@ -177,6 +177,19 @@ export function addToGroup(row: TabRow, id: number, group: number): TabRow {
   return regroup(row, id, group, group);
 }
 
+/**
+ * A worktree's tab `id` joins tab `other` of the same repo: in `other`'s
+ * group when it has one, else in a new group named `name` holding both.
+ */
+export function groupWith(row: TabRow, id: number, other: number, name: string): TabRow {
+  const group = row.tabs.find((tab) => tab.id === other)?.group ?? null;
+  if (group !== null) return addToGroup(row, id, group);
+  const grouped = addToNewGroup(row, other);
+  const made = grouped.tabs.find((tab) => tab.id === other)?.group ?? null;
+  if (made === null) return row;
+  return addToGroup(editGroup(grouped, made, { name }), id, made);
+}
+
 /** Remove from group: tab `id` leaves its group, to just after it. */
 export function removeFromGroup(row: TabRow, id: number): TabRow {
   const old = row.tabs.find((tab) => tab.id === id)?.group ?? null;

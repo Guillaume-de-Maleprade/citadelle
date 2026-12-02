@@ -30,6 +30,7 @@ describe('ConfigStore', () => {
         graphGlow: 'selected',
         collapseMerges: true,
         branchTreePerRepo: false,
+        groupWorktreeTabs: true,
       },
     });
 
@@ -63,6 +64,7 @@ describe('ConfigStore', () => {
           graphGlow: 'selected',
           collapseMerges: true,
           branchTreePerRepo: false,
+          groupWorktreeTabs: true,
         },
       }),
     );
@@ -98,6 +100,7 @@ describe('ConfigStore', () => {
           graphGlow: 'selected',
           collapseMerges: true,
           branchTreePerRepo: false,
+          groupWorktreeTabs: true,
         },
       }),
     );
@@ -124,6 +127,7 @@ describe('ConfigStore', () => {
           graphGlow: 'selected',
           collapseMerges: true,
           branchTreePerRepo: false,
+          groupWorktreeTabs: true,
         },
       }),
     );
@@ -148,6 +152,7 @@ describe('ConfigStore', () => {
           graphGlow: 'selected',
           collapseMerges: true,
           branchTreePerRepo: false,
+          groupWorktreeTabs: true,
         },
       }),
     );

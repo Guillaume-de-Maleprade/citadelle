@@ -7,6 +7,7 @@ import {
   Stash,
   TreeRef,
   TreeWrite,
+  Worktree,
 } from '../commands/commands';
 import { ConfigStore } from '../config-store';
 import { CurrentSelection } from '../current-selection';
@@ -19,14 +20,16 @@ import { RepoStore } from '../repo-store';
 import { span } from '../runs/fuzzy';
 import { RunStore } from '../runs/run-store';
 import { BranchCheckout } from '../branch-checkout';
+import { WorktreeStore, checkedOutElsewhere } from './worktree-store';
 
 export interface TreeNode {
   id: string;
   label: string;
-  kind: 'section' | 'folder' | 'ref' | 'stash';
+  kind: 'section' | 'folder' | 'ref' | 'stash' | 'worktree';
   children: TreeNode[];
   ref?: TreeRef;
   stash?: Stash;
+  worktree?: Worktree;
   count: number;
 }
 export interface TreeRow {
@@ -46,6 +49,7 @@ interface KeptTree {
 }
 
 const DEFAULT_STATE: BranchTreeState = { shown: true, width: 260, pins: [] };
+const SWITCH_BRANCH = 'builtin.switch-branch';
 const LOCAL_ONLY = ['switch-branch', 'rename-branch', 'delete-branch', 'force-delete-branch'].map(
   (id) => `builtin.${id}`,
 );
@@ -100,9 +104,10 @@ export class BranchTreeStore {
   private readonly runs = inject(RunStore);
   private readonly paneFocus = inject(PaneFocus);
   readonly branchCheckout = inject(BranchCheckout);
+  readonly worktrees = inject(WorktreeStore);
   readonly snapshot = traced(
     'branchTree',
-    signal<BranchTreeSnapshot>({ refs: [], stashes: [] }, { equal: deepEqual }),
+    signal<BranchTreeSnapshot>({ refs: [], stashes: [], worktrees: [] }, { equal: deepEqual }),
   );
   readonly state = signal<BranchTreeState>(DEFAULT_STATE);
   readonly query = signal('');
@@ -151,12 +156,14 @@ export class BranchTreeStore {
         snapshot.stashes.length,
       ),
     );
+    const worktrees = this.worktrees.nodes(snapshot.worktrees);
+    sections.push(section('worktrees', 'Worktrees', worktrees, worktrees.length));
     return sections;
   });
   readonly rows = computed(() => {
     const query = this.query().toLowerCase();
     const matches = (node: TreeNode): boolean =>
-      node.kind === 'ref' || node.kind === 'stash'
+      node.kind === 'ref' || node.kind === 'stash' || node.kind === 'worktree'
         ? !query || span(query, (node.ref?.name ?? node.label).toLowerCase()) !== null
         : node.children.some(matches);
     const rows: TreeRow[] = [];
@@ -200,7 +207,7 @@ export class BranchTreeStore {
       reset: (root) => {
         ++this.generation;
         this.state.update((state) => ({ ...state, pins: [] }));
-        this.snapshot.set({ refs: [], stashes: [] });
+        this.snapshot.set({ refs: [], stashes: [], worktrees: [] });
         this.selected.set(null);
         this.active.set(null);
         this.query.set('');
@@ -299,7 +306,7 @@ export class BranchTreeStore {
   setQuery(query: string): void {
     this.query.set(query);
     this.active.set(
-      this.rows().find((row) => row.node.ref || row.node.stash)?.node.id ??
+      this.rows().find((row) => row.node.ref || row.node.stash || row.node.worktree)?.node.id ??
         this.rows()[0]?.node.id ??
         null,
     );
@@ -312,6 +319,7 @@ export class BranchTreeStore {
       return;
     }
     this.selected.set(node.id);
+    if (node.worktree) return;
     if (node.ref && node.ref.kind !== 'tag') {
       const ref = node.ref;
       this.current.set({ kind: 'branch', branch: ref.name }, 'branches');
@@ -327,10 +335,18 @@ export class BranchTreeStore {
 
   async checkout(node: TreeNode): Promise<void> {
     if (node.ref) await this.checkoutRef(node.ref);
+    else if (node.worktree && !node.worktree.missing) await this.worktrees.open(node.worktree);
+  }
+
+  /** The other worktree a local branch is checked out in, if any: its row's marker. */
+  worktreeOf(ref: Pick<TreeRef, 'kind' | 'name'>): Worktree | null {
+    return checkedOutElsewhere(this.snapshot().worktrees, ref);
   }
 
   /** What double-clicking the ref's row does; also Switch to on a commit row (#135). */
   async checkoutRef(ref: Pick<TreeRef, 'kind' | 'name'>): Promise<void> {
+    const elsewhere = this.worktreeOf(ref);
+    if (elsewhere) return this.worktrees.open(elsewhere);
     if (this.branchCheckout.blocked() || this.writing()) return;
     if (ref.kind === 'local') await this.branchCheckout.checkout(ref.name);
     else await this.write(ref.kind === 'remote' ? 'checkoutRemote' : 'checkoutTag', ref.name);
@@ -389,17 +405,29 @@ export class BranchTreeStore {
     if (ref && ref.kind !== 'tag') {
       const entries: MenuEntry[] = [];
       if (ref.kind === 'remote') entries.push(entry('Check out as…', 'checkoutRemote', ref.name));
+      const elsewhere = this.worktreeOf(ref);
+      if (elsewhere)
+        entries.push({ label: 'Open worktree', run: () => void this.worktrees.open(elsewhere) });
+      else if (ref.kind === 'local' && !ref.current)
+        entries.push({
+          label: 'Check out in new worktree…',
+          run: () => void this.worktrees.openCreate(ref.name),
+          greyed: () => this.worktrees.busyReason(),
+        });
       entries.push({
         label: this.state().pins.includes(ref.fullName) ? 'Unpin' : 'Pin',
         run: () => this.togglePin(ref),
       });
       await this.menus.open(at, 'branch', { kind: 'branch', branch: ref.name }, entries, {
-        omitActions: ref.kind === 'remote' ? LOCAL_ONLY : [],
+        omitActions: ref.kind === 'remote' ? LOCAL_ONLY : elsewhere ? [SWITCH_BRANCH] : [],
       });
     } else if (ref) {
       await this.menus.open(at, 'commit', { kind: 'commits', shas: [ref.sha] }, [
         entry('Delete tag', 'deleteTag', ref.name),
       ]);
+    } else if (node.worktree) {
+      const entries = this.worktrees.menuEntries(node.worktree);
+      await this.menus.open(at, 'commit', { kind: 'nothing' }, entries, { uiOnly: true });
     } else if (node.stash) {
       const stash = node.stash;
       await this.menus.open(
@@ -455,7 +483,7 @@ export class BranchTreeStore {
       return true;
     }
     if (key === 'Enter') {
-      if (row.node.ref || row.node.stash) void this.checkout(row.node);
+      if (row.node.ref || row.node.stash || row.node.worktree) void this.checkout(row.node);
       else this.toggle(row.node);
       return true;
     }

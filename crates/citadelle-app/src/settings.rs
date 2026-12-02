@@ -41,6 +41,16 @@ pub async fn set_branch_tree_per_repo(
     blocking(move || config.save_branch_tree_per_repo(enabled)).await
 }
 
+/// Saves `[settings] group_worktree_tabs` (#173); the watcher brings the change back.
+#[tauri::command]
+pub async fn set_group_worktree_tabs(
+    enabled: bool,
+    config: State<'_, Config>,
+) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || config.save_group_worktree_tabs(enabled)).await
+}
+
 /// Saves `[settings] collapse_merges` (spec §27); the watcher brings the change back.
 #[tauri::command]
 pub async fn set_collapse_merges(enabled: bool, config: State<'_, Config>) -> Result<(), String> {

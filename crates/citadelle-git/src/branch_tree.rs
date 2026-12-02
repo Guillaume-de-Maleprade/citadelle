@@ -1,8 +1,8 @@
-//! A fixed two-process snapshot for the branch tree (spec §19).
+//! A fixed three-process snapshot for the branch tree (spec §19).
 use serde::{Deserialize, Serialize};
 
 use crate::process::{git, run};
-use crate::{GitError, Repo};
+use crate::{GitError, Repo, Worktree};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,6 +37,8 @@ pub struct Stash {
 pub struct BranchTree {
     pub refs: Vec<TreeRef>,
     pub stashes: Vec<Stash>,
+    /// The Worktrees section, the main one first (#173).
+    pub worktrees: Vec<Worktree>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -178,6 +180,10 @@ impl Repo {
                 subject: f[2].into(),
             })
             .collect();
-        Ok(BranchTree { refs, stashes })
+        Ok(BranchTree {
+            refs,
+            stashes,
+            worktrees: self.worktrees()?,
+        })
     }
 }

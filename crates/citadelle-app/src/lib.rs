@@ -16,6 +16,7 @@ mod trace;
 mod tree_state;
 mod watcher;
 mod window;
+mod worktrees;
 
 use std::sync::{Arc, Mutex};
 
@@ -75,11 +76,11 @@ struct Writes(Arc<Mutex<()>>);
 impl Writes {
     /// Runs `write` on the open repo off the main thread, after any write
     /// already running.
-    async fn run(
+    async fn run<T: Send + 'static>(
         &self,
         open: &OpenRepo,
-        write: impl FnOnce(&Repo) -> Result<(), citadelle_git::GitError> + Send + 'static,
-    ) -> Result<(), String> {
+        write: impl FnOnce(&Repo) -> Result<T, citadelle_git::GitError> + Send + 'static,
+    ) -> Result<T, String> {
         let repo = open.get()?;
         let lock = self.0.clone();
         blocking(move || {
@@ -885,6 +886,10 @@ pub fn run() {
             switch_branch,
             branch_tree,
             tree_write,
+            worktrees::add_worktree,
+            worktrees::remove_worktree,
+            worktrees::prune_worktrees,
+            worktrees::unlock_worktree,
             tree_state::load_branch_tree_state,
             tree_state::save_branch_tree_state,
             tree_state::load_all_branches,
@@ -919,6 +924,7 @@ pub fn run() {
             settings::set_graph_glow,
             settings::set_collapse_merges,
             settings::set_branch_tree_per_repo,
+            settings::set_group_worktree_tabs,
             date_locale,
             action_detail,
             open_config_file,

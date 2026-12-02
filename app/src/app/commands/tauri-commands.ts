@@ -48,6 +48,8 @@ import type {
   TrustReviewView,
   WorkingDirChanges,
   WorkingDirCounts,
+  NewWorktree,
+  Removal,
 } from './commands';
 
 /** `Commands` over Tauri's `invoke`; command names match `crates/citadelle-app/src/lib.rs`. */
@@ -57,6 +59,18 @@ export class TauriCommands implements Commands {
   }
   treeWrite(action: TreeWrite, name: string): Promise<void> {
     return invoke('tree_write', { action, name });
+  }
+  addWorktree(worktree: NewWorktree): Promise<void> {
+    return invoke('add_worktree', { worktree });
+  }
+  removeWorktree(path: string, force: boolean): Promise<Removal> {
+    return invoke('remove_worktree', { path, force });
+  }
+  pruneWorktrees(): Promise<void> {
+    return invoke('prune_worktrees');
+  }
+  unlockWorktree(path: string): Promise<void> {
+    return invoke('unlock_worktree', { path });
   }
   loadBranchTreeState(root: string): Promise<BranchTreeState> {
     return invoke('load_branch_tree_state', { root });
@@ -255,6 +269,9 @@ export class TauriCommands implements Commands {
 
   setBranchTreePerRepo(enabled: boolean): Promise<void> {
     return invoke<void>('set_branch_tree_per_repo', { enabled });
+  }
+  setGroupWorktreeTabs(enabled: boolean): Promise<void> {
+    return invoke<void>('set_group_worktree_tabs', { enabled });
   }
 
   setGraphWidth(width: GraphWidth): Promise<void> {

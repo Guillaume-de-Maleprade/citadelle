@@ -55,13 +55,14 @@ const LEAF_OFFSET = 16 + 5;
               [class.selected]="row.node.id === tree.selected()"
               [class.current]="row.node.ref?.current"
               [class.section]="row.node.kind === 'section'"
+              [class.missing]="row.node.worktree?.missing"
               [attr.aria-level]="row.depth + 1"
               [attr.aria-expanded]="
                 isGroup(row.node) ? tree.expanded().has(row.node.id) || !!tree.query() : null
               "
               [attr.aria-selected]="row.node.id === tree.selected()"
               [style.padding-left.px]="8 + row.depth * 12 + (isGroup(row.node) ? 0 : LEAF_OFFSET)"
-              [appTooltip]="row.node.ref?.name ?? row.node.label"
+              [appTooltip]="row.node.worktree?.path ?? row.node.ref?.name ?? row.node.label"
               (click)="select(row.node)"
               (dblclick)="tree.checkout(row.node)"
               (contextmenu)="menu($event, row.node)"
@@ -75,6 +76,39 @@ const LEAF_OFFSET = 16 + 5;
               <span class="label">{{ row.node.label }}</span>
               @if (isGroup(row.node)) {
                 <small>{{ row.node.count }}</small>
+              }
+              @if (row.node.id === 'worktrees') {
+                <button
+                  type="button"
+                  class="add"
+                  aria-label="Create worktree…"
+                  appTooltip="Create worktree…"
+                  (click)="$event.stopPropagation(); tree.worktrees.openCreate()"
+                  (dblclick)="$event.stopPropagation()"
+                >
+                  <app-icon name="plus" />
+                </button>
+              }
+              @if (row.node.worktree; as worktree) {
+                @if (worktree.branch) {
+                  <small>{{ worktree.branch }}</small>
+                }
+                @if (worktree.main) {
+                  <app-icon class="mark" name="house" appTooltip="Main worktree" />
+                }
+                @if (worktree.locked) {
+                  <app-icon class="mark" name="lock" appTooltip="Locked" />
+                }
+                @if (worktree.missing) {
+                  <small appTooltip="Its folder is gone: Prune clears it">missing</small>
+                }
+              }
+              @if (row.node.ref && tree.worktreeOf(row.node.ref); as elsewhere) {
+                <app-icon
+                  class="mark"
+                  name="folder-git-2"
+                  [appTooltip]="'Checked out in ' + elsewhere.path"
+                />
               }
               @if (row.node.ref?.ahead) {
                 <small [appTooltip]="row.node.ref?.ahead + ' ahead of upstream'"
@@ -172,6 +206,27 @@ const LEAF_OFFSET = 16 + 5;
       box-shadow: inset 3px 0 var(--accent);
       outline: 1px solid var(--accent);
       outline-offset: -1px;
+    }
+    .row.missing {
+      opacity: 0.5;
+    }
+    .row app-icon.mark {
+      width: 12px;
+      height: 12px;
+      color: var(--muted);
+    }
+    .add {
+      display: inline-flex;
+      padding: 0;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .add:hover {
+      background: var(--panel);
+      color: var(--text);
     }
     .row.section {
       color: var(--muted);

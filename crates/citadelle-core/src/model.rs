@@ -155,6 +155,8 @@ pub struct Settings {
     /// Each repo remembers whether its branch tree is shown, instead of one
     /// window-wide state (spec §19.1); off by default.
     pub branch_tree_per_repo: bool,
+    /// A worktree's tab joins a group with its repo's other tab (#173); on by default.
+    pub group_worktree_tabs: bool,
 }
 
 /// Twin of `DEFAULT_SETTINGS` in `app/src/app/commands/commands.ts`, the
@@ -170,6 +172,7 @@ impl Default for Settings {
             graph_glow: GraphGlow::default(),
             collapse_merges: true,
             branch_tree_per_repo: false,
+            group_worktree_tabs: true,
         }
     }
 }
@@ -185,6 +188,7 @@ pub struct SettingsEntry {
     pub graph_glow: Option<GraphGlow>,
     pub collapse_merges: Option<bool>,
     pub branch_tree_per_repo: Option<bool>,
+    pub group_worktree_tabs: Option<bool>,
 }
 
 /// Where an action shows (spec §6.2).

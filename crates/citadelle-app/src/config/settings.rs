@@ -55,6 +55,12 @@ impl Config {
             .map_err(|error| error.to_string())
     }
 
+    /// Saves `group_worktree_tabs` to the user file (spec §27), as `save_theme` does.
+    pub fn save_group_worktree_tabs(&self, enabled: bool) -> Result<(), String> {
+        citadelle_core::save_group_worktree_tabs(&self.settings_path()?, enabled)
+            .map_err(|error| error.to_string())
+    }
+
     /// The user file a settings write goes to, refused while it fails to load.
     fn settings_path(&self) -> Result<PathBuf, String> {
         let inner = self.inner.lock().unwrap();

@@ -10,6 +10,7 @@ import {
 
 import { Commands, Repo, SavedTabs } from '../commands/commands';
 import { CommitText } from '../commit-box/commit-text';
+import { ConfigStore } from '../config-store';
 import { ViewSync } from '../refresh/view-sync';
 import { KeptView } from '../refresh/repo-views';
 import { RepoStore } from '../repo-store';
@@ -22,6 +23,7 @@ import {
   closeTab,
   editGroup,
   emptyTab,
+  groupWith,
   moveGroup,
   moveTab,
   normalize,
@@ -55,6 +57,7 @@ export class TabStore {
   private readonly runs = inject(RunStore);
   private readonly text = inject(CommitText);
   private readonly sync = inject(ViewSync);
+  private readonly config = inject(ConfigStore);
 
   readonly row = signal<TabRow>({ tabs: [], groups: [], shown: 0 });
   /** Each tab's repo once located, by tab id: a worktree of it opens this tab. */
@@ -91,6 +94,13 @@ export class TabStore {
     return this.located().get(tab.id)?.root ?? tab.path;
   }
 
+  /** A tab's tooltip: its root, and for a linked worktree `<path> · worktree of <repo>`. */
+  tooltipOf(tab: Tab): string {
+    const repo = this.located().get(tab.id);
+    const root = this.rootOf(tab) ?? 'New tab';
+    return repo && isLinkedWorktree(repo) ? `${root} · worktree of ${repoName(repo)}` : root;
+  }
+
   /**
    * Startup: the git check, then the saved tabs (an empty tab when none),
    * each repo located and watched, then the path the app was started on (in
@@ -113,9 +123,10 @@ export class TabStore {
   }
 
   /**
-   * Opens the repo holding `path`: the tab already holding that repo (or a
-   * worktree of it) is shown; otherwise it fills the shown empty tab
-   * (`current`) or a new tab at the end. Not a repo: a toast.
+   * Opens the working tree holding `path`: its tab, when it has one, is
+   * shown; otherwise it fills the shown empty tab (`current`) or a new tab at
+   * the end. A worktree of a repo that already has a tab joins that tab's
+   * group, when Group worktree tabs is on (#173). Not a repo: a toast.
    */
   async open(path: string, where: OpenWhere): Promise<void> {
     if (!this.repos.gitChecked() || this.repos.gitProblem()) return;
@@ -126,25 +137,38 @@ export class TabStore {
       this.repos.toast.set(String(message));
       return;
     }
-    const holding = [...this.located()].find(([, other]) => other.commonDir === repo.commonDir);
+    const holding = [...this.located()].find(([, other]) => other.root === repo.root);
     if (holding) {
-      const [id, other] = holding;
-      if (other.root !== repo.root) void this.commands.unwatchRepo(repo.root);
-      await this.show(id);
+      await this.show(holding[0]);
       return;
     }
     const current = this.shown();
     const id = where === 'current' && current?.path === null ? current.id : this.nextId++;
+    const sibling = this.siblingOf(repo);
     this.located.update((located) => new Map(located).set(id, repo));
-    this.update((row) =>
-      id === current?.id
-        ? {
-            ...row,
-            tabs: row.tabs.map((tab) => (tab.id === id ? { ...tab, path: repo.root } : tab)),
-          }
-        : { ...row, tabs: [...row.tabs, { id, path: repo.root, group: null }], shown: id },
-    );
+    this.update((row) => {
+      const opened =
+        id === current?.id
+          ? {
+              ...row,
+              tabs: row.tabs.map((tab) => (tab.id === id ? { ...tab, path: repo.root } : tab)),
+            }
+          : { ...row, tabs: [...row.tabs, { id, path: repo.root, group: null }], shown: id };
+      return sibling === null ? opened : groupWith(opened, id, sibling, repoName(repo));
+    });
     if (id === current?.id) await this.display(id);
+  }
+
+  /**
+   * The tab a new tab of `repo` groups with: another working tree of the
+   * same repo, the first one in a group else the first one; `null` with
+   * Group worktree tabs off.
+   */
+  private siblingOf(repo: Repo): number | null {
+    if (!this.config.groupWorktreeTabs()) return null;
+    const located = this.located();
+    const same = this.row().tabs.filter((tab) => located.get(tab.id)?.commonDir === repo.commonDir);
+    return (same.find((tab) => tab.group !== null) ?? same[0])?.id ?? null;
   }
 
   /** Open folder…: the folder picker, then `open`. */
@@ -249,6 +273,19 @@ export class TabStore {
     });
   }
 
+  /**
+   * Closes the tab holding working tree `root`, if any, before a worktree
+   * remove; refused while a run is going in it, answering the run's label.
+   */
+  async closeWorkingTree(root: string): Promise<string | null> {
+    const held = [...this.located()].find(([, repo]) => samePath(repo.root, root));
+    if (!held) return null;
+    const run = this.runs.runningIn(held[1].root);
+    if (run) return run.label;
+    await this.removeTabs([held[0]]);
+    return null;
+  }
+
   private closeTabs(ids: number[]): Promise<void> {
     const running = ids
       .map((id) => this.located().get(id))
@@ -350,6 +387,28 @@ export class TabStore {
     else next.delete(id);
     set.set(next);
   }
+}
+
+/**
+ * The repo's name: its main working tree's folder, read from the common git
+ * dir (`<main>/.git`), or a bare repo's folder without `.git`.
+ */
+export function repoName(repo: Repo): string {
+  const dir = repo.commonDir.replace(/[\\/]+$/, '');
+  const parts = dir.split(/[\\/]/);
+  const last = parts.at(-1) ?? dir;
+  return last.toLowerCase() === '.git' ? (parts.at(-2) ?? last) : last.replace(/\.git$/i, '');
+}
+
+/** Paths as git and Windows write them: slashes either way, any case. */
+export function samePath(a: string, b: string): boolean {
+  const normal = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  return normal(a) === normal(b);
+}
+
+/** True when a working tree is a linked worktree, not its repo's main one. */
+export function isLinkedWorktree(repo: Repo): boolean {
+  return repo.gitDir !== repo.commonDir;
 }
 
 /** True when both rows hold the same tabs, in the same order and groups. */

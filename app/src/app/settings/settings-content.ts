@@ -173,6 +173,30 @@ import { SnippetsSection } from './snippets-section';
               </div>
             </div>
           }
+          @case ('tabs') {
+            <h3>Tabs</h3>
+            <div class="rows">
+              <div class="row">
+                <div>
+                  <div class="name" id="group-worktrees-label">
+                    Group worktree tabs with their repo
+                  </div>
+                  <div class="help" id="group-worktrees-help">
+                    A worktree's new tab joins a group with its repo's other tab.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="switch"
+                  role="switch"
+                  aria-labelledby="group-worktrees-label"
+                  aria-describedby="group-worktrees-help"
+                  [attr.aria-checked]="store.config.groupWorktreeTabs()"
+                  (click)="store.config.setGroupWorktreeTabs(!store.config.groupWorktreeTabs())"
+                ></button>
+              </div>
+            </div>
+          }
           @case ('branch-tree') {
             <h3>Branch tree</h3>
             <div class="rows">

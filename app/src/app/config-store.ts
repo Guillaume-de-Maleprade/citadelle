@@ -42,6 +42,7 @@ export class ConfigStore {
   /** Merges collapsed in the history list, with the graph on. */
   readonly collapseMerges = computed(() => this.settings().collapseMerges);
   readonly branchTreePerRepo = computed(() => this.settings().branchTreePerRepo);
+  readonly groupWorktreeTabs = computed(() => this.settings().groupWorktreeTabs);
   /** The OS regional format, read once at start. */
   private readonly osDateLocale = signal<DateLocale>({ locale: null, hour12: null });
   /** How history dates read: `time_format` over the OS regional format. */
@@ -108,6 +109,10 @@ export class ConfigStore {
 
   async setCollapseMerges(enabled: boolean): Promise<void> {
     await this.save(() => this.commands.setCollapseMerges(enabled));
+  }
+
+  async setGroupWorktreeTabs(enabled: boolean): Promise<void> {
+    await this.save(() => this.commands.setGroupWorktreeTabs(enabled));
   }
 
   async setBranchTreePerRepo(enabled: boolean): Promise<void> {

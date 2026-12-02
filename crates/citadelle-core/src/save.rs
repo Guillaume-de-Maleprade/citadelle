@@ -70,6 +70,11 @@ pub fn save_branch_tree_per_repo(path: &Path, enabled: bool) -> Result<(), SaveE
     save_setting(path, "branch_tree_per_repo", value(enabled))
 }
 
+/// Sets `[settings] group_worktree_tabs` through the same atomic save procedure.
+pub fn save_group_worktree_tabs(path: &Path, enabled: bool) -> Result<(), SaveError> {
+    save_setting(path, "group_worktree_tabs", value(enabled))
+}
+
 fn save_setting(path: &Path, key: &str, new: Item) -> Result<(), SaveError> {
     let prepared = prepare(path, Layer::User, &builtins(), |document| {
         let settings = document

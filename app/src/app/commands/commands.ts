@@ -256,7 +256,33 @@ export interface Stash {
 export interface BranchTreeSnapshot {
   refs: TreeRef[];
   stashes: Stash[];
+  /** The Worktrees section, the main one first (#173). */
+  worktrees: Worktree[];
 }
+/** One entry of `git worktree list` (Rust: `citadelle_git::Worktree`). */
+export interface Worktree {
+  /** The working tree root, with forward slashes. */
+  path: string;
+  /** The local branch checked out there; `null` when detached. */
+  branch: string | null;
+  sha: string;
+  /** The main working tree, the one the repo was made in. */
+  main: boolean;
+  /** The working tree the shown tab is open in. */
+  current: boolean;
+  locked: boolean;
+  /** Its folder is gone: only Prune clears it. */
+  missing: boolean;
+}
+/** What a new worktree checks out (Rust: `citadelle_git::NewWorktree`). */
+export interface NewWorktree {
+  path: string;
+  branch: string;
+  /** Creates `branch` at the current commit instead of checking out an existing one. */
+  create: boolean;
+}
+/** How a remove went (Rust: `citadelle_git::Removal`). */
+export type Removal = 'removed' | 'hasChanges';
 export interface BranchTreeState {
   shown: boolean;
   width: number;
@@ -573,6 +599,13 @@ export type GitCheck = { ok: true; version: string } | { ok: false; message: str
 export abstract class Commands {
   abstract branchTree(): Promise<BranchTreeSnapshot>;
   abstract treeWrite(action: TreeWrite, name: string): Promise<void>;
+  /** `git worktree add` in the shown tab's repo. */
+  abstract addWorktree(worktree: NewWorktree): Promise<void>;
+  /** `git worktree remove`; without `force`, one with changes stays and answers `hasChanges`. */
+  abstract removeWorktree(path: string, force: boolean): Promise<Removal>;
+  /** `git worktree prune`. */
+  abstract pruneWorktrees(): Promise<void>;
+  abstract unlockWorktree(path: string): Promise<void>;
   abstract loadBranchTreeState(root: string): Promise<BranchTreeState>;
   abstract saveBranchTreeState(root: string, value: BranchTreeState): Promise<void>;
   /** Whether `root`'s history shows all branches, kept per repo (spec §14). */
@@ -665,6 +698,8 @@ export abstract class Commands {
   abstract setCollapseMerges(enabled: boolean): Promise<void>;
   /** Saves `[settings] branch_tree_per_repo`; the change comes back through `onConfigChanged`. */
   abstract setBranchTreePerRepo(enabled: boolean): Promise<void>;
+  /** Saves `[settings] group_worktree_tabs`; the change comes back through `onConfigChanged`. */
+  abstract setGroupWorktreeTabs(enabled: boolean): Promise<void>;
   /** Saves `[settings] graph_width`; the change comes back through `onConfigChanged`. */
   abstract setGraphWidth(width: GraphWidth): Promise<void>;
   /** Saves `[settings] graph_glow`; the change comes back through `onConfigChanged`. */

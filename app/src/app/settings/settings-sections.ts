@@ -6,6 +6,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'appearance', label: 'Appearance', icon: 'palette' },
   { id: 'history', label: 'History', icon: 'git-graph' },
   { id: 'diffs', label: 'Diffs', icon: 'diff' },
+  { id: 'tabs', label: 'Tabs', icon: 'app-window' },
   { id: 'branch-tree', label: 'Branch tree', icon: 'folder-tree' },
   { id: 'actions', label: 'Actions', icon: 'zap' },
   { id: 'snippets', label: 'CSS snippets', icon: 'file-code' },
