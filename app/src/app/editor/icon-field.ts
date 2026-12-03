@@ -240,8 +240,12 @@ export class IconField {
   protected readonly shown = actionIcon;
 
   constructor() {
-    // Scrolling the dialog (or anything else) would leave the popover behind.
-    const onScroll = () => this.close();
+    // Scrolling the dialog (or anything else) would leave the popover behind;
+    // its own grid scrolling, by hand or to the current icon, does not move it.
+    const onScroll = (event: Event) => {
+      const popover = this.host.querySelector('.icon-popover');
+      if (!(event.target instanceof Node && popover?.contains(event.target))) this.close();
+    };
     document.addEventListener('scroll', onScroll, true);
     inject(DestroyRef).onDestroy(() => document.removeEventListener('scroll', onScroll, true));
     afterRenderEffect(() => {
