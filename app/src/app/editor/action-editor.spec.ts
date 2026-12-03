@@ -154,13 +154,18 @@ describe('ActionEditor', () => {
     ).toBe('true');
   });
 
+  /** Clicks the Icon field's button and lets the popover draw. */
+  async function openIconPicker(root: HTMLElement): Promise<void> {
+    root.querySelector<HTMLButtonElement>('.icon-button')!.click();
+    await settle();
+  }
+
   it('keeps the icon popover open while its grid scrolls, and closes it when the dialog scrolls', async () => {
     await loadLucide();
     editor.openEdit('deploy', COMMIT);
     await settle();
     const root = fixture.nativeElement as HTMLElement;
-    root.querySelector<HTMLButtonElement>('.icon-button')!.click();
-    await settle();
+    await openIconPicker(root);
 
     root.querySelector('.icon-grid')!.dispatchEvent(new Event('scroll'));
     await settle();
@@ -177,14 +182,13 @@ describe('ActionEditor', () => {
     placedAction({ id: 'builtin.fetch', label: 'Fetch', icon: 'refresh-cw' }),
     DEPLOY,
   ]) {
-    it(`keeps the editor and its icon picker open after ${action.layer} action ${action.id}'s icon changed and saved`, async () => {
+    it(`keeps the Action editor and its icon picker open after ${action.layer} action ${action.id}'s icon changed and saved`, async () => {
       await loadLucide();
       mock.emitConfig(configView({ actions: [action] }));
       const root = fixture.nativeElement as HTMLElement;
       editor.openEdit(action.id, COMMIT);
       await settle();
-      root.querySelector<HTMLButtonElement>('.icon-button')!.click();
-      await settle();
+      await openIconPicker(root);
       root.querySelector<HTMLButtonElement>('.icon-grid [aria-label="cherry"]')!.click();
       await settle();
       await editor.save();
@@ -193,8 +197,7 @@ describe('ActionEditor', () => {
 
       editor.openEdit(action.id, COMMIT);
       await settle();
-      root.querySelector<HTMLButtonElement>('.icon-button')!.click();
-      await settle();
+      await openIconPicker(root);
       // What the browser fires once the grid has scrolled to the current icon.
       root.querySelector('.icon-grid')!.dispatchEvent(new Event('scroll'));
       await settle();
