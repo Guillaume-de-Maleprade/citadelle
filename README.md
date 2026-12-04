@@ -56,9 +56,60 @@ powershell -File scripts\release.ps1 0.2.0
    the merge commit `v0.2.0` and pushes the tag. (When `Cargo.toml` already
    has the version, as for 0.1.0, this first run tags `master` directly.)
 3. The Release workflow builds the installer and the portable zip and attaches
-   them to a **draft** release with GitHub's generated notes. Check it on the
-   Releases page and publish it; nothing reaches users before that.
+   them to a **draft** release with GitHub's generated notes, plus the in-app
+   updater's files: the installer's `.sig` and `latest.json`. Check it on the
+   Releases page and publish it; nothing reaches users before that. Once
+   published, installed copies offer the update at their next launch. The
+   update prompt shows the notes as they were when the draft was made:
+   after editing them, rerun the workflow's job or fix `latest.json` by hand.
 
 The script refuses on a dirty tree, off `master`, and on a version that isn't
 higher than the last release. Its tests run against a scratch clone, with no
 GitHub access: `powershell -File scripts\release.test.ps1`.
+
+## Test the updater locally
+
+The updater reads `latest.json` from this repo's latest release.
+`CITADELLE_UPDATE_URL` points it elsewhere, e.g. at a local static server.
+Plain `http` and a test key need a build-time override (`TAURI_CONFIG`) that
+the shipped config never has; never ship a build made with it.
+
+1. Make a throwaway key:
+   `cd app && npx tauri signer generate -w %TEMP%\upd\test.key -p testpw --ci`
+2. In PowerShell, build the old version with the override, faking its version
+   number, and install it:
+
+   ```powershell
+   $pub = (Get-Content $env:TEMP\upd\test.key.pub -Raw).Trim()
+   $env:TAURI_CONFIG = @{ version = '0.0.1'; plugins = @{ updater = @{ pubkey = $pub; dangerousInsecureTransportProtocol = $true } } } | ConvertTo-Json -Compress -Depth 5
+   powershell -File scripts\build-release.ps1
+   Copy-Item target\release\bundle\nsis\*-setup.exe $env:TEMP\upd\old-setup.exe
+   & $env:TEMP\upd\old-setup.exe /S
+   ```
+
+3. Build the new version, signed with the test key, and serve it with its
+   `latest.json`:
+
+   ```powershell
+   $env:TAURI_CONFIG = @{ plugins = @{ updater = @{ pubkey = $pub; dangerousInsecureTransportProtocol = $true } } } | ConvertTo-Json -Compress -Depth 5
+   $env:TAURI_SIGNING_PRIVATE_KEY = (Get-Content $env:TEMP\upd\test.key -Raw).Trim()
+   $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = 'testpw'
+   powershell -File scripts\build-release.ps1
+   mkdir $env:TEMP\upd\serve; Copy-Item target\release\bundle\nsis\*-setup.exe* $env:TEMP\upd\serve
+   $exe = (Get-ChildItem $env:TEMP\upd\serve\*-setup.exe).FullName
+   powershell -File scripts\updater-manifest.ps1 -Version 0.1.0 -Installer $exe -Url "http://127.0.0.1:8765/$(Split-Path -Leaf $exe)" -Out $env:TEMP\upd\serve\latest.json
+   python -m http.server 8765 --bind 127.0.0.1 -d $env:TEMP\upd\serve
+   ```
+
+4. In another terminal, start the installed old version:
+
+   ```bat
+   set CITADELLE_UPDATE_URL=http://127.0.0.1:8765/latest.json
+   %LOCALAPPDATA%\Citadelle\citadelle-app.exe
+   ```
+
+   The update prompt shows; Install and restart relaunches it on the new
+   version (the log file names the version that started). Flip a byte of the
+   served installer to see the update refused.
+5. Uninstall the test copy (`%LOCALAPPDATA%\Citadelle\uninstall.exe /S`) and
+   rebuild without the override before packaging anything.

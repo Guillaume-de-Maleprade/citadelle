@@ -3,6 +3,8 @@
 #   target\release\citadelle-app.exe   the app
 #   target\release\citadelle.exe       the CLI and MCP server
 #   target\release\bundle\nsis\Citadelle_<version>_x64-setup.exe
+#   target\release\bundle\nsis\Citadelle_<version>_x64-setup.exe.sig
+#     (the update signature, only with TAURI_SIGNING_PRIVATE_KEY set)
 #
 #   powershell -File scripts\build-release.ps1 [-Frontend]
 #
@@ -19,6 +21,9 @@
 #   `tauri build`, which would rebuild them. tauri.installer.conf.json adds
 #   the CLI to the installer only here: as a resource in tauri.conf.json,
 #   every cargo build of the app would need the CLI built first.
+# - With TAURI_SIGNING_PRIVATE_KEY (and its _PASSWORD) set, also signs the
+#   installer for the in-app updater (tauri.updater.conf.json). Without
+#   the key it skips that: tauri bundle can't sign without it.
 # - Refuses while either exe is running, since Windows locks it.
 
 param([switch]$Frontend)
@@ -72,7 +77,15 @@ try {
 Write-Host '==> Bundling the installer'
 Push-Location $app
 try {
-    npm run tauri -- bundle --bundles nsis --features tauri/custom-protocol --config crates/citadelle-app/tauri.installer.conf.json | Out-Host
+    # A signature left by an earlier build would not match the new installer.
+    Remove-Item (Join-Path $root 'target\release\bundle\nsis\*.sig') -ErrorAction SilentlyContinue
+    $configs = @('--config', 'crates/citadelle-app/tauri.installer.conf.json')
+    if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+        $configs += '--config', 'crates/citadelle-app/tauri.updater.conf.json'
+    } else {
+        Write-Host '    TAURI_SIGNING_PRIVATE_KEY is unset: no update signature'
+    }
+    npm run tauri -- bundle --bundles nsis --features tauri/custom-protocol @configs | Out-Host
     if ($LASTEXITCODE -ne 0) { exit 1 }
 } finally { Pop-Location }
 $installer = Get-ChildItem (Join-Path $root 'target\release\bundle\nsis') -Filter '*-setup.exe' |
@@ -87,3 +100,4 @@ Write-Host "Built in $took s:"
 Write-Host "  $exe"
 Write-Host "  $cli"
 Write-Host "  $($installer.FullName)"
+if (Test-Path "$($installer.FullName).sig") { Write-Host "  $($installer.FullName).sig" }

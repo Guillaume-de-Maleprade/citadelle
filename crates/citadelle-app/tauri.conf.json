@@ -48,5 +48,16 @@
     "resources": {
       "../../assets/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
     }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/Guillaume-de-Maleprade/citadelle/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI4QjEwQ0E5NDFFNzRDMkQKUldRdFRPZEJxUXl4dUhqSldsZ1M5ZE9SZ2xNYklOWEp0Rmx1ZmN6TEdlY1orY2w1QzVQbGJDc3QK",
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

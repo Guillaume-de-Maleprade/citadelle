@@ -173,6 +173,13 @@ _Avoid_: Console, output panel, history (that is the commit list)
 The file the app writes its errors, panics and startup lines to, kept across launches and rotated by size; what a user sends when something breaks. Settings' About section opens its folder.
 _Avoid_: Log (alone: say which), diagnostics file
 
+**Update prompt**:
+The dialog that offers a newer version from this repo's latest release, with its release notes, **Install and restart** and **Later**. The startup check shows it only for a newer version; **Check for updates** (command palette, Settings' About section) also reports "up to date" or the failure.
+_Avoid_: Update popup, upgrade dialog
+
+**Update signature**:
+The minisign signature (`.sig`) of a release's installer, made with the updater's signing key (its public half is in `tauri.conf.json`); the app refuses an update whose installer doesn't match it.
+
 **Sign-in hint**:
 A plain line added to a failed run's toast and Run log entry when the failure is a known HTTPS or SSH sign-in problem, saying which one and what to do next.
 _Avoid_: Auth error, credential prompt

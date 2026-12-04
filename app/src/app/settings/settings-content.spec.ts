@@ -136,6 +136,19 @@ describe('Settings content', () => {
     expect(mock.calls).toContain('showActionsList');
   });
 
+  it('checks for updates in the main window from the About section', async () => {
+    tabs()
+      .find((tab) => tab.textContent?.includes('About'))!
+      .click();
+    await settle();
+
+    [...host.querySelectorAll<HTMLElement>('button')]
+      .find((button) => button.textContent?.includes('Check for updates'))!
+      .click();
+
+    expect(mock.calls).toContain('showUpdateCheck');
+  });
+
   it('shows a settings save error in the strip at the top of the section', async () => {
     mock.saveError = 'config.toml has a config error';
 

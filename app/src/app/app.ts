@@ -46,6 +46,8 @@ import { PaneFocus } from './keyboard/pane-focus';
 import { CommandPalette } from './palette/command-palette';
 import { PaletteStore } from './palette/palette-store';
 import { ActionsListDialog } from './settings/actions-list-dialog';
+import { UpdatePromptDialog } from './updates/update-prompt';
+import { UpdateStore } from './updates/update-store';
 import { ActionEditor } from './editor/action-editor';
 import { TooltipView } from './tooltip/tooltip-view';
 
@@ -72,6 +74,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     WorktreeDialog,
     CommandPalette,
     ActionsListDialog,
+    UpdatePromptDialog,
     ActionEditor,
     TrustBanner,
     TrustReview,
@@ -179,6 +182,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     <app-trust-review />
     <app-actions-list-dialog />
     <app-action-editor />
+    <app-update-prompt />
     <app-tooltip />
     <div class="toasts" data-ui="toasts">
       @for (toast of runs.toasts(); track toast.id) {
@@ -452,6 +456,7 @@ export class App implements OnInit {
   protected readonly palette = inject(PaletteStore);
   private readonly currentSelection = inject(CurrentSelection);
   private readonly paneFocus = inject(PaneFocus);
+  private readonly updates = inject(UpdateStore);
   protected readonly tabs = inject(TabStore);
   /** The empty tab's repo switcher: its pick fills the tab. */
   protected readonly picker = new RepoPicker(this.store, this.tabs, 'current');
@@ -511,5 +516,7 @@ export class App implements OnInit {
     void this.snippets.start();
     void this.layout.start();
     void this.runs.start();
+    // In the background: a newer version shows the update prompt (#198).
+    void this.updates.checkAtStartup();
   }
 }

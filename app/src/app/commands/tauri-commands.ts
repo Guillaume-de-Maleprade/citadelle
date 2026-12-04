@@ -39,6 +39,7 @@ import type {
   RunOutput,
   RunStarted,
   SnippetCheck,
+  AvailableUpdate,
   SnippetsView,
   StartRunOptions,
   TestDraft,
@@ -337,6 +338,14 @@ export class TauriCommands implements Commands {
     return invoke<void>('log_frontend_error', { message });
   }
 
+  checkForUpdate(): Promise<AvailableUpdate | null> {
+    return invoke<AvailableUpdate | null>('check_for_update');
+  }
+
+  installUpdate(): Promise<void> {
+    return invoke<void>('install_update');
+  }
+
   openDevtools(): Promise<void> {
     return invoke<void>('open_devtools');
   }
@@ -516,6 +525,15 @@ export class TauriCommands implements Commands {
   /** Twin of `SHOW_ACTIONS_LIST_EVENT` in `crates/citadelle-app/src/window.rs`. */
   onShowActionsList(listener: () => void): Promise<() => void> {
     return listen('show-actions-list', () => listener());
+  }
+
+  showUpdateCheck(): Promise<void> {
+    return invoke<void>('show_update_check');
+  }
+
+  /** Twin of `SHOW_UPDATE_CHECK_EVENT` in `crates/citadelle-app/src/window.rs`. */
+  onShowUpdateCheck(listener: () => void): Promise<() => void> {
+    return listen('show-update-check', () => listener());
   }
 
   /** Twin of `SETTINGS_SHOWN_EVENT` in `crates/citadelle-app/src/window.rs`. */

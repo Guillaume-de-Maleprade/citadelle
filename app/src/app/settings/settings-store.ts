@@ -82,6 +82,11 @@ export class SettingsStore {
     return this.showingError(() => this.commands.openLogFolder());
   }
 
+  /** Settings' Check for updates (#198): runs in the main window, which shows the result. */
+  checkForUpdates(): Promise<void> {
+    return this.showingError(() => this.commands.showUpdateCheck());
+  }
+
   openFile(id: string | null): Promise<void> {
     return this.showingError(() => this.commands.openConfigFile(id));
   }

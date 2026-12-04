@@ -5,10 +5,12 @@ import type { GroupColor } from '../tabs/tab-row';
 import type { GraphGlow, GraphWidth, Settings, Theme, TimeFormat } from './settings-types';
 import type { ResolvedTheme } from './settings-types';
 import type { SnippetsView, SnippetCheck } from './snippet-types';
+import type { AvailableUpdate } from './update-types';
 import { TauriCommands } from './tauri-commands';
 
 export type { RepoChanges };
 export * from './snippet-types';
+export * from './update-types';
 export * from './settings-types';
 
 /** An open repo, as `git rev-parse` locates it (Rust: `citadelle_git::Repo`). */
@@ -739,6 +741,10 @@ export abstract class Commands {
   abstract openLogFolder(): Promise<void>;
   /** Writes an uncaught frontend error to the log file (#192). */
   abstract logFrontendError(message: string): Promise<void>;
+  /** Checks for a newer Citadelle (#198): the update, or `null` when up to date. */
+  abstract checkForUpdate(): Promise<AvailableUpdate | null>;
+  /** Installs the update the last check found once its signature checks out, then relaunches. */
+  abstract installUpdate(): Promise<void>;
   /** Opens the main window's developer tools, to inspect the parts a snippet targets. */
   abstract openDevtools(): Promise<void>;
   /** Checks the enabled snippets as saved now, one entry per file; changes nothing. */
@@ -826,6 +832,10 @@ export abstract class Commands {
   abstract showActionsList(): Promise<void>;
   /** In the main window: calls `listener` when the Settings window asks for the Actions list. */
   abstract onShowActionsList(listener: () => void): Promise<() => void>;
+  /** From the Settings window: brings the main window forward and checks for updates there. */
+  abstract showUpdateCheck(): Promise<void>;
+  /** In the main window: calls `listener` when the Settings window asks for an update check. */
+  abstract onShowUpdateCheck(listener: () => void): Promise<() => void>;
   /** In the Settings window: calls `listener` each time the window is shown. */
   abstract onSettingsShown(listener: () => void): Promise<() => void>;
 }

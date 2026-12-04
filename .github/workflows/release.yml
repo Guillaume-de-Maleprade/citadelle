@@ -2,7 +2,8 @@ name: Release
 
 # On a v* tag (pushed by scripts/release.ps1): builds the installer and the
 # portable zip (both exes + README) and attaches them to a DRAFT release with
-# GitHub's generated notes. The maintainer checks the draft and publishes it
+# GitHub's generated notes, plus the in-app updater's files: the installer's
+# signature and latest.json (#198). The maintainer checks the draft and publishes it
 # by hand; until then releases/latest keeps pointing at the previous version.
 # A tag ending in -test (e.g. v0.0.1-test) skips the version check, so the
 # pipeline can be tried without a bump; delete its tag and draft afterwards.
@@ -53,14 +54,19 @@ jobs:
           save-if: false
 
       # Builds both exes and the installer (build-release.ps1), then the zip.
+      # The signing key signs the installer for the in-app updater.
       - name: Build the installer and the portable zip
         shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           $zip = powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-release.ps1 | Select-Object -Last 1
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $version = '${{ steps.version.outputs.version }}'
           $installer = "target/release/bundle/nsis/Citadelle_${version}_x64-setup.exe"
           if (-not (Test-Path $installer)) { Write-Error "No installer at $installer"; exit 1 }
+          if (-not (Test-Path "$installer.sig")) { Write-Error "No update signature at $installer.sig"; exit 1 }
           $portable = "target/dist/Citadelle_${version}_x64-portable.zip"
           Copy-Item $zip $portable
           "INSTALLER=$installer" >> $env:GITHUB_ENV
@@ -73,5 +79,23 @@ jobs:
         run: |
           # A pre-release tag (v1.2.3-rc.1, v0.0.1-test) never becomes releases/latest.
           $pre = if ($env:TAG -like '*-*') { '--prerelease' } else { @() }
-          gh release create $env:TAG $env:INSTALLER $env:PORTABLE --draft --generate-notes --title "Citadelle $env:TAG" --verify-tag $pre
+          gh release create $env:TAG $env:INSTALLER "$env:INSTALLER.sig" $env:PORTABLE --draft --generate-notes --title "Citadelle $env:TAG" --verify-tag $pre
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      # latest.json carries the generated notes, so it follows the draft. Its
+      # URL works once the maintainer publishes the release.
+      - name: Attach the updater manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          # gh writes UTF-8; read it as such, or non-ASCII notes garble.
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+          $notes = gh release view $env:TAG --json body --jq .body
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $name = Split-Path -Leaf $env:INSTALLER
+          $url = "https://github.com/${{ github.repository }}/releases/download/$env:TAG/$name"
+          ./scripts/updater-manifest.ps1 -Version '${{ steps.version.outputs.version }}' -Installer $env:INSTALLER -Url $url -Notes ($notes -join "`n") -Out latest.json
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          gh release upload $env:TAG latest.json
           if ($LASTEXITCODE -ne 0) { exit 1 }

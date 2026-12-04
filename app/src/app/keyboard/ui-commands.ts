@@ -18,6 +18,7 @@ import { SnippetsStore } from '../snippets/snippets-store';
 import { Commands, FileDiff } from '../commands/commands';
 import { DiffCollapse } from '../diff/collapse';
 import { TabStore } from '../tabs/tab-store';
+import { UpdateStore } from '../updates/update-store';
 
 export interface UiCommand {
   id: string;
@@ -51,6 +52,7 @@ export class UiCommands {
   private readonly collapse = inject(DiffCollapse);
   private readonly tabs = inject(TabStore);
   private readonly commands = inject(Commands);
+  private readonly updates = inject(UpdateStore);
 
   readonly dialog = this.hooks.dialog;
   readonly operationCommands = this.hooks.operationCommands;
@@ -131,6 +133,7 @@ export class UiCommands {
         () => this.snippets.setSuspended(!this.snippets.suspended()),
       ),
       entry('open-log-folder', 'Open log folder', null, () => this.commands.openLogFolder()),
+      entry('check-updates', 'Check for updates', null, () => this.updates.check()),
       entry('inspect', 'Inspect interface (developer tools)', null, () => this.snippets.inspect()),
       entry('ai', `Turn AI actions ${this.config.aiActions() ? 'off' : 'on'}`, null, () =>
         this.config.toggleAiActions(),
