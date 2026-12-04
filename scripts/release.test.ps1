@@ -22,7 +22,7 @@ function Invoke-Git {
     $out
 }
 
-# A clone of the committed repo, with the working copy of release.ps1 committed
+# A clone of the committed repo, with the working copies of the release scripts committed
 # on master and pushed to a bare remote. Returns the clone's path.
 function New-Scratch {
     $dir = Join-Path ([IO.Path]::GetTempPath()) "citadelle-release-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
@@ -34,9 +34,11 @@ function New-Scratch {
     Push-Location $work
     try {
         Invoke-Git checkout -q -B master | Out-Null
-        Copy-Item (Join-Path $PSScriptRoot 'release.ps1') 'scripts\release.ps1' -Force
-        Invoke-Git -c core.autocrlf=true add scripts/release.ps1 | Out-Null
-        Invoke-Git -c user.name=t -c user.email=t@t commit -q --allow-empty -m 'Test: working copy of release.ps1' | Out-Null
+        foreach ($name in 'release.ps1', 'workspace-version.ps1') {
+            Copy-Item (Join-Path $PSScriptRoot $name) "scripts\$name" -Force
+            Invoke-Git -c core.autocrlf=true add "scripts/$name" | Out-Null
+        }
+        Invoke-Git -c user.name=t -c user.email=t@t commit -q --allow-empty -m 'Test: working copy of the release scripts' | Out-Null
         Invoke-Git remote set-url origin $bare | Out-Null
         Invoke-Git push -q origin master | Out-Null
         Invoke-Git fetch -q origin | Out-Null

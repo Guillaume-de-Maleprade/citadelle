@@ -17,6 +17,18 @@ export function wantsNativeMenu(event: MouseEvent): boolean {
   return false;
 }
 
+/**
+ * Claims a right-click for a zone menu: stops it and hands it to `menu`,
+ * unless `wantsNativeMenu` keeps it for the edit menu. Returns nothing, since
+ * an Angular handler that returns false prevents the default.
+ */
+export function claimMenu(event: MouseEvent, menu: { emit(event: MouseEvent): void }): void {
+  if (wantsNativeMenu(event)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  menu.emit(event);
+}
+
 /** True when `target` holds part of `range`, not just wraps all of it from outside. */
 function onRange(target: Node, range: Range): boolean {
   const common = range.commonAncestorContainer;

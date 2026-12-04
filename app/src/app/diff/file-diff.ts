@@ -14,6 +14,7 @@ import { ConfirmButton } from '../confirm/confirm-button';
 import { Icon } from '../icon/icon';
 import { ConflictTint, conflictTints } from '../operation/conflict-lines';
 import { LayoutStore } from '../layout-store';
+import { claimMenu } from '../menus/native-menu';
 import { LinePoint, LineSide, lineKey } from '../zones/line-selection';
 import { binaryLabel } from './binary-label';
 import { DiffCollapse } from './collapse';
@@ -75,7 +76,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       [class.conflicted]="conflicts() !== null"
       [class.clickable]="!!zone()"
       (click)="headerClick.emit($event)"
-      (contextmenu)="$event.preventDefault(); $event.stopPropagation(); headerMenu.emit($event)"
+      (contextmenu)="claimMenu($event, headerMenu)"
     >
       <button
         class="fold"
@@ -647,6 +648,7 @@ export class FileDiffCard {
   readonly headerClick = output<MouseEvent>();
   /** Right-click on the header: the file's context menu (spec §6.2 `file`). */
   readonly headerMenu = output<MouseEvent>();
+  protected readonly claimMenu = claimMenu;
   /** `side` is the split gutter pressed, `null` in the unified view. */
   readonly linePress = output<{ at: LinePoint; shift: boolean; side: LineSide | null }>();
   readonly lineDrag = output<LinePoint>();

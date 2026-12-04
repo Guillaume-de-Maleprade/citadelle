@@ -322,7 +322,7 @@ import { SnippetsSection } from './snippets-section';
               </div>
               <div class="row">
                 <div>
-                  <div class="name">Log</div>
+                  <div class="name">Log file</div>
                   <div class="help">The log file to send when something breaks.</div>
                 </div>
                 <button type="button" class="btn" (click)="store.openLogFolder()">

@@ -3,11 +3,13 @@
 //! `citadelle.log`, rotated at 1 MB with the four previous files kept, and
 //! holds the app's diagnostics, Rust panics and frontend errors.
 
-use std::path::Path;
+use std::sync::Arc;
 
 use tauri::plugin::TauriPlugin;
 use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
+
+use crate::files::OpenFiles;
 
 /// The log file's name, without its `.log` extension.
 const FILE_NAME: &str = "citadelle";
@@ -37,6 +39,12 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
 
 /// Logs every Rust panic with its message and location, then runs the hook
 /// that was there before (the terminal message in a dev build).
+///
+/// Known gap: a panic before [`plugin`] is registered (argument parsing, the
+/// single-instance plugin) finds no logger yet, so it leaves no line in the
+/// log file, and a release build has no console for the previous hook's
+/// message. Writing it out would mean finding the log folder without Tauri;
+/// that early code is small enough not to warrant it.
 pub fn install_panic_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -74,14 +82,13 @@ pub fn log_frontend_error(message: String) {
 #[tauri::command]
 pub async fn open_log_folder(
     app: AppHandle,
-    files: State<'_, std::sync::Arc<crate::files::OpenFiles>>,
+    files: State<'_, Arc<OpenFiles>>,
 ) -> Result<(), String> {
     let folder = app
         .path()
         .app_log_dir()
         .map_err(|error| error.to_string())?;
-    let files = files.inner().clone();
-    crate::blocking(move || files.open_folder(Path::new(&folder))).await
+    crate::files::open_folder(files, folder).await
 }
 
 #[cfg(test)]

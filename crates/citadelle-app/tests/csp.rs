@@ -52,6 +52,20 @@ fn snippets_and_component_styles_may_inject_style_elements() {
 }
 
 #[test]
+fn tauri_hashes_the_inline_scripts_into_script_src() {
+    // index.html's inline theme and stylesheet-loader scripts run only
+    // because Tauri adds their hashes to script-src; `true` would turn that
+    // off for every directive.
+    let untouched = &security()["dangerousDisableAssetCspModification"];
+    assert!(
+        untouched
+            .as_array()
+            .is_some_and(|list| list.iter().all(|d| d != "script-src")),
+        "Tauri would leave script-src without the inline scripts' hashes: {untouched}"
+    );
+}
+
+#[test]
 fn no_directive_allows_a_remote_host() {
     let csp = security()["csp"].clone();
     let directives = csp.as_object().expect("the policy is a directive map");
