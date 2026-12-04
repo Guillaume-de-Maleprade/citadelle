@@ -154,6 +154,62 @@ describe('ActionEditor', () => {
     ).toBe('true');
   });
 
+  /** Clicks the Icon field's button and lets the popover draw. */
+  async function openIconPicker(root: HTMLElement): Promise<void> {
+    root.querySelector<HTMLButtonElement>('.icon-button')!.click();
+    await settle();
+  }
+
+  it('keeps the icon popover open while its grid scrolls, and closes it when the dialog scrolls', async () => {
+    await loadLucide();
+    editor.openEdit('deploy', COMMIT);
+    await settle();
+    const root = fixture.nativeElement as HTMLElement;
+    await openIconPicker(root);
+
+    root.querySelector('.icon-grid')!.dispatchEvent(new Event('scroll'));
+    await settle();
+    expect(root.querySelector('.icon-popover')).not.toBeNull();
+
+    root.querySelector('.dialog')!.dispatchEvent(new Event('scroll'));
+    await settle();
+    expect(root.querySelector('.icon-popover')).toBeNull();
+  });
+
+  // #190: once an action has an icon, opening the picker scrolls its grid to
+  // that icon, and the scroll used to close the picker at once.
+  for (const action of [
+    placedAction({ id: 'builtin.fetch', label: 'Fetch', icon: 'refresh-cw' }),
+    DEPLOY,
+  ]) {
+    it(`keeps the Action editor and its icon picker open after ${action.layer} action ${action.id}'s icon changed and saved`, async () => {
+      await loadLucide();
+      mock.emitConfig(configView({ actions: [action] }));
+      const root = fixture.nativeElement as HTMLElement;
+      editor.openEdit(action.id, COMMIT);
+      await settle();
+      await openIconPicker(root);
+      root.querySelector<HTMLButtonElement>('.icon-grid [aria-label="cherry"]')!.click();
+      await settle();
+      await editor.save();
+      mock.emitConfig(configView({ actions: [{ ...action, icon: 'cherry' }] }));
+      await settle();
+
+      editor.openEdit(action.id, COMMIT);
+      await settle();
+      await openIconPicker(root);
+      // What the browser fires once the grid has scrolled to the current icon.
+      root.querySelector('.icon-grid')!.dispatchEvent(new Event('scroll'));
+      await settle();
+
+      expect(editor.isOpen()).toBe(true);
+      expect(root.querySelector('.icon-popover')).not.toBeNull();
+      expect(
+        root.querySelector('.icon-grid [aria-label="cherry"]')?.getAttribute('aria-selected'),
+      ).toBe('true');
+    });
+  }
+
   it("opens History from the unreviewed bar with the agent's change singled out", async () => {
     editor.openEdit('deploy', COMMIT);
     await settle();
