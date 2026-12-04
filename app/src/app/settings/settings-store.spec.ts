@@ -313,4 +313,14 @@ describe('SettingsStore', () => {
 
     expect(commands.calls).toContain('openLicenses');
   });
+
+  it('opens the log folder', async () => {
+    const commands = new MockCommands();
+    TestBed.configureTestingModule({ providers: provideMockCommands(commands) });
+    const store = TestBed.inject(SettingsStore);
+
+    await store.openLogFolder();
+
+    expect(commands.calls).toContain('openLogFolder');
+  });
 });

@@ -215,7 +215,7 @@ impl Tracked {
         if let Some(geometry) = geometry
             && let Err(error) = save_window_geometry(&crate::state_path(), self.which, &geometry)
         {
-            eprintln!("Could not save window geometry: {error}");
+            log::warn!("Could not save window geometry: {error}");
         }
     }
 }
