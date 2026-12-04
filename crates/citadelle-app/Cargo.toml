@@ -24,6 +24,8 @@ tempfile.workspace = true
 tauri = { version = "2", features = ["devtools"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
+log = "0.4.35"
+tauri-plugin-log = "2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"

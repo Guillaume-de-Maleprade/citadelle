@@ -329,6 +329,14 @@ export class TauriCommands implements Commands {
     return invoke<void>('open_snippets_folder');
   }
 
+  openLogFolder(): Promise<void> {
+    return invoke<void>('open_log_folder');
+  }
+
+  logFrontendError(message: string): Promise<void> {
+    return invoke<void>('log_frontend_error', { message });
+  }
+
   openDevtools(): Promise<void> {
     return invoke<void>('open_devtools');
   }

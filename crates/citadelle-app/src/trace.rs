@@ -1,5 +1,5 @@
 //! The refresh trace (#165): a dev flag, `CITADELLE_TRACE_REFRESH=1`, that
-//! prints to the terminal the paths behind each watcher batch, the
+//! logs (and prints to the terminal in a dev build) the paths behind each watcher batch, the
 //! fingerprint gate's verdict and which frontend stores changed value on a
 //! refresh. Off by default, and nothing is collected while it is off.
 
@@ -28,12 +28,13 @@ fn flag_on(value: Option<&str>) -> bool {
     })
 }
 
-/// Prints one trace line to the terminal, with the time of day (UTC).
+/// Logs one trace line, with the time of day (UTC); a dev build also
+/// prints it to the terminal.
 pub fn line(text: &str) {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
-    eprintln!("[trace {}] {text}", timestamp(now));
+    log::info!("[trace {}] {text}", timestamp(now));
 }
 
 /// `HH:MM:SS.mmm` of the UTC time of day `since_epoch` points at.

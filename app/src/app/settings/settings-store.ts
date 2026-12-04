@@ -92,6 +92,16 @@ export class SettingsStore {
     }
   }
 
+  /** Settings' Open log folder (#192): the log file a user sends when something breaks. */
+  async openLogFolder(): Promise<void> {
+    this.error.set(null);
+    try {
+      await this.commands.openLogFolder();
+    } catch (error) {
+      this.error.set(String(error));
+    }
+  }
+
   async openFile(id: string | null): Promise<void> {
     this.error.set(null);
     try {
