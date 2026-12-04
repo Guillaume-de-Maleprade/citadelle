@@ -14,6 +14,7 @@ import { KeyboardStore } from './keyboard-store';
 import { PaneFocus } from './pane-focus';
 import { TrustStore } from '../trust/trust-store';
 import { BranchTreeStore } from '../branch-tree/branch-tree-store';
+import { UpdateStore } from '../updates/update-store';
 import { UiCommands } from './ui-commands';
 import { LayoutStore } from '../layout-store';
 import { SnippetsStore } from '../snippets/snippets-store';
@@ -61,6 +62,10 @@ describe('keyboard routing', () => {
   it('opens the log folder from the command palette', async () => {
     await TestBed.inject(UiCommands).run('open-log-folder');
     expect(mock.calls).toContain('openLogFolder');
+  });
+  it('checks for updates from the command palette and reports the result', async () => {
+    await TestBed.inject(UiCommands).run('check-updates');
+    expect(TestBed.inject(UpdateStore).prompt()).toEqual({ kind: 'up-to-date' });
   });
   it('gives reserved keys precedence over actions and leaves Ctrl+Shift+P unbound', async () => {
     await keyboard.handle(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true }));

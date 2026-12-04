@@ -15,6 +15,7 @@ mod snippets;
 mod tabs;
 mod trace;
 mod tree_state;
+mod updates;
 mod watcher;
 mod window;
 mod worktrees;
@@ -866,6 +867,7 @@ pub fn run() {
             Ok(window::setup(app)?)
         })
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(OpenRepo::default())
         .manage(launch::LaunchPath(Mutex::new(started_on)))
         .manage(Arc::new(files::OpenFiles::default()))
@@ -876,6 +878,7 @@ pub fn run() {
         .manage(window::SettingsWindow::default())
         .manage(RepoWatch::default())
         .manage(Baselines::default())
+        .manage(updates::PendingUpdate::default())
         .invoke_handler(tauri::generate_handler![
             check_git,
             open_repo,
@@ -946,6 +949,9 @@ pub fn run() {
             window::open_devtools,
             window::open_settings_window,
             window::show_actions_list,
+            window::show_update_check,
+            updates::check_for_update,
+            updates::install_update,
             check_snippets,
             place_actions,
             commit_box_actions,

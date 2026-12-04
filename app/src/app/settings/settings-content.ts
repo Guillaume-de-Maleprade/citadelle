@@ -329,6 +329,15 @@ import { SnippetsSection } from './snippets-section';
                   <app-icon name="external-link" /> Open log folder
                 </button>
               </div>
+              <div class="row">
+                <div>
+                  <div class="name">Updates</div>
+                  <div class="help">Citadelle checks for a newer version at startup.</div>
+                </div>
+                <button type="button" class="btn" (click)="store.checkForUpdates()">
+                  <app-icon name="refresh-cw" /> Check for updates
+                </button>
+              </div>
             </div>
           }
         }

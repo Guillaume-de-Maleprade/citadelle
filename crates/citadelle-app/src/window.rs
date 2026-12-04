@@ -16,6 +16,8 @@ const SETTINGS_LABEL: &str = "settings";
 const SETTINGS_SHOWN_EVENT: &str = "settings-shown";
 /// Sent to the main window by the Settings window's Open actions list.
 const SHOW_ACTIONS_LIST_EVENT: &str = "show-actions-list";
+/// Sent to the main window by the Settings window's Check for updates.
+const SHOW_UPDATE_CHECK_EVENT: &str = "show-update-check";
 /// Sent to the other window with the layout one window saved.
 const LAYOUT_CHANGED_EVENT: &str = "layout-changed";
 /// Tells the frontend which window it runs in, before it bootstraps; read in `app/src/main.ts`.
@@ -86,13 +88,25 @@ pub async fn open_settings_window(
 /// list, then brings the main window forward and opens the Actions list there.
 #[tauri::command]
 pub fn show_actions_list(app: AppHandle) -> Result<(), String> {
+    hand_to_main(&app, SHOW_ACTIONS_LIST_EVENT)
+}
+
+/// Settings' Check for updates: like Open actions list, the check runs in
+/// the main window, which shows the update prompt or the result.
+#[tauri::command]
+pub fn show_update_check(app: AppHandle) -> Result<(), String> {
+    hand_to_main(&app, SHOW_UPDATE_CHECK_EVENT)
+}
+
+/// Hides Settings, brings the main window forward and sends it `event`.
+fn hand_to_main(app: &AppHandle, event: &str) -> Result<(), String> {
     if let Some(settings) = app.get_webview_window(SETTINGS_LABEL) {
         let _ = settings.close();
     }
-    let main = main_window(&app)?;
+    let main = main_window(app)?;
     let _ = main.unminimize();
     main.set_focus().map_err(|error| error.to_string())?;
-    app.emit_to(MAIN_LABEL, SHOW_ACTIONS_LIST_EVENT, ())
+    app.emit_to(MAIN_LABEL, event, ())
         .map_err(|error| error.to_string())
 }
 

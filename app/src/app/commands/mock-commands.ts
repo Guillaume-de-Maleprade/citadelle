@@ -16,6 +16,7 @@ import {
   ConfigView,
   SnippetCheck,
   SnippetEntry,
+  AvailableUpdate,
   SnippetsView,
   snippetStylingOff,
   GitCheck,
@@ -366,6 +367,20 @@ export class MockCommands implements Commands {
 
   async logFrontendError(message: string): Promise<void> {
     this.calls.push(`logFrontendError ${message}`);
+  }
+
+  /** What the update check finds; an `Error` makes it fail with its message. */
+  update: AvailableUpdate | null | Error = null;
+  async checkForUpdate(): Promise<AvailableUpdate | null> {
+    this.calls.push('checkForUpdate');
+    if (this.update instanceof Error) throw this.update.message;
+    return this.update;
+  }
+  /** Set to make Install and restart fail with this message. */
+  installError: string | null = null;
+  async installUpdate(): Promise<void> {
+    this.calls.push('installUpdate');
+    if (this.installError) throw this.installError;
   }
 
   async openSnippetsFolder(): Promise<void> {
@@ -831,6 +846,13 @@ export class MockCommands implements Commands {
   onShowActionsList = this.showActionsListListeners.on;
   /** Acts as the Settings window's Open actions list reaching the main window. */
   emitShowActionsList = () => this.showActionsListListeners.emit();
+  async showUpdateCheck(): Promise<void> {
+    this.calls.push('showUpdateCheck');
+  }
+  private readonly updateCheckListeners = new Listeners<void>();
+  onShowUpdateCheck = this.updateCheckListeners.on;
+  /** Acts as the Settings window's Check for updates reaching the main window. */
+  emitShowUpdateCheck = () => this.updateCheckListeners.emit();
   private readonly settingsShownListeners = new Listeners<void>();
   onSettingsShown = this.settingsShownListeners.on;
   /** Acts as the backend showing the Settings window again. */
