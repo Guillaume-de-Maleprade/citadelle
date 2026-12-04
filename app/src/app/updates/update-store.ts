@@ -33,21 +33,22 @@ export class UpdateStore {
    * failure shows nothing; the backend has logged it.
    */
   async checkAtStartup(): Promise<void> {
-    try {
-      const update = await this.commands.checkForUpdate();
-      if (update) this.show({ kind: 'available', ...update });
-    } catch {
-      // Silent at startup: the user didn't ask.
-    }
+    const found = await this.checkResult();
+    if (found.kind === 'available') this.show(found);
   }
 
   /** Check for updates: the same check, reporting "up to date" or the error too. */
   async check(): Promise<void> {
+    this.show(await this.checkResult());
+  }
+
+  /** One check, as the prompt would show it. */
+  private async checkResult(): Promise<UpdatePrompt> {
     try {
       const update = await this.commands.checkForUpdate();
-      this.show(update ? { kind: 'available', ...update } : { kind: 'up-to-date' });
+      return update ? { kind: 'available', ...update } : { kind: 'up-to-date' };
     } catch (error) {
-      this.show({ kind: 'failed', message: String(error) });
+      return { kind: 'failed', message: String(error) };
     }
   }
 

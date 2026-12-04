@@ -89,6 +89,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
+          # gh writes UTF-8; read it as such, or non-ASCII notes garble.
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
           $notes = gh release view $env:TAG --json body --jq .body
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $name = Split-Path -Leaf $env:INSTALLER

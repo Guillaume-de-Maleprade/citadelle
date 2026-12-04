@@ -178,7 +178,7 @@ The dialog that offers a newer version from this repo's latest release, with its
 _Avoid_: Update popup, upgrade dialog
 
 **Update signature**:
-The minisign signature (`.sig`) of a release's installer, made with the release key; the app refuses an update whose installer doesn't match it.
+The minisign signature (`.sig`) of a release's installer, made with the updater's signing key (its public half is in `tauri.conf.json`); the app refuses an update whose installer doesn't match it.
 
 **Sign-in hint**:
 A plain line added to a failed run's toast and Run log entry when the failure is a known HTTPS or SSH sign-in problem, saying which one and what to do next.

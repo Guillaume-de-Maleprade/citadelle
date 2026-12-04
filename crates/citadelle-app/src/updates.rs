@@ -27,7 +27,8 @@ pub struct AvailableUpdate {
     pub notes: Option<String>,
 }
 
-/// The update the last check found, kept for Install and restart.
+/// The update the last check found, kept for Install and restart (and for
+/// a retry after a failed install).
 #[derive(Default)]
 pub struct PendingUpdate(Mutex<Option<Update>>);
 
@@ -90,7 +91,7 @@ pub async fn install_update<R: Runtime>(
         .0
         .lock()
         .unwrap()
-        .take()
+        .clone()
         .ok_or_else(|| "No update to install; check for updates first".to_owned())?;
     log::info!("Installing update {}", update.version);
     if let Err(error) = update.download_and_install(|_, _| {}, || {}).await {

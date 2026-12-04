@@ -59,7 +59,9 @@ powershell -File scripts\release.ps1 0.2.0
    them to a **draft** release with GitHub's generated notes, plus the in-app
    updater's files: the installer's `.sig` and `latest.json`. Check it on the
    Releases page and publish it; nothing reaches users before that. Once
-   published, installed copies offer the update at their next launch.
+   published, installed copies offer the update at their next launch. The
+   update prompt shows the notes as they were when the draft was made:
+   after editing them, rerun the workflow's job or fix `latest.json` by hand.
 
 The script refuses on a dirty tree, off `master`, and on a version that isn't
 higher than the last release. Its tests run against a scratch clone, with no

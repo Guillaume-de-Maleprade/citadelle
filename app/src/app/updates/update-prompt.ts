@@ -56,17 +56,16 @@ import { UpdateStore } from './update-store';
             }
             @case ('up-to-date') {
               <h2 id="update-title">Citadelle is up to date</h2>
-              <div class="buttons">
-                <button type="button" class="primary" (click)="store.later()">OK</button>
-              </div>
             }
             @case ('failed') {
               <h2 id="update-title">Couldn't check for updates</h2>
               <p class="error">{{ prompt.message }}</p>
-              <div class="buttons">
-                <button type="button" class="primary" (click)="store.later()">OK</button>
-              </div>
             }
+          }
+          @if (prompt.kind !== 'available') {
+            <div class="buttons">
+              <button type="button" class="primary" (click)="store.later()">OK</button>
+            </div>
           }
         </div>
       </div>
