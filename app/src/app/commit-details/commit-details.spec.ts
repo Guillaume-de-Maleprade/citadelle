@@ -254,3 +254,68 @@ describe('commit details collapse all', () => {
     expect(toggle().getAttribute('aria-label')).toBe('Expand all');
   });
 });
+
+describe('commit details right-click', () => {
+  const file: FileDiff = {
+    status: 'M',
+    path: 'a.rs',
+    oldPath: null,
+    added: 1,
+    removed: 0,
+    binary: null,
+    hunks: [],
+  };
+  let fixture: ComponentFixture<CommitDetailsPane>;
+  let menus: string[];
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({ providers: provideMockCommands(new MockCommands()) });
+    fixture = TestBed.createComponent(CommitDetailsPane);
+    fixture.componentRef.setInput('details', {
+      ...COMMIT,
+      sha: 'abc1234',
+      refs: [{ kind: 'local', name: 'main', head: true }],
+      files: [file],
+    });
+    menus = [];
+    fixture.componentInstance.commitMenu.subscribe(() => menus.push('commit'));
+    fixture.componentInstance.refMenu.subscribe(() => menus.push('ref'));
+    fixture.componentInstance.fileMenu.subscribe(() => menus.push('file'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  });
+
+  afterEach(() => document.getSelection()?.removeAllRanges());
+
+  /** Right-clicks the first match of `selector`; true when the native menu would show. */
+  function rightClick(selector: string): boolean {
+    const target = (fixture.nativeElement as HTMLElement).querySelector(selector)!;
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
+    target.dispatchEvent(event);
+    return !event.defaultPrevented;
+  }
+
+  it('opens the commit menu from the author, the SHA and the rest of the body', () => {
+    expect(rightClick('.meta dd')).toBe(false);
+    expect(rightClick('.sha')).toBe(false);
+    expect(rightClick('.files')).toBe(false);
+    expect(rightClick('.actions')).toBe(false);
+    expect(menus).toEqual(['commit', 'commit', 'commit', 'commit']);
+  });
+
+  it('keeps the ref chip and file menus their own', () => {
+    expect(rightClick('[data-ui~="ref-chip"]')).toBe(false);
+    expect(rightClick('app-file-diff [data-ui~="file-header"], app-file-diff header')).toBe(false);
+    expect(menus).toEqual(['ref', 'file']);
+  });
+
+  it('leaves selected text to the native edit menu', () => {
+    const sha = (fixture.nativeElement as HTMLElement).querySelector('.sha')!;
+    const range = document.createRange();
+    range.selectNodeContents(sha);
+    document.getSelection()!.addRange(range);
+
+    expect(rightClick('.sha')).toBe(true);
+    expect(menus).toEqual([]);
+  });
+});
