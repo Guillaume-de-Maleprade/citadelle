@@ -58,6 +58,10 @@ describe('keyboard routing', () => {
     );
     expect(ui.dialog()).toBe('actions');
   });
+  it('opens the log folder from the command palette', async () => {
+    await TestBed.inject(UiCommands).run('open-log-folder');
+    expect(mock.calls).toContain('openLogFolder');
+  });
   it('gives reserved keys precedence over actions and leaves Ctrl+Shift+P unbound', async () => {
     await keyboard.handle(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true }));
     expect(TestBed.inject(PaletteStore).isOpen()).toBe(true);

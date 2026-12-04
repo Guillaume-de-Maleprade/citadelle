@@ -735,6 +735,10 @@ export abstract class Commands {
   abstract setSnippetsSuspended(suspended: boolean): Promise<void>;
   /** Opens the snippets folder in the file manager. */
   abstract openSnippetsFolder(): Promise<void>;
+  /** Opens the app's log folder in the file manager (#192). */
+  abstract openLogFolder(): Promise<void>;
+  /** Writes an uncaught frontend error to the log file (#192). */
+  abstract logFrontendError(message: string): Promise<void>;
   /** Opens the main window's developer tools, to inspect the parts a snippet targets. */
   abstract openDevtools(): Promise<void>;
   /** Checks the enabled snippets as saved now, one entry per file; changes nothing. */

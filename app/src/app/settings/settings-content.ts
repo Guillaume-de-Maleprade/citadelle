@@ -320,6 +320,15 @@ import { SnippetsSection } from './snippets-section';
                   <app-icon name="external-link" /> Open licenses
                 </button>
               </div>
+              <div class="row">
+                <div>
+                  <div class="name">Log</div>
+                  <div class="help">The log file to send when something breaks.</div>
+                </div>
+                <button type="button" class="btn" (click)="store.openLogFolder()">
+                  <app-icon name="external-link" /> Open log folder
+                </button>
+              </div>
             </div>
           }
         }

@@ -360,6 +360,14 @@ export class MockCommands implements Commands {
       .map((snippet) => ({ name: snippet.name, css: this.snippetCss[snippet.name] }));
   }
 
+  async openLogFolder(): Promise<void> {
+    this.calls.push('openLogFolder');
+  }
+
+  async logFrontendError(message: string): Promise<void> {
+    this.calls.push(`logFrontendError ${message}`);
+  }
+
   async openSnippetsFolder(): Promise<void> {
     this.calls.push('openSnippetsFolder');
   }
