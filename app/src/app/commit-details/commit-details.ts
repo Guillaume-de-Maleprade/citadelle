@@ -9,6 +9,7 @@ import { WrapToggle } from '../diff/wrap-toggle';
 import { CollapseAllToggle } from '../diff/collapse-all-toggle';
 import { DiffCollapse } from '../diff/collapse';
 import { isTextField } from '../keyboard/keymap';
+import { wantsNativeMenu } from '../menus/native-menu';
 import { FileDiffCard } from '../diff/file-diff';
 import { Icon } from '../icon/icon';
 import { absoluteDate } from '../relative-time';
@@ -41,6 +42,7 @@ import { Tooltip } from '../tooltip/tooltip';
     tabindex: '-1',
     'aria-label': 'Commit details',
     '(keydown)': 'onKey($event)',
+    '(contextmenu)': 'onMenu($event)',
   },
   template: `
     @if (details(); as commit) {
@@ -63,7 +65,7 @@ import { Tooltip } from '../tooltip/tooltip';
           </button>
         }
       </nav>
-      <header class="header" (contextmenu)="onMenu($event)">
+      <header class="header">
         <div class="title">
           <h2 class="subject">{{ commit.subject }}</h2>
           <app-collapse-all-toggle [files]="commit.files" />
@@ -333,7 +335,8 @@ export class CommitDetailsPane {
 
   /** A parent SHA was clicked: select that commit (spec §15). */
   readonly selectParent = output<string>();
-  /** Right-click on the header: the `commit` menu for this commit (spec §6.2). */
+  /** Right-click anywhere in the pane a ref chip or file header doesn't claim:
+   * the `commit` menu for this commit (spec §6.2). */
   readonly commitMenu = output<MouseEvent>();
   /** Right-click on a ref chip. */
   readonly refMenu = output<{ event: MouseEvent; ref: RefChip }>();
@@ -350,6 +353,7 @@ export class CommitDetailsPane {
   });
 
   protected onMenu(event: MouseEvent): void {
+    if (!this.details() || wantsNativeMenu(event)) return;
     event.preventDefault();
     this.commitMenu.emit(event);
   }
