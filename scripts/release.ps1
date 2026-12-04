@@ -57,11 +57,9 @@ function Test-Higher($a, $b) {
 }
 
 function Get-WorkspaceVersion {
-    $text = [IO.File]::ReadAllText($cargoToml)
-    if ($text -notmatch '(?m)^\[workspace\.package\][^\[]*?^version = "([^"]+)"') {
-        Stop-Release 'no version under [workspace.package] in Cargo.toml'
-    }
-    $Matches[1]
+    $version = & (Join-Path $PSScriptRoot 'workspace-version.ps1')
+    if (-not $version) { Stop-Release 'no version under [workspace.package] in Cargo.toml' }
+    $version
 }
 
 $wanted = ConvertTo-Semver $Version

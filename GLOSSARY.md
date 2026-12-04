@@ -169,6 +169,10 @@ _Avoid_: Job, task, execution
 The list of recent runs in the window, each with its command, outcome and output; it lives only until the app closes.
 _Avoid_: Console, output panel, history (that is the commit list)
 
+**Log file**:
+The file the app writes its errors, panics and startup lines to, kept across launches and rotated by size; what a user sends when something breaks. Settings' About section opens its folder.
+_Avoid_: Log (alone: say which), diagnostics file
+
 **Sign-in hint**:
 A plain line added to a failed run's toast and Run log entry when the failure is a known HTTPS or SSH sign-in problem, saying which one and what to do next.
 _Avoid_: Auth error, credential prompt

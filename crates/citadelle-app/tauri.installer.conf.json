@@ -2,7 +2,6 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "resources": {
-      "../../assets/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
       "../../target/release/citadelle.exe": "citadelle.exe"
     }
   }

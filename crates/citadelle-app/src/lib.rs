@@ -307,9 +307,7 @@ async fn open_snippets_folder(
     snippets: State<'_, Snippets>,
     files: State<'_, Arc<files::OpenFiles>>,
 ) -> Result<(), String> {
-    let folder = snippets.folder();
-    let files = files.inner().clone();
-    blocking(move || files.open_folder(&folder)).await
+    files::open_folder(files, snippets.folder()).await
 }
 
 /// Opens the third-party notices the installer ships: Settings' Licenses link (§27).

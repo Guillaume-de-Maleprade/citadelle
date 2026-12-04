@@ -5,7 +5,6 @@
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use citadelle_git::watch::{Change, RepoChanges};
 
@@ -28,25 +27,10 @@ fn flag_on(value: Option<&str>) -> bool {
     })
 }
 
-/// Logs one trace line, with the time of day (UTC); a dev build also
-/// prints it to the terminal.
+/// Logs one trace line; a dev build also prints it to the terminal. The
+/// logger stamps it with the local time, like every other log line.
 pub fn line(text: &str) {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    log::info!("[trace {}] {text}", timestamp(now));
-}
-
-/// `HH:MM:SS.mmm` of the UTC time of day `since_epoch` points at.
-fn timestamp(since_epoch: Duration) -> String {
-    let seconds = since_epoch.as_secs() % 86_400;
-    format!(
-        "{:02}:{:02}:{:02}.{:03}",
-        seconds / 3600,
-        seconds / 60 % 60,
-        seconds % 60,
-        since_epoch.subsec_millis()
-    )
+    log::info!("[trace] {text}");
 }
 
 /// One watcher event, as the trace keeps it: an overflow, or a path and the
@@ -145,14 +129,6 @@ mod tests {
             assert!(!flag_on(Some(value)), "{value}");
         }
         assert!(!flag_on(None));
-    }
-
-    #[test]
-    fn timestamps_read_as_utc_time_of_day_with_milliseconds() {
-        // 2026-12-02 14:05:09.042 UTC.
-        let at = Duration::from_millis(1_796_220_309_042);
-        assert_eq!(timestamp(at), "14:05:09.042");
-        assert_eq!(timestamp(Duration::ZERO), "00:00:00.000");
     }
 
     #[test]

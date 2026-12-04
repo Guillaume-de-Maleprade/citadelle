@@ -318,4 +318,16 @@ describe('commit details right-click', () => {
     expect(rightClick('.sha')).toBe(true);
     expect(menus).toEqual([]);
   });
+
+  it('leaves selected text in a file header to the native edit menu', () => {
+    const path = (fixture.nativeElement as HTMLElement).querySelector(
+      'app-file-diff header .path',
+    )!;
+    const range = document.createRange();
+    range.selectNodeContents(path);
+    document.getSelection()!.addRange(range);
+
+    expect(rightClick('app-file-diff header .path')).toBe(true);
+    expect(menus).toEqual([]);
+  });
 });

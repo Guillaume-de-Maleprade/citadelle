@@ -45,13 +45,8 @@ export class SettingsStore {
     }
   }
 
-  private async writeCommandLine(write: () => Promise<CommandLineState>): Promise<void> {
-    this.error.set(null);
-    try {
-      this.commandLine.set(await write());
-    } catch (error) {
-      this.error.set(String(error));
-    }
+  private writeCommandLine(write: () => Promise<CommandLineState>): Promise<void> {
+    return this.showingError(async () => this.commandLine.set(await write()));
   }
 
   /** A snippet's switch: enables or disables it. */
@@ -73,39 +68,29 @@ export class SettingsStore {
    * The Actions section's Open actions list: a dialog in the main window,
    * which the backend brings forward.
    */
-  async openActionsList(): Promise<void> {
-    this.error.set(null);
-    try {
-      await this.commands.showActionsList();
-    } catch (error) {
-      this.error.set(String(error));
-    }
+  openActionsList(): Promise<void> {
+    return this.showingError(() => this.commands.showActionsList());
   }
 
   /** Settings' Licenses link (§27): the third-party notices file. */
-  async openLicenses(): Promise<void> {
-    this.error.set(null);
-    try {
-      await this.commands.openLicenses();
-    } catch (error) {
-      this.error.set(String(error));
-    }
+  openLicenses(): Promise<void> {
+    return this.showingError(() => this.commands.openLicenses());
   }
 
-  /** Settings' Open log folder (#192): the log file a user sends when something breaks. */
-  async openLogFolder(): Promise<void> {
-    this.error.set(null);
-    try {
-      await this.commands.openLogFolder();
-    } catch (error) {
-      this.error.set(String(error));
-    }
+  /** Settings' Open log folder (#192): the Log file's folder. */
+  openLogFolder(): Promise<void> {
+    return this.showingError(() => this.commands.openLogFolder());
   }
 
-  async openFile(id: string | null): Promise<void> {
+  openFile(id: string | null): Promise<void> {
+    return this.showingError(() => this.commands.openConfigFile(id));
+  }
+
+  /** Runs `work` with the error strip cleared, showing on it what `work` throws. */
+  private async showingError(work: () => Promise<unknown>): Promise<void> {
     this.error.set(null);
     try {
-      await this.commands.openConfigFile(id);
+      await work();
     } catch (error) {
       this.error.set(String(error));
     }

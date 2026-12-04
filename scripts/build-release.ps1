@@ -77,6 +77,10 @@ try {
 } finally { Pop-Location }
 $installer = Get-ChildItem (Join-Path $root 'target\release\bundle\nsis') -Filter '*-setup.exe' |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $installer) {
+    Write-Host 'tauri bundle exited 0 but left no *-setup.exe in target\release\bundle\nsis.'
+    exit 1
+}
 
 $took = [int]((Get-Date) - $started).TotalSeconds
 Write-Host "Built in $took s:"
