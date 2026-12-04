@@ -11,3 +11,5 @@ if ($text -notmatch '(?m)^\[workspace\.package\][^\[]*?^version = "([^"]+)"') {
     exit 1
 }
 $Matches[1]
+# Set the exit code so callers that check $LASTEXITCODE see success.
+exit 0
