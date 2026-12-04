@@ -8,6 +8,7 @@ mod editor;
 mod files;
 mod launch;
 mod locale;
+mod logging;
 mod runs;
 mod settings;
 mod snippets;
@@ -306,9 +307,7 @@ async fn open_snippets_folder(
     snippets: State<'_, Snippets>,
     files: State<'_, Arc<files::OpenFiles>>,
 ) -> Result<(), String> {
-    let folder = snippets.folder();
-    let files = files.inner().clone();
-    blocking(move || files.open_folder(&folder)).await
+    files::open_folder(files, snippets.folder()).await
 }
 
 /// Opens the third-party notices the installer ships: Settings' Licenses link (§27).
@@ -560,7 +559,7 @@ async fn start_run(
         // The watcher brings the cleared mark back (spec §2).
         for change in reviews {
             if let Err(error) = config.store().review_config_change(change) {
-                eprintln!("Unreviewed mark not cleared: {error}");
+                log::warn!("Unreviewed mark not cleared: {error}");
             }
         }
         Ok(started)
@@ -847,6 +846,7 @@ pub fn run() {
         state_path(),
         launch::bypasses_snippets(&args),
     );
+    logging::install_panic_hook();
     tauri::Builder::default()
         // First, so a second launch hands its path to this one and exits
         // before anything else starts (spec §28.2).
@@ -859,7 +859,12 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
-        .setup(|app| Ok(window::setup(app)?))
+        // Next, so the rest of startup can log.
+        .plugin(logging::plugin())
+        .setup(|app| {
+            log::info!("Citadelle {} started", app.package_info().version);
+            Ok(window::setup(app)?)
+        })
         .plugin(tauri_plugin_dialog::init())
         .manage(OpenRepo::default())
         .manage(launch::LaunchPath(Mutex::new(started_on)))
@@ -936,6 +941,8 @@ pub fn run() {
             reset_snippet_order,
             set_snippets_suspended,
             open_snippets_folder,
+            logging::open_log_folder,
+            logging::log_frontend_error,
             window::open_devtools,
             window::open_settings_window,
             window::show_actions_list,

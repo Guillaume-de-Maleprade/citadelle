@@ -11,6 +11,7 @@ import { Divider } from '../divider/divider';
 import { Icon } from '../icon/icon';
 import { LayoutStore } from '../layout-store';
 import { MenuStore } from '../menus/menu-store';
+import { wantsNativeMenu } from '../menus/native-menu';
 import { ZonesStore } from './zones-store';
 
 /** The Unstaged | Staged divider's name in app state, and its default share. */
@@ -336,6 +337,7 @@ export class ZonesPane {
 
   /** The changes pane's background menu: the `working` place (spec §6.2). */
   protected onBackgroundMenu(event: MouseEvent): void {
+    if (wantsNativeMenu(event)) return;
     event.preventDefault();
     if (event.target instanceof Element && event.target.closest('app-file-diff')) return;
     void this.menus.open({ x: event.clientX, y: event.clientY }, 'working', { kind: 'nothing' });

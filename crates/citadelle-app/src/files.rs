@@ -3,9 +3,17 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use citadelle_git::process::{self, Process};
+use tauri::State;
+
+/// Opens `folder` in the system file manager, off the async runtime: the
+/// Open … folder commands.
+pub async fn open_folder(files: State<'_, Arc<OpenFiles>>, folder: PathBuf) -> Result<(), String> {
+    let files = files.inner().clone();
+    crate::blocking(move || files.open_folder(&folder)).await
+}
 
 #[derive(Default)]
 pub struct OpenFiles(Mutex<Vec<Process>>);

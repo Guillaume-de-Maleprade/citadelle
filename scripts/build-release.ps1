@@ -1,6 +1,8 @@
-# Builds both release exes, which ship in one folder (spec §2):
+# Builds both release exes, which ship in one folder (spec §2), and the
+# per-user installer holding both:
 #   target\release\citadelle-app.exe   the app
 #   target\release\citadelle.exe       the CLI and MCP server
+#   target\release\bundle\nsis\Citadelle_<version>_x64-setup.exe
 #
 #   powershell -File scripts\build-release.ps1 [-Frontend]
 #
@@ -13,6 +15,10 @@
 #   lags behind the app. A plain `cargo build --release` flips the tauri
 #   feature set and rebuilds tauri and everything above it; the app exe it
 #   gives is also blank (it points at the dev server).
+# - Bundles the installer from those exes with `tauri bundle`, never
+#   `tauri build`, which would rebuild them. tauri.installer.conf.json adds
+#   the CLI to the installer only here: as a resource in tauri.conf.json,
+#   every cargo build of the app would need the CLI built first.
 # - Refuses while either exe is running, since Windows locks it.
 
 param([switch]$Frontend)
@@ -63,7 +69,21 @@ try {
     if ($LASTEXITCODE -ne 0) { exit 1 }
 } finally { Pop-Location }
 
+Write-Host '==> Bundling the installer'
+Push-Location $app
+try {
+    npm run tauri -- bundle --bundles nsis --features tauri/custom-protocol --config crates/citadelle-app/tauri.installer.conf.json | Out-Host
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+} finally { Pop-Location }
+$installer = Get-ChildItem (Join-Path $root 'target\release\bundle\nsis') -Filter '*-setup.exe' |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $installer) {
+    Write-Host 'tauri bundle exited 0 but left no *-setup.exe in target\release\bundle\nsis.'
+    exit 1
+}
+
 $took = [int]((Get-Date) - $started).TotalSeconds
 Write-Host "Built in $took s:"
 Write-Host "  $exe"
 Write-Host "  $cli"
+Write-Host "  $($installer.FullName)"

@@ -1,0 +1,77 @@
+name: Release
+
+# On a v* tag (pushed by scripts/release.ps1): builds the installer and the
+# portable zip (both exes + README) and attaches them to a DRAFT release with
+# GitHub's generated notes. The maintainer checks the draft and publishes it
+# by hand; until then releases/latest keeps pointing at the previous version.
+# A tag ending in -test (e.g. v0.0.1-test) skips the version check, so the
+# pipeline can be tried without a bump; delete its tag and draft afterwards.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  draft:
+    name: Draft release
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag matches the workspace version
+        id: version
+        shell: pwsh
+        run: |
+          $version = ./scripts/workspace-version.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ($env:TAG -ne "v$version" -and $env:TAG -notlike '*-test') {
+            Write-Error "Tag $env:TAG doesn't match the version in Cargo.toml ($version)"
+            exit 1
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # Installs the version pinned in rust-toolchain.toml.
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+
+      # Builds both exes and the installer (build-release.ps1), then the zip.
+      - name: Build the installer and the portable zip
+        shell: pwsh
+        run: |
+          $zip = powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-release.ps1 | Select-Object -Last 1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $version = '${{ steps.version.outputs.version }}'
+          $installer = "target/release/bundle/nsis/Citadelle_${version}_x64-setup.exe"
+          if (-not (Test-Path $installer)) { Write-Error "No installer at $installer"; exit 1 }
+          $portable = "target/dist/Citadelle_${version}_x64-portable.zip"
+          Copy-Item $zip $portable
+          "INSTALLER=$installer" >> $env:GITHUB_ENV
+          "PORTABLE=$portable" >> $env:GITHUB_ENV
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          # A pre-release tag (v1.2.3-rc.1, v0.0.1-test) never becomes releases/latest.
+          $pre = if ($env:TAG -like '*-*') { '--prerelease' } else { @() }
+          gh release create $env:TAG $env:INSTALLER $env:PORTABLE --draft --generate-notes --title "Citadelle $env:TAG" --verify-tag $pre
+          if ($LASTEXITCODE -ne 0) { exit 1 }
