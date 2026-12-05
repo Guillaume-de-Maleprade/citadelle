@@ -1,3 +1,4 @@
+import { getVersion } from '@tauri-apps/api/app';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -348,6 +349,10 @@ export class TauriCommands implements Commands {
 
   openLink(url: string): Promise<void> {
     return invoke<void>('open_link', { url });
+  }
+
+  appVersion(): Promise<string> {
+    return getVersion();
   }
 
   openDevtools(): Promise<void> {

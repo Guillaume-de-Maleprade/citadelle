@@ -331,7 +331,13 @@ import { SnippetsSection } from './snippets-section';
               </div>
               <div class="row">
                 <div>
-                  <div class="name">Updates</div>
+                  <div class="name">
+                    @if (store.version(); as version) {
+                      Version {{ version }}
+                    } @else {
+                      Updates
+                    }
+                  </div>
                   <div class="help">Citadelle checks for a newer version at startup.</div>
                 </div>
                 <button type="button" class="btn" (click)="store.checkForUpdates()">

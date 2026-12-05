@@ -136,6 +136,15 @@ describe('Settings content', () => {
     expect(mock.calls).toContain('showActionsList');
   });
 
+  it('shows the running version in the About section', async () => {
+    tabs()
+      .find((tab) => tab.textContent?.includes('About'))!
+      .click();
+    await settle();
+
+    expect(host.querySelector('[role=tabpanel]')?.textContent).toContain('Version 0.1.0');
+  });
+
   it('checks for updates in the main window from the About section', async () => {
     tabs()
       .find((tab) => tab.textContent?.includes('About'))!

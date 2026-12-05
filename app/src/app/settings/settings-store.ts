@@ -23,6 +23,16 @@ export class SettingsStore {
     ...this.config.errors().map((error) => error.message),
   ]);
 
+  /** The running version, for the About section; `null` until read. */
+  readonly version = signal<string | null>(null);
+
+  constructor() {
+    this.commands.appVersion().then(
+      (version) => this.version.set(version),
+      (error) => this.error.set(String(error)),
+    );
+  }
+
   /** The Command line section (spec §28.3), read each time Settings shows. */
   readonly commandLine = signal<CommandLineState | null>(null);
 

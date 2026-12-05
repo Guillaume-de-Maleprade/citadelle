@@ -387,6 +387,12 @@ export class MockCommands implements Commands {
     this.calls.push(`openLink ${url}`);
   }
 
+  /** What `appVersion` answers. */
+  version = '0.1.0';
+  async appVersion(): Promise<string> {
+    return this.version;
+  }
+
   async openSnippetsFolder(): Promise<void> {
     this.calls.push('openSnippetsFolder');
   }
