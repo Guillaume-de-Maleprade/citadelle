@@ -4,6 +4,7 @@ description = "The Citadelle console binary: the CLI and the MCP server"
 edition.workspace = true
 version.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [[bin]]
 name = "citadelle"
