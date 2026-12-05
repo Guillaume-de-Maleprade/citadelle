@@ -747,6 +747,8 @@ export abstract class Commands {
   abstract installUpdate(): Promise<void>;
   /** Opens an http(s) link in the default browser, e.g. from the release notes. */
   abstract openLink(url: string): Promise<void>;
+  /** The running Citadelle's version, e.g. `0.1.0`. */
+  abstract appVersion(): Promise<string>;
   /** Opens the main window's developer tools, to inspect the parts a snippet targets. */
   abstract openDevtools(): Promise<void>;
   /** Checks the enabled snippets as saved now, one entry per file; changes nothing. */
