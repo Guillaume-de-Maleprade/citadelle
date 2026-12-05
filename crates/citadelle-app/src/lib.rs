@@ -952,6 +952,7 @@ pub fn run() {
             window::show_update_check,
             updates::check_for_update,
             updates::install_update,
+            files::open_link,
             check_snippets,
             place_actions,
             commit_box_actions,

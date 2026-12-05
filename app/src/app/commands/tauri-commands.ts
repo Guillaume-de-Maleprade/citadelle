@@ -346,6 +346,10 @@ export class TauriCommands implements Commands {
     return invoke<void>('install_update');
   }
 
+  openLink(url: string): Promise<void> {
+    return invoke<void>('open_link', { url });
+  }
+
   openDevtools(): Promise<void> {
     return invoke<void>('open_devtools');
   }
