@@ -1,4 +1,5 @@
-# Builds the release exes and zips them with the README and the LICENSE:
+# Builds the release exes and zips them with the README, the LICENSE and the
+# third-party notices:
 #   target\dist\citadelle-<version>-<sha>[-dirty].zip
 #
 #   powershell -File scripts\package-release.ps1
@@ -18,6 +19,6 @@ if (git -C $root status --porcelain) { $sha += '-dirty' }
 $dist = Join-Path $root 'target\dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 $zip = Join-Path $dist "citadelle-$version-$sha.zip"
-$files = 'target\release\citadelle-app.exe', 'target\release\citadelle.exe', 'README.md' | ForEach-Object { Join-Path $root $_ }
+$files = 'target\release\citadelle-app.exe', 'target\release\citadelle.exe', 'README.md', 'LICENSE', 'assets\THIRD-PARTY-NOTICES.txt' | ForEach-Object { Join-Path $root $_ }
 Compress-Archive -Path $files -DestinationPath $zip -Force
 Write-Output $zip
