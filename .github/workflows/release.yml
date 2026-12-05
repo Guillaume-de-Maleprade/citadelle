@@ -1,7 +1,7 @@
 name: Release
 
 # On a v* tag (pushed by scripts/release.ps1): builds the installer and the
-# portable zip (both exes + README) and attaches them to a DRAFT release with
+# portable zip (both exes, README and LICENSE) and attaches them to a DRAFT release with
 # GitHub's generated notes, plus the in-app updater's files: the installer's
 # signature and latest.json (#198). The maintainer checks the draft and publishes it
 # by hand; until then releases/latest keeps pointing at the previous version.

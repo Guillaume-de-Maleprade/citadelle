@@ -221,7 +221,7 @@ The full-width row under the title bar holding the branch tree toggle, the actio
 _Avoid_: Top bar, action bar, ribbon
 
 **Branch tree**:
-The pane listing the repo's pinned branches, local branches, remotes with their branches, tags and stashes, grouped into folders by `/`. It is a column left of the history, or hidden; the toolbar's toggle button or Ctrl+B shows and hides it, per repo.
+The pane listing the repo's pinned branches, local branches, remotes with their branches, tags, stashes and worktrees, grouped into folders by `/`. It is a column left of the history, or hidden; the toolbar's toggle button or Ctrl+B shows and hides it, per repo.
 _Avoid_: Branch list, sidebar, refs pane
 
 **Pinned branch**:

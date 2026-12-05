@@ -1,4 +1,4 @@
-# Builds the release exes and zips them with the README:
+# Builds the release exes and zips them with the README and the LICENSE:
 #   target\dist\citadelle-<version>-<sha>[-dirty].zip
 #
 #   powershell -File scripts\package-release.ps1

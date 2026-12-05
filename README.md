@@ -15,12 +15,12 @@ The installed app checks for updates at each launch and offers them in the updat
 ## Features
 
 - **Actions:** each button and menu entry runs a command you write in a TOML config file. Put an action in the toolbar, the command palette, the commit box or a context menu. Variables fill the command from the selection, and inputs ask for values just before the run.
-- **Shared actions:** a repo file commits actions for everyone who clones the repo. Its actions run only after you trust the file.
+- **Repo files:** a repo file commits actions for everyone who clones the repo. Its actions run only after you trust the file.
 - **Action editor, CLI and MCP server:** change actions in the window, from the `citadelle` command, or from an AI agent.
 - **Git client:** history, commit details, unified or split diffs, staging by file, hunk or line, and a commit box.
 - **Branch tree:** local branches, remotes, tags, stashes and worktrees, with pinned branches at the top.
 - **Tabs:** one working tree per tab, several open at once.
-- **Keyboard first:** a command palette, shortcuts for your actions, and branch and repo switchers.
+- **Keyboard:** a command palette that also switches branches, shortcuts for your actions, and a repo switcher.
 - **CSS snippets:** restyle the window with your own stylesheets, and switch each one on or off in Settings.
 
 The terms above are defined in [`GLOSSARY.md`](GLOSSARY.md).
