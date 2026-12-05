@@ -12,12 +12,6 @@ npm ci
 npm run tauri dev
 ```
 
-Once per clone, turn on the repo's git hooks (they block commits on `master`):
-
-```bat
-git config core.hooksPath .githooks
-```
-
 To get a repo to try the app on (branches, staged, unstaged and untracked
 changes), build `..\citadelle-fixture`; re-run it to reset:
 
