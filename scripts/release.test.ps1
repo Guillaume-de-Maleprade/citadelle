@@ -23,26 +23,26 @@ function Invoke-Git {
 }
 
 # A clone of the committed repo, with the working copies of the release scripts committed
-# on master and pushed to a bare remote. Returns the clone's path.
+# on main and pushed to a bare remote. Returns the clone's path.
 function New-Scratch {
     $dir = Join-Path ([IO.Path]::GetTempPath()) "citadelle-release-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
     New-Item -ItemType Directory $dir | Out-Null
     $bare = Join-Path $dir 'remote.git'
     $work = Join-Path $dir 'work'
-    Invoke-Git init -q --bare -b master $bare | Out-Null
+    Invoke-Git init -q --bare -b main $bare | Out-Null
     Invoke-Git clone -q --no-hardlinks $root $work | Out-Null
     Push-Location $work
     try {
-        Invoke-Git checkout -q -B master | Out-Null
+        Invoke-Git checkout -q -B main | Out-Null
         foreach ($name in 'release.ps1', 'workspace-version.ps1') {
             Copy-Item (Join-Path $PSScriptRoot $name) "scripts\$name" -Force
             Invoke-Git -c core.autocrlf=true add "scripts/$name" | Out-Null
         }
         Invoke-Git -c user.name=t -c user.email=t@t commit -q --allow-empty -m 'Test: working copy of the release scripts' | Out-Null
         Invoke-Git remote set-url origin $bare | Out-Null
-        Invoke-Git push -q origin master | Out-Null
+        Invoke-Git push -q origin main | Out-Null
         Invoke-Git fetch -q origin | Out-Null
-        Invoke-Git branch -q -u origin/master | Out-Null
+        Invoke-Git branch -q -u origin/main | Out-Null
         Invoke-Git config user.name t | Out-Null
         Invoke-Git config user.email t@t | Out-Null
     } finally { Pop-Location }
@@ -100,17 +100,17 @@ try {
     }
     Assert (-not ((Get-RemoteBranches $work) -match 'release/')) 'pushes no release branch'
 
-    Write-Host '==> Refuses off master'
+    Write-Host '==> Refuses off main'
     Invoke-Git -C $work checkout -q -b feat/x | Out-Null
     $code = Invoke-Release $work '0.2.0'
     Assert ($code -ne 0) 'exits non-zero'
 
-    Write-Host '==> First release: Cargo.toml already has the version, so it tags master'
+    Write-Host '==> First release: Cargo.toml already has the version, so it tags main'
     $work = New-Scratch; $scratch += $work
     $head = Invoke-Git -C $work rev-parse HEAD
     $code = Invoke-Release $work '0.1.0'
     Assert ($code -eq 0) 'exits 0'
-    Assert ((Invoke-Git -C $work ls-remote --tags origin 'refs/tags/v0.1.0^{}') -match "^$head") 'v0.1.0 on the remote points at master'
+    Assert ((Invoke-Git -C $work ls-remote --tags origin 'refs/tags/v0.1.0^{}') -match "^$head") 'v0.1.0 on the remote points at main'
     Assert ((Get-GhLog $work) -eq '') 'opens no PR'
 
     Write-Host '==> Bumps the version on a release branch and opens a PR'
@@ -124,13 +124,13 @@ try {
     foreach ($crate in 'citadelle-app', 'citadelle-cli', 'citadelle-core', 'citadelle-git') {
         Assert ($lock -match "name = `"$crate`"\r?\nversion = `"0\.2\.0`"") "Cargo.lock has $crate 0.2.0"
     }
-    $before = Get-RemoteFile $work 'origin/master' 'Cargo.lock'
+    $before = Get-RemoteFile $work 'origin/main' 'Cargo.lock'
     $changed = @(Compare-Object ($before -split "`n") ($lock -split "`n")).Count
     Assert ($changed -eq 8) "Cargo.lock changes only the four workspace versions ($changed lines differ)"
     Assert ((Invoke-Git -C $work log -1 --format=%s origin/release/v0.2.0) -eq 'Release v0.2.0') 'commit is "Release v0.2.0"'
     $gh = Get-GhLog $work
-    Assert ($gh -match 'pr create' -and $gh -match '--base master' -and $gh -match '--head release/v0.2.0') 'opens a PR from release/v0.2.0 into master'
-    Assert ((Invoke-Git -C $work branch --show-current) -eq 'master') 'leaves the clone on master'
+    Assert ($gh -match 'pr create' -and $gh -match '--base main' -and $gh -match '--head release/v0.2.0') 'opens a PR from release/v0.2.0 into main'
+    Assert ((Invoke-Git -C $work branch --show-current) -eq 'main') 'leaves the clone on main'
     Assert (-not (Invoke-Git -C $work status --porcelain)) 'leaves the tree clean'
     Assert (-not (Invoke-Git -C $work ls-remote --tags origin)) 'pushes no tag yet'
 
@@ -144,7 +144,7 @@ try {
     Invoke-Git -C $work merge -q --no-ff -m 'Merge #1: Release v0.2.0' origin/release/v0.2.0 | Out-Null
     $merge = Invoke-Git -C $work rev-parse HEAD
     Invoke-Git -C $work commit -q --allow-empty -m 'Later change' | Out-Null
-    Invoke-Git -C $work push -q origin master | Out-Null
+    Invoke-Git -C $work push -q origin main | Out-Null
     Invoke-Git -C $work reset -q --hard 'HEAD~2' | Out-Null
     $code = Invoke-Release $work '0.2.0'
     Assert ($code -eq 0) 'exits 0'
@@ -164,7 +164,7 @@ try {
     Invoke-Git -C $work commit -q -m 'Release v0.3.0 (#2)' | Out-Null
     $squash = Invoke-Git -C $work rev-parse HEAD
     Invoke-Git -C $work commit -q --allow-empty -m 'Later change' | Out-Null
-    Invoke-Git -C $work push -q origin master | Out-Null
+    Invoke-Git -C $work push -q origin main | Out-Null
     Invoke-Git -C $work reset -q --hard 'HEAD~2' | Out-Null
     $code = Invoke-Release $work '0.3.0'
     Assert ($code -eq 0) 'exits 0'

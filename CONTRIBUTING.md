@@ -35,7 +35,7 @@ powershell -File scripts\check.ps1
 
 ## Cut a release
 
-From a clean, up-to-date `master`, run the release script twice with the
+From a clean, up-to-date `main`, run the release script twice with the
 same version:
 
 ```bat
@@ -46,7 +46,7 @@ powershell -File scripts\release.ps1 0.2.0
    `Cargo.lock` on a `release/v0.2.0` branch and opens its PR.
 2. Merge that PR once CI is green, then run the same command again: it tags
    the merge commit `v0.2.0` and pushes the tag. (When `Cargo.toml` already
-   has the version, as for 0.1.0, this first run tags `master` directly.)
+   has the version, as for 0.1.0, this first run tags `main` directly.)
 3. The Release workflow builds the installer and the portable zip and attaches
    them to a **draft** release with GitHub's generated notes, plus the in-app
    updater's files: the installer's `.sig` and `latest.json`. Check it on the
@@ -55,7 +55,7 @@ powershell -File scripts\release.ps1 0.2.0
    update prompt shows the notes as they were when the draft was made:
    after editing them, rerun the workflow's job or fix `latest.json` by hand.
 
-The script refuses on a dirty tree, off `master`, and on a version that isn't
+The script refuses on a dirty tree, off `main`, and on a version that isn't
 higher than the last release. Its tests run against a scratch clone, with no
 GitHub access: `powershell -File scripts\release.test.ps1`.
 
