@@ -1,11 +1,11 @@
 name: CI
 
-# Spec §10.4: PRs, pushes to master and manual trigger; no Tauri bundle step.
-# The master run saves the caches that every PR branch restores from.
+# Spec §10.4: PRs, pushes to main and manual trigger; no Tauri bundle step.
+# The main run saves the caches that every PR branch restores from.
 on:
   pull_request:
   push:
-    branches: [master]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -38,10 +38,10 @@ jobs:
       - name: Install Rust toolchain
         run: rustup toolchain install
 
-      # Only master saves the cache; PR runs restore it without spending time saving.
+      # Only main saves the cache; PR runs restore it without spending time saving.
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/master' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Code identifiers must not use the terms GLOSSARY.md says to avoid.
       - name: Glossary terms
