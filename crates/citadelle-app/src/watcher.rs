@@ -88,12 +88,24 @@ fn forward(
         let mut changes = RepoChanges::default();
         // Only the refresh trace keeps the paths: nothing is collected when it is off.
         let mut trace = tracing.then_some(&mut seen);
+        // The first change of a batch drops a baseline still being taken.
+        let mut told = false;
+        let mut tell = |changes: &RepoChanges| {
+            if !told && !changes.is_empty() {
+                baselines.changed(root);
+                told = true;
+            }
+        };
         add(&mut changes, set, first, trace.as_deref_mut());
+        tell(&changes);
         let start = Instant::now();
         loop {
             let left = BATCH_CAP.saturating_sub(start.elapsed());
             match receive.recv_timeout(BATCH_QUIET.min(left)) {
-                Ok(next) => add(&mut changes, set, next, trace.as_deref_mut()),
+                Ok(next) => {
+                    add(&mut changes, set, next, trace.as_deref_mut());
+                    tell(&changes);
+                }
                 Err(RecvTimeoutError::Timeout) => break,
                 Err(RecvTimeoutError::Disconnected) => return,
             }

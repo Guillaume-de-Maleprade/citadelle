@@ -149,3 +149,43 @@ fn the_baseline_moves_with_each_refresh_not_with_the_watcher() {
         Gate::Skip("fingerprint unchanged")
     );
 }
+
+#[test]
+fn a_baseline_taken_in_the_background_skips_an_unchanged_repo() {
+    let (_dir, repo) = repo();
+    let baselines = Baselines::default();
+    baselines.record_in_background(repo.clone()).join().unwrap();
+    assert_eq!(
+        baselines.gate(&repo, &working_tree()),
+        Gate::Skip("fingerprint unchanged")
+    );
+}
+
+#[test]
+fn a_change_seen_while_the_baseline_is_taken_drops_it() {
+    let (dir, repo) = repo();
+    let baselines = refreshed(&repo);
+    let taking = baselines.record_in_background(repo.clone());
+    // Until the background baseline lands, there is none: every batch emits.
+    std::fs::write(dir.path().join("a.txt"), "edited\n").unwrap();
+    baselines.changed(&repo.root);
+    taking.join().unwrap();
+    assert_eq!(
+        baselines.gate(&repo, &working_tree()),
+        Gate::Emit("no baseline")
+    );
+}
+
+#[test]
+fn a_baseline_taken_meanwhile_wins_over_the_background_one() {
+    let (dir, repo) = repo();
+    let baselines = Baselines::default();
+    let taking = baselines.record_in_background(repo.clone());
+    std::fs::write(dir.path().join("a.txt"), "edited\n").unwrap();
+    baselines.record(&repo);
+    taking.join().unwrap();
+    assert_eq!(
+        baselines.gate(&repo, &working_tree()),
+        Gate::Skip("fingerprint unchanged")
+    );
+}

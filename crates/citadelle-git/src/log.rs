@@ -25,6 +25,10 @@ pub(crate) const ARGS: [&str; 8] = [
     "--find-renames",
 ];
 
+/// [`ARGS`] without the file counts: no diff options at all, since
+/// `--diff-merges` alone would print merges' patches.
+pub(crate) const ARGS_WITHOUT_FILES: [&str; 3] = ["-z", "--decorate=full", "--no-show-signature"];
+
 /// One history row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

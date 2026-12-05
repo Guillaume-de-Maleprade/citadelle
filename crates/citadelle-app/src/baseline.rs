@@ -14,7 +14,33 @@ use crate::{OpenRepo, blocking};
 
 /// The baselines by working tree root.
 #[derive(Default, Clone)]
-pub struct Baselines(Arc<Mutex<HashMap<String, String>>>);
+pub struct Baselines(Arc<Mutex<Inner>>);
+
+#[derive(Default)]
+struct Inner {
+    /// Each repo's baseline fingerprint.
+    prints: HashMap<String, String>,
+    /// Bumped per repo on each baseline taken and each watched change, so a
+    /// fingerprint taken in the background knows whether it is still current.
+    stamps: HashMap<String, u64>,
+}
+
+impl Inner {
+    fn stamp(&self, root: &str) -> u64 {
+        self.stamps.get(root).copied().unwrap_or(0)
+    }
+
+    fn bump(&mut self, root: &str) {
+        *self.stamps.entry(root.to_owned()).or_default() += 1;
+    }
+
+    fn set(&mut self, root: &str, print: Option<String>) {
+        match print {
+            Some(print) => self.prints.insert(root.to_owned(), print),
+            None => self.prints.remove(root),
+        };
+    }
+}
 
 /// The gate's verdict on a watcher batch, with its reason for the trace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,11 +56,37 @@ impl Baselines {
     /// landing during them still differs. A failed fingerprint clears it.
     pub fn record(&self, repo: &Repo) {
         let print = repo.fingerprint().ok();
-        let mut baselines = self.0.lock().unwrap();
-        match print {
-            Some(print) => baselines.insert(repo.root.clone(), print),
-            None => baselines.remove(&repo.root),
+        let mut inner = self.0.lock().unwrap();
+        inner.bump(&repo.root);
+        inner.set(&repo.root, print);
+    }
+
+    /// Like [`Baselines::record`], but the fingerprint is taken in the
+    /// background, so opening a repo does not wait for its two git calls
+    /// (#167): the views' first reads run meanwhile. Until it lands the repo
+    /// has no baseline, so every batch goes through. A change the watcher
+    /// sees meanwhile, or another baseline taken, drops it: the views may
+    /// have read the repo before that change, so the next batch must refresh.
+    pub fn record_in_background(&self, repo: Repo) -> std::thread::JoinHandle<()> {
+        let stamp = {
+            let mut inner = self.0.lock().unwrap();
+            inner.prints.remove(&repo.root);
+            inner.stamp(&repo.root)
         };
+        let baselines = self.clone();
+        std::thread::spawn(move || {
+            let print = repo.fingerprint().ok();
+            let mut inner = baselines.0.lock().unwrap();
+            if inner.stamp(&repo.root) == stamp {
+                inner.set(&repo.root, print);
+            }
+        })
+    }
+
+    /// The watcher saw a change in the repo at `root`: a fingerprint still
+    /// being taken in the background may predate it, so it is dropped.
+    pub fn changed(&self, root: &str) {
+        self.0.lock().unwrap().bump(root);
     }
 
     /// Whether `repo`'s fingerprint is its baseline: a refresh would read
@@ -54,7 +106,7 @@ impl Baselines {
     }
 
     fn compare(&self, repo: &Repo) -> Gate {
-        let Some(baseline) = self.0.lock().unwrap().get(&repo.root).cloned() else {
+        let Some(baseline) = self.0.lock().unwrap().prints.get(&repo.root).cloned() else {
             return Gate::Emit("no baseline");
         };
         match repo.fingerprint() {

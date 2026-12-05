@@ -6,6 +6,8 @@ mod details;
 mod diff;
 mod error;
 mod fingerprint;
+mod head;
+mod history;
 mod log;
 mod operation;
 mod patch;
@@ -25,6 +27,7 @@ pub use collapse::SideChain;
 pub use details::{CommitDetails, Signature};
 pub use diff::{BinarySizes, DiffLine, FileDiff, FileStatus, Hunk, LineKind};
 pub use error::GitError;
+pub use history::FileCount;
 pub use log::{Commit, RefChip};
 pub use operation::{
     Markers, Operation, OperationKind, OperationRun, OperationStep, Step, StoppedAt,

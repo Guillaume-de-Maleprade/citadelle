@@ -4,12 +4,13 @@
 #[cfg(windows)]
 mod job;
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdout, Command, ExitStatus, Output, Stdio};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::GitError;
 
@@ -52,16 +53,75 @@ impl LaunchContext {
         command
     }
 
+    /// The app's own git call: like [`LaunchContext::command`], but the
+    /// `core.sshCommand` lookup is the folder's [cached one](remember_ssh_lookup),
+    /// so a read starts one process, not two.
     pub fn git(self, dir: &Path) -> Command {
-        let mut command = self.command("git", dir);
+        let mut command = self.base("git", dir);
         command.env("GIT_EDITOR", "true");
+        if let Some(ssh) = ssh_command(
+            std::env::var_os("GIT_SSH_COMMAND").is_some(),
+            self.cached_core_ssh_command(dir),
+        ) {
+            command.env("GIT_SSH_COMMAND", ssh);
+        }
         command
     }
+
+    /// [`LaunchContext::user_sets_core_ssh_command`] for `dir`, looked up once
+    /// per folder: callers that ask at the same time wait on one lookup.
+    fn cached_core_ssh_command(self, dir: &Path) -> bool {
+        let cell = SSH_LOOKUPS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .entry(dir.to_path_buf())
+            .or_default()
+            .clone();
+        *cell.get_or_init(|| self.user_sets_core_ssh_command(dir))
+    }
+}
+
+/// The `core.sshCommand` lookups of the app's own git calls, by folder. Each
+/// costs a git process (tens of milliseconds on Windows), so it is kept;
+/// opening a repo looks it up again ([`remember_ssh_lookup`]).
+static SSH_LOOKUPS: Mutex<BTreeMap<PathBuf, Arc<OnceLock<bool>>>> = Mutex::new(BTreeMap::new());
+
+/// Whether git config, as seen from `dir`, sets `core.sshCommand`: a fresh
+/// lookup, for [`remember_ssh_lookup`].
+pub fn lookup_ssh(dir: &Path) -> bool {
+    LaunchContext::current().user_sets_core_ssh_command(dir)
+}
+
+/// Keeps `sets_ssh_command` (from [`lookup_ssh`]) as the lookup for `dir`,
+/// in place of any older one: the app's own git calls in `dir` use it.
+pub fn remember_ssh_lookup(dir: &Path, sets_ssh_command: bool) {
+    SSH_LOOKUPS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(
+            dir.to_path_buf(),
+            Arc::new(OnceLock::from(sets_ssh_command)),
+        );
 }
 
 /// A `git` command for the app's own calls: the shared setup plus `GIT_EDITOR=true`.
 pub fn git(dir: &Path) -> Command {
-    LAUNCH_CONTEXT.get().copied().unwrap_or_default().git(dir)
+    LaunchContext::current().git(dir)
+}
+
+/// A `git` command that never reaches a remote (`rev-parse`): the shared
+/// setup without the SSH choice, so it needs no `core.sshCommand` lookup.
+pub(crate) fn local_git(dir: &Path) -> Command {
+    let mut command = LaunchContext::current().base("git", dir);
+    command.env("GIT_EDITOR", "true");
+    command
+}
+
+impl LaunchContext {
+    /// The context set at launch, or the default one (the console binary).
+    fn current() -> LaunchContext {
+        LAUNCH_CONTEXT.get().copied().unwrap_or_default()
+    }
 }
 
 /// The `sh` action runs go through (spec §9.1): on Windows, the `sh.exe`
@@ -371,5 +431,23 @@ mod tests {
     #[test]
     fn the_users_core_ssh_command_wins() {
         assert_eq!(ssh_command(false, true), None);
+    }
+
+    #[test]
+    fn the_app_git_calls_follow_the_remembered_lookup() {
+        if std::env::var_os("GIT_SSH_COMMAND").is_some() {
+            return;
+        }
+        let ssh_env = |dir: &Path| {
+            git(dir)
+                .get_envs()
+                .find(|(key, _)| *key == "GIT_SSH_COMMAND")
+                .and_then(|(_, value)| value.map(|v| v.to_owned()))
+        };
+        let dir = Path::new("Z:/no/such/repo");
+        remember_ssh_lookup(dir, true);
+        assert_eq!(ssh_env(dir), None);
+        remember_ssh_lookup(dir, false);
+        assert_eq!(ssh_env(dir), Some(BATCH_SSH_COMMAND.into()));
     }
 }

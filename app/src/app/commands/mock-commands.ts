@@ -12,6 +12,7 @@ import {
   Removal,
   TreeWrite,
   Commit,
+  FileCount,
   CommitDetails,
   ConfigView,
   SnippetCheck,
@@ -734,11 +735,27 @@ export class MockCommands implements Commands {
     return this.hiding.get(sha) ?? (this.history.some((commit) => commit.sha === sha) ? [] : null);
   }
 
-  async historyPage(scope: HistoryScope, order: HistoryOrder, skip: number): Promise<Commit[]> {
+  async historyPage(
+    scope: HistoryScope,
+    order: HistoryOrder,
+    skip: number,
+    withoutFiles = false,
+  ): Promise<Commit[]> {
     this.calls.push(`historyPage ${scope.kind} ${skip}`);
     this.historyOrder = order;
     if (this.historyError) throw this.historyError;
-    return this.history.slice(skip, skip + HISTORY_PAGE_SIZE);
+    const page = this.history.slice(skip, skip + HISTORY_PAGE_SIZE);
+    return withoutFiles ? page.map((commit) => ({ ...commit, files: 0 })) : page;
+  }
+
+  /** When set, `fileCounts` fails with this message. */
+  fileCountsError: string | null = null;
+
+  async fileCounts(shas: string[]): Promise<FileCount[]> {
+    this.calls.push(`fileCounts ${shas.length}`);
+    if (this.fileCountsError) throw this.fileCountsError;
+    const files = new Map(this.history.map((commit) => [commit.sha, commit.files]));
+    return shas.map((sha) => ({ sha, files: files.get(sha) ?? 0 }));
   }
 
   async workingDirCounts(): Promise<WorkingDirCounts> {

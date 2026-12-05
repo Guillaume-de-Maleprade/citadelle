@@ -2,19 +2,19 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::GitError;
 use crate::collapse::StartsCache;
 use crate::details::{self, CommitDetails};
 use crate::diff;
-use crate::log::{self, Commit};
+use crate::log;
 use crate::operation::{
     self, Markers, Operation, OperationKind, OperationRun, OperationStep, Step, StoppedAt,
 };
 use crate::patch::{self, Direction, Pick, RawFilePatch};
-use crate::process::{git, output, run, run_with_input};
+use crate::process::{self, git, output, run, run_with_input};
 use crate::status::{self, WorkingDirCounts};
 use crate::trash::Trash;
 use crate::zones::{self, ConflictedFile, HunkPick, WorkingDirChanges, ZoneFile};
-use crate::{GitError, HistoryOrder, HistoryScope};
 
 /// Where HEAD points, as the branch switcher shows it (spec §18.1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -45,12 +45,26 @@ pub struct Repo {
 
 impl Repo {
     /// Opens the repo holding `path`; a subfolder opens its working tree root.
+    /// The `core.sshCommand` lookup of its git calls is made again, at the
+    /// same time as `rev-parse`, so a changed config counts from here on.
     pub fn open(path: &Path) -> Result<Repo, GitError> {
         let not_a_repo = || GitError::NotARepo(path.display().to_string());
         if !path.is_dir() {
             return Err(not_a_repo());
         }
-        let output = run(git(path)
+        let lookup = std::thread::spawn({
+            let path = path.to_path_buf();
+            move || process::lookup_ssh(&path)
+        });
+        let repo = Repo::locate(path, &not_a_repo);
+        let sets_ssh_command = lookup.join().unwrap_or(false);
+        let repo = repo?;
+        process::remember_ssh_lookup(repo.root.as_ref(), sets_ssh_command);
+        Ok(repo)
+    }
+
+    fn locate(path: &Path, not_a_repo: &dyn Fn() -> GitError) -> Result<Repo, GitError> {
+        let output = run(process::local_git(path)
             .args([
                 "rev-parse",
                 "--path-format=absolute",
@@ -73,46 +87,6 @@ impl Repo {
             markers: Markers::from_lines(|| next().ok()).ok_or_else(not_a_repo)?,
             starts: StartsCache::default(),
         })
-    }
-
-    /// One page of the scope's history in `order` (spec §14). A collapsed
-    /// page starts from the scope's [start tips](Repo::collapsed_starts),
-    /// given on stdin, rather than from its revisions.
-    pub fn history_page(
-        &self,
-        scope: &HistoryScope,
-        order: HistoryOrder,
-        skip: usize,
-        limit: usize,
-    ) -> Result<Vec<Commit>, GitError> {
-        let mut log = git(self.root.as_ref());
-        log.arg("log").args(log::ARGS).args(order.args()).args([
-            log::FORMAT,
-            &format!("--skip={skip}"),
-            &format!("--max-count={limit}"),
-        ]);
-        let output = if order == HistoryOrder::FirstParent {
-            self.collapsed_starts(scope).and_then(|starts| {
-                let input: String = starts
-                    .iter()
-                    .map(|tip| {
-                        format!(
-                            "{tip}
-"
-                        )
-                    })
-                    .collect();
-                run_with_input(log.args(["--stdin", "--"]), input.into_bytes())
-            })
-        } else {
-            run(log.args(scope.revisions()).arg("--"))
-        };
-        match output {
-            Ok(output) => Ok(log::parse_log(&output)),
-            // An unborn HEAD (no commit yet) has an empty history, not an error.
-            Err(_) if !self.has_commits()? => Ok(Vec::new()),
-            Err(error) => Err(error),
-        }
     }
 
     /// How many files sit in each zone, for the working-directory row (spec §14).
@@ -657,31 +631,6 @@ impl Repo {
         command
     }
 
-    /// The current branch (`${head}`), `None` when HEAD is detached. An unborn
-    /// branch (no commit yet) still has its name.
-    pub fn head(&self) -> Result<Option<String>, GitError> {
-        let output = output(git(self.root.as_ref()).args(["symbolic-ref", "--quiet", "HEAD"]))?;
-        let full_name = String::from_utf8_lossy(&output.stdout);
-        let name = full_name
-            .trim()
-            .strip_prefix("refs/heads/")
-            .unwrap_or("")
-            .to_owned();
-        Ok((output.status.success() && !name.is_empty()).then_some(name))
-    }
-
-    /// What the branch switcher shows (spec §18.1): the current branch, or
-    /// the commit a detached HEAD is at, abbreviated to 7 characters.
-    pub fn head_state(&self) -> Result<HeadState, GitError> {
-        if let Some(name) = self.head()? {
-            return Ok(HeadState::Branch { name });
-        }
-        let output = run(git(self.root.as_ref()).args(["rev-parse", "--short=7", "HEAD"]))?;
-        Ok(HeadState::Detached {
-            sha: String::from_utf8_lossy(&output).trim().to_owned(),
-        })
-    }
-
     /// Checks out a local branch: `git switch <branch>` (spec §18.1). A
     /// refusal (local changes would be overwritten) fails with git's message.
     pub fn switch_branch(&self, branch: &str) -> Result<(), GitError> {
@@ -745,7 +694,7 @@ impl Repo {
         Path::new(&self.git_dir).join("index.lock")
     }
 
-    fn config(&self, key: &str) -> Option<String> {
+    pub(crate) fn config(&self, key: &str) -> Option<String> {
         let output = output(git(self.root.as_ref()).args(["config", "--get", key])).ok()?;
         let value = String::from_utf8_lossy(&output.stdout).trim().to_owned();
         (output.status.success() && !value.is_empty()).then_some(value)
@@ -818,7 +767,7 @@ impl Repo {
         command
     }
 
-    fn has_commits(&self) -> Result<bool, GitError> {
+    pub(crate) fn has_commits(&self) -> Result<bool, GitError> {
         let output =
             output(git(self.root.as_ref()).args(["rev-parse", "--verify", "--quiet", "HEAD"]))?;
         Ok(output.status.success())

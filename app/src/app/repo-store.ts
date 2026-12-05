@@ -16,11 +16,14 @@ import {
   WORKING_DIR,
   click,
   keepBySha,
+  sameRows,
   selectedShas,
 } from './history-list/history-selection';
 import { Layout, extendLayout } from './history-list/lane-layout';
 import { KeptMerges, MergeStore } from './history-list/merge-store';
 import { CommitDetailsLoader } from './history-list/commit-details';
+import { fillFileCounts, readPages } from './history-list/history-pages';
+import { markOpen, measureOpen } from './refresh/open-timing';
 import { KeptHistory, NO_HISTORY } from './history-list/kept-history';
 import { touchesHistory, touchesZones } from './refresh/repo-changes';
 import { ConfigStore } from './config-store';
@@ -174,6 +177,7 @@ export class RepoStore {
    */
   async openPath(path: string, kept: KeptView | null = null): Promise<boolean> {
     if (!this.gitChecked() || this.gitProblem()) return false;
+    markOpen();
     let repo: Repo;
     try {
       repo = await this.commands.openRepo(path);
@@ -181,6 +185,7 @@ export class RepoStore {
       this.toast.set(String(message));
       return false;
     }
+    measureOpen('opened', false);
     // Once opened, the backend has switched repo: the window follows at once
     // (spec §11, switching replaces everything), even if a read below fails.
     this.repo.set(repo);
@@ -188,6 +193,7 @@ export class RepoStore {
     this.toast.set(null);
     this.views.switchTo(repo.root, kept);
     await this.firstRead;
+    if (!kept) measureOpen('ready');
     await this.recent.load();
     return true;
   }
@@ -254,7 +260,13 @@ export class RepoStore {
       this.scope.set({ kind: 'all' });
     });
     this.firstRead = Promise.all([
-      scope.catch(() => undefined).then(() => this.loadMore()),
+      // The first page shows before its file counts, read next (most of its cost).
+      scope
+        .catch(() => undefined)
+        .then(() => this.loadMore(true))
+        .then(() =>
+          fillFileCounts(this.commands, this.pages, () => generation === this.generation),
+        ),
       this.refreshCounts(),
       this.refreshHead(),
     ]).then();
@@ -272,11 +284,11 @@ export class RepoStore {
     if (generation === this.generation) this.head.set(head);
   }
 
-  /** Loads the scope's next page, unless one is loading or the history is complete. */
-  loadMore(): Promise<void> {
+  /** Loads the scope's next page (`withoutFiles`: no file counts) unless loading or complete. */
+  loadMore(withoutFiles = false): Promise<void> {
     if (!this.repo() || this.historyComplete()) return Promise.resolve();
     if (!this.loading) {
-      const loading = this.loadPage().finally(() => {
+      const loading = this.loadPage(withoutFiles).finally(() => {
         if (this.loading === loading) this.loading = null;
       });
       this.loading = loading;
@@ -302,7 +314,7 @@ export class RepoStore {
     const current = () => generation === this.generation && refresh === this.refreshes;
     const pages = Math.max(1, Math.ceil(this.pages().length / HISTORY_PAGE_SIZE));
     const [history, counts] = await Promise.all([
-      this.readPages(pages),
+      readPages(this.commands, this.scope(), this.order(), pages),
       this.commands.workingDirCounts(),
     ]);
     if (!current()) return;
@@ -313,18 +325,6 @@ export class RepoStore {
     this.selection.set(keepBySha(this.selection(), before, this.commits()));
     if (this.currentSelection.source() === 'history') this.publishSelection();
     await this.loadDetails();
-  }
-
-  /** The scope's first `pages` pages, stopping at a short one. */
-  private async readPages(pages: number): Promise<{ commits: Commit[]; complete: boolean }> {
-    const scope = this.scope();
-    const commits: Commit[] = [];
-    for (let i = 0; i < pages; i++) {
-      const page = await this.commands.historyPage(scope, this.order(), commits.length);
-      commits.push(...page);
-      if (page.length < HISTORY_PAGE_SIZE) return { commits, complete: true };
-    }
-    return { commits, complete: false };
   }
 
   /** Selects these rows and reads the commit details when one commit is selected. */
@@ -450,23 +450,23 @@ export class RepoStore {
     change();
     const selection = this.selection();
     const kept = keepBySha(selection, before, this.commits());
-    const same =
-      kept.anchor === selection.anchor &&
-      kept.cursor === selection.cursor &&
-      kept.rows.size === selection.rows.size &&
-      [...kept.rows].every((row) => selection.rows.has(row));
-    if (!same) this.selection.set(kept);
+    if (!sameRows(kept, selection)) this.selection.set(kept);
   }
 
   dismissToast(): void {
     this.toast.set(null);
   }
 
-  private async loadPage(): Promise<void> {
+  private async loadPage(withoutFiles: boolean): Promise<void> {
     const generation = this.generation;
     const refresh = this.refreshes;
     try {
-      const page = await this.commands.historyPage(this.scope(), this.order(), this.pages().length);
+      const page = await this.commands.historyPage(
+        this.scope(),
+        this.order(),
+        this.pages().length,
+        withoutFiles,
+      );
       if (generation !== this.generation || refresh !== this.refreshes) return;
       // A side commit a new page lists moves there from under its merge.
       this.changeRows(() => this.pages.update((pages) => [...pages, ...page]));
