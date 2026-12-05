@@ -293,41 +293,79 @@ fn history_with_an_old_tip() -> TestRepo {
     fixture
 }
 
-#[test]
-fn a_quick_first_page_uses_provisional_starts_the_exact_ones_correct() {
-    let fixture = history_with_an_old_tip();
-    let repo = Repo::open(fixture.path()).unwrap();
-
-    let quick = repo
-        .history_page_without_files(&HistoryScope::All, HistoryOrder::FirstParent, 0, 500)
-        .unwrap();
-
-    let starts = quick.provisional_starts.expect("provisional starts");
-    let subjects: Vec<&str> = quick.commits.iter().map(|c| c.subject.as_str()).collect();
-    assert!(!subjects.contains(&"old work"));
-    assert!(repo.starts_differ(&HistoryScope::All, &starts).unwrap());
-    let exact = repo
-        .history_page(&HistoryScope::All, HistoryOrder::FirstParent, 0, 500)
-        .unwrap();
-    assert!(exact.iter().any(|c| c.subject == "old work"));
-    // The exact starts are kept: the next quick page uses them.
-    let again = repo
-        .history_page_without_files(&HistoryScope::All, HistoryOrder::FirstParent, 0, 500)
-        .unwrap();
-    assert_eq!(again.provisional_starts, None);
-    assert_eq!(again.commits.len(), exact.len());
+fn shas(commits: &[Commit]) -> Vec<String> {
+    commits.iter().map(|c| c.sha.clone()).collect()
 }
 
 #[test]
-fn provisional_starts_that_are_exact_need_no_second_read() {
+fn a_quick_first_page_uses_provisional_starts_the_exact_page_corrects() {
+    let fixture = history_with_an_old_tip();
+    let repo = Repo::open(fixture.path()).unwrap();
+    let (scope, order) = (HistoryScope::All, HistoryOrder::FirstParent);
+
+    let quick = repo
+        .history_page_without_files(&scope, order, 0, 500)
+        .unwrap();
+
+    assert!(quick.provisional);
+    assert!(!quick.commits.iter().any(|c| c.subject == "old work"));
+    assert!(
+        repo.quick_page_differs(&scope, order, 500, &shas(&quick.commits))
+            .unwrap()
+    );
+    let exact = repo.history_page(&scope, order, 0, 500).unwrap();
+    assert!(exact.iter().any(|c| c.subject == "old work"));
+    // The exact starts are kept: the next quick page uses them.
+    let again = repo
+        .history_page_without_files(&scope, order, 0, 500)
+        .unwrap();
+    assert!(!again.provisional);
+    assert_eq!(shas(&again.commits), shas(&exact));
+}
+
+#[test]
+fn a_provisional_page_with_the_exact_rows_needs_no_second_read() {
     let fixture = history_with_an_old_tip();
     fixture.git(&["branch", "-D", "old"]);
     let repo = Repo::open(fixture.path()).unwrap();
+    let order = HistoryOrder::FirstParent;
 
     let quick = repo
-        .history_page_without_files(&HistoryScope::All, HistoryOrder::FirstParent, 0, 500)
+        .history_page_without_files(&HistoryScope::All, order, 0, 500)
         .unwrap();
 
-    let starts = quick.provisional_starts.expect("provisional starts");
-    assert!(!repo.starts_differ(&HistoryScope::All, &starts).unwrap());
+    assert!(quick.provisional);
+    assert!(
+        !repo
+            .quick_page_differs(&HistoryScope::All, order, 500, &shas(&quick.commits))
+            .unwrap()
+    );
+}
+
+#[test]
+fn a_quick_topological_page_stops_90_days_back_until_checked() {
+    let fixture = history_with_an_old_tip();
+    let repo = Repo::open(fixture.path()).unwrap();
+    let (scope, order) = (HistoryScope::All, HistoryOrder::Topo);
+
+    let quick = repo
+        .history_page_without_files(&scope, order, 0, 500)
+        .unwrap();
+
+    assert!(quick.provisional);
+    assert!(quick.commits.iter().all(|c| c.subject != "base"));
+    assert!(
+        repo.quick_page_differs(&scope, order, 500, &shas(&quick.commits))
+            .unwrap()
+    );
+    // With a commit-graph, the topological walk is cheap: the page is exact.
+    repo.write_commit_graph().unwrap();
+    let quick = repo
+        .history_page_without_files(&scope, order, 0, 500)
+        .unwrap();
+    assert!(!quick.provisional);
+    assert_eq!(
+        shas(&quick.commits),
+        shas(&repo.history_page(&scope, order, 0, 500).unwrap())
+    );
 }

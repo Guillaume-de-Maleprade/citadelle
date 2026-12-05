@@ -23,27 +23,25 @@ pub struct FileCount {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QuickPage {
     pub commits: Vec<Commit>,
-    /// The start tips a collapsed page used when they were provisional:
-    /// the exact ones ([`Repo::starts_differ`]) may give other rows.
-    pub provisional_starts: Option<Vec<String>>,
+    /// The page skipped a whole-history walk and may differ from the exact
+    /// one ([`Repo::quick_page_differs`]): a collapsed page from provisional
+    /// start tips, or a topological page without a commit-graph, read from
+    /// the recent tips and stopped 90 days back.
+    pub provisional: bool,
+}
+
+/// How a page is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Read {
+    /// With file counts, exact.
+    Full,
+    /// Without file counts, exact.
+    Exact,
+    /// Without file counts, skipping any whole-history walk.
+    Quick,
 }
 
 impl Repo {
-    /// After a [`QuickPage`] with provisional starts: works out the scope's
-    /// exact start tips (the full walk, kept for the next pages) and tells
-    /// whether they differ, so the page must be read again.
-    pub fn starts_differ(
-        &self,
-        scope: &HistoryScope,
-        provisional: &[String],
-    ) -> Result<bool, GitError> {
-        let mut exact = self.collapsed_starts(scope)?;
-        let mut provisional = provisional.to_vec();
-        exact.sort();
-        provisional.sort();
-        Ok(exact != provisional)
-    }
-
     /// One page of the scope's history in `order` (spec §14). A collapsed
     /// page starts from the scope's [start tips](Repo::collapsed_starts),
     /// given on stdin, rather than from its revisions.
@@ -54,13 +52,14 @@ impl Repo {
         skip: usize,
         limit: usize,
     ) -> Result<Vec<Commit>, GitError> {
-        self.read_history_page(scope, order, skip, limit, true)
+        self.read_history_page(scope, order, skip, limit, Read::Full)
             .map(|(commits, _)| commits)
     }
 
-    /// [`Repo::history_page`] without the file counts (each `files` is 0):
-    /// counting files diffs every commit, most of a page's cost. A repo
-    /// opening shows this first, then [`Repo::file_counts`] fills them in.
+    /// [`Repo::history_page`] without the file counts (each `files` is 0),
+    /// most of a page's cost, and without a whole-history walk where it can
+    /// (see [`QuickPage::provisional`]). A repo opening shows this first,
+    /// then [`Repo::file_counts`] fills the counts in.
     pub fn history_page_without_files(
         &self,
         scope: &HistoryScope,
@@ -68,12 +67,27 @@ impl Repo {
         skip: usize,
         limit: usize,
     ) -> Result<QuickPage, GitError> {
-        let (commits, provisional_starts) =
-            self.read_history_page(scope, order, skip, limit, false)?;
+        let (commits, provisional) =
+            self.read_history_page(scope, order, skip, limit, Read::Quick)?;
         Ok(QuickPage {
             commits,
-            provisional_starts,
+            provisional,
         })
+    }
+
+    /// After a provisional [`QuickPage`] showing `shown` (its SHAs): reads
+    /// the exact page (keeping a collapsed scope's start tips for the next
+    /// pages) and tells whether its rows differ, so the history must be read
+    /// again.
+    pub fn quick_page_differs(
+        &self,
+        scope: &HistoryScope,
+        order: HistoryOrder,
+        limit: usize,
+        shown: &[String],
+    ) -> Result<bool, GitError> {
+        let (exact, _) = self.read_history_page(scope, order, 0, limit, Read::Exact)?;
+        Ok(exact.len() != shown.len() || exact.iter().zip(shown).any(|(c, sha)| c.sha != *sha))
     }
 
     /// The files each of these commits changed, as a history page counts
@@ -101,16 +115,17 @@ impl Repo {
             .collect())
     }
 
+    /// A page and whether it is provisional (only ever with [`Read::Quick`]).
     fn read_history_page(
         &self,
         scope: &HistoryScope,
         order: HistoryOrder,
         skip: usize,
         limit: usize,
-        files: bool,
-    ) -> Result<(Vec<Commit>, Option<Vec<String>>), GitError> {
+        read: Read,
+    ) -> Result<(Vec<Commit>, bool), GitError> {
         let mut log = git(self.root.as_ref());
-        let args: &[&str] = if files {
+        let args: &[&str] = if read == Read::Full {
             &log::ARGS
         } else {
             &log::ARGS_WITHOUT_FILES
@@ -120,23 +135,31 @@ impl Repo {
             &format!("--skip={skip}"),
             &format!("--max-count={limit}"),
         ]);
-        // A collapsed page without files is a repo opening's first: its
-        // starts may be provisional, to skip the full walk.
-        let mut provisional = None;
+        let quick = read == Read::Quick && skip == 0;
+        let mut provisional = false;
+        let from = |tips: &[String]| -> Vec<u8> {
+            tips.iter()
+                .map(|tip| format!("{tip}\n"))
+                .collect::<String>()
+                .into_bytes()
+        };
         let output = if order == HistoryOrder::FirstParent {
-            let starts = if files {
-                self.collapsed_starts(scope)
-            } else {
-                self.provisional_starts(scope).map(|(starts, known)| {
-                    if !known {
-                        provisional = Some(starts.clone());
-                    }
+            let starts = if quick {
+                self.provisional_starts(scope).map(|(starts, exact)| {
+                    provisional = !exact;
                     starts
                 })
+            } else {
+                self.collapsed_starts(scope)
             };
-            starts.and_then(|starts| {
-                let input: String = starts.iter().map(|tip| format!("{tip}\n")).collect();
-                run_with_input(log.args(["--stdin", "--"]), input.into_bytes())
+            starts.and_then(|starts| run_with_input(log.args(["--stdin", "--"]), from(&starts)))
+        } else if quick && order == HistoryOrder::Topo && !self.has_commit_graph() {
+            // Without a commit-graph, --topo-order walks the whole history
+            // first; from the recent tips, stopped 90 days back, it doesn't.
+            provisional = true;
+            self.recent_tips(scope).and_then(|tips| {
+                log.arg(format!("--since={}", tips.since));
+                run_with_input(log.args(["--stdin", "--"]), from(&tips.recent))
             })
         } else {
             run(log.args(scope.revisions()).arg("--"))
@@ -144,7 +167,7 @@ impl Repo {
         match output {
             Ok(output) => Ok((log::parse_log(&output), provisional)),
             // An unborn HEAD (no commit yet) has an empty history, not an error.
-            Err(_) if !self.has_commits()? => Ok((Vec::new(), None)),
+            Err(_) if !self.has_commits()? => Ok((Vec::new(), false)),
             Err(error) => Err(error),
         }
     }

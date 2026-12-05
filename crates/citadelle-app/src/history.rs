@@ -64,8 +64,9 @@ pub async fn history_page(
         let page = if without_files == Some(true) {
             repo.history_page_without_files(&scope, order, skip, HISTORY_PAGE_SIZE)
                 .map(|quick| {
-                    if let Some(starts) = quick.provisional_starts {
-                        check_starts(app, repo.clone(), scope, starts);
+                    if quick.provisional {
+                        let shown = quick.commits.iter().map(|c| c.sha.clone()).collect();
+                        check_page(app, repo.clone(), scope, order, shown);
                     }
                     quick.commits
                 })
@@ -78,12 +79,21 @@ pub async fn history_page(
     .await
 }
 
-/// A first page read with provisional start tips shows already: works out
-/// the exact ones in the background (kept for the next reads) and, when they
-/// differ, has the window read its history again.
-fn check_starts(app: AppHandle, repo: Repo, scope: HistoryScope, provisional: Vec<String>) {
+/// A provisional first page shows already: reads the exact one in the
+/// background (keeping a collapsed scope's start tips for the next reads)
+/// and, when its rows differ, has the window read its history again.
+fn check_page(
+    app: AppHandle,
+    repo: Repo,
+    scope: HistoryScope,
+    order: HistoryOrder,
+    shown: Vec<String>,
+) {
     std::thread::spawn(move || {
-        if repo.starts_differ(&scope, &provisional).unwrap_or(false) {
+        if repo
+            .quick_page_differs(&scope, order, HISTORY_PAGE_SIZE, &shown)
+            .unwrap_or(false)
+        {
             watcher::emit_history_stale(&app, &repo.root);
         }
     });

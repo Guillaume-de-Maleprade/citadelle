@@ -48,6 +48,17 @@ impl PartialEq for StartsCache {
 
 impl Eq for StartsCache {}
 
+/// A scope's tips, as [`Repo::recent_tips`] reads them.
+pub(crate) struct RecentTips {
+    /// Every tip, one per line, as `git rev-list --no-walk` prints them.
+    pub all: String,
+    pub count: usize,
+    /// The tips committed since `since`, HEAD's first.
+    pub recent: Vec<String>,
+    /// 90 days before the newest tip, in seconds since the Unix epoch.
+    pub since: i64,
+}
+
 impl StartsCache {
     /// The starts kept for exactly these tips.
     fn kept(&self, tips: &str) -> Option<Vec<String>> {
@@ -130,13 +141,26 @@ impl Repo {
     /// Start tips for a repo opening's first collapsed page, without the
     /// full walk [`Repo::collapsed_starts`] makes (0.6 s on git.git without
     /// a commit-graph): the kept starts when the tips are unchanged (`true`:
-    /// exact), else those among the tips committed in the 90 days before the
-    /// newest (`false`: provisional). Provisional starts can miss an old
+    /// exact), else those among the [recent tips](Repo::recent_tips)
+    /// (`false`: provisional). Provisional starts can miss an old
     /// independent tip; [`Repo::collapsed_starts`] gives the exact ones.
     pub(crate) fn provisional_starts(
         &self,
         scope: &HistoryScope,
     ) -> Result<(Vec<String>, bool), GitError> {
+        let tips = self.recent_tips(scope)?;
+        if tips.count < 2 || self.starts.kept(&tips.all).is_some() {
+            return Ok((self.starts_of(tips.all, None)?, true));
+        }
+        let recent: String = tips.recent.iter().map(|sha| format!("{sha}\n")).collect();
+        Ok((self.starts_of(recent, Some(tips.since))?, false))
+    }
+
+    /// The scope's tips, and those committed in the 90 days before the
+    /// newest (HEAD's always first): one git call. A walk from the recent
+    /// tips that stops at `since` skips the old history a full walk reads.
+    pub(crate) fn recent_tips(&self, scope: &HistoryScope) -> Result<RecentTips, GitError> {
+        const WINDOW: i64 = 90 * 24 * 60 * 60;
         let output = run(git(self.root.as_ref())
             .args(["log", "--no-walk=unsorted", "--format=%H %ct"])
             .args(scope.revisions())
@@ -149,20 +173,19 @@ impl Repo {
                 Some((sha, time.parse().unwrap_or(0)))
             })
             .collect();
-        let tips: String = dated.iter().map(|(sha, _)| format!("{sha}\n")).collect();
-        if dated.len() < 2 || self.starts.kept(&tips).is_some() {
-            return Ok((self.starts_of(tips, None)?, true));
-        }
-        const WINDOW: i64 = 90 * 24 * 60 * 60;
         let newest = dated.iter().map(|(_, time)| *time).max().unwrap_or(0);
         let since = newest - WINDOW;
-        let recent: String = dated
-            .iter()
-            .enumerate()
-            .filter(|(at, (_, time))| *at == 0 || *time >= since)
-            .map(|(_, (sha, _))| format!("{sha}\n"))
-            .collect();
-        Ok((self.starts_of(recent, Some(since))?, false))
+        Ok(RecentTips {
+            all: dated.iter().map(|(sha, _)| format!("{sha}\n")).collect(),
+            count: dated.len(),
+            recent: dated
+                .iter()
+                .enumerate()
+                .filter(|(at, (_, time))| *at == 0 || *time >= since)
+                .map(|(_, (sha, _))| (*sha).to_owned())
+                .collect(),
+            since,
+        })
     }
 
     /// The side chains of a merge with these `parents`, first parent first:
