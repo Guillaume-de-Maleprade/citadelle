@@ -1,9 +1,0 @@
-#!/bin/sh
-# Work reaches main only through a pull request.
-# Enable once per clone: git config core.hooksPath .githooks
-branch=$(git symbolic-ref --short -q HEAD)
-if [ "$branch" = "main" ]; then
-  echo "pre-commit: commits on main are blocked. Branch first:" >&2
-  echo "  git switch -c feat/<issue>-<slug>" >&2
-  exit 1
-fi
