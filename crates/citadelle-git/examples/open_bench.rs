@@ -59,8 +59,14 @@ fn main() {
             s.spawn(|| repo.fingerprint().unwrap());
             s.spawn(|| {
                 let page = repo
-                    .history_page_without_files(&HistoryScope::All, HistoryOrder::Topo, 0, 500)
-                    .unwrap();
+                    .history_page_without_files(
+                        &HistoryScope::All,
+                        HistoryOrder::FirstParent,
+                        0,
+                        500,
+                    )
+                    .unwrap()
+                    .commits;
                 println!("{:>7.1} ms  quick history page shown", ms(wall));
                 let shas: Vec<String> = page.into_iter().map(|c| c.sha).collect();
                 repo.file_counts(&shas).unwrap();

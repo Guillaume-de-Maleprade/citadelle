@@ -273,3 +273,61 @@ fn refuses_anything_but_commit_ids() {
     assert!(repo.merge_sides(&["--all".into(), "HEAD".into()]).is_err());
     assert!(repo.hiding_merges(&HistoryScope::Head, "--all").is_err());
 }
+
+const DAY: i64 = 24 * 60 * 60;
+
+/// `main` with a recent merged `feature`, and `old`: a tip off `main`
+/// committed a year before the newest commit.
+fn history_with_an_old_tip() -> TestRepo {
+    let fixture = TestRepo::new();
+    let now = 1_700_000_000;
+    fixture.commit_at("base", now - 400 * DAY);
+    fixture.git(&["checkout", "-q", "-b", "old"]);
+    fixture.commit_at("old work", now - 365 * DAY);
+    fixture.git(&["checkout", "-q", "main"]);
+    fixture.git(&["checkout", "-q", "-b", "feature"]);
+    fixture.commit_at("feature work", now - DAY);
+    fixture.git(&["checkout", "-q", "main"]);
+    fixture.commit_at("main work", now - DAY);
+    fixture.git(&["merge", "-q", "--no-ff", "--no-edit", "feature"]);
+    fixture
+}
+
+#[test]
+fn a_quick_first_page_uses_provisional_starts_the_exact_ones_correct() {
+    let fixture = history_with_an_old_tip();
+    let repo = Repo::open(fixture.path()).unwrap();
+
+    let quick = repo
+        .history_page_without_files(&HistoryScope::All, HistoryOrder::FirstParent, 0, 500)
+        .unwrap();
+
+    let starts = quick.provisional_starts.expect("provisional starts");
+    let subjects: Vec<&str> = quick.commits.iter().map(|c| c.subject.as_str()).collect();
+    assert!(!subjects.contains(&"old work"));
+    assert!(repo.starts_differ(&HistoryScope::All, &starts).unwrap());
+    let exact = repo
+        .history_page(&HistoryScope::All, HistoryOrder::FirstParent, 0, 500)
+        .unwrap();
+    assert!(exact.iter().any(|c| c.subject == "old work"));
+    // The exact starts are kept: the next quick page uses them.
+    let again = repo
+        .history_page_without_files(&HistoryScope::All, HistoryOrder::FirstParent, 0, 500)
+        .unwrap();
+    assert_eq!(again.provisional_starts, None);
+    assert_eq!(again.commits.len(), exact.len());
+}
+
+#[test]
+fn provisional_starts_that_are_exact_need_no_second_read() {
+    let fixture = history_with_an_old_tip();
+    fixture.git(&["branch", "-D", "old"]);
+    let repo = Repo::open(fixture.path()).unwrap();
+
+    let quick = repo
+        .history_page_without_files(&HistoryScope::All, HistoryOrder::FirstParent, 0, 500)
+        .unwrap();
+
+    let starts = quick.provisional_starts.expect("provisional starts");
+    assert!(!repo.starts_differ(&HistoryScope::All, &starts).unwrap());
+}

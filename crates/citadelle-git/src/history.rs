@@ -18,7 +18,32 @@ pub struct FileCount {
     pub files: u32,
 }
 
+/// A repo opening's first history page, read without file counts
+/// ([`Repo::history_page_without_files`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuickPage {
+    pub commits: Vec<Commit>,
+    /// The start tips a collapsed page used when they were provisional:
+    /// the exact ones ([`Repo::starts_differ`]) may give other rows.
+    pub provisional_starts: Option<Vec<String>>,
+}
+
 impl Repo {
+    /// After a [`QuickPage`] with provisional starts: works out the scope's
+    /// exact start tips (the full walk, kept for the next pages) and tells
+    /// whether they differ, so the page must be read again.
+    pub fn starts_differ(
+        &self,
+        scope: &HistoryScope,
+        provisional: &[String],
+    ) -> Result<bool, GitError> {
+        let mut exact = self.collapsed_starts(scope)?;
+        let mut provisional = provisional.to_vec();
+        exact.sort();
+        provisional.sort();
+        Ok(exact != provisional)
+    }
+
     /// One page of the scope's history in `order` (spec §14). A collapsed
     /// page starts from the scope's [start tips](Repo::collapsed_starts),
     /// given on stdin, rather than from its revisions.
@@ -30,6 +55,7 @@ impl Repo {
         limit: usize,
     ) -> Result<Vec<Commit>, GitError> {
         self.read_history_page(scope, order, skip, limit, true)
+            .map(|(commits, _)| commits)
     }
 
     /// [`Repo::history_page`] without the file counts (each `files` is 0):
@@ -41,8 +67,13 @@ impl Repo {
         order: HistoryOrder,
         skip: usize,
         limit: usize,
-    ) -> Result<Vec<Commit>, GitError> {
-        self.read_history_page(scope, order, skip, limit, false)
+    ) -> Result<QuickPage, GitError> {
+        let (commits, provisional_starts) =
+            self.read_history_page(scope, order, skip, limit, false)?;
+        Ok(QuickPage {
+            commits,
+            provisional_starts,
+        })
     }
 
     /// The files each of these commits changed, as a history page counts
@@ -77,7 +108,7 @@ impl Repo {
         skip: usize,
         limit: usize,
         files: bool,
-    ) -> Result<Vec<Commit>, GitError> {
+    ) -> Result<(Vec<Commit>, Option<Vec<String>>), GitError> {
         let mut log = git(self.root.as_ref());
         let args: &[&str] = if files {
             &log::ARGS
@@ -89,26 +120,31 @@ impl Repo {
             &format!("--skip={skip}"),
             &format!("--max-count={limit}"),
         ]);
+        // A collapsed page without files is a repo opening's first: its
+        // starts may be provisional, to skip the full walk.
+        let mut provisional = None;
         let output = if order == HistoryOrder::FirstParent {
-            self.collapsed_starts(scope).and_then(|starts| {
-                let input: String = starts
-                    .iter()
-                    .map(|tip| {
-                        format!(
-                            "{tip}
-"
-                        )
-                    })
-                    .collect();
+            let starts = if files {
+                self.collapsed_starts(scope)
+            } else {
+                self.provisional_starts(scope).map(|(starts, known)| {
+                    if !known {
+                        provisional = Some(starts.clone());
+                    }
+                    starts
+                })
+            };
+            starts.and_then(|starts| {
+                let input: String = starts.iter().map(|tip| format!("{tip}\n")).collect();
                 run_with_input(log.args(["--stdin", "--"]), input.into_bytes())
             })
         } else {
             run(log.args(scope.revisions()).arg("--"))
         };
         match output {
-            Ok(output) => Ok(log::parse_log(&output)),
+            Ok(output) => Ok((log::parse_log(&output), provisional)),
             // An unborn HEAD (no commit yet) has an empty history, not an error.
-            Err(_) if !self.has_commits()? => Ok(Vec::new()),
+            Err(_) if !self.has_commits()? => Ok((Vec::new(), None)),
             Err(error) => Err(error),
         }
     }

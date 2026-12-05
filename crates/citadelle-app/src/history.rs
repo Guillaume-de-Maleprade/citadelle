@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use citadelle_git::{Commit, FileCount, HistoryOrder, HistoryScope, Repo};
-use tauri::State;
+use tauri::{AppHandle, State};
 
-use crate::{OpenRepo, blocking};
+use crate::{OpenRepo, blocking, watcher};
 
 /// History pages hold 500 commits (spec §3).
 const HISTORY_PAGE_SIZE: usize = 500;
@@ -53,6 +53,7 @@ pub async fn history_page(
     order: HistoryOrder,
     skip: usize,
     without_files: Option<bool>,
+    app: AppHandle,
     open: State<'_, OpenRepo>,
     graphs: State<'_, CommitGraphs>,
 ) -> Result<Vec<Commit>, String> {
@@ -62,6 +63,12 @@ pub async fn history_page(
         let start = Instant::now();
         let page = if without_files == Some(true) {
             repo.history_page_without_files(&scope, order, skip, HISTORY_PAGE_SIZE)
+                .map(|quick| {
+                    if let Some(starts) = quick.provisional_starts {
+                        check_starts(app, repo.clone(), scope, starts);
+                    }
+                    quick.commits
+                })
         } else {
             repo.history_page(&scope, order, skip, HISTORY_PAGE_SIZE)
         };
@@ -69,6 +76,17 @@ pub async fn history_page(
         page.map_err(|error| error.to_string())
     })
     .await
+}
+
+/// A first page read with provisional start tips shows already: works out
+/// the exact ones in the background (kept for the next reads) and, when they
+/// differ, has the window read its history again.
+fn check_starts(app: AppHandle, repo: Repo, scope: HistoryScope, provisional: Vec<String>) {
+    std::thread::spawn(move || {
+        if repo.starts_differ(&scope, &provisional).unwrap_or(false) {
+            watcher::emit_history_stale(&app, &repo.root);
+        }
+    });
 }
 
 /// The files each of these commits changed, for the rows of a page read

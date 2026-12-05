@@ -72,6 +72,20 @@ impl RepoWatch {
     }
 }
 
+/// Tells the window the refs of the repo at `root` changed, so it reads its
+/// history again: a repo opening's first page used provisional start tips
+/// and the exact ones differ.
+pub fn emit_history_stale(app: &AppHandle, root: &str) {
+    let batch = RepoChanged {
+        root: root.to_owned(),
+        changes: RepoChanges {
+            refs: true,
+            ..RepoChanges::default()
+        },
+    };
+    let _ = app.emit(CHANGED_EVENT, batch);
+}
+
 /// Classifies events into batches and emits each batch that changes a view
 /// and gets past the fingerprint gate, until the watcher is dropped.
 fn forward(

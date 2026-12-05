@@ -92,7 +92,8 @@ fn a_page_without_files_then_its_file_counts_make_the_full_page() {
 
         let quick = repo
             .history_page_without_files(&HistoryScope::All, order, 0, 500)
-            .unwrap();
+            .unwrap()
+            .commits;
         assert!(quick.iter().all(|commit| commit.files == 0));
         let shas: Vec<String> = quick.iter().map(|commit| commit.sha.clone()).collect();
         let counts = repo.file_counts(&shas).unwrap();
