@@ -745,6 +745,8 @@ export abstract class Commands {
   abstract checkForUpdate(): Promise<AvailableUpdate | null>;
   /** Installs the update the last check found once its signature checks out, then relaunches. */
   abstract installUpdate(): Promise<void>;
+  /** Opens an http(s) link in the default browser, e.g. from the release notes. */
+  abstract openLink(url: string): Promise<void>;
   /** Opens the main window's developer tools, to inspect the parts a snippet targets. */
   abstract openDevtools(): Promise<void>;
   /** Checks the enabled snippets as saved now, one entry per file; changes nothing. */

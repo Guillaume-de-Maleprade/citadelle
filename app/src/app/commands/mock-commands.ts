@@ -383,6 +383,10 @@ export class MockCommands implements Commands {
     if (this.installError) throw this.installError;
   }
 
+  async openLink(url: string): Promise<void> {
+    this.calls.push(`openLink ${url}`);
+  }
+
   async openSnippetsFolder(): Promise<void> {
     this.calls.push('openSnippetsFolder');
   }

@@ -6,13 +6,34 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use citadelle_git::process::{self, Process};
-use tauri::State;
+use tauri::{State, Url};
 
 /// Opens `folder` in the system file manager, off the async runtime: the
 /// Open … folder commands.
 pub async fn open_folder(files: State<'_, Arc<OpenFiles>>, folder: PathBuf) -> Result<(), String> {
     let files = files.inner().clone();
     crate::blocking(move || files.open_folder(&folder)).await
+}
+
+/// Opens an http(s) `url` in the default browser: links in the update
+/// prompt's release notes (#203). Other schemes are refused, so a link
+/// can never start a program.
+#[tauri::command]
+pub async fn open_link(files: State<'_, Arc<OpenFiles>>, url: String) -> Result<(), String> {
+    let url = web_link(&url)?;
+    let files = files.inner().clone();
+    crate::blocking(move || files.open_url(&url)).await
+}
+
+/// `value` as a URL, when it is an http or https one.
+pub fn web_link(value: &str) -> Result<Url, String> {
+    let url = Url::parse(value).map_err(|error| format!("Not a link ({value}): {error}"))?;
+    match url.scheme() {
+        "http" | "https" => Ok(url),
+        scheme => Err(format!(
+            "Links must use http or https, not {scheme}: {value}"
+        )),
+    }
 }
 
 #[derive(Default)]
@@ -34,6 +55,19 @@ impl OpenFiles {
         #[cfg(all(not(windows), not(target_os = "macos")))]
         let mut command = process::command("xdg-open", folder);
         command.arg(folder);
+        self.spawn(&mut command)
+    }
+
+    /// Opens `url` in the default browser.
+    pub fn open_url(&self, url: &Url) -> Result<(), String> {
+        let dir = std::env::temp_dir();
+        #[cfg(windows)]
+        let mut command = process::command("explorer.exe", &dir);
+        #[cfg(target_os = "macos")]
+        let mut command = process::command("open", &dir);
+        #[cfg(all(not(windows), not(target_os = "macos")))]
+        let mut command = process::command("xdg-open", &dir);
+        command.arg(url.as_str());
         self.spawn(&mut command)
     }
 
@@ -134,5 +168,15 @@ mod tests {
                 .any(|(key, value)| key == "GIT_TERMINAL_PROMPT"
                     && value == Some(std::ffi::OsStr::new("0")))
         );
+    }
+
+    #[test]
+    fn only_http_and_https_links_open() {
+        let url = web_link("https://github.com/owner/repo/pull/198").unwrap();
+        assert_eq!(url.as_str(), "https://github.com/owner/repo/pull/198");
+        assert!(web_link("http://example.com/").is_ok());
+        assert!(web_link("file:///C:/Windows/System32/calc.exe").is_err());
+        assert!(web_link("javascript:alert(1)").is_err());
+        assert!(web_link("not a link").is_err());
     }
 }

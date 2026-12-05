@@ -1,5 +1,6 @@
 import { Component, ElementRef, afterRenderEffect, inject } from '@angular/core';
 
+import { ReleaseNotes } from './release-notes-view';
 import { UpdateStore } from './update-store';
 
 /**
@@ -10,6 +11,7 @@ import { UpdateStore } from './update-store';
  */
 @Component({
   selector: 'app-update-prompt',
+  imports: [ReleaseNotes],
   template: `
     @if (store.prompt(); as prompt) {
       <div
@@ -30,7 +32,7 @@ import { UpdateStore } from './update-store';
             @case ('available') {
               <h2 id="update-title">Citadelle {{ prompt.version }} is available</h2>
               @if (prompt.notes) {
-                <pre class="notes">{{ prompt.notes }}</pre>
+                <app-release-notes class="notes" [markdown]="prompt.notes" />
               }
               @if (store.installError(); as error) {
                 <p class="error">Update not installed: {{ error }}</p>
@@ -104,8 +106,6 @@ import { UpdateStore } from './update-store';
       border: 1px solid var(--line);
       border-radius: 6px;
       background: var(--panel2);
-      font: 12px var(--mono);
-      white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
     .error {
