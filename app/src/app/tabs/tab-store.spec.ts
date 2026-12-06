@@ -94,6 +94,16 @@ describe('TabStore', () => {
     expect(repos.repo()?.root).toBe('C:/code/a');
   });
 
+  it('opens the shown tab at startup even after an earlier toast', async () => {
+    mock.tabs = { tabs: [{ path: 'C:/code/a', group: null }], groups: [], shown: 0 };
+    mock.launch = 'C:/code/a';
+    mock.recentRepos = () => Promise.reject('recent repos unreadable');
+
+    await tabs.start();
+
+    expect(repos.repo()?.root).toBe('C:/code/a');
+  });
+
   it('fills the shown empty tab, then opens the next repo in a new tab', async () => {
     await tabs.start();
 
