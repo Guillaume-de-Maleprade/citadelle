@@ -3,7 +3,6 @@ import { TestBed } from '@angular/core/testing';
 import { Commit } from '../commands/commands';
 import { MockCommands, provideMockCommands } from '../commands/mock-commands';
 import { RepoStore } from '../repo-store';
-import { withFileCounts } from './history-pages';
 
 const REPO = {
   root: 'C:/code/citadelle',
@@ -24,15 +23,6 @@ function commit(n: number): Commit {
   };
 }
 
-describe('withFileCounts', () => {
-  it('fills counts in by SHA and keeps the other commits as they are', () => {
-    const [a, b] = [commit(1), commit(2)];
-    const filled = withFileCounts([a, b], [{ sha: a.sha, files: 4 }]);
-    expect(filled[0]).toEqual({ ...a, files: 4 });
-    expect(filled[1]).toBe(b);
-  });
-});
-
 describe('a repo opening', () => {
   let mock: MockCommands;
   let store: RepoStore;
@@ -43,33 +33,61 @@ describe('a repo opening', () => {
     store = TestBed.inject(RepoStore);
   });
 
-  it('shows the first page before its file counts, then fills them in', async () => {
+  it('shows the quick first page, then the exact page in its place', async () => {
     mock.repos.set('C:/code/citadelle', REPO);
     mock.history = [
       { ...commit(0), files: 3 },
       { ...commit(1), files: 1 },
     ];
     await store.start();
-    let fill: (() => void) | null = null;
-    const fileCounts = mock.fileCounts.bind(mock);
-    mock.fileCounts = (shas) =>
-      new Promise((resolve) => (fill = () => void fileCounts(shas).then(resolve)));
+    let confirm: (() => void) | null = null;
+    const historyPage = mock.historyPage.bind(mock);
+    mock.historyPage = (scope, order, skip, withoutFiles) =>
+      withoutFiles
+        ? historyPage(scope, order, skip, withoutFiles)
+        : new Promise(
+            (resolve) => (confirm = () => void historyPage(scope, order, skip).then(resolve)),
+          );
 
     const opening = store.openPath('C:/code/citadelle');
-    await vi.waitFor(() => expect(fill).not.toBeNull());
+    await vi.waitFor(() => expect(confirm).not.toBeNull());
 
-    expect(store.commits().map((c) => c.subject)).toEqual(['commit 0', 'commit 1']);
     expect(store.commits().map((c) => c.files)).toEqual([0, 0]);
-    fill!();
+    confirm!();
     await opening;
     expect(store.commits().map((c) => c.files)).toEqual([3, 1]);
   });
 
-  it('leaves the file counts off, with no toast, when counting fails', async () => {
+  it('loads no next page before the exact first page replaces the quick one', async () => {
+    mock.repos.set('C:/code/citadelle', REPO);
+    mock.history = Array.from({ length: 501 }, (_, i) => commit(i));
+    await store.start();
+    let confirm: (() => void) | null = null;
+    const historyPage = mock.historyPage.bind(mock);
+    mock.historyPage = (scope, order, skip, withoutFiles) =>
+      withoutFiles || skip > 0
+        ? historyPage(scope, order, skip, withoutFiles)
+        : new Promise(
+            (resolve) => (confirm = () => void historyPage(scope, order, skip).then(resolve)),
+          );
+
+    const opening = store.openPath('C:/code/citadelle');
+    await vi.waitFor(() => expect(confirm).not.toBeNull());
+    const scrolled = store.loadMore();
+    confirm!();
+    await Promise.all([opening, scrolled]);
+
+    expect(store.commits()).toHaveLength(500);
+    expect(new Set(store.commits().map((c) => c.sha)).size).toBe(500);
+  });
+
+  it('keeps the quick first page, with no toast, when the exact read fails', async () => {
     mock.repos.set('C:/code/citadelle', REPO);
     mock.history = [{ ...commit(0), files: 3 }];
-    mock.fileCountsError = 'git failed';
     await store.start();
+    const historyPage = mock.historyPage.bind(mock);
+    mock.historyPage = (scope, order, skip, withoutFiles) =>
+      withoutFiles ? historyPage(scope, order, skip, withoutFiles) : Promise.reject('git failed');
 
     await store.openPath('C:/code/citadelle');
 

@@ -66,11 +66,12 @@ fn main() {
                         500,
                     )
                     .unwrap()
-                    .commits;
+                    .0;
                 println!("{:>7.1} ms  quick history page shown", ms(wall));
-                let shas: Vec<String> = page.into_iter().map(|c| c.sha).collect();
-                repo.file_counts(&shas).unwrap();
-                println!("{:>7.1} ms  file counts", ms(wall));
+                drop(page);
+                repo.history_page(&HistoryScope::All, HistoryOrder::FirstParent, 0, 500)
+                    .unwrap();
+                println!("{:>7.1} ms  exact page with file counts", ms(wall));
             });
             s.spawn(|| {
                 repo.working_dir_counts().unwrap();

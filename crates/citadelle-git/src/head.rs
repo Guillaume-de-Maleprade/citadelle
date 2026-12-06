@@ -18,6 +18,10 @@ impl Repo {
             .then(|| std::fs::read_to_string(&file).ok())
             .flatten()
             .and_then(|text| head_from_file(&text))
+            .filter(|head| {
+                head.as_deref()
+                    .is_none_or(|name| !self.symbolic_branch(name))
+            })
         {
             return Ok(head);
         }
@@ -29,6 +33,18 @@ impl Repo {
             .unwrap_or("")
             .to_owned();
         Ok((output.status.success() && !name.is_empty()).then_some(name))
+    }
+
+    /// Whether the loose ref of branch `name` is itself symbolic (a
+    /// `ref:` file or a symlink): HEAD then names an alias, and only git
+    /// follows the chain to the branch it ends on.
+    fn symbolic_branch(&self, name: &str) -> bool {
+        let file = Path::new(&self.common_dir).join("refs/heads").join(name);
+        match std::fs::symlink_metadata(&file) {
+            Ok(meta) if meta.is_symlink() => true,
+            Ok(_) => std::fs::read(&file).is_ok_and(|bytes| bytes.starts_with(b"ref:")),
+            Err(_) => false,
+        }
     }
 
     /// What the branch switcher shows (spec §18.1): the current branch, or

@@ -3,40 +3,15 @@
 
 use std::path::Path;
 
-use serde::Serialize;
-
 use crate::log::{self, Commit};
 use crate::process::{git, run, run_with_input};
 use crate::{GitError, HistoryOrder, HistoryScope, Repo};
-
-/// How many files one commit changed, for a row of a history page read
-/// without them ([`Repo::history_page_without_files`]).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FileCount {
-    pub sha: String,
-    pub files: u32,
-}
-
-/// A repo opening's first history page, read without file counts
-/// ([`Repo::history_page_without_files`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct QuickPage {
-    pub commits: Vec<Commit>,
-    /// The page skipped a whole-history walk and may differ from the exact
-    /// one ([`Repo::quick_page_differs`]): a collapsed page from provisional
-    /// start tips, or a topological page without a commit-graph, read from
-    /// the recent tips and stopped 90 days back.
-    pub provisional: bool,
-}
 
 /// How a page is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Read {
     /// With file counts, exact.
     Full,
-    /// Without file counts, exact.
-    Exact,
     /// Without file counts, skipping any whole-history walk.
     Quick,
 }
@@ -57,62 +32,20 @@ impl Repo {
     }
 
     /// [`Repo::history_page`] without the file counts (each `files` is 0),
-    /// most of a page's cost, and without a whole-history walk where it can
-    /// (see [`QuickPage::provisional`]). A repo opening shows this first,
-    /// then [`Repo::file_counts`] fills the counts in.
+    /// most of a page's cost, and from `skip` 0 without any whole-history
+    /// walk: a collapsed page from provisional start tips, a topological
+    /// page without a commit-graph from the recent tips, stopped 90 days
+    /// back. A repo opening shows it first, then reads the exact page.
+    /// Returns the page and whether it is provisional: the exact one may
+    /// have other rows.
     pub fn history_page_without_files(
         &self,
         scope: &HistoryScope,
         order: HistoryOrder,
         skip: usize,
         limit: usize,
-    ) -> Result<QuickPage, GitError> {
-        let (commits, provisional) =
-            self.read_history_page(scope, order, skip, limit, Read::Quick)?;
-        Ok(QuickPage {
-            commits,
-            provisional,
-        })
-    }
-
-    /// After a provisional [`QuickPage`] showing `shown` (its SHAs): reads
-    /// the exact page (keeping a collapsed scope's start tips for the next
-    /// pages) and tells whether its rows differ, so the history must be read
-    /// again.
-    pub fn quick_page_differs(
-        &self,
-        scope: &HistoryScope,
-        order: HistoryOrder,
-        limit: usize,
-        shown: &[String],
-    ) -> Result<bool, GitError> {
-        let (exact, _) = self.read_history_page(scope, order, 0, limit, Read::Exact)?;
-        Ok(exact.len() != shown.len() || exact.iter().zip(shown).any(|(c, sha)| c.sha != *sha))
-    }
-
-    /// The files each of these commits changed, as a history page counts
-    /// them, in the order given; an unknown commit fails the read.
-    pub fn file_counts(&self, shas: &[String]) -> Result<Vec<FileCount>, GitError> {
-        if shas.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut input = String::new();
-        for sha in shas {
-            input.push_str(log::commit_id(sha)?);
-            input.push('\n');
-        }
-        let mut log = git(self.root.as_ref());
-        log.args(["log", "--no-walk=unsorted"])
-            .args(log::ARGS)
-            .args([log::FORMAT, "--stdin", "--"]);
-        let output = run_with_input(&mut log, input.into_bytes())?;
-        Ok(log::parse_log(&output)
-            .into_iter()
-            .map(|commit| FileCount {
-                sha: commit.sha,
-                files: commit.files,
-            })
-            .collect())
+    ) -> Result<(Vec<Commit>, bool), GitError> {
+        self.read_history_page(scope, order, skip, limit, Read::Quick)
     }
 
     /// A page and whether it is provisional (only ever with [`Read::Quick`]).

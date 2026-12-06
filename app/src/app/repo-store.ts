@@ -22,7 +22,7 @@ import {
 import { Layout, extendLayout } from './history-list/lane-layout';
 import { KeptMerges, MergeStore } from './history-list/merge-store';
 import { CommitDetailsLoader } from './history-list/commit-details';
-import { fillFileCounts, readPages } from './history-list/history-pages';
+import { readPages } from './history-list/history-pages';
 import { markOpen, measureOpen } from './refresh/open-timing';
 import { KeptHistory, NO_HISTORY } from './history-list/kept-history';
 import { touchesHistory, touchesZones } from './refresh/repo-changes';
@@ -260,13 +260,7 @@ export class RepoStore {
       this.scope.set({ kind: 'all' });
     });
     this.firstRead = Promise.all([
-      // The first page shows before its file counts, read next (most of its cost).
-      scope
-        .catch(() => undefined)
-        .then(() => this.loadMore(true))
-        .then(() =>
-          fillFileCounts(this.commands, this.pages, () => generation === this.generation),
-        ),
+      scope.catch(() => undefined).then(() => this.loadMore(true)),
       this.refreshCounts(),
       this.refreshHead(),
     ]).then();
@@ -284,11 +278,11 @@ export class RepoStore {
     if (generation === this.generation) this.head.set(head);
   }
 
-  /** Loads the scope's next page (`withoutFiles`: no file counts) unless loading or complete. */
-  loadMore(withoutFiles = false): Promise<void> {
+  /** Loads the scope's next page (a repo opening's `first` one) unless loading or complete. */
+  loadMore(first = false): Promise<void> {
     if (!this.repo() || this.historyComplete()) return Promise.resolve();
     if (!this.loading) {
-      const loading = this.loadPage(withoutFiles).finally(() => {
+      const loading = this.loadPage(first).finally(() => {
         if (this.loading === loading) this.loading = null;
       });
       this.loading = loading;
@@ -457,7 +451,11 @@ export class RepoStore {
     this.toast.set(null);
   }
 
-  private async loadPage(withoutFiles: boolean): Promise<void> {
+  /**
+   * Reads the next page. The `first` one shows quick (no file counts, maybe
+   * provisional rows), then the exact page replaces it, or stays if that fails.
+   */
+  private async loadPage(first: boolean): Promise<void> {
     const generation = this.generation;
     const refresh = this.refreshes;
     try {
@@ -465,7 +463,7 @@ export class RepoStore {
         this.scope(),
         this.order(),
         this.pages().length,
-        withoutFiles,
+        first,
       );
       if (generation !== this.generation || refresh !== this.refreshes) return;
       // A side commit a new page lists moves there from under its merge.
@@ -476,7 +474,14 @@ export class RepoStore {
       // Stop paging: scrolling would only repeat the failure.
       this.historyComplete.set(true);
       this.toast.set(String(message));
+      return;
     }
+    if (!first) return;
+    measureOpen('history');
+    const exact = await this.commands.historyPage(this.scope(), this.order(), 0).catch(() => null);
+    if (!exact || generation !== this.generation || refresh !== this.refreshes) return;
+    this.changeRows(() => this.pages.set(exact));
+    this.historyComplete.set(exact.length < HISTORY_PAGE_SIZE);
   }
 
   private loadDetails(): Promise<void> {

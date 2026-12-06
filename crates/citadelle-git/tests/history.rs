@@ -78,7 +78,7 @@ fn the_head_scope_follows_head_not_other_branches() {
 }
 
 #[test]
-fn a_page_without_files_then_its_file_counts_make_the_full_page() {
+fn a_page_without_files_is_the_full_page_with_no_file_counts() {
     let fixture = files_history();
     let repo = Repo::open(fixture.path()).unwrap();
     for order in [
@@ -90,29 +90,13 @@ fn a_page_without_files_then_its_file_counts_make_the_full_page() {
             .history_page(&HistoryScope::All, order, 0, 500)
             .unwrap();
 
-        let quick = repo
+        let (quick, _) = repo
             .history_page_without_files(&HistoryScope::All, order, 0, 500)
-            .unwrap()
-            .commits;
-        assert!(quick.iter().all(|commit| commit.files == 0));
-        let shas: Vec<String> = quick.iter().map(|commit| commit.sha.clone()).collect();
-        let counts = repo.file_counts(&shas).unwrap();
+            .unwrap();
 
-        let filled: Vec<_> = quick
-            .into_iter()
-            .zip(&counts)
-            .map(|(commit, count)| {
-                assert_eq!(commit.sha, count.sha);
-                Commit {
-                    files: count.files,
-                    ..commit
-                }
-            })
-            .collect();
-        assert_eq!(filled, full, "{order:?}");
+        let no_files: Vec<Commit> = full.into_iter().map(|c| Commit { files: 0, ..c }).collect();
+        assert_eq!(quick, no_files, "{order:?}");
     }
-    assert!(repo.file_counts(&[]).unwrap().is_empty());
-    assert!(repo.file_counts(&["--all".to_owned()]).is_err());
 }
 
 /// Adds, an empty commit, a rename, and a merge of a side branch.
@@ -270,4 +254,15 @@ fn writes_a_commit_graph_unless_the_repo_turns_them_off() {
     let repo = Repo::open(off.path()).unwrap();
     repo.write_commit_graph().unwrap();
     assert!(!repo.has_commit_graph());
+}
+
+#[test]
+fn head_follows_a_branch_alias_to_its_branch() {
+    let fixture = TestRepo::new();
+    fixture.commit("first");
+    fixture.git(&["symbolic-ref", "refs/heads/alias", "refs/heads/main"]);
+    fixture.git(&["symbolic-ref", "HEAD", "refs/heads/alias"]);
+    let repo = Repo::open(fixture.path()).unwrap();
+
+    assert_eq!(repo.head().unwrap(), Some("main".to_owned()));
 }

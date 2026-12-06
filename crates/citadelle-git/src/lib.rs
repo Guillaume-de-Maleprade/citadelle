@@ -27,7 +27,6 @@ pub use collapse::SideChain;
 pub use details::{CommitDetails, Signature};
 pub use diff::{BinarySizes, DiffLine, FileDiff, FileStatus, Hunk, LineKind};
 pub use error::GitError;
-pub use history::{FileCount, QuickPage};
 pub use log::{Commit, RefChip};
 pub use operation::{
     Markers, Operation, OperationKind, OperationRun, OperationStep, Step, StoppedAt,

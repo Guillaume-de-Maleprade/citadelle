@@ -887,7 +887,6 @@ pub fn run() {
             tree_state::load_all_branches,
             tree_state::save_all_branches,
             history::history_page,
-            history::file_counts,
             merge_sides,
             hiding_merges,
             working_dir_counts,

@@ -14,7 +14,6 @@ import type {
   BranchTreeState,
   TreeWrite,
   Commit,
-  FileCount,
   DateLocale,
   TimeFormat,
   GraphGlow,
@@ -153,10 +152,6 @@ export class TauriCommands implements Commands {
     withoutFiles = false,
   ): Promise<Commit[]> {
     return invoke<Commit[]>('history_page', { scope, order, skip, withoutFiles });
-  }
-
-  fileCounts(shas: string[]): Promise<FileCount[]> {
-    return invoke<FileCount[]>('file_counts', { shas });
   }
 
   mergeSides(merge: Commit): Promise<SideChain[]> {
