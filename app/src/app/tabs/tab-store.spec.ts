@@ -84,6 +84,16 @@ describe('TabStore', () => {
     expect(mock.calls).not.toContain('openRepo C:/code/a');
   });
 
+  it('opens the path the app was started on when its tab is already the shown one', async () => {
+    mock.tabs = { tabs: [{ path: 'C:/code/a', group: null }], groups: [], shown: 0 };
+    mock.launch = 'C:/code/a';
+
+    await tabs.start();
+
+    expect(paths()).toEqual(['C:/code/a']);
+    expect(repos.repo()?.root).toBe('C:/code/a');
+  });
+
   it('fills the shown empty tab, then opens the next repo in a new tab', async () => {
     await tabs.start();
 

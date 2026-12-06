@@ -139,7 +139,9 @@ export class TabStore {
     }
     const holding = [...this.located()].find(([, other]) => samePath(other.root, repo.root));
     if (holding) {
-      await this.show(holding[0]);
+      // At startup, its tab can be the shown one with nothing displayed yet.
+      if (holding[0] === this.row().shown && !this.repos.repo()) await this.display(holding[0]);
+      else await this.show(holding[0]);
       return;
     }
     const current = this.shown();
