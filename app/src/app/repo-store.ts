@@ -453,7 +453,8 @@ export class RepoStore {
 
   /**
    * Reads the next page. The `first` one shows quick (no file counts, maybe
-   * provisional rows), then the exact page replaces it, or stays if that fails.
+   * provisional rows), then the exact page replaces it. If that read fails,
+   * the quick page stays and paging stops until the next refresh.
    */
   private async loadPage(first: boolean): Promise<void> {
     const generation = this.generation;
@@ -479,9 +480,15 @@ export class RepoStore {
     if (!first) return;
     measureOpen('history');
     const exact = await this.commands.historyPage(this.scope(), this.order(), 0).catch(() => null);
-    if (!exact || generation !== this.generation || refresh !== this.refreshes) return;
+    if (generation !== this.generation || refresh !== this.refreshes) return;
+    // Without the exact page, a next page would not follow on: stop paging.
+    if (!exact) return this.historyComplete.set(true);
+    const selection = this.selection();
     this.changeRows(() => this.pages.set(exact));
     this.historyComplete.set(exact.length < HISTORY_PAGE_SIZE);
+    if (this.selection() === selection) return;
+    if (this.currentSelection.source() === 'history') this.publishSelection();
+    await this.loadDetails();
   }
 
   private loadDetails(): Promise<void> {
