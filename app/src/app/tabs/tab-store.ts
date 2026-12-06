@@ -118,8 +118,11 @@ export class TabStore {
     await Promise.all(this.row().tabs.map((tab) => this.locate(tab)));
     this.restored.set(true);
     const launch = await this.commands.launchPath().catch(() => null);
+    const displays = this.displays;
     if (launch !== null) await this.open(launch, 'current');
-    else await this.display(this.row().shown);
+    // Nothing displayed yet (no launch path, or its tab is the shown one),
+    // unless the launch path was not a repo: its toast stays.
+    if (this.displays === displays && !this.repos.toast()) await this.display(this.row().shown);
   }
 
   /**
@@ -139,9 +142,7 @@ export class TabStore {
     }
     const holding = [...this.located()].find(([, other]) => samePath(other.root, repo.root));
     if (holding) {
-      // At startup, its tab can be the shown one with nothing displayed yet.
-      if (holding[0] === this.row().shown && !this.repos.repo()) await this.display(holding[0]);
-      else await this.show(holding[0]);
+      await this.show(holding[0]);
       return;
     }
     const current = this.shown();
