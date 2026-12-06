@@ -1,6 +1,6 @@
 mod support;
 
-use citadelle_git::{HistoryOrder, HistoryScope, RefChip, Repo};
+use citadelle_git::{Commit, HistoryOrder, HistoryScope, RefChip, Repo};
 use support::TestRepo;
 
 fn subjects(repo: &Repo, skip: usize, limit: usize) -> Vec<String> {
@@ -78,7 +78,29 @@ fn the_head_scope_follows_head_not_other_branches() {
 }
 
 #[test]
-fn counts_files_against_the_first_parent_with_renames_once() {
+fn a_page_without_files_is_the_full_page_with_no_file_counts() {
+    let fixture = files_history();
+    let repo = Repo::open(fixture.path()).unwrap();
+    for order in [
+        HistoryOrder::Default,
+        HistoryOrder::Topo,
+        HistoryOrder::FirstParent,
+    ] {
+        let full = repo
+            .history_page(&HistoryScope::All, order, 0, 500)
+            .unwrap();
+
+        let (quick, _) = repo
+            .history_page_without_files(&HistoryScope::All, order, 0, 500)
+            .unwrap();
+
+        let no_files: Vec<Commit> = full.into_iter().map(|c| Commit { files: 0, ..c }).collect();
+        assert_eq!(quick, no_files, "{order:?}");
+    }
+}
+
+/// Adds, an empty commit, a rename, and a merge of a side branch.
+fn files_history() -> TestRepo {
     let fixture = TestRepo::new();
     fixture.write("a.txt", "a");
     fixture.commit_all("add a");
@@ -93,6 +115,12 @@ fn counts_files_against_the_first_parent_with_renames_once() {
     fixture.write("z.txt", "z");
     fixture.commit_all("main work");
     fixture.git(&["merge", "-q", "--no-ff", "--no-edit", "side"]);
+    fixture
+}
+
+#[test]
+fn counts_files_against_the_first_parent_with_renames_once() {
+    let fixture = files_history();
     let repo = Repo::open(fixture.path()).unwrap();
 
     let page = repo
@@ -208,4 +236,33 @@ fn the_all_branches_scope_shows_every_branch_remote_branch_and_tag() {
             "tagged"
         ]
     );
+}
+
+#[test]
+fn writes_a_commit_graph_unless_the_repo_turns_them_off() {
+    let fixture = TestRepo::new();
+    fixture.commit("first");
+    let repo = Repo::open(fixture.path()).unwrap();
+    assert!(!repo.has_commit_graph());
+
+    repo.write_commit_graph().unwrap();
+
+    assert!(repo.has_commit_graph());
+    let off = TestRepo::new();
+    off.commit("first");
+    off.git(&["config", "core.commitGraph", "false"]);
+    let repo = Repo::open(off.path()).unwrap();
+    repo.write_commit_graph().unwrap();
+    assert!(!repo.has_commit_graph());
+}
+
+#[test]
+fn head_follows_a_branch_alias_to_its_branch() {
+    let fixture = TestRepo::new();
+    fixture.commit("first");
+    fixture.git(&["symbolic-ref", "refs/heads/alias", "refs/heads/main"]);
+    fixture.git(&["symbolic-ref", "HEAD", "refs/heads/alias"]);
+    let repo = Repo::open(fixture.path()).unwrap();
+
+    assert_eq!(repo.head().unwrap(), Some("main".to_owned()));
 }

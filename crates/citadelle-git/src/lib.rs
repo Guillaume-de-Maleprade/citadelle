@@ -6,6 +6,8 @@ mod details;
 mod diff;
 mod error;
 mod fingerprint;
+mod head;
+mod history;
 mod log;
 mod operation;
 mod patch;

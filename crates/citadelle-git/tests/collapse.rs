@@ -273,3 +273,106 @@ fn refuses_anything_but_commit_ids() {
     assert!(repo.merge_sides(&["--all".into(), "HEAD".into()]).is_err());
     assert!(repo.hiding_merges(&HistoryScope::Head, "--all").is_err());
 }
+
+const DAY: i64 = 24 * 60 * 60;
+
+/// `main` with a recent merged `feature`, and `old`: a tip off `main`
+/// committed a year before the newest commit.
+fn history_with_an_old_tip() -> TestRepo {
+    let fixture = TestRepo::new();
+    let now = 1_700_000_000;
+    fixture.commit_at("base", now - 400 * DAY);
+    fixture.git(&["checkout", "-q", "-b", "old"]);
+    fixture.commit_at("old work", now - 365 * DAY);
+    fixture.git(&["checkout", "-q", "main"]);
+    fixture.git(&["checkout", "-q", "-b", "feature"]);
+    fixture.commit_at("feature work", now - DAY);
+    fixture.git(&["checkout", "-q", "main"]);
+    fixture.commit_at("main work", now - DAY);
+    fixture.git(&["merge", "-q", "--no-ff", "--no-edit", "feature"]);
+    fixture
+}
+
+fn shas(commits: &[Commit]) -> Vec<String> {
+    commits.iter().map(|c| c.sha.clone()).collect()
+}
+
+#[test]
+fn a_quick_collapsed_page_uses_provisional_starts_until_the_exact_ones_are_kept() {
+    let fixture = history_with_an_old_tip();
+    let repo = Repo::open(fixture.path()).unwrap();
+    let (scope, order) = (HistoryScope::All, HistoryOrder::FirstParent);
+
+    let (quick, provisional) = repo
+        .history_page_without_files(&scope, order, 0, 500)
+        .unwrap();
+
+    assert!(provisional);
+    assert!(!quick.iter().any(|c| c.subject == "old work"));
+    let exact = repo.history_page(&scope, order, 0, 500).unwrap();
+    assert!(exact.iter().any(|c| c.subject == "old work"));
+    // The exact page kept its starts: the next quick page uses them.
+    let (again, provisional) = repo
+        .history_page_without_files(&scope, order, 0, 500)
+        .unwrap();
+    assert!(!provisional);
+    assert_eq!(shas(&again), shas(&exact));
+}
+
+#[test]
+fn provisional_starts_give_the_exact_rows_when_no_old_tip_stands_alone() {
+    let fixture = history_with_an_old_tip();
+    fixture.git(&["branch", "-D", "old"]);
+    let repo = Repo::open(fixture.path()).unwrap();
+    let (scope, order) = (HistoryScope::All, HistoryOrder::FirstParent);
+
+    let (quick, provisional) = repo
+        .history_page_without_files(&scope, order, 0, 500)
+        .unwrap();
+
+    assert!(provisional);
+    assert_eq!(
+        shas(&quick),
+        shas(&repo.history_page(&scope, order, 0, 500).unwrap())
+    );
+}
+
+#[test]
+fn a_quick_topological_page_stops_90_days_back_without_a_commit_graph() {
+    let fixture = history_with_an_old_tip();
+    let repo = Repo::open(fixture.path()).unwrap();
+    let (scope, order) = (HistoryScope::All, HistoryOrder::Topo);
+
+    let (quick, provisional) = repo
+        .history_page_without_files(&scope, order, 0, 500)
+        .unwrap();
+
+    assert!(provisional);
+    assert!(quick.iter().all(|c| c.subject != "base"));
+    // With a commit-graph, the topological walk is cheap: the page is exact.
+    repo.write_commit_graph().unwrap();
+    let (quick, provisional) = repo
+        .history_page_without_files(&scope, order, 0, 500)
+        .unwrap();
+    assert!(!provisional);
+    assert_eq!(
+        shas(&quick),
+        shas(&repo.history_page(&scope, order, 0, 500).unwrap())
+    );
+}
+
+#[test]
+fn a_quick_page_ignores_the_users_show_signature_setting() {
+    let fixture = history_with_an_old_tip();
+    fixture.git(&["config", "log.showSignature", "true"]);
+    let repo = Repo::open(fixture.path()).unwrap();
+    for order in [HistoryOrder::FirstParent, HistoryOrder::Topo] {
+        let (quick, _) = repo
+            .history_page_without_files(&HistoryScope::All, order, 0, 500)
+            .unwrap();
+        assert!(
+            quick.iter().any(|c| c.subject.starts_with("Merge")),
+            "{order:?}"
+        );
+    }
+}

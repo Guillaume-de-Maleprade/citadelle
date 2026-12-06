@@ -734,11 +734,17 @@ export class MockCommands implements Commands {
     return this.hiding.get(sha) ?? (this.history.some((commit) => commit.sha === sha) ? [] : null);
   }
 
-  async historyPage(scope: HistoryScope, order: HistoryOrder, skip: number): Promise<Commit[]> {
+  async historyPage(
+    scope: HistoryScope,
+    order: HistoryOrder,
+    skip: number,
+    withoutFiles = false,
+  ): Promise<Commit[]> {
     this.calls.push(`historyPage ${scope.kind} ${skip}`);
     this.historyOrder = order;
     if (this.historyError) throw this.historyError;
-    return this.history.slice(skip, skip + HISTORY_PAGE_SIZE);
+    const page = this.history.slice(skip, skip + HISTORY_PAGE_SIZE);
+    return withoutFiles ? page.map((commit) => ({ ...commit, files: 0 })) : page;
   }
 
   async workingDirCounts(): Promise<WorkingDirCounts> {

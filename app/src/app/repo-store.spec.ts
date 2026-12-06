@@ -71,6 +71,7 @@ describe('RepoStore', () => {
       'workingDirCounts',
       'headState',
       'historyPage head 0',
+      'historyPage head 0',
       'recentRepos',
     ]);
     expect(store.recent.list()).toEqual([{ path: 'C:/code/citadelle', missing: false }]);

@@ -145,8 +145,13 @@ export class TauriCommands implements Commands {
     return invoke<void>('switch_branch', { branch });
   }
 
-  historyPage(scope: HistoryScope, order: HistoryOrder, skip: number): Promise<Commit[]> {
-    return invoke<Commit[]>('history_page', { scope, order, skip });
+  historyPage(
+    scope: HistoryScope,
+    order: HistoryOrder,
+    skip: number,
+    withoutFiles = false,
+  ): Promise<Commit[]> {
+    return invoke<Commit[]>('history_page', { scope, order, skip, withoutFiles });
   }
 
   mergeSides(merge: Commit): Promise<SideChain[]> {

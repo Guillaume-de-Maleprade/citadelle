@@ -118,29 +118,31 @@ export class TabStore {
     await Promise.all(this.row().tabs.map((tab) => this.locate(tab)));
     this.restored.set(true);
     const launch = await this.commands.launchPath().catch(() => null);
-    if (launch !== null) await this.open(launch, 'current');
-    else await this.display(this.row().shown);
+    const displays = this.displays;
+    const opened = launch === null || (await this.open(launch, 'current'));
+    // Nothing displayed yet: no launch path, or its tab is the shown one.
+    if (opened && this.displays === displays) await this.display(this.row().shown);
   }
 
   /**
    * Opens the working tree holding `path`: its tab, when it has one, is
    * shown; otherwise it fills the shown empty tab (`current`) or a new tab at
    * the end. A worktree of a repo that already has a tab joins that tab's
-   * group, when Group worktree tabs is on (#173). Not a repo: a toast.
+   * group, when Group worktree tabs is on (#173). Not a repo: a toast, and false.
    */
-  async open(path: string, where: OpenWhere): Promise<void> {
-    if (!this.repos.gitChecked() || this.repos.gitProblem()) return;
+  async open(path: string, where: OpenWhere): Promise<boolean> {
+    if (!this.repos.gitChecked() || this.repos.gitProblem()) return false;
     let repo: Repo;
     try {
       repo = await this.commands.watchRepo(path);
     } catch (message) {
       this.repos.toast.set(String(message));
-      return;
+      return false;
     }
     const holding = [...this.located()].find(([, other]) => samePath(other.root, repo.root));
     if (holding) {
       await this.show(holding[0]);
-      return;
+      return true;
     }
     const current = this.shown();
     const id = where === 'current' && current?.path === null ? current.id : this.nextId++;
@@ -157,6 +159,7 @@ export class TabStore {
       return sibling === null ? opened : groupWith(opened, id, sibling, repoName(repo));
     });
     if (id === current?.id) await this.display(id);
+    return true;
   }
 
   /**

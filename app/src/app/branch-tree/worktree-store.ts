@@ -66,8 +66,8 @@ export class WorktreeStore {
   readonly writing = signal(false);
 
   /** Opens a worktree: its tab is shown, or a new tab opens. */
-  open(worktree: Pick<Worktree, 'path'>): Promise<void> {
-    return this.tabs.open(worktree.path, 'new');
+  async open(worktree: Pick<Worktree, 'path'>): Promise<void> {
+    await this.tabs.open(worktree.path, 'new');
   }
 
   /** Why no worktree write can start now, `null` when one can. */

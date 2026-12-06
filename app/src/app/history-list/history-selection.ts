@@ -122,3 +122,13 @@ function range(from: Row, to: Row): Set<Row> {
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
+
+/** Whether two selections hold the same rows, anchor and cursor. */
+export function sameRows(a: HistorySelection, b: HistorySelection): boolean {
+  return (
+    a.anchor === b.anchor &&
+    a.cursor === b.cursor &&
+    a.rows.size === b.rows.size &&
+    [...a.rows].every((row) => b.rows.has(row))
+  );
+}

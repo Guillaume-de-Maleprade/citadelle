@@ -646,8 +646,18 @@ export abstract class Commands {
   abstract headState(): Promise<HeadState>;
   /** Checks out a local branch with `git switch` (spec §18.1); rejects with git's message. */
   abstract switchBranch(branch: string): Promise<void>;
-  /** One page (`HISTORY_PAGE_SIZE` commits) of the open repo's history in `scope` and `order`, from commit `skip` on. */
-  abstract historyPage(scope: HistoryScope, order: HistoryOrder, skip: number): Promise<Commit[]>;
+  /**
+   * One page (`HISTORY_PAGE_SIZE` commits) of the open repo's history in
+   * `scope` and `order`, from commit `skip` on. `withoutFiles` skips the
+   * file counts (each `files` is 0), most of a page's cost, and the first
+   * page may then have provisional rows (spec §14): the exact page follows.
+   */
+  abstract historyPage(
+    scope: HistoryScope,
+    order: HistoryOrder,
+    skip: number,
+    withoutFiles?: boolean,
+  ): Promise<Commit[]>;
   /** The side chains `merge` shows when it expands, one per later parent. */
   abstract mergeSides(merge: Commit): Promise<SideChain[]>;
   /**

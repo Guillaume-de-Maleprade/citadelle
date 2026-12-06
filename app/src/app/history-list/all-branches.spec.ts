@@ -45,6 +45,7 @@ describe('All branches, kept per repo', () => {
     expect(store.scope()).toEqual({ kind: 'all' });
     expect(mock.calls.filter((call) => call.startsWith('historyPage'))).toEqual([
       'historyPage all 0',
+      'historyPage all 0',
     ]);
   });
 

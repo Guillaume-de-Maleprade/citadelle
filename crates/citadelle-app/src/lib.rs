@@ -6,6 +6,7 @@ mod command_line;
 mod config;
 mod editor;
 mod files;
+mod history;
 mod launch;
 mod locale;
 mod logging;
@@ -25,8 +26,8 @@ use std::sync::{Arc, Mutex};
 use baseline::Baselines;
 use citadelle_core::{Action, EditorFields, Layout, Place, RecentRepo, Selection, Trust};
 use citadelle_git::{
-    Commit, CommitDetails, HeadState, HistoryOrder, HistoryScope, HunkPick, Operation,
-    OperationStep, Repo, SideChain, WorkingDirChanges, WorkingDirCounts,
+    CommitDetails, HeadState, HistoryScope, HunkPick, Operation, OperationStep, Repo, SideChain,
+    WorkingDirChanges, WorkingDirCounts,
 };
 use config::{Config, ConfigView, ReviewView};
 use runs::{InputValues, PlacedAction, RunRequest, RunStarted, Runs};
@@ -51,9 +52,6 @@ async fn tree_write(
         .run(&open, move |repo| repo.tree_write(action, &name))
         .await
 }
-
-/// History pages hold 500 commits (spec §3).
-const HISTORY_PAGE_SIZE: usize = 500;
 
 /// The shown tab's repo, if it has one: the repo every repo command reads
 /// and writes (`docs/spec/tabs.md`).
@@ -126,19 +124,19 @@ async fn open_repo(
     let repo =
         blocking(move || Repo::open(path.as_ref()).map_err(|error| error.to_string())).await?;
     *open.0.lock().unwrap() = Some(repo.clone());
-    // The opened repo goes first on the recent repos list (spec §11; a failed
-    // save only costs the list its update) and its views are read next (#167).
+    // Its tab keeps it watched (spec §23.1), from before its views are read.
+    watch.add(&app, &repo);
+    // Its views are read next (#167): the baseline is taken meanwhile, so
+    // the opening does not wait for its git calls.
+    drop(baselines.record_in_background(repo.clone()));
+    // The opened repo goes first on the recent repos list (spec §11; a
+    // failed save only costs the list its update).
     let root = repo.root.clone();
-    let baselines = baselines.inner().clone();
-    let opened = repo.clone();
     blocking(move || {
         let _ = citadelle_core::remember_repo(&state_path(), &root);
-        baselines.record(&opened);
         Ok(())
     })
     .await?;
-    // Its tab keeps it watched (spec §23.1).
-    watch.add(&app, &repo);
     // Showing another repo replaces the repo file and its watch (spec §11, §25).
     let config = config.inner().clone();
     let root = repo.root.clone();
@@ -324,22 +322,6 @@ async fn open_licenses(
         .join("THIRD-PARTY-NOTICES.txt");
     let files = files.inner().clone();
     blocking(move || files.open(&path, 1)).await
-}
-
-/// One page of the open repo's history in `scope` and `order`, from commit `skip` on.
-#[tauri::command]
-async fn history_page(
-    scope: HistoryScope,
-    order: HistoryOrder,
-    skip: usize,
-    open: State<'_, OpenRepo>,
-) -> Result<Vec<Commit>, String> {
-    let repo = open.get()?;
-    blocking(move || {
-        repo.history_page(&scope, order, skip, HISTORY_PAGE_SIZE)
-            .map_err(|error| error.to_string())
-    })
-    .await
 }
 
 /// The side chains a merge with these parents shows when it expands (spec §14).
@@ -878,6 +860,7 @@ pub fn run() {
         .manage(window::SettingsWindow::default())
         .manage(RepoWatch::default())
         .manage(Baselines::default())
+        .manage(history::CommitGraphs::default())
         .manage(updates::PendingUpdate::default())
         .invoke_handler(tauri::generate_handler![
             check_git,
@@ -903,7 +886,7 @@ pub fn run() {
             tree_state::save_branch_tree_state,
             tree_state::load_all_branches,
             tree_state::save_all_branches,
-            history_page,
+            history::history_page,
             merge_sides,
             hiding_merges,
             working_dir_counts,

@@ -62,6 +62,11 @@ impl Job {
         if ok == 0 {
             return Err(io::Error::last_os_error());
         }
+        // SAFETY: as above; the handle has PROCESS_ALL_ACCESS from CreateProcess.
+        let status = unsafe { NtResumeProcess(child.as_raw_handle() as HANDLE) };
+        if status >= 0 {
+            return Ok(());
+        }
         resume(child.id())
     }
 
@@ -82,8 +87,17 @@ impl Drop for Job {
     }
 }
 
-/// Resumes the only thread of a process started suspended. `std` hides the
-/// thread handle, so the thread is found by its owning process id.
+#[link(name = "ntdll")]
+unsafe extern "system" {
+    /// Resumes every thread of a process, from its process handle: `std`
+    /// hides the thread handle. An NTSTATUS, negative on failure.
+    fn NtResumeProcess(process: HANDLE) -> i32;
+}
+
+/// Resumes the only thread of a process started suspended, found by its
+/// owning process id: the fallback when [`NtResumeProcess`] fails. The
+/// snapshot lists every thread on the system, tens of milliseconds that
+/// concurrent starts wait on each other for.
 fn resume(process_id: u32) -> io::Result<()> {
     // SAFETY: plain Win32 calls on handles closed before returning.
     unsafe {
