@@ -23,6 +23,9 @@ struct Inner {
     /// Bumped per repo on each baseline taken and each watched change, so a
     /// fingerprint taken in the background knows whether it is still current.
     stamps: HashMap<String, u64>,
+    /// The repos whose baseline was taken in the background and has seen
+    /// no watched change since.
+    background: std::collections::HashSet<String>,
 }
 
 impl Inner {
@@ -58,6 +61,7 @@ impl Baselines {
         let print = repo.fingerprint().ok();
         let mut inner = self.0.lock().unwrap();
         inner.bump(&repo.root);
+        inner.background.remove(&repo.root);
         inner.set(&repo.root, print);
     }
 
@@ -78,15 +82,22 @@ impl Baselines {
             let print = repo.fingerprint().ok();
             let mut inner = baselines.0.lock().unwrap();
             if inner.stamp(&repo.root) == stamp {
+                inner.background.insert(repo.root.clone());
                 inner.set(&repo.root, print);
             }
         })
     }
 
-    /// The watcher saw a change in the repo at `root`: a fingerprint still
-    /// being taken in the background may predate it, so it is dropped.
+    /// The watcher saw a change in the repo at `root`. A baseline taken in
+    /// the background, being taken or landed, is dropped: the views may have
+    /// read the repo before the change while the baseline includes it (the
+    /// watcher reports it late), and the batch must then reach the window.
     pub fn changed(&self, root: &str) {
-        self.0.lock().unwrap().bump(root);
+        let mut inner = self.0.lock().unwrap();
+        inner.bump(root);
+        if inner.background.remove(root) {
+            inner.prints.remove(root);
+        }
     }
 
     /// Whether `repo`'s fingerprint is its baseline: a refresh would read

@@ -10,9 +10,13 @@ impl Repo {
     /// The current branch (`${head}`), `None` when HEAD is detached. An unborn
     /// branch (no commit yet) still has its name.
     pub fn head(&self) -> Result<Option<String>, GitError> {
-        // The HEAD file answers without a git process in the usual cases.
-        if let Some(head) = std::fs::read_to_string(Path::new(&self.git_dir).join("HEAD"))
-            .ok()
+        // The HEAD file answers without a git process in the usual cases;
+        // a symlinked HEAD (`core.preferSymlinkRefs`) is left to git.
+        let file = Path::new(&self.git_dir).join("HEAD");
+        let plain = std::fs::symlink_metadata(&file).is_ok_and(|meta| meta.is_file());
+        if let Some(head) = plain
+            .then(|| std::fs::read_to_string(&file).ok())
+            .flatten()
             .and_then(|text| head_from_file(&text))
         {
             return Ok(head);

@@ -369,3 +369,19 @@ fn a_quick_topological_page_stops_90_days_back_until_checked() {
         shas(&repo.history_page(&scope, order, 0, 500).unwrap())
     );
 }
+
+#[test]
+fn a_quick_page_ignores_the_users_show_signature_setting() {
+    let fixture = history_with_an_old_tip();
+    fixture.git(&["config", "log.showSignature", "true"]);
+    let repo = Repo::open(fixture.path()).unwrap();
+    for order in [HistoryOrder::FirstParent, HistoryOrder::Topo] {
+        let quick = repo
+            .history_page_without_files(&HistoryScope::All, order, 0, 500)
+            .unwrap();
+        assert!(
+            quick.commits.iter().any(|c| c.subject.starts_with("Merge")),
+            "{order:?}"
+        );
+    }
+}

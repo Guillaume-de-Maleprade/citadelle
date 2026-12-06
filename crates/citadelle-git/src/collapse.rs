@@ -162,7 +162,12 @@ impl Repo {
     pub(crate) fn recent_tips(&self, scope: &HistoryScope) -> Result<RecentTips, GitError> {
         const WINDOW: i64 = 90 * 24 * 60 * 60;
         let output = run(git(self.root.as_ref())
-            .args(["log", "--no-walk=unsorted", "--format=%H %ct"])
+            .args([
+                "log",
+                "--no-walk=unsorted",
+                "--no-show-signature",
+                "--format=%H %ct",
+            ])
             .args(scope.revisions())
             .arg("--"))?;
         let text = String::from_utf8_lossy(&output);
@@ -170,6 +175,7 @@ impl Repo {
             .lines()
             .filter_map(|line| {
                 let (sha, time) = line.trim().split_once(' ')?;
+                log::commit_id(sha).ok()?;
                 Some((sha, time.parse().unwrap_or(0)))
             })
             .collect();

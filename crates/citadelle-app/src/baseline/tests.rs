@@ -189,3 +189,24 @@ fn a_baseline_taken_meanwhile_wins_over_the_background_one() {
         Gate::Skip("fingerprint unchanged")
     );
 }
+
+#[test]
+fn the_first_change_seen_after_a_background_baseline_lands_still_emits() {
+    let (dir, repo) = repo();
+    let baselines = Baselines::default();
+    std::fs::write(dir.path().join("a.txt"), "edited\n").unwrap();
+    // The baseline includes the edit; the watcher reports it only now.
+    baselines.record_in_background(repo.clone()).join().unwrap();
+    baselines.changed(&repo.root);
+    assert_eq!(
+        baselines.gate(&repo, &working_tree()),
+        Gate::Emit("no baseline")
+    );
+    // A refresh's baseline is kept through later changes, as before.
+    baselines.record(&repo);
+    baselines.changed(&repo.root);
+    assert_eq!(
+        baselines.gate(&repo, &working_tree()),
+        Gate::Skip("fingerprint unchanged")
+    );
+}
