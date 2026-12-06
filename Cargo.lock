@@ -565,7 +565,7 @@ dependencies = [
 
 [[package]]
 name = "citadelle-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "citadelle-core",
  "citadelle-git",
@@ -588,7 +588,7 @@ dependencies = [
 
 [[package]]
 name = "citadelle-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "citadelle-core",
  "citadelle-git",
@@ -605,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "citadelle-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -617,7 +617,7 @@ dependencies = [
 
 [[package]]
 name = "citadelle-git"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "citadelle-core",
  "libc",
