@@ -169,14 +169,23 @@ impl Default for Settings {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
 pub struct SettingsEntry {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub theme: Option<Theme>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ai_actions: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub time_format: Option<TimeFormat>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub graph: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub graph_width: Option<GraphWidth>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub graph_glow: Option<GraphGlow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub collapse_merges: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub branch_tree_per_repo: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub group_worktree_tabs: Option<bool>,
 }
 

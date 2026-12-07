@@ -34,7 +34,7 @@ pub enum SaveError {
 /// through the save procedure; the file's other keys and comments stay. An
 /// entry with no key set writes nothing.
 pub fn save_settings(path: &Path, entry: SettingsEntry) -> Result<(), SaveError> {
-    // toml_edit leaves out a `None` field, so only the keys set are here.
+    // An unset key does not serialize, so only the keys set are here.
     let keys = toml_edit::ser::to_document(&entry).expect("settings serialize to TOML");
     if keys.is_empty() {
         return Ok(());
