@@ -2,6 +2,7 @@
 //! procedure, the config change history, repo file trust hashing, and variable
 //! resolution and quoting (spec §2). No Tauri, no UI.
 
+mod admission;
 mod branch_tree_state;
 mod builtins;
 mod changes;
@@ -23,6 +24,7 @@ mod store;
 mod tabs_state;
 mod trust;
 
+pub use admission::{Admitted, Caller, Candidate, Refusal, action_fingerprint, admit};
 pub use branch_tree_state::{
     BranchTreeState, load_all_branches, load_branch_tree_state, save_all_branches,
     save_branch_tree_state,

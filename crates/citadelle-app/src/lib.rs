@@ -24,7 +24,9 @@ mod worktrees;
 use std::sync::{Arc, Mutex};
 
 use baseline::Baselines;
-use citadelle_core::{Action, EditorFields, Layout, Place, RecentRepo, Selection, Trust};
+use citadelle_core::{
+    Admitted, Caller, Candidate, EditorFields, Layout, Place, RecentRepo, Selection, Trust,
+};
 use citadelle_git::{
     CommitDetails, HeadState, HistoryScope, HunkPick, Operation, OperationStep, Repo, SideChain,
     WorkingDirChanges, WorkingDirCounts,
@@ -391,7 +393,7 @@ fn marked(config: &Config, mut actions: Vec<PlacedAction>) -> Vec<PlacedAction> 
         .collect();
     runs::mark_unreviewed(&mut actions, &ids);
     for placed in &mut actions {
-        placed.fingerprint = runs::action_fingerprint(&placed.action, &unreviewed);
+        placed.fingerprint = citadelle_core::action_fingerprint(&placed.action, &unreviewed);
     }
     actions
 }
@@ -411,30 +413,6 @@ async fn commit_box_actions(
         Ok(marked(&config, placed))
     })
     .await
-}
-
-/// The action `id` of `place`, or the error to show. Untrusted repo actions
-/// never run. A `draft` is the action editor's fields, run by its Test as it
-/// would save to the repo file (`to_repo`) or the user file (spec §33.2).
-fn find_action(
-    config: &Config,
-    place: Option<Place>,
-    id: &str,
-    draft: Option<&EditorFields>,
-    to_repo: bool,
-) -> Result<Action, String> {
-    if let Some(fields) = draft {
-        return editor::draft_action(config, fields, to_repo);
-    }
-    let action = config
-        .actions_for(place)
-        .into_iter()
-        .find(|action| action.id == id)
-        .ok_or_else(|| format!("No action \"{id}\" in this place"))?;
-    if action.untrusted {
-        return Err(runs::NOT_TRUSTED.to_owned());
-    }
-    Ok(action)
 }
 
 /// The trust review of the open repo's repo file, or `None` when there is
@@ -483,13 +461,12 @@ async fn resolve_command(
     config: State<'_, Config>,
 ) -> Result<String, String> {
     let repo = open.get()?;
-    let action = find_action(
-        &config,
-        place,
-        &id,
-        draft.as_ref(),
-        to_repo.unwrap_or(false),
-    )?;
+    let action = match draft.as_ref() {
+        Some(fields) => editor::draft_action(&config, fields, to_repo.unwrap_or(false))?,
+        None => config
+            .find(place, &id)
+            .map_err(|refusal| runs::refusal_message(refusal, &id))?,
+    };
     blocking(move || {
         let head = repo.head().map_err(|error| error.to_string())?;
         runs::resolve_action(&action, &repo, head.as_deref(), &selection, &values)
@@ -525,16 +502,22 @@ async fn start_run(
         values,
         expected_command,
     };
-    let checks = RunChecks {
-        place,
-        id,
-        draft,
-        to_repo: to_repo.unwrap_or(false),
-        confirmed,
-        expected_fingerprint,
-    };
     let repo = open.get()?;
-    let (action, reviews) = run_checks(&config, checks)?;
+    let candidate = match draft.as_ref() {
+        Some(fields) => Candidate::Draft(Box::new(editor::draft_action(
+            &config,
+            fields,
+            to_repo.unwrap_or(false),
+        )?)),
+        None => Candidate::Saved {
+            id: &id,
+            caller: Caller::Window { place },
+            expected_fingerprint: expected_fingerprint.as_deref(),
+        },
+    };
+    let Admitted { action, reviews } = config
+        .admit(candidate, confirmed)
+        .map_err(|refusal| runs::refusal_message(refusal, &id))?;
     let runs = runs.inner().clone();
     let config = config.inner().clone();
     blocking(move || {
@@ -548,45 +531,6 @@ async fn start_run(
         Ok(started)
     })
     .await
-}
-
-/// Which action a run is for and what the window showed of it.
-struct RunChecks {
-    place: Option<Place>,
-    id: String,
-    draft: Option<EditorFields>,
-    to_repo: bool,
-    confirmed: bool,
-    /// The action's fingerprint when its dialog opened; a run of a changed
-    /// action is refused.
-    expected_fingerprint: Option<String>,
-}
-
-/// The action to run and the agent changes the run reviews: every one
-/// behind its unreviewed mark, since a marked action only runs from the
-/// confirm dialog (spec §32.2). Refused when the action changed since the
-/// window showed it, or needs a confirmation it didn't get.
-fn run_checks(
-    config: &Config,
-    checks: RunChecks,
-) -> Result<(Action, Vec<citadelle_core::ConfigChange>), String> {
-    const CONFIRM: &str = "This action requires confirmation. Reopen it and try again.";
-    if let Some(fields) = checks.draft.as_ref() {
-        let action = editor::draft_action(config, fields, checks.to_repo)?;
-        if !checks.confirmed && action.confirm.is_some() {
-            return Err(CONFIRM.to_owned());
-        }
-        return Ok((action, Vec::new()));
-    }
-    let snapshot = config.run_action(checks.place, &checks.id)?;
-    let fingerprint = runs::action_fingerprint(&snapshot.action, &snapshot.unreviewed);
-    if checks.expected_fingerprint.as_deref() != Some(fingerprint.as_str()) {
-        return Err("The action changed. Reopen it and try again.".to_owned());
-    }
-    if !checks.confirmed && (snapshot.action.confirm.is_some() || !snapshot.unreviewed.is_empty()) {
-        return Err(CONFIRM.to_owned());
-    }
-    Ok((snapshot.action, snapshot.unreviewed))
 }
 
 /// The open repo's local branches, for a `branch` input (spec §6.4).

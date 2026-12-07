@@ -71,8 +71,8 @@ _Avoid_: Disabled (that is a different thing)
 An action that accepts several selected items at once, its plural variables expanding to all of them.
 
 **Run**:
-One execution of an action, or of one of the client's own multi-step writes. It owns every program its command starts, until it ends: when the command exits, or is cancelled or timed out, everything still going is stopped.
-_Avoid_: Job, execution, task
+One execution of an action, or of one of the client's own multi-step writes, from its start to its end: done, failed (non-zero exit), cancelled or timed out. It owns every program its command starts: when it ends, everything still going is stopped. Only one run goes at a time per tab.
+_Avoid_: Job, task, execution
 
 **Detached action**:
 An action whose command is started and then left alone: its run ends once the command has started, and the client never stops what it started, keeps no output and offers no cancel.
@@ -161,9 +161,9 @@ _Avoid_: Approval, consent
 An action whose latest config change came from an agent; its first run from the window always shows the resolved command for confirmation.
 _Avoid_: Untrusted action (that is about repo files), agent action
 
-**Run**:
-One execution of an action, from start to its end: done, failed (non-zero exit) or cancelled. Only one run goes at a time per tab.
-_Avoid_: Job, task, execution
+**Run admission**:
+The check that decides whether an action may start a run now, and why not: its repo file is not trusted, it is a disabled action, AI actions are off, it needs a confirmation, or it changed since the window showed it. The window and the MCP server ask the same check.
+_Avoid_: Run checks, gate, permission
 
 **Run log**:
 The list of recent runs in the window, each with its command, outcome and output; it lives only until the app closes.

@@ -554,6 +554,24 @@ fn an_ai_action_is_refused_while_ai_actions_are_off() {
 }
 
 #[test]
+fn a_disabled_action_is_refused_but_dry_run_works() {
+    let home = Home::new(Some(
+        "[[action]]\nid = \"off\"\nlabel = \"Off\"\ncommand = \"echo ran\"\nenabled = false\n",
+    ));
+    let repo = repo(None);
+    let mut server = home.server();
+    let args = json!({ "id": "off", "repo": arg(repo.path()) });
+
+    let message = server.refused("run_action", args.clone());
+    assert!(message.contains("disabled"), "{message}");
+    assert!(message.contains("update_action"), "{message}");
+
+    let mut dry = args;
+    dry["dry_run"] = json!(true);
+    assert_eq!(server.ok("run_action", dry)["command"], "echo ran");
+}
+
+#[test]
 fn an_untrusted_repo_file_action_is_refused_but_dry_run_works() {
     let home = Home::new(None);
     let repo = repo(Some(DEPLOY));

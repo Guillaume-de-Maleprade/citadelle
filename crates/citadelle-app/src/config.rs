@@ -14,8 +14,9 @@ use std::thread;
 use std::time::Duration;
 
 use citadelle_core::{
-    Action, ConfigChange, ConfigSet, ConfigStore, Layer, Place, RepoFile, Settings, Target, Trust,
-    TrustHistory, TrustReview, hash_repo_file, load_trust_history, update_trust_history,
+    Action, Admitted, Caller, Candidate, ConfigChange, ConfigSet, ConfigStore, Layer, Place,
+    Refusal, RepoFile, Settings, Target, Trust, TrustHistory, TrustReview, admit, hash_repo_file,
+    load_trust_history, update_trust_history,
 };
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, Debouncer, new_debouncer};
@@ -96,13 +97,6 @@ struct Inner {
     /// The agent changes behind the unreviewed marks, read with the config
     /// files they apply to (spec §32.2).
     unreviewed: Vec<ConfigChange>,
-}
-
-/// An action to run, with the agent changes that make it unreviewed: the
-/// ones a run from the confirm dialog reviews.
-pub struct RunAction {
-    pub action: Action,
-    pub unreviewed: Vec<ConfigChange>,
 }
 
 /// The config of the window, shared with the watcher threads.
@@ -297,22 +291,17 @@ impl Config {
         self.inner.lock().unwrap().unreviewed.clone()
     }
 
-    pub fn run_action(&self, place: Option<Place>, id: &str) -> Result<RunAction, String> {
+    /// The action `id` of `place` when the window may run it at all.
+    pub fn find(&self, place: Option<Place>, id: &str) -> Result<Action, Refusal> {
         let inner = self.inner.lock().unwrap();
-        let action = actions_for(&inner, place)
-            .into_iter()
-            .find(|action| action.id == id)
-            .ok_or_else(|| format!("No action \"{id}\" in this place"))?;
-        if action.untrusted {
-            return Err(crate::runs::NOT_TRUSTED.to_owned());
-        }
-        let unreviewed = inner
-            .unreviewed
-            .iter()
-            .filter(|change| change.action == id)
-            .cloned()
-            .collect();
-        Ok(RunAction { action, unreviewed })
+        inner.set.find(Caller::Window { place }, id)
+    }
+
+    /// Run admission against the config files and unreviewed marks loaded
+    /// together.
+    pub fn admit(&self, candidate: Candidate, confirmed: bool) -> Result<Admitted, Refusal> {
+        let inner = self.inner.lock().unwrap();
+        admit(&inner.set, &inner.unreviewed, candidate, confirmed)
     }
 
     pub fn repo_path(&self) -> Option<PathBuf> {
@@ -410,7 +399,11 @@ impl Config {
 
     /// `None` is the shortcut launch path, including actions with no place.
     pub fn actions_for(&self, place: Option<Place>) -> Vec<Action> {
-        actions_for(&self.inner.lock().unwrap(), place)
+        let inner = self.inner.lock().unwrap();
+        match place {
+            Some(place) => inner.set.actions_in(place),
+            None => inner.set.shortcut_actions(),
+        }
     }
 
     fn reload_user(&self) {
@@ -506,23 +499,6 @@ impl Config {
 mod settings;
 #[cfg(test)]
 mod tests;
-
-fn actions_for(inner: &Inner, place: Option<Place>) -> Vec<Action> {
-    if let Some(place) = place {
-        return inner.set.actions_in(place);
-    }
-    inner
-        .set
-        .actions()
-        .into_iter()
-        .filter(|action| {
-            !action.untrusted
-                && action.enabled
-                && (!action.ai || inner.set.settings().ai_actions)
-                && action.shortcut.is_some()
-        })
-        .collect()
-}
 
 fn file_named(path: &Path, name: &str) -> bool {
     path.file_name().is_some_and(|file| file == name)
