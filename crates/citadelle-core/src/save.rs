@@ -9,12 +9,12 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use toml_edit::{DocumentMut, Item, Table, value};
+use toml_edit::{DocumentMut, Item, Table};
 
 use crate::builtins;
 use crate::error::ConfigError;
 use crate::lock::{Lock, RETRY_EVERY};
-use crate::model::{Action, GraphGlow, GraphWidth, Layer, Theme, TimeFormat};
+use crate::model::{Action, Layer, SettingsEntry};
 use crate::parse::parse_layer;
 
 const RENAME_WAIT: Duration = Duration::from_secs(1);
@@ -30,58 +30,23 @@ pub enum SaveError {
     Io { file: String, source: io::Error },
 }
 
-/// Sets `[settings] theme` in the user file at `path`.
-pub fn save_theme(path: &Path, theme: Theme) -> Result<(), SaveError> {
-    save_setting(path, "theme", value(theme.as_str()))
-}
-
-/// Sets `[settings] ai_actions` through the same atomic save procedure.
-pub fn save_ai_actions(path: &Path, enabled: bool) -> Result<(), SaveError> {
-    save_setting(path, "ai_actions", value(enabled))
-}
-
-/// Sets `[settings] time_format` through the same atomic save procedure.
-pub fn save_time_format(path: &Path, format: TimeFormat) -> Result<(), SaveError> {
-    save_setting(path, "time_format", value(format.as_str()))
-}
-
-/// Sets `[settings] graph` through the same atomic save procedure.
-pub fn save_graph(path: &Path, enabled: bool) -> Result<(), SaveError> {
-    save_setting(path, "graph", value(enabled))
-}
-
-/// Sets `[settings] graph_width` through the same atomic save procedure.
-pub fn save_graph_width(path: &Path, width: GraphWidth) -> Result<(), SaveError> {
-    save_setting(path, "graph_width", value(width.as_str()))
-}
-
-/// Sets `[settings] graph_glow` through the same atomic save procedure.
-pub fn save_graph_glow(path: &Path, glow: GraphGlow) -> Result<(), SaveError> {
-    save_setting(path, "graph_glow", value(glow.as_str()))
-}
-
-/// Sets `[settings] collapse_merges` through the same atomic save procedure.
-pub fn save_collapse_merges(path: &Path, enabled: bool) -> Result<(), SaveError> {
-    save_setting(path, "collapse_merges", value(enabled))
-}
-
-/// Sets `[settings] branch_tree_per_repo` through the same atomic save procedure.
-pub fn save_branch_tree_per_repo(path: &Path, enabled: bool) -> Result<(), SaveError> {
-    save_setting(path, "branch_tree_per_repo", value(enabled))
-}
-
-/// Sets `[settings] group_worktree_tabs` through the same atomic save procedure.
-pub fn save_group_worktree_tabs(path: &Path, enabled: bool) -> Result<(), SaveError> {
-    save_setting(path, "group_worktree_tabs", value(enabled))
-}
-
-fn save_setting(path: &Path, key: &str, new: Item) -> Result<(), SaveError> {
+/// Sets each key `entry` holds in `[settings]` of the user file at `path`,
+/// through the save procedure; the file's other keys and comments stay. An
+/// entry with no key set writes nothing.
+pub fn save_settings(path: &Path, entry: SettingsEntry) -> Result<(), SaveError> {
+    // toml_edit leaves out a `None` field, so only the keys set are here.
+    let keys = toml_edit::ser::to_document(&entry).expect("settings serialize to TOML");
+    if keys.is_empty() {
+        return Ok(());
+    }
     let prepared = prepare(path, Layer::User, &builtins(), |document| {
         let settings = document
             .entry("settings")
             .or_insert_with(|| Item::Table(Table::new()));
         if let Some(table) = settings.as_table_mut() {
-            table[key] = new;
+            for (key, item) in keys.iter() {
+                table[key] = item.clone();
+            }
         }
         Ok::<_, SaveError>(())
     })?;

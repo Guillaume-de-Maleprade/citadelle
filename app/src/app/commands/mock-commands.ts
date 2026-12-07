@@ -41,11 +41,8 @@ import {
   StartRunOptions,
   Selection,
   ResolvedTheme,
-  Theme,
-  TimeFormat,
+  Settings,
   DateLocale,
-  GraphGlow,
-  GraphWidth,
   HistoryOrder,
   SideChain,
   TrustReviewView,
@@ -150,7 +147,7 @@ export class MockCommands implements Commands {
   picks: HunkPick[][] = [];
   /** What `loadConfig` answers. */
   config: ConfigView = configView();
-  /** When set, `setTheme` fails with this message. */
+  /** When set, `setSettings` fails with this message. */
   saveError: string | null = null;
   /** What `placeActions` answers, by place. */
   placed: Partial<Record<Place, PlacedAction[]>> = {};
@@ -226,43 +223,6 @@ export class MockCommands implements Commands {
 
   set toolbar(actions: PlacedAction[]) {
     this.placed.toolbar = actions;
-  }
-
-  async setAiActions(enabled: boolean): Promise<void> {
-    this.calls.push(`setAiActions ${enabled}`);
-    if (this.saveError) throw this.saveError;
-  }
-
-  async setTimeFormat(format: TimeFormat): Promise<void> {
-    this.calls.push(`setTimeFormat ${format}`);
-    if (this.saveError) throw this.saveError;
-  }
-
-  async setGraph(enabled: boolean): Promise<void> {
-    this.calls.push(`setGraph ${enabled}`);
-    if (this.saveError) throw this.saveError;
-  }
-
-  async setGroupWorktreeTabs(enabled: boolean): Promise<void> {
-    this.calls.push(`setGroupWorktreeTabs ${enabled}`);
-  }
-  async setBranchTreePerRepo(enabled: boolean): Promise<void> {
-    this.calls.push(`setBranchTreePerRepo ${enabled}`);
-  }
-
-  async setCollapseMerges(enabled: boolean): Promise<void> {
-    this.calls.push(`setCollapseMerges ${enabled}`);
-    if (this.saveError) throw this.saveError;
-  }
-
-  async setGraphWidth(width: GraphWidth): Promise<void> {
-    this.calls.push(`setGraphWidth ${width}`);
-    if (this.saveError) throw this.saveError;
-  }
-
-  async setGraphGlow(glow: GraphGlow): Promise<void> {
-    this.calls.push(`setGraphGlow ${glow}`);
-    if (this.saveError) throw this.saveError;
   }
 
   /** What `dateLocale` answers. */
@@ -622,8 +582,8 @@ export class MockCommands implements Commands {
     if (this.trustError) throw this.trustError;
   }
 
-  async setTheme(theme: Theme): Promise<void> {
-    this.calls.push(`setTheme ${theme}`);
+  async setSettings(settings: Partial<Settings>): Promise<void> {
+    this.calls.push(`setSettings ${JSON.stringify(settings)}`);
     if (this.saveError) throw this.saveError;
   }
 

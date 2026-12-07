@@ -40,7 +40,7 @@ describe('ThemeStore', () => {
 
     expect(theme.theme()).toBe('system');
     expect(root.dataset['theme']).toBe('light');
-    expect(mock.calls.filter((call) => call.startsWith('setTheme'))).toEqual([]);
+    expect(mock.calls.filter((call) => call.startsWith('setSettings'))).toEqual([]);
   });
 
   it('keeps an explicit light or dark whatever the OS says', async () => {

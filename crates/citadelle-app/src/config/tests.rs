@@ -1,5 +1,5 @@
 use super::*;
-use citadelle_core::Theme;
+use citadelle_core::{SettingsEntry, Theme};
 use tauri::Listener;
 
 const CONTENT: &str = "[[action]]\nid = \"deploy\"\nlabel = \"Deploy\"\ncommand = \"echo deploy\"\nplaces = [\"toolbar\"]\n";
@@ -39,7 +39,12 @@ fn settings_saves_reload_through_the_watcher_and_ai_off_never_removes_list_entri
     app.listen_any(CHANGED_EVENT, move |_| {
         let _ = sent.send(());
     });
-    config.save_ai_actions(true).unwrap();
+    config
+        .save_settings(SettingsEntry {
+            ai_actions: Some(true),
+            ..SettingsEntry::default()
+        })
+        .unwrap();
     changed.recv_timeout(Duration::from_secs(5)).unwrap();
     assert!(config.view().settings.ai_actions);
     assert!(
@@ -49,7 +54,12 @@ fn settings_saves_reload_through_the_watcher_and_ai_off_never_removes_list_entri
             .any(|a| a.id == "ai")
     );
     assert!(config.actions_for(None).iter().any(|a| a.id == "ai"));
-    config.save_theme(Theme::Light).unwrap();
+    config
+        .save_settings(SettingsEntry {
+            theme: Some(Theme::Light),
+            ..SettingsEntry::default()
+        })
+        .unwrap();
     // Watchers may batch or duplicate events; wait until this save is visible.
     let end = std::time::Instant::now() + Duration::from_secs(5);
     while config.view().settings.theme != Theme::Light {

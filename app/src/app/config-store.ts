@@ -8,7 +8,7 @@ import {
   DateLocale,
   GraphGlow,
   GraphWidth,
-  Theme,
+  Settings,
   TimeFormat,
 } from './commands/commands';
 import { DateStyle, dateStyle } from './history-list/row-date';
@@ -65,9 +65,13 @@ export class ConfigStore {
     this.osDateLocale.set(await this.commands.dateLocale());
   }
 
-  async setTheme(theme: Theme): Promise<void> {
+  /**
+   * Saves the keys `settings` sets; the change comes back with the reload. A
+   * failure shows until the next save or dismissal.
+   */
+  async set(settings: Partial<Settings>): Promise<void> {
     try {
-      await this.commands.setTheme(theme);
+      await this.commands.setSettings(settings);
       this.saveError.set(null);
     } catch (message) {
       this.saveError.set(String(message));
@@ -79,54 +83,7 @@ export class ConfigStore {
   }
 
   async toggleAiActions(): Promise<void> {
-    await this.setAiActions(!this.aiActions());
-  }
-
-  async setAiActions(enabled: boolean): Promise<void> {
-    try {
-      await this.commands.setAiActions(enabled);
-      this.saveError.set(null);
-    } catch (message) {
-      this.saveError.set(String(message));
-    }
-  }
-
-  async setTimeFormat(format: TimeFormat): Promise<void> {
-    await this.save(() => this.commands.setTimeFormat(format));
-  }
-
-  async setGraph(enabled: boolean): Promise<void> {
-    await this.save(() => this.commands.setGraph(enabled));
-  }
-
-  async setGraphWidth(width: GraphWidth): Promise<void> {
-    await this.save(() => this.commands.setGraphWidth(width));
-  }
-
-  async setGraphGlow(glow: GraphGlow): Promise<void> {
-    await this.save(() => this.commands.setGraphGlow(glow));
-  }
-
-  async setCollapseMerges(enabled: boolean): Promise<void> {
-    await this.save(() => this.commands.setCollapseMerges(enabled));
-  }
-
-  async setGroupWorktreeTabs(enabled: boolean): Promise<void> {
-    await this.save(() => this.commands.setGroupWorktreeTabs(enabled));
-  }
-
-  async setBranchTreePerRepo(enabled: boolean): Promise<void> {
-    await this.save(() => this.commands.setBranchTreePerRepo(enabled));
-  }
-
-  /** Runs one settings save; a failure shows until the next save or dismissal. */
-  private async save(write: () => Promise<void>): Promise<void> {
-    try {
-      await write();
-      this.saveError.set(null);
-    } catch (message) {
-      this.saveError.set(String(message));
-    }
+    await this.set({ aiActions: !this.aiActions() });
   }
 
   private apply(view: ConfigView): void {
