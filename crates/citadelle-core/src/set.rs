@@ -222,10 +222,10 @@ impl ConfigSet {
             (std::cmp::Reverse(layer), index)
         });
         for i in order {
-            let action = &mut actions[i];
-            if action.untrusted || !action.enabled || (action.ai && !self.settings().ai_actions) {
+            if self.unusable(&actions[i]).is_some() {
                 continue;
             }
+            let action = &mut actions[i];
             let Some(shortcut) = action.shortcut.clone() else {
                 continue;
             };
@@ -246,11 +246,9 @@ impl ConfigSet {
     /// The actions that show in `place`, in place order (spec §20): disabled
     /// actions never show, nor AI actions while AI actions are off (§6.6).
     pub fn actions_in(&self, place: Place) -> Vec<Action> {
-        let ai_actions = self.settings().ai_actions;
         self.actions()
             .into_iter()
-            .filter(|action| action.enabled && action.places.contains(&place))
-            .filter(|action| ai_actions || !action.ai)
+            .filter(|action| action.places.contains(&place) && self.hidden(action).is_none())
             .collect()
     }
 

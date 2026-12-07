@@ -4,6 +4,20 @@ use tauri::Listener;
 
 const CONTENT: &str = "[[action]]\nid = \"deploy\"\nlabel = \"Deploy\"\ncommand = \"echo deploy\"\nplaces = [\"toolbar\"]\n";
 
+/// The toolbar action `id` admitted as the confirm dialog runs it.
+fn confirmed_run(config: &Config, id: &str) -> Admitted {
+    let action = config.find(Some(Place::Toolbar), id).unwrap();
+    let fingerprint = citadelle_core::action_fingerprint(&action, &config.unreviewed_changes());
+    let candidate = Candidate::Saved {
+        id,
+        caller: Caller::Window {
+            place: Some(Place::Toolbar),
+        },
+        expected_fingerprint: Some(&fingerprint),
+    };
+    config.admit(candidate, true).unwrap()
+}
+
 #[test]
 fn settings_saves_reload_through_the_watcher_and_ai_off_never_removes_list_entries() {
     let dir = tempfile::tempdir().unwrap();
@@ -333,9 +347,9 @@ fn a_run_reviews_the_change_behind_the_mark_even_after_a_hand_edit() {
         view.unreviewed_changes["deploy"],
         std::slice::from_ref(&agent.id)
     );
-    let run = config.run_action(Some(Place::Toolbar), "deploy").unwrap();
+    let run = confirmed_run(&config, "deploy");
     assert_eq!(run.action.command, "echo by hand");
-    assert_eq!(run.unreviewed, [agent]);
+    assert_eq!(run.reviews, [agent]);
 }
 
 #[test]
@@ -362,7 +376,7 @@ fn a_masked_user_change_is_marked_and_reviewed_by_a_run() {
     let view = config.view();
     assert_eq!(view.unreviewed, ["deploy"]);
     assert!(view.unreviewed_changes.contains_key("deploy"));
-    let run = config.run_action(Some(Place::Toolbar), "deploy").unwrap();
+    let run = confirmed_run(&config, "deploy");
     assert_eq!(run.action.command, "echo repo deploy");
-    assert_eq!(run.unreviewed, [agent], "the run clears the mark it shows");
+    assert_eq!(run.reviews, [agent], "the run clears the mark it shows");
 }

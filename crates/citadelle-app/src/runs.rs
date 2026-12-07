@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use citadelle_core::{Action, Context, InputValue, Output, Selection, fill_inputs, resolve};
+use citadelle_core::{
+    Action, Context, InputValue, Output, Refusal, Selection, fill_inputs, resolve,
+};
 use citadelle_git::run::{self, Canceller, OutputLine, RunOutcome, RunSpec, SignInHint};
 use citadelle_git::{OperationStep, Repo};
 use serde::Serialize;
@@ -43,17 +45,6 @@ pub struct PlacedAction {
     pub fingerprint: String,
 }
 
-/// A hash of `action` and the ids of its config changes in `unreviewed`.
-pub fn action_fingerprint(action: &Action, unreviewed: &[citadelle_core::ConfigChange]) -> String {
-    let ids: Vec<_> = unreviewed
-        .iter()
-        .filter(|change| change.action == action.id)
-        .map(|change| &change.id)
-        .collect();
-    let bytes = serde_json::to_vec(&(action, ids)).expect("Action serializes to JSON");
-    citadelle_core::hash_repo_file(&bytes)
-}
-
 /// Marks the actions whose id is in `unreviewed` (spec §32.2).
 pub fn mark_unreviewed(actions: &mut [PlacedAction], unreviewed: &BTreeSet<String>) {
     for placed in actions {
@@ -73,6 +64,20 @@ pub struct RunRequest {
 
 /// The greyed-out reason of an untrusted or ignored repo file's action (spec §6.5).
 pub const NOT_TRUSTED: &str = "Not trusted, review repo file";
+
+/// What the window shows when run admission refuses the action `id`.
+pub fn refusal_message(refusal: Refusal, id: &str) -> String {
+    match refusal {
+        Refusal::Unknown => format!("No action \"{id}\" in this place"),
+        Refusal::NotTrusted => NOT_TRUSTED.to_owned(),
+        Refusal::Disabled => "This action is disabled.".to_owned(),
+        Refusal::AiOff => "AI actions are off.".to_owned(),
+        Refusal::Changed => "The action changed. Reopen it and try again.".to_owned(),
+        Refusal::NeedsConfirm => {
+            "This action requires confirmation. Reopen it and try again.".to_owned()
+        }
+    }
+}
 
 /// What the input dialog gave, by input name (spec §6.4).
 pub type InputValues = BTreeMap<String, InputValue>;

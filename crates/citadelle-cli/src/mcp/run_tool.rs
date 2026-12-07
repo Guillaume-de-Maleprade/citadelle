@@ -6,7 +6,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use citadelle_core::{ConfigStore, Context, InputValue, Selection, fill_inputs, resolve};
+use citadelle_core::{
+    Action, Caller, Candidate, ConfigStore, Confirm, Context, InputValue, Refusal, Selection,
+    admit, fill_inputs, resolve,
+};
 use citadelle_git::Repo;
 use citadelle_git::run::{self, OutputLine, RunSpec, Stream};
 use schemars::JsonSchema;
@@ -86,6 +89,38 @@ fn selection(values: Values) -> Result<Selection, String> {
     })
 }
 
+/// What the agent reads when `action`, which resolves to `command`, may not
+/// run: the reason and what to call next.
+fn refused(refusal: Refusal, action: &Action, command: &str) -> String {
+    let id = &action.id;
+    match refusal {
+        Refusal::Unknown => format!("No action \"{id}\""),
+        Refusal::NotTrusted => format!(
+            "action \"{id}\" comes from a repo file the user hasn't trusted, so it doesn't run. \
+             Call review_repo_file to see it; the user trusts it in the Citadelle window. \
+             dry_run: true still shows the command."
+        ),
+        Refusal::Disabled => format!(
+            "action \"{id}\" is a disabled action, so it doesn't run. Once the user agrees, \
+             set enabled: true with update_action. dry_run: true still shows the command."
+        ),
+        Refusal::AiOff => {
+            format!("action \"{id}\" is an AI action and AI actions are off in the user's settings")
+        }
+        Refusal::Changed => format!("action \"{id}\" changed. Call run_action again."),
+        Refusal::NeedsConfirm => {
+            let note = match &action.confirm {
+                Some(Confirm::Message(text)) => format!("\nConfirm message: {text}"),
+                Some(Confirm::Yes) | None => String::new(),
+            };
+            format!(
+                "action \"{id}\" asks for confirmation. Show the user this command and, once they \
+                 agree, call run_action again with confirmed: true.\nCommand: {command}{note}"
+            )
+        }
+    }
+}
+
 pub fn run_action(args: RunArgs) -> Answer {
     let store = ConfigStore::default();
     let repo_path = Path::new(&args.repo);
@@ -129,30 +164,14 @@ pub fn run_action(args: RunArgs) -> Answer {
     if args.dry_run {
         return Ok(json_text(&json!({ "command": command })));
     }
-    if action.untrusted {
-        return Err(format!(
-            "action \"{id}\" comes from a repo file the user hasn't trusted, so it doesn't run. \
-             Call review_repo_file to see it; the user trusts it in the Citadelle window. \
-             dry_run: true still shows the command."
-        ));
-    }
-    if action.ai && !loaded.set.settings().ai_actions {
-        return Err(format!(
-            "action \"{id}\" is an AI action and AI actions are off in the user's settings"
-        ));
-    }
-    if let Some(confirm) = &action.confirm
-        && !args.confirmed
-    {
-        let note = match confirm {
-            citadelle_core::Confirm::Yes => String::new(),
-            citadelle_core::Confirm::Message(text) => format!("\nConfirm message: {text}"),
-        };
-        return Err(format!(
-            "action \"{id}\" asks for confirmation. Show the user this command and, once they \
-             agree, call run_action again with confirmed: true.\nCommand: {command}{note}"
-        ));
-    }
+    let candidate = Candidate::Saved {
+        id,
+        caller: Caller::Agent,
+        expected_fingerprint: None,
+    };
+    let action = admit(&loaded.set, &[], candidate, args.confirmed)
+        .map_err(|refusal| refused(refusal, &action, &command))?
+        .action;
 
     let lines = Arc::new(Mutex::new(Vec::<OutputLine>::new()));
     let sink = Arc::clone(&lines);
