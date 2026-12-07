@@ -47,10 +47,7 @@ pub use resolve::{
     resolve,
 };
 pub use review::{DiffLine, ReviewAction, TrustReview, line_diff};
-pub use save::{
-    SaveError, save_ai_actions, save_branch_tree_per_repo, save_collapse_merges, save_graph,
-    save_graph_glow, save_graph_width, save_group_worktree_tabs, save_theme, save_time_format,
-};
+pub use save::{SaveError, save_settings};
 pub use schema::{FieldSchema, InputTypeSchema, LucideSchema, PlaceSchema, Schema, schema};
 pub use set::ConfigSet;
 pub use shortcut::{KeyStroke, shortcut_matches};

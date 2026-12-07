@@ -706,25 +706,13 @@ export abstract class Commands {
   abstract onConfigChanged(listener: (view: ConfigView) => void): Promise<() => void>;
   /** Calls `listener` with every batch of changes a tab's repo watcher sees (spec §23.1). */
   abstract onRepoChanged(listener: (changed: RepoChanged) => void): Promise<() => void>;
-  /** Saves `[settings] theme`; the change comes back through `onConfigChanged`. */
-  abstract setTheme(theme: Theme): Promise<void>;
+  /**
+   * Saves the keys `settings` sets to `[settings]`; the change comes back
+   * through `onConfigChanged`.
+   */
+  abstract setSettings(settings: Partial<Settings>): Promise<void>;
   /** Calls `listener` with the OS light or dark choice now and on each change; resolves to an unsubscribe. */
   abstract watchOsTheme(listener: (theme: ResolvedTheme) => void): Promise<() => void>;
-  abstract setAiActions(enabled: boolean): Promise<void>;
-  /** Saves `[settings] time_format`; the change comes back through `onConfigChanged`. */
-  abstract setTimeFormat(format: TimeFormat): Promise<void>;
-  /** Saves `[settings] graph`; the change comes back through `onConfigChanged`. */
-  abstract setGraph(enabled: boolean): Promise<void>;
-  /** Saves `[settings] collapse_merges`; the change comes back through `onConfigChanged`. */
-  abstract setCollapseMerges(enabled: boolean): Promise<void>;
-  /** Saves `[settings] branch_tree_per_repo`; the change comes back through `onConfigChanged`. */
-  abstract setBranchTreePerRepo(enabled: boolean): Promise<void>;
-  /** Saves `[settings] group_worktree_tabs`; the change comes back through `onConfigChanged`. */
-  abstract setGroupWorktreeTabs(enabled: boolean): Promise<void>;
-  /** Saves `[settings] graph_width`; the change comes back through `onConfigChanged`. */
-  abstract setGraphWidth(width: GraphWidth): Promise<void>;
-  /** Saves `[settings] graph_glow`; the change comes back through `onConfigChanged`. */
-  abstract setGraphGlow(glow: GraphGlow): Promise<void>;
   /** The OS regional format history dates follow. */
   abstract dateLocale(): Promise<DateLocale>;
   /** Read-only resolution of any effective action, even off or untrusted. Never a run path. */

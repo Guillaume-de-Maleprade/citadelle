@@ -327,6 +327,6 @@ describe('customization surface', () => {
     await settle();
     expect(mock.started.map((run) => run.id)).toEqual(['fetch']);
     expect(document.documentElement.dataset['theme']).toBe('dark');
-    expect(mock.calls.filter((call) => call.startsWith('setTheme'))).toEqual([]);
+    expect(mock.calls.filter((call) => call.startsWith('setSettings'))).toEqual([]);
   });
 });

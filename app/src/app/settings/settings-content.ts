@@ -66,7 +66,7 @@ import { SnippetsSection } from './snippets-section';
                   label="Theme"
                   [choices]="THEMES"
                   [value]="store.config.theme()"
-                  (pick)="store.config.setTheme($any($event))"
+                  (pick)="store.config.set({ theme: $any($event) })"
                 />
               </div>
               <div class="row">
@@ -80,7 +80,7 @@ import { SnippetsSection } from './snippets-section';
                   label="Time format"
                   [choices]="TIME_FORMATS"
                   [value]="store.config.timeFormat()"
-                  (pick)="store.config.setTimeFormat($any($event))"
+                  (pick)="store.config.set({ timeFormat: $any($event) })"
                 />
               </div>
             </div>
@@ -102,7 +102,7 @@ import { SnippetsSection } from './snippets-section';
                   aria-labelledby="graph-label"
                   aria-describedby="graph-help"
                   [attr.aria-checked]="store.config.graph()"
-                  (click)="store.config.setGraph(!store.config.graph())"
+                  (click)="store.config.set({ graph: !store.config.graph() })"
                 ></button>
               </div>
               <div class="row sub" [class.dim]="!store.config.graph()">
@@ -117,7 +117,7 @@ import { SnippetsSection } from './snippets-section';
                   [choices]="GRAPH_WIDTHS"
                   [value]="store.config.graphWidth()"
                   [disabled]="!store.config.graph()"
-                  (pick)="store.config.setGraphWidth($any($event))"
+                  (pick)="store.config.set({ graphWidth: $any($event) })"
                 />
               </div>
               <div class="row sub" [class.dim]="!store.config.graph()">
@@ -130,7 +130,7 @@ import { SnippetsSection } from './snippets-section';
                   [choices]="GRAPH_GLOWS"
                   [value]="store.config.graphGlow()"
                   [disabled]="!store.config.graph()"
-                  (pick)="store.config.setGraphGlow($any($event))"
+                  (pick)="store.config.set({ graphGlow: $any($event) })"
                 />
               </div>
               <div class="row sub" [class.dim]="!store.config.graph()">
@@ -148,7 +148,7 @@ import { SnippetsSection } from './snippets-section';
                   aria-describedby="collapse-merges-help"
                   [disabled]="!store.config.graph()"
                   [attr.aria-checked]="store.config.collapseMerges()"
-                  (click)="store.config.setCollapseMerges(!store.config.collapseMerges())"
+                  (click)="store.config.set({ collapseMerges: !store.config.collapseMerges() })"
                 ></button>
               </div>
             </div>
@@ -192,7 +192,9 @@ import { SnippetsSection } from './snippets-section';
                   aria-labelledby="group-worktrees-label"
                   aria-describedby="group-worktrees-help"
                   [attr.aria-checked]="store.config.groupWorktreeTabs()"
-                  (click)="store.config.setGroupWorktreeTabs(!store.config.groupWorktreeTabs())"
+                  (click)="
+                    store.config.set({ groupWorktreeTabs: !store.config.groupWorktreeTabs() })
+                  "
                 ></button>
               </div>
             </div>
@@ -214,7 +216,9 @@ import { SnippetsSection } from './snippets-section';
                   aria-labelledby="tree-per-repo-label"
                   aria-describedby="tree-per-repo-help"
                   [attr.aria-checked]="store.config.branchTreePerRepo()"
-                  (click)="store.config.setBranchTreePerRepo(!store.config.branchTreePerRepo())"
+                  (click)="
+                    store.config.set({ branchTreePerRepo: !store.config.branchTreePerRepo() })
+                  "
                 ></button>
               </div>
             </div>

@@ -15,9 +15,7 @@ import type {
   TreeWrite,
   Commit,
   DateLocale,
-  TimeFormat,
-  GraphGlow,
-  GraphWidth,
+  Settings,
   HistoryOrder,
   SideChain,
   CommitDetails,
@@ -239,8 +237,8 @@ export class TauriCommands implements Commands {
     return listen<RepoChanged>('repo-changed', (event) => listener(event.payload));
   }
 
-  setTheme(theme: Theme): Promise<void> {
-    return invoke<void>('set_theme', { theme });
+  setSettings(settings: Partial<Settings>): Promise<void> {
+    return invoke<void>('set_settings', { settings });
   }
 
   /**
@@ -259,37 +257,6 @@ export class TauriCommands implements Commands {
     const appWindow = getCurrentWindow();
     listener((await appWindow.theme()) ?? fromMedia());
     return appWindow.onThemeChanged(({ payload }) => listener(payload));
-  }
-
-  setAiActions(enabled: boolean): Promise<void> {
-    return invoke<void>('set_ai_actions', { enabled });
-  }
-
-  setTimeFormat(format: TimeFormat): Promise<void> {
-    return invoke<void>('set_time_format', { format });
-  }
-
-  setGraph(enabled: boolean): Promise<void> {
-    return invoke<void>('set_graph', { enabled });
-  }
-
-  setCollapseMerges(enabled: boolean): Promise<void> {
-    return invoke<void>('set_collapse_merges', { enabled });
-  }
-
-  setBranchTreePerRepo(enabled: boolean): Promise<void> {
-    return invoke<void>('set_branch_tree_per_repo', { enabled });
-  }
-  setGroupWorktreeTabs(enabled: boolean): Promise<void> {
-    return invoke<void>('set_group_worktree_tabs', { enabled });
-  }
-
-  setGraphWidth(width: GraphWidth): Promise<void> {
-    return invoke<void>('set_graph_width', { width });
-  }
-
-  setGraphGlow(glow: GraphGlow): Promise<void> {
-    return invoke<void>('set_graph_glow', { glow });
   }
 
   dateLocale(): Promise<DateLocale> {

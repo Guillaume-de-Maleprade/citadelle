@@ -102,12 +102,15 @@ describe('Settings content', () => {
 
     radios[0].focus();
     press(radios[0], 'ArrowRight');
-    expect(mock.calls).toContain('setTimeFormat 24h');
+    expect(mock.calls).toContain('setSettings {"timeFormat":"24h"}');
     expect(document.activeElement).toBe(radios[1]);
 
     press(radios[1], 'ArrowLeft');
     press(radios[0], 'ArrowUp');
-    expect(mock.calls.slice(-2)).toEqual(['setTimeFormat system', 'setTimeFormat 12h']);
+    expect(mock.calls.slice(-2)).toEqual([
+      'setSettings {"timeFormat":"system"}',
+      'setSettings {"timeFormat":"12h"}',
+    ]);
     expect(document.activeElement).toBe(radios[2]);
   });
 

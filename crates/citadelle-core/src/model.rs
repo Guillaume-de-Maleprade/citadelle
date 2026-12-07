@@ -12,7 +12,7 @@ pub enum Layer {
     Repo,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Theme {
     /// Follows the OS light or dark setting (spec §13.5).
@@ -33,15 +33,11 @@ impl Theme {
             Theme::Dark => "dark",
         }
     }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|theme| theme.as_str() == name)
-    }
 }
 
 /// How history dates show the time of day (spec §27): the OS choice, or
 /// forced to 24-hour or 12-hour.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TimeFormat {
     #[default]
     #[serde(rename = "system")]
@@ -65,15 +61,11 @@ impl TimeFormat {
             TimeFormat::H12 => "12h",
         }
     }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|format| format.as_str() == name)
-    }
 }
 
 /// How wide the history list's graph column is (spec §27): each row only as
 /// wide as its own lanes, or as wide as the widest loaded row.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GraphWidth {
     #[default]
     #[serde(rename = "per-row")]
@@ -94,15 +86,11 @@ impl GraphWidth {
             GraphWidth::Fixed => "fixed",
         }
     }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|width| width.as_str() == name)
-    }
 }
 
 /// Which parts of the commit graph glow (spec §27): none, all, the selected
 /// row's lane, or the lane under the mouse.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum GraphGlow {
     Off,
@@ -130,10 +118,6 @@ impl GraphGlow {
             GraphGlow::Selected => "selected",
             GraphGlow::Hover => "hover",
         }
-    }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|glow| glow.as_str() == name)
     }
 }
 
@@ -178,16 +162,30 @@ impl Default for Settings {
 }
 
 /// `[settings]` as one file writes it: only the keys it sets.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+///
+/// Serializes with the file's snake_case keys, an unset key left out, as the
+/// save writes it; deserializes from the camelCase partial settings the
+/// frontend sends, an unknown key refused.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
 pub struct SettingsEntry {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub theme: Option<Theme>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ai_actions: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub time_format: Option<TimeFormat>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub graph: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub graph_width: Option<GraphWidth>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub graph_glow: Option<GraphGlow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub collapse_merges: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub branch_tree_per_repo: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub group_worktree_tabs: Option<bool>,
 }
 
