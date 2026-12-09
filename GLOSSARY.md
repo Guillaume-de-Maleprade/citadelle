@@ -5,7 +5,7 @@ A minimal desktop Git client where every button and context-menu entry is a user
 ## Language
 
 **Action**:
-A user-defined command the client can run in the open repo, identified by a stable id and shown under a label in one or more places.
+A user-defined command the client can run in the open repo, identified by a stable id and shown under a label in one or more places. Its command runs in POSIX `sh` (Git for Windows' `sh` on Windows), see ADR 0008.
 _Avoid_: Custom command, custom action, button
 
 **Action id**:
