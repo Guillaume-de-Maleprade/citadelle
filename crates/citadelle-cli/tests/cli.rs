@@ -1,6 +1,7 @@
 //! `citadelle.exe` run as a user runs it (spec §28.1, §30): output and exit
 //! codes, with `%APPDATA%` pointed at a temp folder.
 
+use citadelle_core::USER_FOLDER_NAME;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -16,7 +17,7 @@ impl Home {
     fn new(user_file: Option<&str>) -> Self {
         let appdata = tempfile::tempdir().unwrap();
         if let Some(text) = user_file {
-            let folder = appdata.path().join("Citadelle");
+            let folder = appdata.path().join(USER_FOLDER_NAME);
             fs::create_dir_all(&folder).unwrap();
             fs::write(folder.join("config.toml"), text).unwrap();
         }
@@ -284,8 +285,11 @@ impl Home {
     }
 
     fn user_text(&self) -> String {
-        fs::read_to_string(self.appdata.path().join("Citadelle").join("config.toml"))
-            .unwrap_or_default()
+        fs::read_to_string(self.user_folder().join("config.toml")).unwrap_or_default()
+    }
+
+    fn user_folder(&self) -> std::path::PathBuf {
+        self.appdata.path().join(USER_FOLDER_NAME)
     }
 }
 
@@ -534,7 +538,7 @@ fn a_cli_write_to_a_trusted_repo_file_keeps_it_trusted() {
     let common_dir = citadelle_git::Repo::open(repo.path()).unwrap().common_dir;
     let mut history = citadelle_core::TrustHistory::default();
     history.trust(&citadelle_core::hash_repo_file(DEPLOY.as_bytes()), DEPLOY);
-    let state = home.appdata.path().join("Citadelle").join("state.json");
+    let state = home.user_folder().join("state.json");
     citadelle_core::save_trust_history(&state, &common_dir, &history).unwrap();
 
     let output = home.run(&[

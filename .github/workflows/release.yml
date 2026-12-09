@@ -58,6 +58,8 @@ jobs:
       - name: Build the installer and the portable zip
         shell: pwsh
         env:
+          # The installed app's data and app id; any other build is a dev build.
+          CITADELLE_RELEASE: '1'
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |

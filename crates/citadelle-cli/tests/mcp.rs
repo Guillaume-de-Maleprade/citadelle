@@ -2,6 +2,7 @@
 //! lines over the binary's stdin and stdout, with `%APPDATA%` pointed at a
 //! temp folder.
 
+use citadelle_core::USER_FOLDER_NAME;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -24,7 +25,7 @@ impl Home {
     fn new(user_file: Option<&str>) -> Self {
         let appdata = tempfile::tempdir().unwrap();
         if let Some(text) = user_file {
-            let folder = appdata.path().join("Citadelle");
+            let folder = appdata.path().join(USER_FOLDER_NAME);
             fs::create_dir_all(&folder).unwrap();
             fs::write(folder.join("config.toml"), text).unwrap();
         }
@@ -32,12 +33,15 @@ impl Home {
     }
 
     fn user_text(&self) -> String {
-        fs::read_to_string(self.appdata.path().join("Citadelle").join("config.toml"))
-            .unwrap_or_default()
+        fs::read_to_string(self.user_folder().join("config.toml")).unwrap_or_default()
     }
 
     fn state_file(&self) -> std::path::PathBuf {
-        self.appdata.path().join("Citadelle").join("state.json")
+        self.user_folder().join("state.json")
+    }
+
+    fn user_folder(&self) -> std::path::PathBuf {
+        self.appdata.path().join(USER_FOLDER_NAME)
     }
 
     /// Starts the server and completes the MCP handshake.

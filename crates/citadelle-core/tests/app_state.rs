@@ -1,3 +1,4 @@
+use citadelle_core::USER_FOLDER_NAME;
 use std::collections::BTreeMap;
 
 use citadelle_core::{DiffView, Layout, load_layout, save_layout};
@@ -99,7 +100,7 @@ fn a_missing_or_broken_state_file_gives_the_default_layout() {
 #[test]
 fn saving_the_layout_keeps_the_rest_of_app_state() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("Citadelle").join("state.json");
+    let path = dir.path().join(USER_FOLDER_NAME).join("state.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, r#"{"recentRepos":["C:/code/a"]}"#).unwrap();
     let layout = Layout {

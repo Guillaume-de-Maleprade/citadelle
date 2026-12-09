@@ -25,6 +25,10 @@
 #   installer for the in-app updater (tauri.updater.conf.json). Without
 #   the key it skips that: tauri bundle can't sign without it.
 # - Refuses while either exe is running, since Windows locks it.
+# - Builds a dev build unless CITADELLE_RELEASE=1, which only the release
+#   workflow sets. A dev build uses %APPDATA%\Citadelle Dev and the app id
+#   in tauri.dev.conf.json, so it never shares data with the installed app;
+#   its installer installs as "Citadelle Dev" beside it.
 
 param([switch]$Frontend)
 
@@ -80,6 +84,10 @@ try {
     # A signature left by an earlier build would not match the new installer.
     Remove-Item (Join-Path $root 'target\release\bundle\nsis\*.sig') -ErrorAction SilentlyContinue
     $configs = @('--config', 'crates/citadelle-app/tauri.installer.conf.json')
+    if ($env:CITADELLE_RELEASE -ne '1') {
+        Write-Host '    Dev build (CITADELLE_RELEASE is not 1): own data and app id'
+        $configs += '--config', 'crates/citadelle-app/tauri.dev.conf.json'
+    }
     if ($env:TAURI_SIGNING_PRIVATE_KEY) {
         $configs += '--config', 'crates/citadelle-app/tauri.updater.conf.json'
     } else {
