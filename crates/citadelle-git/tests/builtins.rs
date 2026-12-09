@@ -64,6 +64,8 @@ fn run_builtin(
         dir: repo.path().to_owned(),
         timeout: Some(std::time::Duration::from_secs(60)),
         keep_stdout: builtin(id).output == Output::Message,
+        // Attached even for a detached action, so a stand-in has recorded
+        // its arguments by the time the run ends.
         detach: false,
     };
     run::start(spec, |_| {}).unwrap().wait()
@@ -427,6 +429,19 @@ fn open_terminal_opens_windows_terminal_in_the_repo_folder() {
 }
 
 #[test]
+fn open_folder_opens_the_repo_folder_in_explorer() {
+    let repo = TestRepo::new();
+
+    assert_eq!(
+        resolved(&repo, "open-folder", &Selection::Nothing, &[]).unwrap(),
+        "cmd /c start \"\" ."
+    );
+    run_ok(&repo, "open-folder", &Selection::Nothing, &[]);
+
+    assert_eq!(recorded(&repo, "cmd.args"), "/c\nstart\n\n.\n");
+}
+
+#[test]
 fn new_branch_creates_a_branch_from_the_current_commit_and_switches_to_it() {
     let repo = TestRepo::new();
     repo.commit("base");
@@ -665,11 +680,15 @@ fn copy_path_copies_the_file_path_to_the_clipboard() {
 fn open_file_opens_the_file_in_its_default_app() {
     let repo = TestRepo::new();
 
+    assert_eq!(
+        resolved(&repo, "open-file", &file("dir/my file.txt"), &[]).unwrap(),
+        "cmd /c start \"\" 'dir/my file.txt'"
+    );
     run_ok(&repo, "open-file", &file("dir/my file.txt"), &[]);
 
     assert_eq!(
         recorded(&repo, "cmd.args"),
-        "//c\nstart\n\ndir/my file.txt\n"
+        "/c\nstart\n\ndir/my file.txt\n"
     );
 }
 

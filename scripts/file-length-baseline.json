@@ -1,16 +1,16 @@
 {
   "app/src/app/app.ts": 522,
   "app/src/app/branch-tree/branch-tree-store.ts": 501,
-  "app/src/app/commands/commands.ts": 855,
-  "app/src/app/commands/mock-commands.ts": 907,
-  "app/src/app/commands/tauri-commands.ts": 557,
+  "app/src/app/commands/commands.ts": 843,
+  "app/src/app/commands/mock-commands.ts": 867,
+  "app/src/app/commands/tauri-commands.ts": 524,
   "app/src/app/diff/file-diff.ts": 814,
   "app/src/app/history-list/history-list.ts": 549,
   "app/src/app/repo-store.spec.ts": 563,
   "app/src/app/repo-store.ts": 518,
   "app/src/app/zones/zones-store.ts": 551,
   "crates/citadelle-app/src/config.rs": 521,
-  "crates/citadelle-app/src/lib.rs": 910,
+  "crates/citadelle-app/src/lib.rs": 902,
   "crates/citadelle-app/src/snippets/tests.rs": 906,
   "crates/citadelle-cli/tests/cli.rs": 559,
   "crates/citadelle-cli/tests/mcp.rs": 655,
@@ -21,5 +21,5 @@
   "crates/citadelle-core/tests/editor_fields.rs": 722,
   "crates/citadelle-git/src/diff.rs": 518,
   "crates/citadelle-git/src/repo.rs": 835,
-  "crates/citadelle-git/tests/builtins.rs": 709
+  "crates/citadelle-git/tests/builtins.rs": 728
 }

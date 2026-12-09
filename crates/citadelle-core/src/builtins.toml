@@ -77,6 +77,16 @@ icon = "square-terminal"
 command = "wt -d ."
 places = ["toolbar", "palette"]
 
+# `start` hands the folder to the Explorer shell, so the window outlives the
+# run. A plain `explorer .` exits 1 even when the window opens.
+[[action]]
+id = "open-folder"
+label = "Open in Explorer"
+description = "Opens the repo folder in File Explorer"
+icon = "folder-open"
+command = 'cmd /c start "" .'
+places = ["toolbar", "palette"]
+
 [[action]]
 id = "new-branch"
 label = "New branch"
@@ -206,13 +216,15 @@ icon = "copy"
 command = "printf %s ${file} | clip"
 places = ["file", "palette"]
 
+# Detached: a normal run would stop the app that `start` launches.
 [[action]]
 id = "open-file"
 label = "Open file"
 description = "Opens the file in its default app"
 icon = "external-link"
-command = 'cmd //c start "" ${file}'
+command = 'cmd /c start "" ${file}'
 places = ["file", "palette"]
+detach = true
 
 # Draft (spec §34): off until `ai_actions = true`. The command runs
 # `git diff --cached` itself; a real diff would overflow the command line.

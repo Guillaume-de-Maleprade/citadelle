@@ -70,14 +70,14 @@ impl Citadelle {
     }
 
     #[tool(
-        description = "Adds an action to the user file (default) or, with target \"repo\" and `repo`, to that repo's repo file. `action` is an object of [[action]] fields (see describe_schema), id included. An id from a lower layer makes the entry an override. The action is marked unreviewed until the user saves or runs it in the window."
+        description = "Adds an action to the user file (default) or, with target \"repo\" and `repo`, to that repo's repo file. `action` is an object of [[action]] fields (see describe_schema), id included. An id from a lower layer makes the entry an override. `command` runs as POSIX `sh -c` (Git for Windows' `sh` on Windows) in the repo folder, with path conversion off: use Unix syntax, and Windows switches as `cmd /c`, not `cmd //c`. The action is marked unreviewed until the user saves or runs it in the window."
     )]
     async fn add_action(&self, Parameters(args): Parameters<ActionArgs>) -> Answer {
         tools::add_action(args)
     }
 
     #[tool(
-        description = "Changes fields of an action in the user file (default) or, with target \"repo\" and `repo`, the repo file. `fields` maps field names to new values; null removes the field from the entry. On a built-in or an action from a lower layer, writes an override holding only the changed fields."
+        description = "Changes fields of an action in the user file (default) or, with target \"repo\" and `repo`, the repo file. `fields` maps field names to new values; null removes the field from the entry. On a built-in or an action from a lower layer, writes an override holding only the changed fields. `command` runs as POSIX `sh -c` (Git for Windows' `sh` on Windows) in the repo folder, with path conversion off: use Unix syntax, and Windows switches as `cmd /c`, not `cmd //c`."
     )]
     async fn update_action(&self, Parameters(args): Parameters<UpdateArgs>) -> Answer {
         tools::update_action(args)
