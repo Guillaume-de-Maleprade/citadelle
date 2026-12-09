@@ -4,7 +4,7 @@ status: accepted
 
 # Action commands run in Git for Windows' sh
 
-Every action command, built-in or custom, runs as `sh -c "<resolved command>"` in the repo folder. On Windows, `sh.exe` is the one that ships with Git for Windows, and runs set `MSYS_NO_PATHCONV=1` (spec §4, §9.1). There is one syntax for all actions and all platforms, and there is no `shell` field. The decision was made in #6 with no reason written down. Issue #233 found built-ins with mixed syntax, so this record states the rule and its reasons.
+Every action command, built-in or custom, runs as `sh -c "<resolved command>"` in the repo folder. On Windows, `sh.exe` is the one that ships with Git for Windows, and runs set `MSYS_NO_PATHCONV=1` (spec §4, §9.1). There is one syntax for all actions and all platforms, and there is no `shell` field. Issue #6 made the decision but did not record a reason. Issue #233 found built-ins with mixed syntax, so this record states the rule and its reasons.
 
 The reasons:
 
@@ -26,4 +26,4 @@ The reasons:
 - Commands use Unix syntax: `printf`, `&&`, `|`, single quotes, forward slashes.
 - Windows programs called from `sh` take Windows switch syntax, such as `cmd /c` and not `cmd //c`. Path conversion is off, so `//c` reaches `cmd` unchanged, and `cmd` ignores it and waits as an interactive prompt.
 - Windows-only programs (`clip`, `start`, `wt`) remain in built-ins, as ADR 0006 allows.
-- The MCP `add_action` and `update_action` tools, the spec (§6.1) and the glossary state that the command runs in POSIX `sh`.
+- The MCP `add_action` and `update_action` tools and the glossary state that the command runs in POSIX `sh`. Spec §6.1 links to this record.
