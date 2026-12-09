@@ -1,3 +1,4 @@
+use citadelle_core::USER_FOLDER_NAME;
 use citadelle_core::{
     Layout, RecentRepo, forget_repo, load_layout, load_recent_repos, remember_repo, save_layout,
 };
@@ -16,7 +17,7 @@ fn no_state_file_means_no_recent_repos() {
 #[test]
 fn an_opened_repo_goes_first_and_is_listed_once() {
     let dir = tempfile::tempdir().unwrap();
-    let state = dir.path().join("Citadelle").join("state.json");
+    let state = dir.path().join(USER_FOLDER_NAME).join("state.json");
     let a = slashed(&dir.path().join("a"));
     let b = slashed(&dir.path().join("b"));
     std::fs::create_dir_all(dir.path().join("a")).unwrap();

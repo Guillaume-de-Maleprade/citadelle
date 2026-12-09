@@ -4,6 +4,7 @@
 mod baseline;
 mod command_line;
 mod config;
+mod dev_build;
 mod editor;
 mod files;
 mod history;
@@ -897,6 +898,6 @@ pub fn run() {
             command_line::set_on_path,
             command_line::set_cit_alias
         ])
-        .run(tauri::generate_context!())
+        .run(dev_build::context(tauri::generate_context!()))
         .expect("error while running Citadelle");
 }

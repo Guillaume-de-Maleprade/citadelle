@@ -280,13 +280,29 @@ fn read(path: &Path) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
-/// `%APPDATA%\Citadelle` (spec §5.1); elsewhere, the XDG config folder. The
-/// user file and app state live here.
+/// Whether this is a release build: `CITADELLE_RELEASE=1` at compile time,
+/// which only the release workflow sets. Every other build is a dev build
+/// with its own user folder and app id, so a local build never shares data
+/// with the installed app.
+pub const RELEASE_BUILD: bool = match option_env!("CITADELLE_RELEASE") {
+    Some(value) => matches!(value.as_bytes(), b"1"),
+    None => false,
+};
+
+/// The user folder's name: `Citadelle`, or `Citadelle Dev` in a dev build.
+pub const USER_FOLDER_NAME: &str = if RELEASE_BUILD {
+    "Citadelle"
+} else {
+    "Citadelle Dev"
+};
+
+/// `%APPDATA%\Citadelle` (spec §5.1), `Citadelle Dev` in a dev build;
+/// elsewhere, the XDG config folder. The user file and app state live here.
 pub fn user_folder() -> PathBuf {
     let base = std::env::var_os("APPDATA")
         .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
         .unwrap_or_default();
-    base.join("Citadelle")
+    base.join(USER_FOLDER_NAME)
 }

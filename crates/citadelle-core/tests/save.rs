@@ -1,5 +1,6 @@
 //! The shared save procedure on real files (spec §5.4).
 
+use citadelle_core::USER_FOLDER_NAME;
 use std::fmt::Debug;
 use std::fs;
 
@@ -154,7 +155,7 @@ fn adds_a_new_key_after_the_others() {
 #[test]
 fn creates_the_file_and_its_folder_when_missing() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("Citadelle").join("config.toml");
+    let path = dir.path().join(USER_FOLDER_NAME).join("config.toml");
 
     save_settings(&path, theme(Theme::Light)).unwrap();
 
