@@ -10,22 +10,28 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 
 import { Commit, HistoryScope, RefChip, WorkingDirCounts } from '../commands/commands';
 import { ConfigStore } from '../config-store';
+import { LayoutStore } from '../layout-store';
 import { TooltipStore } from '../tooltip/tooltip-store';
 import { Tooltip } from '../tooltip/tooltip';
 import { HistoryScopeView } from './history-scope';
 import { Glow, RowGraphView } from './row-graph';
 import { shownChips } from './chip-fold';
 import {
+  Frame,
   RowGraph,
-  WORKING_PATH,
-  WORKING_VIEW_BOX,
   graphWidth,
   laneColor,
+  lanesIn,
   rowGraph,
+  workingPath,
+  workingViewBox,
 } from './graph-paths';
+import { ColumnName, TABLE_ROW_HEIGHT, tableColumns } from './history-columns';
+import { HistoryHeader } from './history-header';
 import { GraphRow, MergeState } from './lane-layout';
 import {
   HistorySelection,
@@ -45,8 +51,10 @@ import { workingDirLabel } from './working-dir-label';
 
 /** How close to the end, in pixels, scrolling asks for the next page. */
 const LOAD_MORE_MARGIN = 600;
-/** A history row's height in px (`--row`) until a rendered row is measured. */
+/** A stacked history row's height in px (`--row`) until a rendered row is measured. */
 const HISTORY_ROW_HEIGHT = 61;
+/** In the table style, the room the subject keeps before chips fold (#230). */
+const TABLE_SUBJECT_MIN = 80;
 /** The rows rendered above and below the view (#129). */
 const OVERSCAN = 20;
 /** The gap between the items of a row's second line, as its styles set it. */
@@ -61,14 +69,18 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
 
 /**
  * The history list pane (spec §14): the working-directory row pinned first,
- * then the commits of the history scope, paged as the user scrolls. Each
- * row has two lines: the subject and file count, then the author and the
- * ref chips, or the date when there are none.
+ * then the commits of the history scope, paged as the user scrolls. In the
+ * stacked style each row has two lines: the subject and file count, then
+ * the author and the ref chips, or the date when there are none. In the
+ * table style (#230) each row is one line in resizable columns under a
+ * header row: Graph | Description | Author | Date | Commit.
  */
 @Component({
   selector: 'app-history-list',
-  imports: [HistoryScopeView, RowGraphView, Tooltip],
+  imports: [HistoryHeader, HistoryScopeView, NgTemplateOutlet, RowGraphView, Tooltip],
   host: {
+    '[class.table]': 'table()',
+    '[style.--table-width.px]': 'table() ? tableWidth() : null',
     'data-ui': 'history',
     tabindex: '0',
     role: 'listbox',
@@ -76,136 +88,7 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
     'aria-multiselectable': 'true',
     '(keydown)': 'onKey($event)',
   },
-  template: `
-    <app-history-scope
-      [scope]="scope()"
-      (leave)="leaveScope()"
-      (allBranches)="allBranches.emit($event)"
-    />
-    <div
-      class="row working"
-      role="option"
-      data-ui="history-row"
-      aria-label="Working directory"
-      [attr.data-ui-selected]="isSelected(selection(), WORKING_DIR) ? '' : null"
-      [attr.data-row]="WORKING_DIR"
-      [attr.aria-selected]="isSelected(selection(), WORKING_DIR)"
-      [class.selected]="isSelected(selection(), WORKING_DIR)"
-      [class.graphed]="!!graphs()"
-      (click)="onClick($event, WORKING_DIR)"
-      (contextmenu)="onMenu($event, WORKING_DIR)"
-    >
-      @if (graphs()) {
-        <div class="graph" data-ui="history-graph" [style.width.px]="workingWidth()">
-          @if (headBelow()) {
-            <svg class="lanes" [attr.viewBox]="WORKING_VIEW_BOX" preserveAspectRatio="none">
-              <path class="dashed" [attr.d]="WORKING_PATH" />
-            </svg>
-          }
-          <span class="square"></span>
-        </div>
-      }
-      <div class="body">
-        <div class="line">
-          <span class="subject" [class.clean]="clean()">{{ countsLabel() }}</span>
-        </div>
-        <div class="line">
-          <span class="author">Commit Changes</span>
-        </div>
-      </div>
-    </div>
-    <div class="spacer before" [style.height.px]="range().start * rowHeight()"></div>
-    @for (commit of shown(); track commit.sha; let i = $index) {
-      @let row = range().start + i;
-      @let drawing = graphs()?.[row];
-      <div
-        class="row"
-        role="option"
-        data-ui="history-row"
-        [appTooltip]="commit.sha"
-        [attr.data-ui-selected]="isSelected(selection(), row) ? '' : null"
-        [attr.data-row]="row"
-        [attr.data-sha]="commit.sha"
-        [attr.aria-selected]="isSelected(selection(), row)"
-        [class.selected]="isSelected(selection(), row)"
-        [class.graphed]="!!drawing"
-        [style.--stripe]="drawing ? laneColor(drawing.color) : null"
-        (click)="onClick($event, row)"
-        (contextmenu)="onMenu($event, row)"
-      >
-        @if (drawing) {
-          <app-row-graph
-            class="graph"
-            data-ui="history-graph"
-            [style.width.px]="drawing.width"
-            [graph]="drawing"
-            [glow]="glow()"
-            (hover)="hoverColor.set($event)"
-            (toggleMerge)="mergeOpen.emit({ sha: commit.sha, open: $event })"
-          />
-        }
-        <div class="body">
-          <div class="line">
-            <span
-              class="subject"
-              [class.head]="commit.head"
-              (mouseenter)="tipIfCut($event)"
-              (mouseleave)="tips.leave($any($event.target))"
-            >
-              {{ commit.subject }}
-            </span>
-            @if (commit.files) {
-              <span
-                class="badge"
-                data-ui="file-count"
-                [appTooltip]="
-                  commit.files === 1 ? '1 file changed' : commit.files + ' files changed'
-                "
-              >
-                {{ commit.files }}
-              </span>
-            }
-          </div>
-          <div class="line">
-            <span class="author">{{ commit.authorName }}</span>
-            @if (commit.refs.length) {
-              <span class="chips">
-                @for (ref of commit.refs; track ref.kind + ref.name) {
-                  <span
-                    class="ref-chip {{ ref.kind }}"
-                    data-ui="ref-chip"
-                    [class.current]="ref.kind === 'local' && ref.head"
-                    [attr.data-ui-current]="ref.kind === 'local' && ref.head ? '' : null"
-                    (contextmenu)="onRefMenu($event, row, ref)"
-                  >
-                    {{ ref.name }}
-                  </span>
-                }
-                <span
-                  class="ref-chip more"
-                  data-ui="chip-pill"
-                  hidden
-                  (mouseenter)="tips.hover($any($event.target), $any($event.target).dataset.tip)"
-                  (mouseleave)="tips.leave($any($event.target))"
-                ></span>
-              </span>
-            } @else {
-              @let date = dates()[row];
-              <span class="date" [appTooltip]="date.full">{{ date.short }}</span>
-            }
-          </div>
-        </div>
-      </div>
-    } @empty {
-      @if (complete() && !commits().length) {
-        <div class="note">No commits yet</div>
-      }
-    }
-    <div class="spacer after" [style.height.px]="after() * rowHeight()"></div>
-    @if (!complete()) {
-      <div class="note">Loading…</div>
-    }
-  `,
+  templateUrl: './history-list.html',
   styleUrl: './history-list.css',
 })
 export class HistoryList {
@@ -235,11 +118,10 @@ export class HistoryList {
   readonly refMenu = output<{ event: MouseEvent; row: Row; ref: RefChip }>();
 
   protected readonly WORKING_DIR = WORKING_DIR;
-  protected readonly WORKING_VIEW_BOX = WORKING_VIEW_BOX;
-  protected readonly WORKING_PATH = WORKING_PATH;
   protected readonly laneColor = laneColor;
   protected readonly isSelected = isSelected;
   protected readonly config = inject(ConfigStore);
+  private readonly layout = inject(LayoutStore);
   protected readonly tips = inject(TooltipStore);
   /**
    * Each row's date and its tooltip, formatted once per list rather than on
@@ -260,34 +142,76 @@ export class HistoryList {
     return counts !== null && counts.unstaged + counts.staged === 0;
   });
 
-  /** The drawings kept per row while the column width stays, so a new page only draws its own rows. */
+  /** One-line rows in columns under a header row (#230), or the stacked two-line rows. */
+  protected readonly table = computed(() => this.config.historyStyle() === 'table');
+  /** The table's columns at their saved widths; no Graph column with the graph off. */
+  protected readonly columns = computed(() =>
+    tableColumns(this.layout.layout().historyColumns, !!this.graph()),
+  );
+  protected readonly widths = computed(
+    () =>
+      Object.fromEntries(this.columns().map((column) => [column.name, column.width])) as Record<
+        ColumnName,
+        number
+      >,
+  );
+  /** The table's width: wider than the pane, it scrolls sideways, header included. */
+  protected readonly tableWidth = computed(() =>
+    this.columns().reduce((total, column) => total + column.width, 0),
+  );
+
+  /** The drawings kept per row while the frame stays, so a new page only draws its own rows. */
   private drawn = new WeakMap<GraphRow, RowGraph>();
-  /** The lanes of the fixed-width column the drawings were made for; 0 for per-row widths. */
-  private drawnColumns = 0;
+  /** The frame the kept drawings were made in. */
+  private drawnFrame = '';
+  /**
+   * The frame every row is drawn in, `null` for each row's own lanes: in the
+   * table, the Graph column's width sets the lanes shown (#230); with a fixed
+   * graph width, the widest loaded row does.
+   */
+  private readonly frame = computed<(Frame & { columns: number }) | null>(() => {
+    if (this.table()) {
+      const width = this.widths().graph ?? 0;
+      const cap = lanesIn(width);
+      return { columns: cap, cap, width, height: TABLE_ROW_HEIGHT };
+    }
+    if (this.config.graphWidth() !== 'fixed') return null;
+    const rows = this.graph() ?? [];
+    return { columns: rows.reduce((most, row) => Math.max(most, row.width), 1) };
+  });
   /** Each row's drawing, `null` with the graph off (spec §14). */
   protected readonly graphs = computed(() => {
     const rows = this.graph();
     if (!rows) return null;
-    const columns =
-      this.config.graphWidth() === 'fixed'
-        ? rows.reduce((most, row) => Math.max(most, row.width), 1)
-        : 0;
-    if (columns !== this.drawnColumns) this.drawn = new WeakMap();
-    this.drawnColumns = columns;
+    const frame = this.frame();
+    const key = JSON.stringify(frame);
+    if (key !== this.drawnFrame) this.drawn = new WeakMap();
+    this.drawnFrame = key;
     return rows.map((row) => {
       let drawing = this.drawn.get(row);
       if (!drawing) {
-        drawing = rowGraph(row, columns || row.width);
+        drawing = rowGraph(row, frame?.columns ?? row.width, frame ?? {});
         this.drawn.set(row, drawing);
       }
       return drawing;
     });
   });
-  /** The working-directory row's column: lane 0 alone, or as wide as the others when fixed. */
-  protected readonly workingWidth = computed(() =>
-    this.config.graphWidth() === 'fixed'
+  /**
+   * The working-directory row's column: lane 0 alone, as wide as the others
+   * when fixed, or the Graph column in the table.
+   */
+  protected readonly workingWidth = computed(() => {
+    if (this.table()) return this.widths().graph ?? 0;
+    return this.config.graphWidth() === 'fixed'
       ? (this.graphs()?.[0]?.width ?? graphWidth(1))
-      : graphWidth(1),
+      : graphWidth(1);
+  });
+  /** The working-directory row's dashed line down to HEAD, at the row's height. */
+  protected readonly workingBox = computed(() =>
+    this.table() ? workingViewBox(TABLE_ROW_HEIGHT) : workingViewBox(),
+  );
+  protected readonly workingLine = computed(() =>
+    this.table() ? workingPath(TABLE_ROW_HEIGHT) : workingPath(),
   );
   /** The colour of the graph lane under the mouse. */
   protected readonly hoverColor = signal<number | null>(null);
@@ -342,10 +266,20 @@ export class HistoryList {
         this.updateWindow();
       });
     });
-    // Rows entering the window fold their chips.
+    // A new style has its own row height: seed it, then measure a rendered row.
+    afterRenderEffect(() => {
+      const seed = this.table() ? TABLE_ROW_HEIGHT : HISTORY_ROW_HEIGHT;
+      untracked(() => {
+        this.rowHeight.set(seed);
+        this.updateWindow();
+      });
+    });
+    // Rows entering the window, and resized columns, fold their chips.
     afterRenderEffect(() => {
       this.commits();
       this.range();
+      this.columns();
+      this.table();
       untracked(() => this.foldChips());
     });
     if (typeof ResizeObserver !== 'undefined') {
@@ -371,8 +305,9 @@ export class HistoryList {
   }
 
   /**
-   * Hides the chips line 2 has no room for behind the `⑂ +N` pill (spec
-   * §14). Reads every width first, then writes, so the pane lays out once.
+   * Hides the chips line 2 (in the table, the Description cell) has no room
+   * for behind the `⑂ +N` pill (spec §14). Reads every width first, then
+   * writes, so the pane lays out once.
    */
   private foldChips(): void {
     const plans = [...this.host.querySelectorAll<HTMLElement>('.chips')].map((box) => {
@@ -382,7 +317,7 @@ export class HistoryList {
       if (!pill.hidden && pill.offsetWidth) this.pillWidth = pill.offsetWidth;
       const shown = shownChips({
         line: line.clientWidth - 1,
-        author: line.querySelector<HTMLElement>('.author')!.scrollWidth,
+        author: this.reserved(line),
         chips: chips.map((chip) => this.chipWidth(chip)),
         pill: this.pillWidth,
         gap: CHIP_GAP,
@@ -396,6 +331,17 @@ export class HistoryList {
       pill.textContent = `⑂ +${folded.length}`;
       pill.dataset['tip'] = folded.map((chip) => chip.textContent!.trim()).join(', ');
     }
+  }
+
+  /**
+   * The room a chip line keeps for the rest: the author's full name in the
+   * stacked style; in the table, some subject and the file-count badge.
+   */
+  private reserved(line: HTMLElement): number {
+    const author = line.querySelector<HTMLElement>('.author');
+    if (author) return author.scrollWidth;
+    const badge = line.querySelector<HTMLElement>('.badge');
+    return TABLE_SUBJECT_MIN + (badge ? CHIP_GAP + badge.offsetWidth : 0);
   }
 
   /** A chip's width, kept from when it last showed. */
@@ -479,9 +425,11 @@ export class HistoryList {
     return this.listTop() + index * this.rowHeight();
   }
 
-  /** The pinned working-directory row's height: it covers the rows under it. */
+  /** The pinned header and working-directory rows' height: they cover the rows under them. */
   private pinned(): number {
-    return this.host.querySelector<HTMLElement>('.working')?.offsetHeight ?? 0;
+    const height = (selector: string) =>
+      this.host.querySelector<HTMLElement>(selector)?.offsetHeight ?? 0;
+    return height('app-history-header') + height('.working');
   }
 
   /** Renders the rows the view now shows. */

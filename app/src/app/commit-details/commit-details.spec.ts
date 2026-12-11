@@ -180,6 +180,7 @@ describe('commit details actions', () => {
           theme: 'dark',
           aiActions: true,
           timeFormat: 'system',
+          historyStyle: 'stacked',
           graph: true,
           graphWidth: 'per-row',
           graphGlow: 'selected',

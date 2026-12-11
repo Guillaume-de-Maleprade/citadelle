@@ -5,8 +5,8 @@ use std::fmt::Debug;
 use std::fs;
 
 use citadelle_core::{
-    ConfigSet, GraphGlow, GraphWidth, SaveError, Settings, SettingsEntry, Theme, TimeFormat,
-    save_settings,
+    ConfigSet, GraphGlow, GraphWidth, HistoryStyle, SaveError, Settings, SettingsEntry, Theme,
+    TimeFormat, save_settings,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -88,6 +88,7 @@ fn choice_names_match_what_the_file_writes() {
     check(&Theme::ALL, Theme::as_str);
     check(&TimeFormat::ALL, TimeFormat::as_str);
     check(&GraphWidth::ALL, GraphWidth::as_str);
+    check(&HistoryStyle::ALL, HistoryStyle::as_str);
     check(&GraphGlow::ALL, GraphGlow::as_str);
 }
 

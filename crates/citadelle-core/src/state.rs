@@ -34,6 +34,9 @@ pub struct Layout {
     pub diff_view: DiffView,
     /// Long diff lines wrap instead of scrolling sideways.
     pub wrap_lines: bool,
+    /// The table history style's column widths in pixels, by column name
+    /// (#230). A column not in the map has its default width.
+    pub history_columns: BTreeMap<String, f64>,
 }
 
 /// Native window bounds in physical pixels: outer position and inner size.

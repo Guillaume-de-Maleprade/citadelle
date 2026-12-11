@@ -1,5 +1,12 @@
-import { Component, ElementRef, inject } from '@angular/core';
-import { DiffView, GraphGlow, GraphWidth, Theme, TimeFormat } from '../commands/commands';
+import { Component, ElementRef, computed, inject } from '@angular/core';
+import {
+  DiffView,
+  GraphGlow,
+  GraphWidth,
+  HistoryStyle,
+  Theme,
+  TimeFormat,
+} from '../commands/commands';
 import { Icon } from '../icon/icon';
 import { ChoiceGroup, choices } from './choice-group';
 import { SETTINGS_SECTIONS, SettingsSection, stepIndex } from './settings-sections';
@@ -90,6 +97,20 @@ import { SnippetsSection } from './snippets-section';
             <div class="rows">
               <div class="row">
                 <div>
+                  <div class="name">History style</div>
+                  <div class="help">
+                    Stacked shows two lines per commit; Table shows one line in columns.
+                  </div>
+                </div>
+                <app-choice-group
+                  label="History style"
+                  [choices]="HISTORY_STYLES"
+                  [value]="store.config.historyStyle()"
+                  (pick)="store.config.set({ historyStyle: $any($event) })"
+                />
+              </div>
+              <div class="row">
+                <div>
                   <div class="name" id="graph-label">Commit graph</div>
                   <div class="help" id="graph-help">
                     Off shows a flat list in git's default order.
@@ -105,7 +126,7 @@ import { SnippetsSection } from './snippets-section';
                   (click)="store.config.set({ graph: !store.config.graph() })"
                 ></button>
               </div>
-              <div class="row sub" [class.dim]="!store.config.graph()">
+              <div class="row sub" [class.dim]="graphWidthOff()">
                 <div>
                   <div class="name">Graph width</div>
                   <div class="help">
@@ -116,7 +137,7 @@ import { SnippetsSection } from './snippets-section';
                   label="Graph width"
                   [choices]="GRAPH_WIDTHS"
                   [value]="store.config.graphWidth()"
-                  [disabled]="!store.config.graph()"
+                  [disabled]="graphWidthOff()"
                   (pick)="store.config.set({ graphWidth: $any($event) })"
                 />
               </div>
@@ -360,18 +381,24 @@ export class SettingsContent {
   protected readonly store = inject(SettingsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly SECTIONS = SETTINGS_SECTIONS;
-  /** One label per theme, in the order of its twin `Theme::ALL` in `crates/citadelle-core/src/model.rs`. */
+  /** One label per theme, in the order of its twin `Theme::ALL` in `crates/citadelle-core/src/settings.rs`. */
   protected readonly THEMES = choices<Theme>({ system: 'System', light: 'Light', dark: 'Dark' });
   /**
    * One label per time format, so a new `TimeFormat` fails to compile until
    * it has one; listed in the order of its twin `TimeFormat::ALL` in
-   * `crates/citadelle-core/src/model.rs`.
+   * `crates/citadelle-core/src/settings.rs`.
    */
   protected readonly TIME_FORMATS = choices<TimeFormat>({
     system: 'System',
     '24h': '24-hour',
     '12h': '12-hour',
   });
+  /** One label per history style, in the order of its twin `HistoryStyle::ALL`. */
+  protected readonly HISTORY_STYLES = choices<HistoryStyle>({ stacked: 'Stacked', table: 'Table' });
+  /** Graph width has no effect with the graph off, or in the table, where the column is resized. */
+  protected readonly graphWidthOff = computed(
+    () => !this.store.config.graph() || this.store.config.historyStyle() === 'table',
+  );
   /** One label per graph width, in the order of its twin `GraphWidth::ALL`. */
   protected readonly GRAPH_WIDTHS = choices<GraphWidth>({ 'per-row': 'Per row', fixed: 'Fixed' });
   /** One label per graph glow, in the order of its twin `GraphGlow::ALL`. */

@@ -18,6 +18,7 @@ mod review;
 mod save;
 mod schema;
 mod set;
+mod settings;
 mod shortcut;
 mod state;
 mod store;
@@ -38,8 +39,8 @@ pub use editor_fields::{
 pub use error::{ConfigError, ConfigErrorKind};
 pub use icons::{Lucide, list_icons, lucide};
 pub use model::{
-    Action, ActionEntry, ActionLayout, Confirm, GraphGlow, GraphWidth, Input, InputKind, Layer,
-    LayerFile, Output, Place, Settings, SettingsEntry, Theme, TimeFormat,
+    Action, ActionEntry, ActionLayout, Confirm, GraphGlow, GraphWidth, HistoryStyle, Input,
+    InputKind, Layer, LayerFile, Output, Place, Settings, SettingsEntry, Theme, TimeFormat,
 };
 pub use parse::parse_layer;
 pub use resolve::{

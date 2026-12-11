@@ -1,6 +1,6 @@
 //! The `[settings]` table of the user file (spec §5.1, §5.5).
 
-use citadelle_core::{ConfigSet, GraphGlow, GraphWidth, Settings, Theme, TimeFormat};
+use citadelle_core::{ConfigSet, GraphGlow, GraphWidth, HistoryStyle, Settings, Theme, TimeFormat};
 
 const USER: &str = "C:/Users/me/AppData/Roaming/Citadelle/config.toml";
 
@@ -11,7 +11,7 @@ fn reads_settings_from_the_user_file() {
         USER,
         Some(
             "[settings]\ntheme = \"light\"\nai_actions = true\ntime_format = \"12h\"\n\
-             graph = false\ngraph_width = \"fixed\"\ngraph_glow = \"hover\"\ncollapse_merges = false\n\
+             history_style = \"table\"\ngraph = false\ngraph_width = \"fixed\"\ngraph_glow = \"hover\"\ncollapse_merges = false\n\
              branch_tree_per_repo = true\ngroup_worktree_tabs = false\n",
         ),
     )
@@ -23,6 +23,7 @@ fn reads_settings_from_the_user_file() {
             theme: Theme::Light,
             ai_actions: true,
             time_format: TimeFormat::H12,
+            history_style: HistoryStyle::Table,
             graph: false,
             graph_width: GraphWidth::Fixed,
             graph_glow: GraphGlow::Hover,
@@ -122,4 +123,19 @@ fn reads_each_theme() {
             .unwrap();
         assert_eq!(set.settings().theme, theme);
     }
+}
+
+#[test]
+fn refuses_an_unknown_history_style() {
+    let mut set = ConfigSet::with_builtins(Vec::new());
+    let error = set
+        .load_user(USER, Some("[settings]\nhistory_style = \"grid\"\n"))
+        .unwrap_err();
+
+    assert!(
+        error
+            .to_string()
+            .contains("history_style: unknown \"grid\", expected \"stacked\" or \"table\""),
+        "{error}"
+    );
 }

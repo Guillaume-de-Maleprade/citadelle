@@ -1,5 +1,13 @@
 import { GraphRow } from './lane-layout';
-import { LANE_CAP, Stroke, laneAt, rowGraph } from './graph-paths';
+import {
+  LANE_CAP,
+  Stroke,
+  laneAt,
+  lanesIn,
+  rowGraph,
+  workingPath,
+  workingViewBox,
+} from './graph-paths';
 
 /** The crisp strokes alone, without their glow paths. */
 const crisp = (strokes: Stroke[]) => strokes.map(({ glow: _, ...stroke }) => stroke);
@@ -107,5 +115,43 @@ describe('drawing a graph row', () => {
       merge: true,
       collapse: 'collapsed',
     });
+  });
+
+  it('draws a table row at the column width and row height it is given (#230)', () => {
+    const graph = rowGraph(
+      row({
+        lane: 1,
+        color: 1,
+        width: 9,
+        edges: [
+          { half: 'top', from: 1, to: 1, color: 1 },
+          { half: 'bottom', from: 7, to: 8, color: 7 },
+        ],
+      }),
+      lanesIn(90),
+      { cap: lanesIn(90), width: 90, height: 25 },
+    );
+
+    expect(lanesIn(90)).toBe(7);
+    expect(graph.width).toBe(90);
+    expect(graph.viewBox).toBe('0 0 90 25');
+    expect(crisp(graph.strokes)).toEqual([{ d: 'M20.5 0V12.5', color: 1, dashed: false }]);
+    expect(graph.fades).toEqual([]);
+    expect(graph.dot).toEqual({ x: 20.5, color: 1, merge: false });
+  });
+
+  it('fades the lanes past a narrow table column, and shows them once it widens', () => {
+    const edges = [{ half: 'top' as const, from: 2, to: 3, color: 2 }];
+    const narrow = rowGraph(row({ lane: 3, width: 4, edges }), 2, { cap: 2, width: 30 });
+    const wide = rowGraph(row({ lane: 3, width: 4, edges }), 4, { cap: 4, width: 60 });
+
+    expect([narrow.dot, narrow.strokes.length, narrow.fades.length]).toEqual([null, 0, 0]);
+    expect([wide.dot?.x, wide.strokes.length]).toEqual([44.5, 1]);
+    expect(lanesIn(10)).toBe(1);
+  });
+
+  it("draws the working-directory row's dashed line at the row height", () => {
+    expect(workingViewBox(25)).toBe('0 0 16 25');
+    expect(workingPath(25)).toBe('M8.5 12.5V25');
   });
 });

@@ -8,6 +8,7 @@ import {
   DateLocale,
   GraphGlow,
   GraphWidth,
+  HistoryStyle,
   Settings,
   TimeFormat,
 } from './commands/commands';
@@ -35,6 +36,8 @@ export class ConfigStore {
   private readonly settings = computed(() => this.view()?.settings ?? DEFAULT_SETTINGS);
   readonly aiActions = computed(() => this.settings().aiActions);
   readonly timeFormat = computed<TimeFormat>(() => this.settings().timeFormat);
+  /** Stacked or table rows in the history list (#230). */
+  readonly historyStyle = computed<HistoryStyle>(() => this.settings().historyStyle);
   /** The commit graph in the history list. */
   readonly graph = computed(() => this.settings().graph);
   readonly graphWidth = computed<GraphWidth>(() => this.settings().graphWidth);

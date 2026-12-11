@@ -2,6 +2,7 @@ import { Service } from '@angular/core';
 
 import type { RepoChanges } from '../refresh/repo-changes';
 import type { GroupColor } from '../tabs/tab-row';
+import type { Layout } from './layout-types';
 import type { GraphGlow, GraphWidth, Settings, Theme, TimeFormat } from './settings-types';
 import type { ResolvedTheme } from './settings-types';
 import type { SnippetsView, SnippetCheck } from './snippet-types';
@@ -12,6 +13,7 @@ export type { RepoChanges };
 export * from './snippet-types';
 export * from './update-types';
 export * from './settings-types';
+export * from './layout-types';
 
 /** An open repo, as `git rev-parse` locates it (Rust: `citadelle_git::Repo`). */
 export interface Repo {
@@ -196,9 +198,6 @@ export interface HunkPick {
   lines: number[] | null;
 }
 
-/** How the diffs show a file's changes (see `GLOSSARY.md`; Rust: `citadelle_core::DiffView`). */
-export type DiffView = 'unified' | 'split';
-
 /** The command line on PATH (spec §28.3): the folder holding `citadelle.exe`. */
 export interface CommandLineState {
   folder: string;
@@ -206,15 +205,6 @@ export interface CommandLineState {
   onPath: boolean;
   /** Whether `cit.cmd` is next to `citadelle.exe`. */
   alias: boolean;
-}
-
-/** The window layout kept in app state (spec §12; Rust: `citadelle_core::Layout`). */
-export interface Layout {
-  /** Divider positions by name, each the share before the divider (0 to 1). */
-  dividers: Record<string, number>;
-  diffView: DiffView;
-  /** Long diff lines wrap instead of scrolling sideways. */
-  wrapLines: boolean;
 }
 
 /**

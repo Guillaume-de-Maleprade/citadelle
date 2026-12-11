@@ -1,0 +1,166 @@
+<app-history-scope
+  [scope]="scope()"
+  (leave)="leaveScope()"
+  (allBranches)="allBranches.emit($event)"
+/>
+@if (table()) {
+  <app-history-header [columns]="columns()" />
+}
+<div
+  class="row working"
+  role="option"
+  data-ui="history-row"
+  aria-label="Working directory"
+  [attr.data-ui-selected]="isSelected(selection(), WORKING_DIR) ? '' : null"
+  [attr.data-row]="WORKING_DIR"
+  [attr.aria-selected]="isSelected(selection(), WORKING_DIR)"
+  [class.selected]="isSelected(selection(), WORKING_DIR)"
+  [class.graphed]="!!graphs()"
+  (click)="onClick($event, WORKING_DIR)"
+  (contextmenu)="onMenu($event, WORKING_DIR)"
+>
+  @if (graphs()) {
+    <div class="graph" data-ui="history-graph" [style.width.px]="workingWidth()">
+      @if (headBelow()) {
+        <svg class="lanes" [attr.viewBox]="workingBox()" preserveAspectRatio="none">
+          <path class="dashed" [attr.d]="workingLine()" />
+        </svg>
+      }
+      <span class="square"></span>
+    </div>
+  }
+  @if (table()) {
+    <div class="cell description" [style.width.px]="widths().description">
+      <span class="subject" [class.clean]="clean()">{{ countsLabel() }}</span>
+    </div>
+    <div class="cell" [style.width.px]="widths().author"></div>
+    <div class="cell" [style.width.px]="widths().date"></div>
+    <div class="cell" [style.width.px]="widths().commit"></div>
+  } @else {
+    <div class="body">
+      <div class="line">
+        <span class="subject" [class.clean]="clean()">{{ countsLabel() }}</span>
+      </div>
+      <div class="line">
+        <span class="author">Commit Changes</span>
+      </div>
+    </div>
+  }
+</div>
+<div class="spacer before" [style.height.px]="range().start * rowHeight()"></div>
+@for (commit of shown(); track commit.sha; let i = $index) {
+  @let row = range().start + i;
+  @let drawing = graphs()?.[row];
+  @let date = dates()[row];
+  <div
+    class="row"
+    role="option"
+    data-ui="history-row"
+    [appTooltip]="commit.sha"
+    [attr.data-ui-selected]="isSelected(selection(), row) ? '' : null"
+    [attr.data-row]="row"
+    [attr.data-sha]="commit.sha"
+    [attr.aria-selected]="isSelected(selection(), row)"
+    [class.selected]="isSelected(selection(), row)"
+    [class.graphed]="!!drawing"
+    [style.--stripe]="drawing ? laneColor(drawing.color) : null"
+    (click)="onClick($event, row)"
+    (contextmenu)="onMenu($event, row)"
+  >
+    @if (drawing) {
+      <app-row-graph
+        class="graph"
+        data-ui="history-graph"
+        [style.width.px]="drawing.width"
+        [graph]="drawing"
+        [glow]="glow()"
+        (hover)="hoverColor.set($event)"
+        (toggleMerge)="mergeOpen.emit({ sha: commit.sha, open: $event })"
+      />
+    }
+    @if (table()) {
+      <div class="cell description" [style.width.px]="widths().description">
+        <ng-container *ngTemplateOutlet="chips; context: { $implicit: commit, row }" />
+        <ng-container *ngTemplateOutlet="subject; context: { $implicit: commit }" />
+      </div>
+      <div class="cell" [style.width.px]="widths().author">
+        <span class="author">{{ commit.authorName }}</span>
+      </div>
+      <div class="cell" [style.width.px]="widths().date">
+        <span class="date" [appTooltip]="date.full">{{ date.short }}</span>
+      </div>
+      <div class="cell" [style.width.px]="widths().commit">
+        <span class="sha">{{ commit.sha.slice(0, 7) }}</span>
+      </div>
+    } @else {
+      <div class="body">
+        <div class="line">
+          <ng-container *ngTemplateOutlet="subject; context: { $implicit: commit }" />
+        </div>
+        <div class="line">
+          <span class="author">{{ commit.authorName }}</span>
+          @if (commit.refs.length) {
+            <ng-container *ngTemplateOutlet="chips; context: { $implicit: commit, row }" />
+          } @else {
+            <span class="date" [appTooltip]="date.full">{{ date.short }}</span>
+          }
+        </div>
+      </div>
+    }
+  </div>
+} @empty {
+  @if (complete() && !commits().length) {
+    <div class="note">No commits yet</div>
+  }
+}
+<div class="spacer after" [style.height.px]="after() * rowHeight()"></div>
+@if (!complete()) {
+  <div class="note">Loading…</div>
+}
+
+<!-- The subject and file-count badge, in both history styles. -->
+<ng-template #subject let-commit>
+  <span
+    class="subject"
+    [class.head]="commit.head"
+    (mouseenter)="tipIfCut($event)"
+    (mouseleave)="tips.leave($any($event.target))"
+  >
+    {{ commit.subject }}
+  </span>
+  @if (commit.files) {
+    <span
+      class="badge"
+      data-ui="file-count"
+      [appTooltip]="commit.files === 1 ? '1 file changed' : commit.files + ' files changed'"
+    >
+      {{ commit.files }}
+    </span>
+  }
+</ng-template>
+
+<!-- The ref chips and the `⑂ +N` pill the chips with no room fold into. -->
+<ng-template #chips let-commit let-row="row">
+  @if (commit.refs.length) {
+    <span class="chips">
+      @for (ref of commit.refs; track ref.kind + ref.name) {
+        <span
+          class="ref-chip {{ ref.kind }}"
+          data-ui="ref-chip"
+          [class.current]="ref.kind === 'local' && ref.head"
+          [attr.data-ui-current]="ref.kind === 'local' && ref.head ? '' : null"
+          (contextmenu)="onRefMenu($event, row, ref)"
+        >
+          {{ ref.name }}
+        </span>
+      }
+      <span
+        class="ref-chip more"
+        data-ui="chip-pill"
+        hidden
+        (mouseenter)="tips.hover($any($event.target), $any($event.target).dataset.tip)"
+        (mouseleave)="tips.leave($any($event.target))"
+      ></span>
+    </span>
+  }
+</ng-template>

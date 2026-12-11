@@ -30,6 +30,7 @@
   --radius-lg: 9px; /* panes and banners */
   --gap: 5px; /* between boxes: cards, zones, file diffs, and a card's edge */
   --row: 61px; /* history rows: two lines, no separators */
+  --table-row: 25px; /* table history rows: one line, odd for the graph's dot (#230) */
   --backdrop: rgb(0 0 0 / 0.35); /* behind a modal dialog */
 }
 

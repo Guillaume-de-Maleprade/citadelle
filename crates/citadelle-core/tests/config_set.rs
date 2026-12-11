@@ -1,8 +1,8 @@
 //! The three layers through `ConfigSet` (spec §5.3, §5.5).
 
 use citadelle_core::{
-    Action, ConfigErrorKind, ConfigSet, GraphGlow, GraphWidth, Layer, Place, Settings, Theme,
-    TimeFormat, Trust,
+    Action, ConfigErrorKind, ConfigSet, GraphGlow, GraphWidth, HistoryStyle, Layer, Place,
+    Settings, Theme, TimeFormat, Trust,
 };
 
 const USER: &str = "C:/Users/me/AppData/Roaming/Citadelle/config.toml";
@@ -56,6 +56,7 @@ fn missing_files_leave_the_built_ins_and_default_settings() {
             theme: Theme::System,
             ai_actions: false,
             time_format: TimeFormat::System,
+            history_style: HistoryStyle::Stacked,
             graph: true,
             graph_width: GraphWidth::PerRow,
             graph_glow: GraphGlow::Selected,

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { Commit, GraphWidth, HistoryScope } from '../commands/commands';
+import { Commit, GraphWidth, HistoryScope, HistoryStyle } from '../commands/commands';
 import { MockCommands, configView, provideMockCommands } from '../commands/mock-commands';
 import { ConfigStore } from '../config-store';
 import { LaneCommit, layoutCommits, startLayout } from './lane-layout';
@@ -35,6 +35,7 @@ describe('history list rows', () => {
       lanes?: LaneCommit[];
       scope?: HistoryScope;
       width?: GraphWidth;
+      style?: HistoryStyle;
     } = {},
   ): HTMLElement[] {
     const mock = new MockCommands();
@@ -43,6 +44,7 @@ describe('history list rows', () => {
         theme: 'dark',
         aiActions: false,
         timeFormat: 'system',
+        historyStyle: options.style ?? 'stacked',
         graph: true,
         graphWidth: options.width ?? 'per-row',
         graphGlow: 'selected',
@@ -109,6 +111,57 @@ describe('history list rows', () => {
     expect(plain.querySelector('[data-ui~="ref-chip"]')).toBeNull();
     expect(plain.querySelector('.date')).not.toBeNull();
     expect(plain.querySelector('.subject.head')).toBeNull();
+  });
+
+  describe('in the table style (#230)', () => {
+    const table = async (commits: Commit[], options: { graph?: boolean } = {}) => {
+      const rows = render(commits, { unstaged: 2, staged: 0 }, { ...options, style: 'table' });
+      await TestBed.inject(ConfigStore).start();
+      fixture.detectChanges();
+      return rows;
+    };
+    const cells = (row: Element) => [...row.querySelectorAll('.cell')].map(text);
+    const headers = () =>
+      [...fixture.nativeElement.querySelectorAll('[data-ui~="history-header"] .label')].map(text);
+
+    it('shows one-line rows in five columns under a header row', async () => {
+      await table(
+        [
+          commit('a1b2c3d4e5', {
+            files: 2,
+            authorTime: 1_700_000_000,
+            refs: [{ kind: 'local', name: 'main', head: true }],
+          }),
+        ],
+        { graph: true },
+      );
+      const [working, row] = fixture.nativeElement.querySelectorAll('[data-ui~="history-row"]');
+
+      expect(headers()).toEqual(['Graph', 'Description', 'Author', 'Date', 'Commit']);
+      expect(row.querySelector('.body')).toBeNull();
+      expect(row.querySelector('[data-ui~="history-graph"] .dot')).not.toBeNull();
+      const [, author, date, sha] = cells(row);
+      // jsdom lays nothing out, so the chips fold into the pill; the order is what counts.
+      expect(
+        [...row.querySelector('.cell.description')!.children].map((child) => child.className),
+      ).toEqual(['chips', 'subject', 'badge']);
+      expect([author, date === '', sha]).toEqual(['Ada', false, 'a1b2c3d']);
+      expect(cells(working)).toEqual(['2 unstaged', '', '', '']);
+      expect(working.querySelector('[data-ui~="history-graph"] .square')).not.toBeNull();
+    });
+
+    it('draws the graph as wide as its column, and drops the column with the graph off', async () => {
+      const [, row] = await table([commit('a1', {})], { graph: true });
+      expect(row.querySelector<HTMLElement>('[data-ui~="history-graph"]')!.style.width).toBe(
+        '76px',
+      );
+      expect(fixture.nativeElement.style.getPropertyValue('--table-width')).toBe('778px');
+
+      TestBed.resetTestingModule();
+      const [, flat] = await table([commit('a1', {})]);
+      expect(headers()).toEqual(['Description', 'Author', 'Date', 'Commit']);
+      expect(flat.querySelector('[data-ui~="history-graph"]')).toBeNull();
+    });
   });
 
   describe('with the graph on', () => {

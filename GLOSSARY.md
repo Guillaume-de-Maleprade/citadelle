@@ -192,6 +192,10 @@ _Avoid_: Reload, sync, poll
 Which commits the history list shows: the current branch's history by default, one other branch's while the user is viewing it from the branch tree, or all branches, remote branches and tags together. The commit graph follows it. Whether all branches show is kept per repo; viewing one branch is not.
 _Avoid_: Filter, view, log range
 
+**History style**:
+How the history list shows a commit: _stacked_ (two lines: subject, then author, refs and date) or _table_ (one line in columns under a header row). It changes the rows only, never which commits show.
+_Avoid_: Layout (that is an action button's icon and label arrangement), history view, SourceTree mode
+
 **Collapsed merge**:
 A merge in the history list that hides every commit only its second or later parents brought in, nested merges included; its dot is a ring with a dash. Merges start collapsed; expanding one shows its side chains under it, and collapsing it again hides everything inside.
 _Avoid_: Folded merge (chips fold), hidden merge

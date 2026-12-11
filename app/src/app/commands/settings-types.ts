@@ -8,7 +8,7 @@ export type ResolvedTheme = 'dark' | 'light';
 
 /**
  * The app default (spec §13.5), until `ConfigStore` reads `[settings] theme`.
- * Twin of `Theme::default()` in `crates/citadelle-core/src/model.rs`.
+ * Twin of `Theme::default()` in `crates/citadelle-core/src/settings.rs`.
  */
 export const DEFAULT_THEME: Theme = 'system';
 
@@ -17,6 +17,8 @@ export interface Settings {
   theme: Theme;
   aiActions: boolean;
   timeFormat: TimeFormat;
+  /** Stacked or table rows in the history list (#230). */
+  historyStyle: HistoryStyle;
   /** The commit graph in the history list. */
   graph: boolean;
   graphWidth: GraphWidth;
@@ -33,12 +35,13 @@ export interface Settings {
 /**
  * The settings until the config first loads; every loaded view carries its
  * own, defaults filled in. Twin of `Settings::default()` in
- * `crates/citadelle-core/src/model.rs`: change both together.
+ * `crates/citadelle-core/src/settings.rs`: change both together.
  */
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   theme: DEFAULT_THEME,
   aiActions: false,
   timeFormat: 'system',
+  historyStyle: 'stacked',
   graph: true,
   graphWidth: 'per-row',
   graphGlow: 'selected',
@@ -46,6 +49,9 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   branchTreePerRepo: false,
   groupWorktreeTabs: true,
 };
+
+/** How the history list shows a commit (Rust: `citadelle_core::HistoryStyle`). */
+export type HistoryStyle = 'stacked' | 'table';
 
 /** How wide the graph column is (Rust: `citadelle_core::GraphWidth`). */
 export type GraphWidth = 'per-row' | 'fixed';

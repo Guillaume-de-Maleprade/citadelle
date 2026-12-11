@@ -133,3 +133,57 @@
   border-radius: 2px;
   background: var(--lane-0);
 }
+
+/* The table style (#230): one-line rows in columns under a sticky header.
+   The rows are as wide as the columns (--table-width), so a table wider
+   than the pane scrolls sideways; the pane's own scrollbar stays in view. */
+:host(.table) {
+  --table-header: 24px;
+}
+:host(.table) .row,
+:host(.table) .row.graphed {
+  height: var(--table-row);
+  min-width: var(--table-width);
+  padding: 0;
+}
+:host(.table) .working {
+  top: var(--table-header);
+}
+:host(.table) .graph {
+  margin-right: 0;
+}
+/* The scope bar and notes stay in view while the table scrolls sideways. */
+:host(.table) app-history-scope,
+:host(.table) .note {
+  position: sticky;
+  left: 0;
+}
+/* The same box as a header cell, so the columns line up. */
+.cell {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 6px;
+  overflow: hidden;
+}
+.cell.description {
+  flex-grow: 1;
+}
+.cell .chips,
+.cell .date {
+  margin-left: 0;
+}
+.cell .date,
+.cell .sha {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sha {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+}

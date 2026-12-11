@@ -107,6 +107,7 @@ fn saving_the_layout_keeps_the_rest_of_app_state() {
         dividers: BTreeMap::from([("history".to_owned(), 0.4), ("zones".to_owned(), 0.55)]),
         diff_view: DiffView::Unified,
         wrap_lines: true,
+        history_columns: BTreeMap::from([("graph".to_owned(), 90.0), ("author".to_owned(), 150.0)]),
     };
 
     save_layout(&path, &layout).unwrap();
@@ -117,4 +118,5 @@ fn saving_the_layout_keeps_the_rest_of_app_state() {
     assert_eq!(saved["recentRepos"][0], "C:/code/a");
     assert_eq!(saved["layout"]["diffView"], "unified");
     assert_eq!(saved["layout"]["wrapLines"], true);
+    assert_eq!(saved["layout"]["historyColumns"]["graph"], 90.0);
 }

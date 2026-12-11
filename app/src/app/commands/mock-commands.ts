@@ -25,6 +25,7 @@ import {
   HistoryScope,
   HunkPick,
   InputValues,
+  DEFAULT_LAYOUT,
   Layout,
   LaunchPlace,
   Operation,
@@ -138,11 +139,7 @@ export class MockCommands implements Commands {
   /** When set, the next staging write fails with this message (once). */
   writeError: string | null = null;
   /** What `loadLayout` answers; `saveLayout` replaces it. */
-  layout: Layout = {
-    dividers: {},
-    diffView: 'split',
-    wrapLines: false,
-  };
+  layout: Layout = { ...DEFAULT_LAYOUT };
   /** The picks of every `stageHunks` / `unstageHunks` / `discardHunks` call, in order. */
   picks: HunkPick[][] = [];
   /** What `loadConfig` answers. */

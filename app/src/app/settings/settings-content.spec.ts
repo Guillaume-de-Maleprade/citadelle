@@ -128,6 +128,29 @@ describe('Settings content', () => {
     ).toBe(true);
   });
 
+  it('picks the history style, and greys out Graph width in the table style', async () => {
+    tabs()[1].click();
+    await settle();
+    const style = host.querySelector('[role=radiogroup][aria-label="History style"]')!;
+    expect([...style.querySelectorAll('[role=radio]')].map((r) => r.textContent?.trim())).toEqual([
+      'Stacked',
+      'Table',
+    ]);
+    style.querySelectorAll<HTMLElement>('[role=radio]')[1].click();
+    expect(mock.calls).toContain('setSettings {"historyStyle":"table"}');
+
+    mock.config = {
+      ...mock.config,
+      settings: { ...mock.config.settings, historyStyle: 'table' },
+    };
+    await TestBed.inject(ConfigStore).start();
+    await settle();
+
+    const width = host.querySelector('[role=radiogroup][aria-label="Graph width"]')!;
+    expect(width.getAttribute('aria-disabled')).toBe('true');
+    expect(host.querySelectorAll('.row.dim')).toHaveLength(1);
+  });
+
   it('opens the actions list in the main window from the Actions section', async () => {
     tabs()[5].click();
     await settle();

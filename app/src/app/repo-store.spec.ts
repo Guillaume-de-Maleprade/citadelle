@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
-import { Commit, CommitDetails } from './commands/commands';
+import { Commit, CommitDetails, DEFAULT_SETTINGS } from './commands/commands';
 import { MockCommands, configView, provideMockCommands } from './commands/mock-commands';
 import { ConfigStore } from './config-store';
 import { WORKING_DIR, click, toggle } from './history-list/history-selection';
@@ -220,17 +220,7 @@ describe('RepoStore', () => {
       await config.start();
       mock.emitConfig(
         configView({
-          settings: {
-            theme: 'dark',
-            aiActions: false,
-            timeFormat: 'system',
-            graph: false,
-            graphWidth: 'per-row',
-            graphGlow: 'selected',
-            collapseMerges: true,
-            branchTreePerRepo: false,
-            groupWorktreeTabs: true,
-          },
+          settings: { ...DEFAULT_SETTINGS, theme: 'dark', graph: false },
         }),
       );
       TestBed.tick();

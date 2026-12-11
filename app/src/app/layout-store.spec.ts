@@ -18,6 +18,7 @@ describe('LayoutStore', () => {
       dividers: { history: 0.3 },
       diffView: 'unified',
       wrapLines: false,
+      historyColumns: { graph: 90 },
     };
 
     await store.start();
@@ -25,13 +26,14 @@ describe('LayoutStore', () => {
     expect(store.share('history', 0.42)).toBe(0.3);
     expect(store.share('zones', 0.5)).toBe(0.5);
     expect(store.layout().diffView).toBe('unified');
+    expect(store.layout().historyColumns).toEqual({ graph: 90 });
   });
 
   it('takes the layout the other window saved, without saving it again', async () => {
     await store.start();
     mock.calls.length = 0;
 
-    mock.emitLayout({ dividers: {}, diffView: 'unified', wrapLines: false });
+    mock.emitLayout({ dividers: {}, diffView: 'unified', wrapLines: false, historyColumns: {} });
 
     expect(store.layout().diffView).toBe('unified');
     expect(mock.calls).toEqual([]);
@@ -63,6 +65,17 @@ describe('LayoutStore', () => {
     expect(store.share(COMMIT_BOX_DIVIDER, 0.78)).toBe(0.99);
     store.setShare(COMMIT_BOX_DIVIDER, 0.01);
     expect(store.share(COMMIT_BOX_DIVIDER, 0.78)).toBe(0.15);
+  });
+
+  it('resizes a history column while dragging, and saves it at the end', () => {
+    store.previewColumn('author', 180.4);
+    expect(store.layout().historyColumns).toEqual({ author: 180 });
+    expect(mock.calls).toEqual([]);
+
+    store.setColumn('author', 200);
+
+    expect(mock.layout.historyColumns).toEqual({ author: 200 });
+    expect(mock.calls).toEqual(['saveLayout']);
   });
 
   it('keeps long lines unwrapped until told otherwise, and saves the toggle', () => {

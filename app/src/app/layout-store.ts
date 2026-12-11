@@ -1,15 +1,9 @@
 import { Service, inject, signal } from '@angular/core';
 
-import { Commands, DiffView, Layout } from './commands/commands';
+import { Commands, DEFAULT_LAYOUT, DiffView, Layout } from './commands/commands';
 
 /** A divider never leaves a pane smaller than this share of its container. */
 const MIN_SHARE = 0.15;
-
-const DEFAULT_LAYOUT: Layout = {
-  dividers: {},
-  diffView: 'split',
-  wrapLines: false,
-};
 
 /**
  * The zones | commit box divider. The commit box's own minimum height (one
@@ -77,6 +71,19 @@ export class LayoutStore {
   /** Unified or split, for every diff (spec §15). */
   toggleDiffView(): void {
     this.setDiffView(this.layout().diffView === 'split' ? 'unified' : 'split');
+  }
+
+  /** While dragging a table column border: resizes the column without saving (#230). */
+  previewColumn(name: string, width: number): void {
+    this.layout.update((layout) => ({
+      ...layout,
+      historyColumns: { ...layout.historyColumns, [name]: Math.round(width) },
+    }));
+  }
+
+  /** End of a column drag: resizes the column and saves. */
+  setColumn(name: string, width: number): void {
+    this.update({ historyColumns: { ...this.layout().historyColumns, [name]: Math.round(width) } });
   }
 
   /** Long lines wrap, or scroll sideways (spec §15). */
