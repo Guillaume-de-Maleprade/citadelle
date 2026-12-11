@@ -299,8 +299,6 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       border-color: var(--accent);
     }
     .head.conflicted {
-      height: auto;
-      min-height: 26px;
       background: var(--warn-soft);
       color: var(--warn);
       flex-wrap: wrap;
@@ -337,26 +335,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       color: var(--muted);
       font-size: 11px;
     }
-    /* Compact file and hunk buttons (spec §16): borderless, with a hover background. */
-    .act {
-      flex: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      box-sizing: border-box;
-      height: 20px;
-      padding: 0 7px;
-      border: 1px solid transparent;
-      border-radius: 5px;
-      background: transparent;
-      color: var(--text);
-      font: 12px var(--font);
-      white-space: nowrap;
-      cursor: pointer;
-    }
-    .act:hover {
-      background: var(--accent-soft);
-    }
+    .act,
     app-confirm-button {
       flex: none;
     }
@@ -365,13 +344,6 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       gap: 2px;
       white-space: normal;
     }
-    /* Hunk headers keep their height (22px unified): their buttons are 18px. */
-    .hunk-head .act {
-      height: 18px;
-    }
-    .hunk-head app-confirm-button {
-      --act-height: 18px;
-    }
     .hunk-head.focused {
       box-shadow: inset 3px 0 var(--accent);
     }
@@ -379,8 +351,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       display: flex;
       align-items: center;
       gap: 6px;
-      box-sizing: border-box;
-      height: 26px;
+      min-height: 26px;
       padding: 0 8px;
       background: var(--panel2);
       white-space: nowrap;
@@ -480,6 +451,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       justify-content: space-between;
       gap: 8px;
       padding: 2px 10px;
+      --act-height: 18px; /* its buttons fit, so it keeps its 22px */
       background: var(--accent-soft);
       color: var(--muted);
       white-space: pre;

@@ -155,7 +155,6 @@ interface ZoneView {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      box-sizing: border-box;
       height: 28px;
       flex: none;
       padding: 0 8px;
@@ -189,7 +188,6 @@ interface ZoneView {
       display: flex;
       align-items: center;
       gap: 6px;
-      box-sizing: border-box;
       height: 28px;
       flex: none;
       padding: 0 8px;
@@ -211,7 +209,6 @@ interface ZoneView {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      box-sizing: border-box;
       height: 20px;
       padding: 0 7px;
       border: 1px solid var(--line);

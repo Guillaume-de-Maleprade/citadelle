@@ -24,22 +24,7 @@ import { Tooltip } from '../tooltip/tooltip';
     </button>
   `,
   styles: `
-    /* The compact file and hunk button (spec §16); a hunk header sets --act-height to 18px. */
-    .act {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      box-sizing: border-box;
-      height: var(--act-height, 20px);
-      padding: 0 7px;
-      border: 1px solid transparent;
-      border-radius: 5px;
-      background: transparent;
-      color: var(--text);
-      font: 12px var(--font);
-      white-space: nowrap;
-      cursor: pointer;
-    }
+    /* The shape comes from the global .act (styles.css). */
     .act:hover {
       background: var(--del);
       color: var(--del-text);
