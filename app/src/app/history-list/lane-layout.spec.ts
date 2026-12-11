@@ -65,12 +65,7 @@ describe('lane layout', () => {
       c('R'),
     ]);
 
-    expect(edges(rows[0])).toEqual([
-      'bottom:0>0/0',
-      'bottom:0>1/1',
-      'bottom:0>2/2',
-      'top:0>0/0~',
-    ]);
+    expect(edges(rows[0])).toEqual(['bottom:0>0/0', 'bottom:0>1/1', 'bottom:0>2/2', 'top:0>0/0~']);
     expect(rows.map((r) => r.lane)).toEqual([0, 2, 1, 0, 0]);
     expect(edges(rows[4])).toEqual(['top:0>0/0', 'top:1>0/1', 'top:2>0/2']);
     expect(rows.map((r) => r.width)).toEqual([3, 3, 3, 3, 3]);
@@ -92,15 +87,14 @@ describe('lane layout', () => {
 
   it('keeps HEAD’s first-parent chain on lane 0, dashed above HEAD up to the working directory', () => {
     // F is a branch built on HEAD; X, on HEAD's chain, is also a merge's second parent.
-    const rows = layout(
-      [
-        c('F', ['H']),
-        c('H', ['G'], true),
-        c('Y', ['W', 'X']),
-        c('G', ['X']),
-        c('W', ['X']),
-        c('X'),
-      ]);
+    const rows = layout([
+      c('F', ['H']),
+      c('H', ['G'], true),
+      c('Y', ['W', 'X']),
+      c('G', ['X']),
+      c('W', ['X']),
+      c('X'),
+    ]);
 
     expect(edges(rows[0])).toEqual(['bottom:0>0/0~', 'bottom:1>1/1', 'top:0>0/0~']);
     expect(rows[1].lane).toBe(0);
@@ -163,7 +157,8 @@ describe('extending a layout as pages load', () => {
     const first = extendLayout(null, commits);
     const reread = extendLayout(
       first,
-      commits.map((commit) => ({ ...commit, parents: [...commit.parents] })));
+      commits.map((commit) => ({ ...commit, parents: [...commit.parents] })),
+    );
 
     expect(reread.rows[0]).toBe(first.rows[0]);
   });

@@ -151,12 +151,21 @@ describe('RepoStore merge collapse', () => {
       mock.sides.set(merge.sha, [{ commits: [named(`S${i}`, [`M${i + 1}`])], meets: `M${i + 1}` }]);
     }
     await store.openPath('C:/code/citadelle');
-    mock.sidesPeak = 0;
+    // Each read answers on a later task, so reads started together overlap.
+    let reading = 0;
+    let peak = 0;
+    const answer = mock.mergeSides.bind(mock);
+    mock.mergeSides = async (merge) => {
+      peak = Math.max(peak, ++reading);
+      await new Promise((later) => setTimeout(later));
+      reading--;
+      return answer(merge);
+    };
 
     await store.toggleAllMerges();
 
     expect(store.allMergesExpanded()).toBe(true);
-    expect(mock.sidesPeak).toBeLessThanOrEqual(4);
+    expect(peak).toBeLessThanOrEqual(4);
   });
 
   it('collapsing an outer merge hides the inner one it expanded', async () => {

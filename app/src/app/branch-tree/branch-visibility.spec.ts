@@ -143,7 +143,10 @@ describe('branch visibility', () => {
       const refs = [ref('local', 'topic'), ref('local', 'feature/a')];
       let visibility = input(refs);
 
-      visibility = { ...visibility, visibilityRules: toggleFolder('refs/heads/feature/', visibility) };
+      visibility = {
+        ...visibility,
+        visibilityRules: toggleFolder('refs/heads/feature/', visibility),
+      };
 
       expect(visibility.visibilityRules).toEqual({ 'refs/heads/feature/*': false });
       visibility = { ...visibility, refs: [...refs, ref('local', 'feature/new')] };
@@ -162,7 +165,10 @@ describe('branch visibility', () => {
       const refs = [ref('local', 'feature/a'), ref('local', 'feature/b')];
       let visibility = input(refs);
 
-      visibility = { ...visibility, visibilityRules: toggleFolder('refs/heads/feature/', visibility) };
+      visibility = {
+        ...visibility,
+        visibilityRules: toggleFolder('refs/heads/feature/', visibility),
+      };
       visibility = { ...visibility, visibilityRules: toggleBranch(refs[1], visibility) };
 
       expect(shownRefs(visibility)).toEqual(['refs/heads/feature/b']);
@@ -189,7 +195,10 @@ describe('branch visibility', () => {
       const refs = [ref('local', 'feature/a'), ref('local', 'feature/b')];
       let visibility = input(refs, { visibilityRules: { 'refs/heads/feature/b': false } });
       const click = () => {
-        visibility = { ...visibility, visibilityRules: toggleFolder('refs/heads/feature/', visibility) };
+        visibility = {
+          ...visibility,
+          visibilityRules: toggleFolder('refs/heads/feature/', visibility),
+        };
       };
 
       expect(folderEye('refs/heads/feature/', visibility)).toEqual({ state: 'mixed' });
@@ -248,7 +257,10 @@ describe('branch visibility', () => {
       expect(visibility.visibilityRules).toEqual({ 'refs/remotes/*': false });
       expect(shownRefs(visibility)).toEqual(['refs/remotes/origin/pinned']);
 
-      visibility = { ...visibility, visibilityRules: toggleFolder('refs/remotes/upstream/', visibility) };
+      visibility = {
+        ...visibility,
+        visibilityRules: toggleFolder('refs/remotes/upstream/', visibility),
+      };
       expect(shownRefs(visibility)).toEqual([
         'refs/remotes/origin/pinned',
         'refs/remotes/upstream/b',

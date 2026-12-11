@@ -4,7 +4,7 @@ import {
   ElementRef,
   afterRenderEffect,
   computed,
-  effect,
+  model,
   inject,
   input,
   output,
@@ -227,8 +227,6 @@ export class HistoryList {
   readonly selectionChange = output<HistorySelection>();
   /** Scrolling neared the end of the loaded commits. */
   readonly loadMore = output<void>();
-  /** The rows the list renders changed: those near them have their merges read ahead. */
-  readonly rowsShown = output<RowRange>();
   /** A merge's dot, or → / ← on its row: expand (`open`) or collapse it (spec §14). */
   readonly mergeOpen = output<{ sha: string; open: boolean }>();
   /** The header button: expand every loaded merge, or collapse them all (spec §14). */
@@ -318,10 +316,10 @@ export class HistoryList {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /**
    * The commit rows in the DOM (#129): those in view plus an overscan, with
-   * spacers above and below standing in for the rest. Rows have one fixed
-   * height, so a row's index gives its offset.
+   * spacers above and below standing in for the rest; the app reads ahead
+   * the merges near them. Rows have one fixed height, so a row's index gives its offset.
    */
-  protected readonly range = signal<RowRange>({ start: 0, end: OVERSCAN });
+  readonly range = model<RowRange>({ start: 0, end: OVERSCAN });
   protected readonly rowHeight = signal(HISTORY_ROW_HEIGHT);
   protected readonly shown = computed(() =>
     this.commits().slice(this.range().start, this.range().end),
@@ -350,10 +348,6 @@ export class HistoryList {
         this.recordAnchor();
         this.updateWindow();
       });
-    });
-    effect(() => {
-      const rows = this.range();
-      untracked(() => this.rowsShown.emit(rows));
     });
     // Rows entering the window fold their chips.
     afterRenderEffect(() => {

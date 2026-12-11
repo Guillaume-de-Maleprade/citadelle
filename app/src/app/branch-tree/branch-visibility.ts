@@ -106,7 +106,9 @@ export function folderEye(prefix: string, input: VisibilityInput): FolderEyeStat
   );
   if (states.size > 1) return { state: 'mixed' };
   const [state] = states;
-  return { state: (state ?? (ruled(prefix, input.visibilityRules) ? 'on' : 'off')) as 'on' | 'off' };
+  return {
+    state: (state ?? (ruled(prefix, input.visibilityRules) ? 'on' : 'off')) as 'on' | 'off',
+  };
 }
 
 /**

@@ -164,8 +164,6 @@ export class MockCommands implements Commands {
   commitError: string | null = null;
   /** When set, `startRun` fails with this message. */
   startError: string | null = null;
-  /** When set, `removeIndexLock` fails with this message. */
-  removeLockError: string | null = null;
   /** The text `copyText` got last. */
   copied: string | null = null;
   /** What `operation` answers. */
@@ -531,7 +529,6 @@ export class MockCommands implements Commands {
 
   async removeIndexLock(): Promise<void> {
     this.calls.push('removeIndexLock');
-    if (this.removeLockError) throw this.removeLockError;
   }
 
   async onRunOutput(listener: (output: RunOutput) => void): Promise<() => void> {
@@ -680,16 +677,8 @@ export class MockCommands implements Commands {
   /** What `mergeSides` answers, by the merge's SHA; no sides when absent. */
   sides = new Map<string, SideChain[]>();
 
-  /** The most `mergeSides` reads in flight at once. */
-  sidesPeak = 0;
-  private sidesReading = 0;
-
   async mergeSides(merge: Commit): Promise<SideChain[]> {
     this.calls.push(`mergeSides ${merge.sha}`);
-    this.sidesPeak = Math.max(this.sidesPeak, ++this.sidesReading);
-    // Answers on a later task, so reads started together overlap.
-    await new Promise((later) => setTimeout(later));
-    this.sidesReading--;
     return this.sides.get(merge.sha) ?? [];
   }
 
