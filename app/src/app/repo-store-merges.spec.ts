@@ -162,7 +162,7 @@ describe('RepoStore merge collapse', () => {
   it('shows a hidden tag’s commit in the list, not apart from it', async () => {
     mock.hiding.set('F1', ['MF']);
 
-    await store.showCommit('F1', false);
+    await store.showTip('F1', false);
 
     expect(store.selectedShas()).toEqual(['F1']);
     expect(store.externalDetailsSha()).toBeNull();

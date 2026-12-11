@@ -1,5 +1,5 @@
-//! Per-repo view state kept in app state: the branch tree, and whether the
-//! history shows all branches.
+//! Per-repo view state kept in app state: the branch tree, its pins and its
+//! branch visibility choices.
 
 use tauri::State;
 

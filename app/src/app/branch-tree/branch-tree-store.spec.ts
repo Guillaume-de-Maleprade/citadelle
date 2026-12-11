@@ -151,18 +151,24 @@ describe('BranchTreeStore', () => {
       shown: false,
       width: 325,
       pins: ['refs/heads/alpha'],
+      visibility: {},
     });
     mock.repos.set('other', { ...REPO, root: 'other' });
     await repos.openPath('other');
     await settle();
-    expect(tree.state()).toEqual({ shown: true, width: 325, pins: [] });
+    expect(tree.state()).toEqual({ shown: true, width: 325, pins: [], visibility: {} });
     await repos.openPath(ROOT);
     await settle();
-    expect(tree.state()).toEqual({ shown: false, width: 325, pins: ['refs/heads/alpha'] });
+    expect(tree.state()).toEqual({
+      shown: false,
+      width: 325,
+      pins: ['refs/heads/alpha'],
+      visibility: {},
+    });
   });
 
-  it('selects a branch tip and publishes its full branch name without checking out', async () => {
-    const node = find('origin/feature/x');
+  it('selects a shown branch tip and publishes its branch name without checking out', async () => {
+    const node = find('zebra');
     mock.history = [commit(node.ref!.sha)];
     const scope = repos.scope();
     await tree.select(node);
@@ -170,7 +176,7 @@ describe('BranchTreeStore', () => {
     expect(repos.detailsSha()).toBe(node.ref!.sha);
     expect(TestBed.inject(CurrentSelection).snapshot()).toEqual({
       kind: 'branch',
-      branch: 'origin/feature/x',
+      branch: 'zebra',
     });
     expect(mock.treeWrites).toEqual([]);
     expect(mock.calls.some((call) => call.startsWith('switchBranch'))).toBe(false);
