@@ -59,3 +59,64 @@ describe('word highlights in a file card', () => {
     expect(render(1, 'unified').querySelectorAll('.word-hl').length).toBe(0);
   });
 });
+
+describe('hunk header in a file card', () => {
+  function render(file: FileDiff, view: 'unified' | 'split', untracked = false): HTMLElement {
+    TestBed.configureTestingModule({
+      providers: [provideMockCommands(new MockCommands()), DiffPane],
+    });
+    TestBed.inject(LayoutStore).layout.update((layout) => ({ ...layout, diffView: view }));
+    const fixture = TestBed.createComponent(FileDiffCard);
+    fixture.componentRef.setInput('file', file);
+    fixture.componentRef.setInput('untracked', untracked);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  const withHeader = (header: string): FileDiff => ({
+    ...FILE,
+    hunks: [{ ...FILE.hunks[0], header }],
+  });
+
+  it.each(['unified', 'split'] as const)(
+    'shows the line range, the muted context and the raw line as tooltip, in %s',
+    (view) => {
+      const head = render(withHeader('@@ -1,2 +1,2 @@ fn main() {'), view).querySelector(
+        '.hunk-head',
+      );
+      // .hunk-head keeps white space, so the template must add none.
+      expect(head?.querySelector('.hunk-text')?.textContent).toBe('Lines 1–2fn main() {');
+      expect(head?.querySelector('.hunk-range')?.textContent?.trim()).toBe('Lines 1–2');
+      expect(head?.querySelector('.hunk-context')?.textContent?.trim()).toBe('fn main() {');
+      expect(head?.querySelector('[aria-description]')?.getAttribute('aria-description')).toBe(
+        '@@ -1,2 +1,2 @@ fn main() {',
+      );
+    },
+  );
+
+  it('shows no context element when Git gives none', () => {
+    expect(render(FILE, 'unified').querySelector('.hunk-context')).toBeNull();
+  });
+
+  it('names a wholly added or untracked file', () => {
+    const added: FileDiff = {
+      ...FILE,
+      status: 'A',
+      hunks: [{ header: '@@ -0,0 +1,3 @@', lines: [] }],
+    };
+    expect(render(added, 'unified').querySelector('.hunk-range')?.textContent?.trim()).toBe(
+      'New file · 3 lines',
+    );
+  });
+
+  it('names a wholly deleted file', () => {
+    const deleted: FileDiff = {
+      ...FILE,
+      status: 'D',
+      hunks: [{ header: '@@ -1,40 +0,0 @@', lines: [] }],
+    };
+    expect(render(deleted, 'unified').querySelector('.hunk-range')?.textContent?.trim()).toBe(
+      'Deleted file · 40 lines',
+    );
+  });
+});

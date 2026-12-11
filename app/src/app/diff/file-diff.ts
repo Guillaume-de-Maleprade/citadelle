@@ -19,6 +19,7 @@ import { LinePoint, LineSide, lineKey } from '../zones/line-selection';
 import { binaryLabel } from './binary-label';
 import { DiffCollapse } from './collapse';
 import { DiffPane } from './diff-pane';
+import { WholeFile, hunkHeading } from './hunk-heading';
 import { rowLine, showsSplit, splitRows } from './split-rows';
 import { highlight } from './syntax';
 import { WordToken, lineHighlights, markWords } from './word-highlights';
@@ -265,7 +266,12 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
             [attr.data-focused-hunk]="focusedHunk() === h ? true : null"
             (pointerdown)="hunkFocus.emit(h)"
           >
-            <span class="hunk-text">{{ hunk.header }}</span>
+            <span class="hunk-text" [appTooltip]="hunk.header">
+              <span class="hunk-range">{{ hunk.heading.label }}</span>
+              @if (hunk.heading.context) {
+                <span class="hunk-context">{{ hunk.heading.context }}</span>
+              }
+            </span>
             @if (zone(); as zone) {
               <span class="hunk-acts">
                 @if (zone === 'unstaged') {
@@ -561,6 +567,14 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     .pair > .half.right {
       border-left: 1px solid var(--line);
     }
+    /* The range in body text, Git's function context muted after it (spec §15). */
+    .hunk-range {
+      color: var(--text);
+    }
+    .hunk-context {
+      margin-left: 8px;
+      color: var(--muted);
+    }
     .split .hunk-text {
       min-width: 0;
       overflow: hidden;
@@ -690,7 +704,9 @@ export class FileDiffCard {
   /** Tokens and word highlights only for an open diff: a collapsed one gets neither. */
   protected readonly hunks = computed(() => {
     if (this.collapsed()) return [];
-    const { path, hunks } = this.file();
+    const { path, hunks, status } = this.file();
+    const whole: WholeFile =
+      this.untracked() || status === 'A' ? 'added' : status === 'D' ? 'deleted' : null;
     let top = 0;
     return hunks.map((hunk) => {
       const pairs = this.split() ? splitRows(hunk.lines) : [];
@@ -702,6 +718,7 @@ export class FileDiffCard {
       const words = conflicted ? [] : lineHighlights(hunk.lines);
       return {
         header: hunk.header,
+        heading: hunkHeading(hunk, whole),
         rows: hunk.lines.map((line, index): Row => ({
           line,
           tokens: markWords(highlight(line.text, path), words[index] ?? null),
