@@ -19,6 +19,7 @@ import { LinePoint, LineSide, lineKey } from '../zones/line-selection';
 import { binaryLabel } from './binary-label';
 import { DiffCollapse } from './collapse';
 import { DiffPane } from './diff-pane';
+import { HunkHeadingText, hunkHeading, wholeFile } from './hunk-heading';
 import { rowLine, showsSplit, splitRows } from './split-rows';
 import { highlight } from './syntax';
 import { WordToken, lineHighlights, markWords } from './word-highlights';
@@ -36,9 +37,9 @@ const ROW_HEIGHT = 18;
 const HEAD_HEIGHT = 26;
 /** Unified hunk header height in px: one 18px line in `.hunk-head`'s padding. */
 const UNIFIED_HEAD_HEIGHT = 22;
-/** The file header's height in px, the card's borders included (`.head`, `:host`). */
-const FILE_HEAD_HEIGHT = 34;
-/** The "Show diff" button or binary note under a header, in px (`.show`, `.note`). */
+/** The file header's height in px, the card's two 1px borders included (`.head`, `:host`). */
+const FILE_HEAD_HEIGHT = 28;
+/** The "No content changes" note under a header, in px (`.note`). */
 const BODY_NOTE_HEIGHT = 36;
 
 const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−' };
@@ -47,8 +48,8 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
  * One file card (spec §15, shared with the zones in §16): a header with the
  * status letter, path and `+N −M`, then the diff in the Diff view (unified,
  * or split with old on the left and new on the right, unless its pane is
- * too narrow: see `DiffPane`), or the binary sizes,
- * or "Show diff" while a large diff is collapsed. Added, deleted and
+ * too narrow: see `DiffPane`), or the binary sizes. A collapsed file shows
+ * its header only, and a plain header click toggles it. Added, deleted and
  * untracked and conflicted files always show unified. With line wrap on, long lines wrap
  * instead of scrolling sideways.
  *
@@ -59,7 +60,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
  */
 @Component({
   selector: 'app-file-diff',
-  imports: [ConfirmButton, Icon, NgTemplateOutlet, Tooltip],
+  imports: [ConfirmButton, HunkHeadingText, Icon, NgTemplateOutlet, Tooltip],
   host: {
     'data-ui': 'file-diff',
     '[class.picked]': 'selected()',
@@ -74,8 +75,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       class="head"
       (pointerdown)="hunkFocus.emit(0)"
       [class.conflicted]="conflicts() !== null"
-      [class.clickable]="!!zone()"
-      (click)="headerClick.emit($event)"
+      (click)="headClick($event)"
       (contextmenu)="claimMenu($event, headerMenu)"
     >
       <button
@@ -137,12 +137,8 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
         </button>
       }
     </header>
-    @if (!file().binary) {
-      @if (collapsed()) {
-        <button class="show" type="button" (click)="toggle()">
-          Show diff · {{ file().added + file().removed }} changed lines
-        </button>
-      } @else if (file().hunks.length === 0) {
+    @if (!file().binary && !collapsed()) {
+      @if (file().hunks.length === 0) {
         <div class="note">No content changes</div>
       } @else {
         <div
@@ -263,9 +259,10 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
             [style.top.px]="split() && !wrap() ? hunk.top : null"
             [class.focused]="focusedHunk() === h"
             [attr.data-focused-hunk]="focusedHunk() === h ? true : null"
+            [appTooltip]="hunk.heading.raw"
             (pointerdown)="hunkFocus.emit(h)"
           >
-            <span class="hunk-text">{{ hunk.header }}</span>
+            <app-hunk-heading class="hunk-text" [heading]="hunk.heading" />
             @if (zone(); as zone) {
               <span class="hunk-acts">
                 @if (zone === 'unstaged') {
@@ -324,7 +321,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     .line.theirs {
       background: var(--warn-soft);
     }
-    .head.clickable {
+    .head {
       cursor: pointer;
     }
     .tag {
@@ -335,28 +332,13 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       color: var(--muted);
       font-size: 11px;
     }
-    .act {
-      flex: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 1px 8px;
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      background: var(--panel);
-      color: var(--text);
-      font: 12px var(--font);
-      cursor: pointer;
-    }
-    .act:hover {
-      border-color: var(--accent);
-    }
+    .act,
     app-confirm-button {
       flex: none;
     }
     .hunk-acts {
       display: inline-flex;
-      gap: 6px;
+      gap: 2px;
       white-space: normal;
     }
     .hunk-head.focused {
@@ -365,8 +347,9 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     .head {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 10px;
+      gap: 6px;
+      min-height: 26px;
+      padding: 0 8px;
       background: var(--panel2);
       white-space: nowrap;
     }
@@ -438,19 +421,6 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     .minus {
       color: var(--del-text);
     }
-    .show {
-      display: block;
-      width: 100%;
-      padding: 10px;
-      border: 0;
-      border-radius: 0;
-      background: transparent;
-      color: var(--accent);
-      cursor: pointer;
-    }
-    .show:hover {
-      background: var(--panel2);
-    }
     .note {
       padding: 8px 12px;
       color: var(--muted);
@@ -465,6 +435,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       justify-content: space-between;
       gap: 8px;
       padding: 2px 10px;
+      --act-height: 18px; /* its buttons fit, so it keeps its 22px */
       background: var(--accent-soft);
       color: var(--muted);
       white-space: pre;
@@ -684,8 +655,12 @@ export class FileDiffCard {
       showsSplit(this.file(), this.untracked()),
   );
   protected readonly binaryLabel = binaryLabel;
+  /** This card's collapse choices: kept per zone, the Conflicted group counting as Unstaged. */
+  private readonly collapseIn = computed(() =>
+    this.collapse.in(this.zone() ?? (this.conflicts() !== null ? 'unstaged' : null)),
+  );
   protected readonly collapsed = computed(
-    () => !this.file().binary && this.collapse.isCollapsed(this.file()),
+    () => !this.file().binary && this.collapseIn().isCollapsed(this.file()),
   );
   /** Tokens and word highlights only for an open diff: a collapsed one gets neither. */
   protected readonly hunks = computed(() => {
@@ -701,7 +676,7 @@ export class FileDiffCard {
       // Conflict diffs get no word highlights (spec §15).
       const words = conflicted ? [] : lineHighlights(hunk.lines);
       return {
-        header: hunk.header,
+        heading: hunkHeading(hunk, wholeFile(this.file(), this.untracked())),
         rows: hunk.lines.map((line, index): Row => ({
           line,
           tokens: markWords(highlight(line.text, path), words[index] ?? null),
@@ -721,6 +696,7 @@ export class FileDiffCard {
    */
   protected readonly estimate = computed(() => {
     const hunks = this.hunks();
+    if (this.collapsed() || this.file().binary) return FILE_HEAD_HEIGHT;
     if (!hunks.length) return FILE_HEAD_HEIGHT + BODY_NOTE_HEIGHT;
     const split = this.split();
     const head = split ? HEAD_HEIGHT : UNIFIED_HEAD_HEIGHT;
@@ -809,6 +785,16 @@ export class FileDiffCard {
   }
 
   protected toggle(): void {
-    this.collapse.setCollapsed(this.file().path, !this.collapsed());
+    this.collapseIn().setCollapsed(this.file().path, !this.collapsed());
+  }
+
+  /**
+   * A header click selects the file (spec §16.3); a plain one also toggles
+   * it. Its buttons stop their own clicks, and Ctrl/Shift-clicks only
+   * change the file selection.
+   */
+  protected headClick(event: MouseEvent): void {
+    this.headerClick.emit(event);
+    if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !this.file().binary) this.toggle();
   }
 }

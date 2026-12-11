@@ -19,7 +19,7 @@ import { CollapsibleFile, DiffCollapse } from './collapse';
       [disabled]="!hasDiffs()"
       [attr.aria-label]="tip()"
       [appTooltip]="tip()"
-      (click)="collapse.toggleAll(files())"
+      (click)="collapse.in(null).toggleAll(files())"
     >
       <app-icon [name]="allCollapsed() ? 'chevrons-up-down' : 'chevrons-down-up'" />
     </button>
@@ -51,6 +51,8 @@ export class CollapseAllToggle {
   protected readonly collapse = inject(DiffCollapse);
   /** Binary files have no diff to collapse: with only those, nothing to do. */
   protected readonly hasDiffs = computed(() => this.files().some((file) => !file.binary));
-  protected readonly allCollapsed = computed(() => this.collapse.allCollapsed(this.files()));
+  protected readonly allCollapsed = computed(() =>
+    this.collapse.in(null).allCollapsed(this.files()),
+  );
   protected readonly tip = computed(() => (this.allCollapsed() ? 'Expand all' : 'Collapse all'));
 }

@@ -1,17 +1,18 @@
 import { Component, ElementRef, afterRenderEffect, computed, inject } from '@angular/core';
 import { isTextField } from '../keyboard/keymap';
 
-import { Zone, ZoneFile } from '../commands/commands';
+import { FileDiff, Zone, ZoneFile } from '../commands/commands';
 import { DiffColumn, DiffPane } from '../diff/diff-pane';
 import { DiffViewToggle } from '../diff/diff-view-toggle';
 import { WrapToggle } from '../diff/wrap-toggle';
-import { CollapseAllToggle } from '../diff/collapse-all-toggle';
 import { FileDiffCard } from '../diff/file-diff';
 import { Divider } from '../divider/divider';
+import { StatsChip } from '../diff/stats-chip';
 import { Icon } from '../icon/icon';
 import { LayoutStore } from '../layout-store';
 import { MenuStore } from '../menus/menu-store';
 import { wantsNativeMenu } from '../menus/native-menu';
+import { zoneFiles } from './zones-state';
 import { ZonesStore } from './zones-store';
 
 /** The Unstaged | Staged divider's name in app state, and its default share. */
@@ -22,6 +23,9 @@ interface ZoneView {
   zone: Zone;
   name: string;
   files: ZoneFile[];
+  /** What the header counts: Unstaged's files include the conflicted ones. */
+  counted: FileDiff[];
+  expanded: boolean;
   all: string;
   empty: string;
 }
@@ -33,7 +37,7 @@ interface ZoneView {
 @Component({
   selector: 'app-zones-pane',
   providers: [DiffPane],
-  imports: [CollapseAllToggle, DiffColumn, DiffViewToggle, FileDiffCard, Divider, Icon, WrapToggle],
+  imports: [DiffColumn, DiffViewToggle, FileDiffCard, Divider, Icon, StatsChip, WrapToggle],
   host: {
     'data-ui': 'changes',
     tabindex: '-1',
@@ -48,14 +52,13 @@ interface ZoneView {
     <header class="pane-head">
       <h2>Changes</h2>
       <span class="view-toggles">
-        <app-collapse-all-toggle [files]="zones.allFiles()" />
         <app-wrap-toggle />
         <app-diff-view-toggle />
       </span>
     </header>
     <div class="zones">
       @for (view of views(); track view.zone; let first = $first) {
-        @if (!first) {
+        @if (!first && zones.dividerShown()) {
           <app-divider
             axis="y"
             (move)="layout.previewShare(ZONES_DIVIDER, $event)"
@@ -67,17 +70,20 @@ interface ZoneView {
           class="zone"
           data-ui="zone"
           [class.zone-active]="zones.activeZone() === view.zone"
+          [attr.data-ui-collapsed]="view.expanded ? null : ''"
           [attr.data-zone]="view.zone"
           (pointerdown)="zones.activeZone.set(view.zone)"
           [attr.aria-label]="view.name"
-          [style.flex]="first ? '0 0 ' + share() * 100 + '%' : '1 1 0'"
+          [style.flex]="zoneFlex(view, first)"
         >
-          <header class="zone-head">
+          <header
+            class="zone-head"
+            [attr.aria-expanded]="view.expanded"
+            (click)="onZoneHead($event, view.zone)"
+          >
+            <app-icon class="chev" name="chevron-down" [class.closed]="!view.expanded" />
             <span class="zone-name">{{ view.name }}</span>
-            <span class="count">{{
-              view.files.length +
-                (view.zone === 'unstaged' ? (zones.changes()?.conflicted?.length ?? 0) : 0)
-            }}</span>
+            <app-stats-chip class="stats" [files]="view.counted" />
             <button
               class="all"
               type="button"
@@ -88,59 +94,67 @@ interface ZoneView {
               {{ view.all }}
             </button>
           </header>
-          <div class="files" appDiffColumn>
-            @if (view.zone === 'unstaged' && zones.changes()?.conflicted?.length) {
-              <section class="conflicted" aria-label="Conflicted files">
-                <header class="conflicted-head">
-                  <strong>Conflicted</strong>
-                  <span>{{ zones.changes()!.conflicted.length }}</span>
-                  <small>Hunk and line staging off</small>
-                </header>
-                @for (file of zones.changes()!.conflicted; track file.path) {
-                  <app-file-diff
-                    [file]="file"
-                    [conflicts]="file.conflicts"
-                    (openFile)="zones.openFile(file.path)"
-                    (markResolved)="zones.markResolved(file.path)"
-                  />
+          @if (view.expanded) {
+            <div class="files" appDiffColumn>
+              @if (view.zone === 'unstaged' && zones.changes()?.conflicted?.length) {
+                <section class="conflicted" aria-label="Conflicted files">
+                  <header class="conflicted-head">
+                    <strong>Conflicted</strong>
+                    <span>{{ zones.changes()!.conflicted.length }}</span>
+                    <small>Hunk and line staging off</small>
+                  </header>
+                  @for (file of zones.changes()!.conflicted; track file.path) {
+                    <app-file-diff
+                      [file]="file"
+                      [conflicts]="file.conflicts"
+                      (openFile)="zones.openFile(file.path)"
+                      (markResolved)="zones.markResolved(file.path)"
+                    />
+                  }
+                </section>
+              }
+              @for (file of view.files; track file.path) {
+                <app-file-diff
+                  [file]="file"
+                  [zone]="view.zone"
+                  [untracked]="file.untracked"
+                  [selected]="isSelected(view.zone, file.path)"
+                  [pickedLines]="pickedLines(view.zone, file.path)"
+                  [focusedHunk]="
+                    zones.activeZone() === view.zone &&
+                    zones.focused()[view.zone]?.path === file.path
+                      ? zones.focused()[view.zone]!.hunk
+                      : null
+                  "
+                  (hunkFocus)="zones.focusHunk(view.zone, { path: file.path, hunk: $event }, false)"
+                  (headerClick)="
+                    zones.clickFile(view.zone, file.path, {
+                      ctrl: $event.ctrlKey || $event.metaKey,
+                      shift: $event.shiftKey,
+                    })
+                  "
+                  (headerMenu)="onFileMenu($event, view.zone, file)"
+                  (fileAction)="zones.moveFile(view.zone, file)"
+                  (hunkAction)="zones.moveHunk(view.zone, file, $event)"
+                  (fileDiscard)="zones.discardFile(file)"
+                  (hunkDiscard)="zones.discardHunk(file, $event)"
+                  (linePress)="
+                    dragging = true;
+                    zones.pressLine(view.zone, file, $event.at, $event.shift, $event.side)
+                  "
+                  (lineDrag)="dragging && zones.dragLine(view.zone, file, $event)"
+                />
+              } @empty {
+                <!-- Conflicted files fill Unstaged: no "Nothing to stage" under them. -->
+                @if (!zones.changes()?.conflicted?.length || view.zone !== 'unstaged') {
+                  <p class="empty">{{ zones.changes() ? view.empty : 'Reading changes…' }}</p>
                 }
-              </section>
-            }
-            @for (file of view.files; track file.path) {
-              <app-file-diff
-                [file]="file"
-                [zone]="view.zone"
-                [untracked]="file.untracked"
-                [selected]="isSelected(view.zone, file.path)"
-                [pickedLines]="pickedLines(view.zone, file.path)"
-                [focusedHunk]="
-                  zones.activeZone() === view.zone && zones.focused()[view.zone]?.path === file.path
-                    ? zones.focused()[view.zone]!.hunk
-                    : null
-                "
-                (hunkFocus)="zones.focusHunk(view.zone, { path: file.path, hunk: $event }, false)"
-                (headerClick)="
-                  zones.clickFile(view.zone, file.path, {
-                    ctrl: $event.ctrlKey || $event.metaKey,
-                    shift: $event.shiftKey,
-                  })
-                "
-                (headerMenu)="onFileMenu($event, view.zone, file)"
-                (fileAction)="zones.moveFile(view.zone, file)"
-                (hunkAction)="zones.moveHunk(view.zone, file, $event)"
-                (fileDiscard)="zones.discardFile(file)"
-                (hunkDiscard)="zones.discardHunk(file, $event)"
-                (linePress)="
-                  dragging = true;
-                  zones.pressLine(view.zone, file, $event.at, $event.shift, $event.side)
-                "
-                (lineDrag)="dragging && zones.dragLine(view.zone, file, $event)"
-              />
-            } @empty {
-              <p class="empty">{{ zones.changes() ? view.empty : 'Reading changes…' }}</p>
-            }
-          </div>
+              }
+            </div>
+          }
         </section>
+      } @empty {
+        <p class="empty no-changes">No changes</p>
       }
     </div>
   `,
@@ -155,7 +169,9 @@ interface ZoneView {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 12px;
+      height: 28px;
+      flex: none;
+      padding: 0 8px;
     }
     h2 {
       margin: 0;
@@ -185,9 +201,25 @@ interface ZoneView {
     .zone-head {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 10px;
+      gap: 6px;
+      height: 28px;
+      flex: none;
+      padding: 0 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .zone-head:hover {
+      background: var(--panel2);
+    }
+    .zone:not([data-ui-collapsed]) .zone-head {
       border-bottom: 1px solid var(--line);
+    }
+    .chev {
+      color: var(--muted);
+      transition: transform 0.12s;
+    }
+    .chev.closed {
+      transform: rotate(-90deg);
     }
     :host(:focus-within) .zone-active {
       border-color: var(--accent);
@@ -195,16 +227,16 @@ interface ZoneView {
     .zone-name {
       font-weight: 600;
     }
-    .count {
+    .stats {
       flex: 1;
-      color: var(--muted);
-      font-family: var(--mono);
     }
+    /* Stage all / Unstage all keep their border (spec §16). */
     .all {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      padding: 2px 10px;
+      height: 20px;
+      padding: 0 7px;
       border: 1px solid var(--line);
       border-radius: 6px;
       background: var(--panel2);
@@ -298,14 +330,32 @@ export class ZonesPane {
     this.zones.endDrag();
   }
 
+  /** A click on a zone header toggles the zone; its buttons do not. */
+  protected onZoneHead(event: MouseEvent, zone: Zone): void {
+    if (event.target instanceof Element && event.target.closest('button')) return;
+    this.zones.toggleZone(zone);
+  }
+
+  /**
+   * The first zone keeps its saved share while the divider shows; otherwise
+   * an expanded zone takes the free height and a collapsed one its header.
+   */
+  protected zoneFlex(view: ZoneView, first: boolean): string {
+    if (!view.expanded) return '0 0 auto';
+    return first && this.zones.dividerShown() ? '0 0 ' + this.share() * 100 + '%' : '1 1 0';
+  }
+
   protected readonly share = computed(() => this.layout.share(ZONES_DIVIDER, ZONES_DEFAULT));
   protected readonly views = computed((): ZoneView[] => {
     const changes = this.zones.changes();
-    return [
+    const expanded = this.zones.expanded();
+    const views: ZoneView[] = [
       {
         zone: 'unstaged',
         name: 'Unstaged',
         files: changes?.unstaged ?? [],
+        counted: zoneFiles(changes, 'unstaged'),
+        expanded: expanded.unstaged,
         all: 'Stage all',
         empty: 'Nothing to stage',
       },
@@ -313,10 +363,14 @@ export class ZonesPane {
         zone: 'staged',
         name: 'Staged',
         files: changes?.staged ?? [],
+        counted: zoneFiles(changes, 'staged'),
+        expanded: expanded.staged,
         all: 'Unstage all',
         empty: 'Nothing staged',
       },
     ];
+    // A zone with no files takes no space (spec §16.1).
+    return views.filter((view) => this.zones.shown()[view.zone]);
   });
 
   /**

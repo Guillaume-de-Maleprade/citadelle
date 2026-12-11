@@ -91,6 +91,7 @@ export const PARTS: readonly SurfaceName[] = [
   { name: 'commit-details', use: 'the commit details pane' },
   { name: 'changes', use: 'the working-directory changes pane' },
   { name: 'zone', use: 'one zone (data-zone="unstaged" or "staged")' },
+  { name: 'stats-chip', use: "a file list's size: file count and +N −N lines" },
   { name: 'file-diff', use: "one file's diff card" },
   { name: 'commit-box', use: 'the commit box' },
   { name: 'commit-button', use: 'the Commit button' },
@@ -118,7 +119,10 @@ export const STATES: readonly SurfaceName[] = [
   { name: 'data-ui-current', use: 'the checked-out branch: branch-row, ref-chip' },
   { name: 'data-ui-greyed', use: "can't run now: action, commit-button, menu-item, palette-entry" },
   { name: 'data-ui-conflicted', use: 'unresolved conflict: file-diff' },
-  { name: 'data-ui-collapsed', use: 'collapsed: a merge (graph-dot), a tab group (tab-group)' },
+  {
+    name: 'data-ui-collapsed',
+    use: 'collapsed: a merge (graph-dot), a tab group (tab-group), a zone (zone)',
+  },
   { name: 'data-ui-running', use: 'run in progress: action in the commit box, tab' },
   { name: 'data-ui-changed', use: 'a background tab whose repo changed: tab' },
 ];

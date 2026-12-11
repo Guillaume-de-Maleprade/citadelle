@@ -11,16 +11,9 @@ const DEFAULT_LAYOUT: Layout = {
   wrapLines: false,
 };
 
-/**
- * The zones | commit box divider. The commit box's own minimum height (one
- * line of message and its footer) stops it, so its share has no upper bound.
- */
-export const COMMIT_BOX_DIVIDER = 'commit-box';
-
 /** Keeps a divider share inside the container, leaving room on both sides. */
-export function clampShare(share: number, name = ''): number {
-  const max = name === COMMIT_BOX_DIVIDER ? 1 : 1 - MIN_SHARE;
-  return Math.min(max, Math.max(MIN_SHARE, share));
+export function clampShare(share: number): number {
+  return Math.min(1 - MIN_SHARE, Math.max(MIN_SHARE, share));
 }
 
 /**
@@ -54,13 +47,13 @@ export class LayoutStore {
   previewShare(name: string, share: number): void {
     this.layout.update((layout) => ({
       ...layout,
-      dividers: { ...layout.dividers, [name]: clampShare(share, name) },
+      dividers: { ...layout.dividers, [name]: clampShare(share) },
     }));
   }
 
   /** End of a drag: moves a divider and saves. */
   setShare(name: string, share: number): void {
-    this.update({ dividers: { ...this.layout().dividers, [name]: clampShare(share, name) } });
+    this.update({ dividers: { ...this.layout().dividers, [name]: clampShare(share) } });
   }
 
   /** Double-click: back to the default position. */

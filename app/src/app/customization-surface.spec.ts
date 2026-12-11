@@ -98,10 +98,10 @@ describe('customization surface', () => {
     mock.repos.set(ROOT, REPO);
     mock.launch = ROOT;
     mock.history = [commit('a1', 'Second'), commit('b2', 'First')];
-    mock.counts = { unstaged: 1, staged: 0 };
+    mock.counts = { unstaged: 1, staged: 1 };
     mock.changes = {
       unstaged: [{ ...file('src/edited.ts'), untracked: false }],
-      staged: [],
+      staged: [{ ...file('src/staged.ts'), untracked: false }],
       conflicted: [{ ...file('src/clash.ts'), conflicts: 1 }],
     };
     mock.treeState = structuredClone(DEFAULT_TREE_STATE);
@@ -189,7 +189,7 @@ describe('customization surface', () => {
     expect(rendered.filter((name) => !listed.has(name))).toEqual([]);
   });
 
-  it('marks selected, current, greyed-out and conflicted states', async () => {
+  it('marks selected, current, greyed-out, conflicted and collapsed states', async () => {
     await start();
 
     const selectedRows = () =>
@@ -229,6 +229,14 @@ describe('customization surface', () => {
         .filter((diff) => diff.hasAttribute('data-ui-selected'))
         .map(label),
     ).toEqual([expect.stringContaining('src/edited.ts')]);
+
+    // A new tab opens Unstaged and collapses Staged (spec §16.1).
+    const collapsed = (zone: string) =>
+      part('zone')
+        .find((z) => z.dataset['zone'] === zone)!
+        .hasAttribute('data-ui-collapsed');
+    expect(collapsed('unstaged')).toBe(false);
+    expect(collapsed('staged')).toBe(true);
   });
 
   it('marks the branch row selected in the branch tree', async () => {

@@ -96,6 +96,7 @@ Match with `[data-ui~="<name>"]`.
 | `commit-details` | the commit details pane |
 | `changes` | the working-directory changes pane |
 | `zone` | one zone; `[data-zone="unstaged"]` or `[data-zone="staged"]` tells which |
+| `stats-chip` | the size of a file list: the file-count chip and `+N −N`, in a zone header and the commit details files bar |
 | `file-diff` | one file's diff card, in a zone or in commit details |
 | `commit-box` | the commit box |
 | `commit-button` | the Commit button |
@@ -120,7 +121,7 @@ Boolean attributes on a part; match with `[data-ui-<state>]`.
 | `data-ui-current` | `branch-row`, `ref-chip` | the checked-out branch |
 | `data-ui-greyed` | `action`, `commit-button`, `menu-item`, `palette-entry` | greyed out: can't run now (the tooltip says why) |
 | `data-ui-conflicted` | `file-diff` | a file with an unresolved conflict |
-| `data-ui-collapsed` | `graph-dot`, `tab-group` | a collapsed merge, drawn as a ring with a dash; a collapsed tab group |
+| `data-ui-collapsed` | `graph-dot`, `tab-group`, `zone` | a collapsed merge, drawn as a ring with a dash; a collapsed tab group; a collapsed zone, showing its header only |
 | `data-ui-running` | `action` in the commit box, `tab` | its run is in progress |
 | `data-ui-changed` | `tab` | a background tab whose repo changed since it last showed |
 

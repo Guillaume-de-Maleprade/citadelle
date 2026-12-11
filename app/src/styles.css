@@ -28,7 +28,7 @@
   --diff-ligatures: normal; /* diff code only; elsewhere code shows raw characters */
   --radius: 6px; /* controls and hunks */
   --radius-lg: 9px; /* panes and banners */
-  --gap: 5px; /* between boxes: cards, zones, file diffs, and a card's edge */
+  --gap: 3px; /* between boxes: cards, zones, file diffs, and a card's edge */
   --row: 61px; /* history rows: two lines, no separators */
   --backdrop: rgb(0 0 0 / 0.35); /* behind a modal dialog */
 }
@@ -135,6 +135,26 @@
 ::-webkit-scrollbar-thumb:hover,
 ::-webkit-scrollbar-thumb:active {
   background-color: var(--scroll-thumb-hover);
+}
+
+/* The compact file and hunk button (spec §16): borderless, a hover
+   background, its label kept. A hunk header sets --act-height to 18px. */
+.act {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--act-height, 20px);
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: 12px var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.act:hover {
+  background: var(--accent-soft);
 }
 
 html,

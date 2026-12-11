@@ -259,22 +259,48 @@ describe('commit details collapse all', () => {
   it('collapses every file with Shift+Left and expands them all, large ones too, with Shift+Right', () => {
     const collapse = TestBed.inject(DiffCollapse);
     key('ArrowLeft', true);
-    expect(collapse.isCollapsed(file('a.rs', 3))).toBe(true);
+    expect(collapse.in(null).isCollapsed(file('a.rs', 3))).toBe(true);
     expect(toggle().getAttribute('aria-label')).toBe('Expand all');
     key('ArrowRight', true);
-    expect(collapse.isCollapsed(file('big.lock', 900))).toBe(false);
+    expect(collapse.in(null).isCollapsed(file('big.lock', 900))).toBe(false);
     expect(toggle().getAttribute('aria-label')).toBe('Collapse all');
   });
 
   it('ignores plain arrows', () => {
     key('ArrowLeft', false);
-    expect(TestBed.inject(DiffCollapse).isCollapsed(file('a.rs', 3))).toBe(false);
+    expect(TestBed.inject(DiffCollapse).in(null).isCollapsed(file('a.rs', 3))).toBe(false);
   });
 
-  it('toggles every file from the header button', () => {
+  it('puts the stats chip and the three toggles in a row above the files, not in the title', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const title = host.querySelector('.title')!;
+    expect(
+      title.querySelector('app-collapse-all-toggle, app-wrap-toggle, app-diff-view-toggle'),
+    ).toBeNull();
+    const row = host.querySelector('.files-bar')!;
+    expect(row).not.toBeNull();
+    expect(row.compareDocumentPosition(host.querySelector('.meta')!)).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
+    );
+    expect(row.compareDocumentPosition(host.querySelector('app-file-diff')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const chip = row.querySelector('app-stats-chip')!;
+    expect(chip.querySelector('.files-n')!.textContent!.trim()).toBe('2');
+    expect(chip.querySelector('.add')!.textContent).toBe('+903');
+    expect(chip.querySelector('.del')!.textContent).toBe('−0');
+    const tools = row.querySelector('.tools')!;
+    expect([...tools.children].map((el) => el.tagName.toLowerCase())).toEqual([
+      'app-collapse-all-toggle',
+      'app-wrap-toggle',
+      'app-diff-view-toggle',
+    ]);
+  });
+
+  it('toggles every file from the files bar button', () => {
     toggle().click();
     fixture.detectChanges();
-    expect(TestBed.inject(DiffCollapse).isCollapsed(file('a.rs', 3))).toBe(true);
+    expect(TestBed.inject(DiffCollapse).in(null).isCollapsed(file('a.rs', 3))).toBe(true);
     expect(toggle().getAttribute('aria-label')).toBe('Expand all');
   });
 });

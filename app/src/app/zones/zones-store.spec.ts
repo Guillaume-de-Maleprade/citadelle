@@ -8,6 +8,7 @@ import { RunStore } from '../runs/run-store';
 import { ZonesStore } from './zones-store';
 import { DiffCollapse } from '../diff/collapse';
 import { CurrentSelection } from '../current-selection';
+import { RepoViews } from '../refresh/repo-views';
 
 const REPO = { root: 'C:/code/r', gitDir: 'C:/code/r/.git', commonDir: 'C:/code/r/.git' };
 
@@ -59,6 +60,108 @@ describe('ZonesStore', () => {
     expect(zones.changes()?.unstaged.map((f) => f.path)).toEqual(['a.txt', 'b.txt', 'c.txt']);
   });
 
+  describe('zone collapse', () => {
+    it('opens with Unstaged expanded and Staged collapsed', () => {
+      expect(zones.open()).toEqual({ unstaged: true, staged: false });
+    });
+
+    it('toggles a zone, and a refresh keeps the state', async () => {
+      zones.toggleZone('staged');
+      zones.toggleZone('unstaged');
+      expect(zones.open()).toEqual({ unstaged: false, staged: true });
+      await zones.load();
+      expect(zones.open()).toEqual({ unstaged: false, staged: true });
+    });
+
+    it('shows the divider only while both zones are expanded', () => {
+      expect(zones.dividerShown()).toBe(false);
+      zones.toggleZone('staged');
+      expect(zones.dividerShown()).toBe(true);
+      zones.toggleZone('unstaged');
+      expect(zones.dividerShown()).toBe(false);
+    });
+
+    it('keeps the state per tab, and a new tab starts from the defaults', () => {
+      const views = TestBed.inject(RepoViews);
+      zones.toggleZone('staged');
+      const kept = views.save();
+      views.switchTo('C:/code/other', null);
+      expect(zones.open()).toEqual({ unstaged: true, staged: false });
+      views.switchTo(REPO.root, kept);
+      expect(zones.open()).toEqual({ unstaged: true, staged: true });
+    });
+
+    it('expands the zone Tab moves to', () => {
+      zones.key('Tab');
+      expect(zones.activeZone()).toBe('staged');
+      expect(zones.open().staged).toBe(true);
+    });
+
+    it('moves between hunks only in an expanded zone', () => {
+      zones.toggleZone('unstaged');
+      expect(zones.key('ArrowDown')).toBe(false);
+      expect(zones.key('j')).toBe(false);
+      expect(zones.focused().unstaged).toBeNull();
+    });
+
+    it('does not move a hunk with Space in a collapsed zone', async () => {
+      zones.toggleZone('unstaged');
+      expect(zones.key(' ')).toBe(false);
+      await zones.moveFocused();
+      expect(mock.calls).toEqual([]);
+    });
+  });
+
+  describe('empty zones', () => {
+    const empty = { unstaged: [], staged: [], conflicted: [] };
+
+    it('hides a zone with no files and counts conflicted files as Unstaged files', async () => {
+      mock.changes = { ...empty, conflicted: [{ ...zoneFile('x.txt'), conflicts: 1 }] };
+      await zones.load();
+      expect(zones.shown()).toEqual({ unstaged: true, staged: false });
+    });
+
+    it('shows the only shown zone expanded without writing its flag', async () => {
+      const unstaged = mock.changes.unstaged;
+      mock.changes = { ...empty, staged: mock.changes.staged };
+      await zones.load();
+      expect(zones.expanded()).toEqual({ unstaged: false, staged: true });
+      expect(zones.open()).toEqual({ unstaged: true, staged: false });
+      mock.changes = { ...mock.changes, unstaged };
+      await zones.load();
+      expect(zones.expanded()).toEqual({ unstaged: true, staged: false });
+    });
+
+    it('shows no divider when one zone is hidden, even with both flags set', async () => {
+      zones.toggleZone('staged');
+      mock.changes = { ...mock.changes, staged: [] };
+      await zones.load();
+      expect(zones.dividerShown()).toBe(false);
+    });
+
+    it('does nothing on Tab with one shown zone', async () => {
+      mock.changes = { ...mock.changes, staged: [] };
+      await zones.load();
+      zones.key('Tab');
+      expect(zones.activeZone()).toBe('unstaged');
+      expect(zones.open().staged).toBe(false);
+    });
+
+    it('moves the active zone off a zone that hides', async () => {
+      zones.key('Tab');
+      mock.changes = { ...mock.changes, staged: [] };
+      await zones.load();
+      expect(zones.activeZone()).toBe('unstaged');
+    });
+
+    it('moves between hunks in the only shown zone, even with its flag false', async () => {
+      mock.changes = { ...empty, staged: mock.changes.staged };
+      await zones.load();
+      zones.key('ArrowDown');
+      expect(zones.focused().staged).toEqual({ path: 'new.txt', hunk: 0 });
+    });
+  });
+
   it('keeps a focused hunk per zone, navigates with arrows/J/K, and collapses its file', () => {
     zones.key('ArrowDown');
     expect(zones.focused().unstaged).toEqual({ path: 'a.txt', hunk: 0 });
@@ -71,10 +174,23 @@ describe('ZonesStore', () => {
     zones.key('Tab');
     expect(zones.focused().unstaged).toEqual({ path: 'a.txt', hunk: 1 });
     zones.key('k');
+    const collapse = TestBed.inject(DiffCollapse);
+    const a = zones.changes()!.unstaged[0];
     zones.key('ArrowLeft');
-    expect(TestBed.inject(DiffCollapse).isCollapsed(zones.changes()!.unstaged[0])).toBe(true);
+    expect(collapse.in('unstaged').isCollapsed(a)).toBe(true);
     zones.key('ArrowRight');
-    expect(TestBed.inject(DiffCollapse).isCollapsed(zones.changes()!.unstaged[0])).toBe(false);
+    expect(collapse.in('unstaged').isCollapsed(a)).toBe(false);
+  });
+
+  it('expands a Staged file when one of its hunks takes focus, in Staged only', () => {
+    const collapse = TestBed.inject(DiffCollapse);
+    const staged = zones.changes()!.staged[0];
+    expect(collapse.in('staged').isCollapsed(staged)).toBe(true);
+    zones.key('Tab');
+    expect(collapse.in('staged').isCollapsed(staged)).toBe(false);
+    zones.key('ArrowLeft');
+    expect(collapse.in('staged').isCollapsed(staged)).toBe(true);
+    expect(collapse.in('unstaged').isCollapsed(staged)).toBe(false);
   });
 
   it('collapses and expands every file of both zones with Shift+Left / Shift+Right', () => {
@@ -86,10 +202,20 @@ describe('ZonesStore', () => {
     };
     return zones.load().then(() => {
       expect(zones.key('ArrowLeft', true)).toBe(true);
-      expect(all().every((file) => collapse.isCollapsed(file))).toBe(true);
+      const collapsed = () => {
+        const changes = zones.changes()!;
+        return [
+          ...[...changes.conflicted, ...changes.unstaged].map((file) =>
+            collapse.in('unstaged').isCollapsed(file),
+          ),
+          ...changes.staged.map((file) => collapse.in('staged').isCollapsed(file)),
+        ];
+      };
+      expect(all()).toHaveLength(5);
+      expect(collapsed().every(Boolean)).toBe(true);
       expect(zones.focused().unstaged).toBeNull();
       zones.key('ArrowRight', true);
-      expect(all().some((file) => collapse.isCollapsed(file))).toBe(false);
+      expect(collapsed().some(Boolean)).toBe(false);
     });
   });
 
