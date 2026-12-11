@@ -10,6 +10,8 @@ Work in progress, with no released users yet. Breaking changes are fine: config 
 
 Issues and specs live in GitHub Issues on `Guillaume-de-Maleprade/citadelle` (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
 
+Start an issue automatically only when its project board Status is **Todo**. When you start one, first set its Status to **In Progress**. Commands: **Project board status** in `docs/agents/issue-tracker.md`.
+
 ### Triage labels
 
 The five default triage labels, unchanged: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
