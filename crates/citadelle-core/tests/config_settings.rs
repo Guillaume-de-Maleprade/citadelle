@@ -11,7 +11,7 @@ fn reads_settings_from_the_user_file() {
         USER,
         Some(
             "[settings]\ntheme = \"light\"\nai_actions = true\ntime_format = \"12h\"\n\
-             graph = false\ngraph_width = \"fixed\"\ngraph_glow = \"hover\"\ncollapse_merges = false\n\
+             graph = false\ngraph_width = \"fixed\"\ngraph_glow = \"hover\"\n\
              branch_tree_per_repo = true\ngroup_worktree_tabs = false\n",
         ),
     )
@@ -26,7 +26,6 @@ fn reads_settings_from_the_user_file() {
             graph: false,
             graph_width: GraphWidth::Fixed,
             graph_glow: GraphGlow::Hover,
-            collapse_merges: false,
             branch_tree_per_repo: true,
             group_worktree_tabs: false,
         }
@@ -85,16 +84,16 @@ graph = \"yes\"
 }
 
 #[test]
-fn refuses_a_collapse_merges_that_is_not_a_switch() {
+fn refuses_collapse_merges_as_an_unknown_setting() {
     let mut set = ConfigSet::with_builtins(Vec::new());
     let error = set
-        .load_user(USER, Some("[settings]\ncollapse_merges = 1\n"))
+        .load_user(USER, Some("[settings]\ncollapse_merges = true\n"))
         .unwrap_err();
 
     assert!(
         error
             .to_string()
-            .contains("collapse_merges: expected true or false"),
+            .contains("settings: unknown key \"collapse_merges\""),
         "{error}"
     );
 }

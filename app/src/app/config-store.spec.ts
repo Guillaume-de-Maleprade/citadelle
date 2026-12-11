@@ -28,7 +28,6 @@ describe('ConfigStore', () => {
         graph: true,
         graphWidth: 'per-row',
         graphGlow: 'selected',
-        collapseMerges: true,
         branchTreePerRepo: false,
         groupWorktreeTabs: true,
       },
@@ -62,7 +61,6 @@ describe('ConfigStore', () => {
           graph: true,
           graphWidth: 'per-row',
           graphGlow: 'selected',
-          collapseMerges: true,
           branchTreePerRepo: false,
           groupWorktreeTabs: true,
         },
@@ -103,7 +101,6 @@ describe('ConfigStore', () => {
           graph: true,
           graphWidth: 'per-row',
           graphGlow: 'selected',
-          collapseMerges: true,
           branchTreePerRepo: false,
           groupWorktreeTabs: true,
         },
@@ -134,7 +131,6 @@ describe('ConfigStore', () => {
           graph: true,
           graphWidth: 'per-row',
           graphGlow: 'selected',
-          collapseMerges: true,
           branchTreePerRepo: false,
           groupWorktreeTabs: true,
         },
@@ -163,22 +159,12 @@ describe('ConfigStore', () => {
           graph: false,
           graphWidth: 'fixed',
           graphGlow: 'selected',
-          collapseMerges: true,
           branchTreePerRepo: false,
           groupWorktreeTabs: true,
         },
       }),
     );
     expect([store.graph(), store.graphWidth()]).toEqual([false, 'fixed']);
-  });
-
-  it('collapses merges until the config says otherwise, and saves the switch', async () => {
-    expect(store.collapseMerges()).toBe(true);
-    await store.start();
-    await store.set({ collapseMerges: false });
-    expect(mock.calls).toEqual(['loadConfig', 'setSettings {"collapseMerges":false}']);
-    mock.emitConfig(configView({ settings: { ...configView().settings, collapseMerges: false } }));
-    expect(store.collapseMerges()).toBe(false);
   });
 
   it('keeps the AI setting when a write is refused and shows its error', async () => {

@@ -57,13 +57,10 @@ export class RepoStore {
   /** What the history shows: HEAD and the refs the branch tree leaves shown (spec §14). */
   readonly scope = signal<HistoryScope>(HEAD_SCOPE, { equal: deepEqual });
   /**
-   * Topological with the graph on, so children stay above their parents,
-   * and along first parents only with merges collapsed (spec §14).
+   * With the graph on, topological along first parents only, every merge
+   * collapsed (spec §14); git's default order, flat, with the graph off.
    */
-  readonly order = computed<HistoryOrder>(() => {
-    if (!this.config.graph()) return 'default';
-    return this.config.collapseMerges() ? 'firstParent' : 'topo';
-  });
+  readonly order = computed<HistoryOrder>(() => (this.config.graph() ? 'firstParent' : 'default'));
   /** The scope's pages read so far, in `order` (newest first). */
   private readonly pages = traced('history', signal<Commit[]>([], { equal: deepEqual }));
   /** The merges expanded now and their sides (spec §14). */
@@ -427,6 +424,18 @@ export class RepoStore {
   async setMergeOpen(sha: string, open: boolean): Promise<void> {
     if (!open) return this.merges.collapse(sha);
     await this.merges.expand(sha);
+  }
+
+  /** True once every merge the list shows is expanded (spec §14). */
+  readonly allMergesExpanded = computed(() => this.merges.allExpanded());
+
+  /**
+   * The history header's button (spec §14): expands every loaded merge while
+   * any is collapsed, else collapses them all. Merges loaded later start collapsed.
+   */
+  async toggleAllMerges(): Promise<void> {
+    if (this.allMergesExpanded()) return this.merges.collapseEvery();
+    await this.merges.expandEvery();
   }
 
   /**

@@ -40,7 +40,6 @@ export class ConfigStore {
   readonly graphWidth = computed<GraphWidth>(() => this.settings().graphWidth);
   readonly graphGlow = computed<GraphGlow>(() => this.settings().graphGlow);
   /** Merges collapsed in the history list, with the graph on. */
-  readonly collapseMerges = computed(() => this.settings().collapseMerges);
   readonly branchTreePerRepo = computed(() => this.settings().branchTreePerRepo);
   readonly groupWorktreeTabs = computed(() => this.settings().groupWorktreeTabs);
   /** The OS regional format, read once at start. */

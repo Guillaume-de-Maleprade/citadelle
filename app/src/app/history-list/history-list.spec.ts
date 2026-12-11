@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Commit, GraphWidth, HistoryScope } from '../commands/commands';
 import { MockCommands, configView, provideMockCommands } from '../commands/mock-commands';
 import { ConfigStore } from '../config-store';
+import { iconMarkup } from '../icon/lucide';
 import { LaneCommit, layoutCommits, startLayout } from './lane-layout';
 import { HistoryList } from './history-list';
 import { WORKING_DIR, click } from './history-selection';
@@ -46,7 +47,6 @@ describe('history list rows', () => {
         graph: true,
         graphWidth: options.width ?? 'per-row',
         graphGlow: 'selected',
-        collapseMerges: true,
         branchTreePerRepo: false,
         groupWorktreeTabs: true,
       },
@@ -325,6 +325,38 @@ describe('history list rows', () => {
       fixture.detectChanges();
 
       expect(view.top()).toBe(61 * 52 + 10);
+    });
+  });
+
+  describe('merges button', () => {
+    const button = (): HTMLButtonElement | null =>
+      fixture.nativeElement.querySelector('[data-ui~="history-scope"] button.merges');
+    /** The icon as the DOM serializes it, to compare with what a button draws. */
+    const drawn = (name: string) => {
+      const element = document.createElement('span');
+      element.innerHTML = iconMarkup(name)!;
+      return element.innerHTML;
+    };
+
+    it('expands every merge while one is collapsed, then collapses them all', () => {
+      render([commit('a1', {})], undefined, { graph: true });
+      const toggle = vi.fn();
+      fixture.componentInstance.toggleAllMerges.subscribe(toggle);
+
+      expect(button()!.getAttribute('aria-label')).toBe('Expand all merges');
+      expect(button()!.querySelector('app-icon')!.innerHTML).toBe(drawn('unfold-vertical'));
+      button()!.click();
+      expect(toggle).toHaveBeenCalledTimes(1);
+
+      fixture.componentRef.setInput('allMergesExpanded', true);
+      fixture.detectChanges();
+      expect(button()!.getAttribute('aria-label')).toBe('Collapse all merges');
+      expect(button()!.querySelector('app-icon')!.innerHTML).toBe(drawn('fold-vertical'));
+    });
+
+    it('is gone with the graph off, the list flat', () => {
+      render([commit('a1', {})]);
+      expect(button()).toBeNull();
     });
   });
 });

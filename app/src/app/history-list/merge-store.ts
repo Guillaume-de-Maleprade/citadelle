@@ -46,6 +46,14 @@ export class MergeStore {
       : null,
   );
 
+  /** True once every merge the list shows is expanded, nested ones included. */
+  readonly allExpanded = computed(() => {
+    const open = this.open();
+    return this.history
+      .commits()
+      .every((commit) => commit.parents.length < 2 || open.has(commit.sha));
+  });
+
   constructor(private readonly history: CollapsibleHistory) {}
 
   /** Collapses every merge, as a new scope or order starts. */
@@ -106,6 +114,54 @@ export class MergeStore {
       this.history.changeRows(() => this.open.update((open) => openMerge(open, sha, read)));
     }
     return true;
+  }
+
+  /**
+   * Expands every merge the list shows, then the merges their sides show,
+   * until none is left collapsed. Sides are read together, a level at a time.
+   */
+  async expandEvery(): Promise<void> {
+    if (this.history.order() !== 'firstParent') return;
+    const generation = this.history.generation();
+    for (;;) {
+      const open = this.open();
+      const closed = this.history
+        .commits()
+        .filter((commit) => commit.parents.length > 1 && !open.has(commit.sha));
+      if (!closed.length) return;
+      let read: (readonly SideChain[])[];
+      try {
+        read = await Promise.all(closed.map((merge) => this.readSides(merge)));
+      } catch (message) {
+        if (generation === this.history.generation()) this.history.fail(message);
+        return;
+      }
+      if (generation !== this.history.generation()) return;
+      this.history.changeRows(() =>
+        this.open.update((open) =>
+          closed.reduce((next, merge, i) => openMerge(next, merge.sha, read[i]), open),
+        ),
+      );
+    }
+  }
+
+  /** Collapses every expanded merge, selecting a merge whose side held the selection. */
+  async collapseEvery(): Promise<void> {
+    const listed = new Set(this.history.pages().map((commit) => commit.sha));
+    for (const sha of this.open().keys()) {
+      if (listed.has(sha)) await this.collapse(sha);
+    }
+    if (this.open().size) this.history.changeRows(() => this.collapseAll());
+  }
+
+  /** A merge's sides, read once per repo: commits never change. */
+  private async readSides(merge: Commit): Promise<readonly SideChain[]> {
+    let sides = this.sides.get(merge.sha);
+    if (!sides) {
+      sides = await this.history.commands.mergeSides(merge);
+      this.sides.set(merge.sha, sides);
+    }
+    return sides;
   }
 
   /**

@@ -133,24 +133,6 @@ import { SnippetsSection } from './snippets-section';
                   (pick)="store.config.set({ graphGlow: $any($event) })"
                 />
               </div>
-              <div class="row sub" [class.dim]="!store.config.graph()">
-                <div>
-                  <div class="name" id="collapse-merges-label">Collapse merges</div>
-                  <div class="help" id="collapse-merges-help">
-                    Hides each merge's side commits until you expand it.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  class="switch"
-                  role="switch"
-                  aria-labelledby="collapse-merges-label"
-                  aria-describedby="collapse-merges-help"
-                  [disabled]="!store.config.graph()"
-                  [attr.aria-checked]="store.config.collapseMerges()"
-                  (click)="store.config.set({ collapseMerges: !store.config.collapseMerges() })"
-                ></button>
-              </div>
             </div>
           }
           @case ('diffs') {

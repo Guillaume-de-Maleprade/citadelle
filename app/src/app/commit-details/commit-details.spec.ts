@@ -183,7 +183,6 @@ describe('commit details actions', () => {
           graph: true,
           graphWidth: 'per-row',
           graphGlow: 'selected',
-          collapseMerges: true,
           branchTreePerRepo: false,
           groupWorktreeTabs: true,
         },

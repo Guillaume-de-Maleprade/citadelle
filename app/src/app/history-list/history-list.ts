@@ -77,7 +77,11 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
     '(keydown)': 'onKey($event)',
   },
   template: `
-    <app-history-scope />
+    <app-history-scope
+      [graph]="graph() !== null"
+      [allMergesExpanded]="allMergesExpanded()"
+      (toggleAllMerges)="toggleAllMerges.emit()"
+    />
     <div
       class="row working"
       role="option"
@@ -212,12 +216,16 @@ export class HistoryList {
   readonly selection = input.required<HistorySelection>();
   /** True once every commit of the scope is loaded. */
   readonly complete = input.required<boolean>();
+  /** Every loaded merge is expanded: the header button collapses them all (spec §14). */
+  readonly allMergesExpanded = input(false);
 
   readonly selectionChange = output<HistorySelection>();
   /** Scrolling neared the end of the loaded commits. */
   readonly loadMore = output<void>();
   /** A merge's dot, or → / ← on its row: expand (`open`) or collapse it (spec §14). */
   readonly mergeOpen = output<{ sha: string; open: boolean }>();
+  /** The header button: expand every loaded merge, or collapse them all (spec §14). */
+  readonly toggleAllMerges = output<void>();
   /** Enter: focus moves into the commit details (spec §14). */
   readonly openDetails = output<void>();
   /** Right-click on a row: its `commit` or `working` menu (spec §6.2). */
