@@ -365,10 +365,10 @@ export class BranchTreeStore {
       const elsewhere = this.worktreeOf(ref);
       if (elsewhere)
         entries.push({ label: 'Open worktree', run: () => void this.worktrees.open(elsewhere) });
-      else if (ref.kind === 'local' && !ref.current)
+      else if (ref.kind === 'remote' ? !/^[^/]+\/HEAD$/.test(ref.name) : !ref.current)
         entries.push({
           label: 'Check out in new worktree…',
-          run: () => void this.worktrees.openCreate(ref.name),
+          run: () => void this.worktrees.openCreate(ref),
           greyed: () => this.worktrees.busyReason(),
         });
       entries.push({

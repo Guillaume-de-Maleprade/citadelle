@@ -3,9 +3,10 @@ import { Component, ElementRef, afterRenderEffect, inject } from '@angular/core'
 import { WorktreeStore } from './worktree-store';
 
 /**
- * The worktree dialogs (#173): Create worktree (an existing or a new branch,
- * and a folder that follows the branch until typed in), and Remove anyway
- * when a worktree has changes. Esc or Cancel closes it.
+ * The worktree dialogs (#173): Create worktree (an existing branch from a
+ * searchable picker (#182) or a new branch, and a folder that follows the
+ * branch until typed in), and Remove anyway when a worktree has changes.
+ * Esc or Cancel closes it.
  */
 @Component({
   selector: 'app-worktree-dialog',
@@ -27,12 +28,13 @@ import { WorktreeStore } from './worktree-store';
           >
             <h2>Create worktree</h2>
             <div class="choices" role="radiogroup" aria-label="Branch">
-              <label class="choice">
+              <label class="choice" [class.greyed]="store.existingReason(dialog) !== null">
                 <input
                   type="radio"
                   name="worktree-branch"
                   [checked]="!dialog.create"
-                  (change)="store.edit({ create: false, branch: dialog.branches[0] ?? '' })"
+                  [disabled]="store.existingReason(dialog) !== null"
+                  (change)="store.edit({ create: false })"
                 />
                 Existing branch
               </label>
@@ -46,6 +48,9 @@ import { WorktreeStore } from './worktree-store';
                 New branch
               </label>
             </div>
+            @if (store.existingReason(dialog); as reason) {
+              <span class="note">{{ reason }}</span>
+            }
             <div class="field">
               @if (dialog.create) {
                 <label class="title" for="worktree-new-branch"
@@ -61,18 +66,48 @@ import { WorktreeStore } from './worktree-store';
                 />
               } @else {
                 <label class="title" for="worktree-branch">Branch</label>
-                <select
+                <input
                   id="worktree-branch"
                   class="text"
-                  [value]="dialog.branch"
-                  (change)="store.edit({ branch: $any($event.target).value })"
-                >
-                  @for (branch of dialog.branches; track branch) {
-                    <option [value]="branch" [selected]="branch === dialog.branch">
-                      {{ branch }}
-                    </option>
+                  role="combobox"
+                  aria-expanded="true"
+                  aria-controls="worktree-branch-options"
+                  placeholder="Filter branches"
+                  autocomplete="off"
+                  spellcheck="false"
+                  [attr.aria-activedescendant]="dialog.picked ? optionId(dialog.picked) : null"
+                  [value]="dialog.query"
+                  (input)="store.filter($any($event.target).value)"
+                  (keydown.arrowdown)="$event.preventDefault(); store.move(1)"
+                  (keydown.arrowup)="$event.preventDefault(); store.move(-1)"
+                />
+                <div class="list" id="worktree-branch-options" role="listbox" aria-label="Branches">
+                  @for (group of store.pickerGroups(); track group.title) {
+                    <div role="group" [attr.aria-label]="group.title">
+                      <div class="group" aria-hidden="true">{{ group.title }}</div>
+                      @for (option of group.options; track option.fullName) {
+                        <div
+                          class="row"
+                          role="option"
+                          [id]="optionId(option.fullName)"
+                          [class.active]="option.fullName === dialog.picked"
+                          [class.greyed]="option.worktree !== null"
+                          [attr.aria-selected]="option.fullName === dialog.picked"
+                          [attr.aria-disabled]="option.worktree !== null"
+                          (pointerdown)="$event.preventDefault()"
+                          (click)="store.pick(option)"
+                        >
+                          <span class="label">{{ option.name }}</span>
+                          @if (option.worktree; as folder) {
+                            <span class="sub">in worktree {{ folder }}</span>
+                          }
+                        </div>
+                      }
+                    </div>
+                  } @empty {
+                    <div class="note">No matching branch</div>
                   }
-                </select>
+                </div>
               }
             </div>
             <div class="field">
@@ -184,6 +219,55 @@ import { WorktreeStore } from './worktree-store';
       gap: 6px;
       cursor: pointer;
     }
+    .choice.greyed {
+      opacity: 0.5;
+      cursor: default;
+    }
+    .note {
+      color: var(--muted);
+    }
+    .list {
+      max-height: 232px;
+      overflow-y: auto;
+      padding: 2px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--panel2);
+    }
+    .group {
+      padding: 4px 8px 2px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 26px;
+      padding: 0 8px;
+      border-radius: var(--radius);
+      cursor: pointer;
+    }
+    .row.active {
+      background: var(--accent-soft);
+    }
+    .row.greyed {
+      opacity: 0.5;
+      cursor: default;
+    }
+    .row .label {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font: 13px var(--mono);
+    }
+    .row .sub {
+      color: var(--muted);
+      font-size: 12px;
+    }
     .reason {
       color: var(--warn);
     }
@@ -223,16 +307,29 @@ export class WorktreeDialog {
   protected readonly store = inject(WorktreeStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
+  /** The DOM id of a picker row, for `aria-activedescendant`. */
+  protected optionId(fullName: string): string {
+    return `worktree-option-${fullName.replace(/[^\w-]/g, '_')}`;
+  }
+
   constructor() {
-    // The first field, or the confirm button, takes focus when a dialog opens.
+    // The branch field (the filter, or the new branch's name), or the
+    // confirm button, takes focus when a dialog opens or the choice changes.
     let shown: string | null = null;
     afterRenderEffect(() => {
-      const kind = this.store.dialog()?.kind ?? null;
-      if (kind !== null && kind !== shown) {
-        const first = kind === 'create' ? 'input[type="radio"]:checked' : 'button[type="submit"]';
+      const dialog = this.store.dialog();
+      const mode = !dialog ? null : dialog.kind === 'create' ? `create:${dialog.create}` : 'remove';
+      if (mode !== null && mode !== shown) {
+        const first = mode === 'remove' ? 'button[type="submit"]' : 'input.text';
         this.host.querySelector<HTMLElement>(first)?.focus();
       }
-      shown = kind;
+      shown = mode;
+    });
+    // The picked row stays in view as the arrows move it.
+    afterRenderEffect(() => {
+      const dialog = this.store.dialog();
+      if (dialog?.kind !== 'create' || dialog.create) return;
+      this.host.querySelector('.row.active')?.scrollIntoView({ block: 'nearest' });
     });
   }
 }

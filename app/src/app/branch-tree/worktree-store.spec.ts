@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
-import { Worktree } from '../commands/commands';
+import { TreeRef, Worktree } from '../commands/commands';
 import { MockCommands, provideMockCommands } from '../commands/mock-commands';
 import { TabStore } from '../tabs/tab-store';
 import { BranchTreeStore } from './branch-tree-store';
@@ -23,6 +23,16 @@ const worktree = (path: string, changes: Partial<Worktree> = {}): Worktree => ({
   ...changes,
 });
 
+const ref = (kind: TreeRef['kind'], name: string): TreeRef => ({
+  kind,
+  name,
+  fullName: `refs/${kind === 'local' ? 'heads' : 'remotes'}/${name}`,
+  sha: 'a'.repeat(40),
+  current: false,
+  ahead: 0,
+  behind: 0,
+});
+
 describe('defaultWorktreeFolder', () => {
   it('puts the worktree beside the main working tree, a slash in the branch a dash', () => {
     expect(defaultWorktreeFolder(repo('app'), 'feat/login')).toBe('C:/code/app-feat-login');
@@ -40,18 +50,55 @@ describe('WorktreeStore', () => {
     mock.repos.set('C:/code/app', repo('app'));
     mock.repos.set('C:/code/app-fix', repo('app-fix', 'app'));
     mock.tabs = { tabs: [{ path: 'C:/code/app', group: null }], groups: [], shown: 0 };
-    mock.branches = ['main', 'fix'];
+    mock.tree = {
+      refs: [ref('local', 'main'), ref('local', 'fix')],
+      stashes: [],
+      worktrees: [worktree('C:/code/app', { main: true, current: true, branch: 'main' })],
+      main: null,
+    };
     TestBed.configureTestingModule({ providers: provideMockCommands(mock) });
     store = TestBed.inject(WorktreeStore);
     tabs = TestBed.inject(TabStore);
     await tabs.start();
   });
 
+  it('lists local branches, then remote ones with no local twin, the checked-out ones disabled', async () => {
+    mock.tree.refs.push(
+      ref('remote', 'origin/HEAD'),
+      ref('remote', 'origin/fix'),
+      ref('remote', 'origin/feat/x'),
+    );
+
+    await store.openCreate({ kind: 'local', name: 'fix' });
+
+    expect(store.pickerGroups()).toEqual([
+      {
+        title: 'Local',
+        options: [
+          { fullName: 'refs/heads/fix', name: 'fix', remote: false, worktree: null },
+          { fullName: 'refs/heads/main', name: 'main', remote: false, worktree: 'app' },
+        ],
+      },
+      {
+        title: 'Remote',
+        options: [
+          {
+            fullName: 'refs/remotes/origin/feat/x',
+            name: 'origin/feat/x',
+            remote: true,
+            worktree: null,
+          },
+        ],
+      },
+    ]);
+    expect(store.dialog()).toMatchObject({ create: false, picked: 'refs/heads/fix' });
+  });
+
   it('creates a worktree of an existing branch in the default folder, then opens its tab', async () => {
-    await store.openCreate('fix');
+    await store.openCreate({ kind: 'local', name: 'fix' });
     expect(store.dialog()).toMatchObject({
       create: false,
-      branch: 'fix',
+      picked: 'refs/heads/fix',
       folder: 'C:/code/app-fix',
     });
 
@@ -60,6 +107,64 @@ describe('WorktreeStore', () => {
     expect(mock.calls).toContain('addWorktree C:/code/app-fix fix false');
     expect(tabs.row().tabs.map((tab) => tab.path)).toEqual(['C:/code/app', 'C:/code/app-fix']);
     expect(tabs.shown()?.path).toBe('C:/code/app-fix');
+  });
+
+  it('filters as you type and moves the pick with the arrows, past checked-out branches', async () => {
+    mock.tree.refs.push(ref('local', 'feat/a'), ref('local', 'feat/b'));
+    await store.openCreate();
+    store.edit({ create: false });
+    expect(store.dialog()).toMatchObject({ picked: 'refs/heads/feat/a' });
+
+    store.move(1);
+    store.move(1);
+    // main is checked out in app: the pick skips it and wraps to feat/a.
+    store.move(1);
+    expect(store.dialog()).toMatchObject({
+      picked: 'refs/heads/feat/a',
+      folder: 'C:/code/app-feat-a',
+    });
+
+    store.filter('fb');
+    expect(store.pickerGroups().flatMap((g) => g.options.map((o) => o.name))).toEqual(['feat/b']);
+    expect(store.dialog()).toMatchObject({
+      picked: 'refs/heads/feat/b',
+      folder: 'C:/code/app-feat-b',
+    });
+
+    store.filter('zzz');
+    expect(store.dialog()).toMatchObject({ picked: null, folder: '' });
+    expect(store.createReason(store.dialog() as never)).toBe('Pick a branch');
+  });
+
+  it("checks out a remote branch as a local tracking branch, in the local twin's folder", async () => {
+    mock.tree.refs.push(ref('remote', 'origin/feat/x'));
+
+    await store.openCreate({ kind: 'remote', name: 'origin/feat/x' });
+    expect(store.dialog()).toMatchObject({ folder: 'C:/code/app-feat-x' });
+
+    await store.create();
+
+    expect(mock.calls).toContain('addWorktree C:/code/app-feat-x feat/x true origin/feat/x');
+  });
+
+  it('picks the local twin of a remote branch the picker hides', async () => {
+    mock.tree.refs.push(ref('local', 'alpha'), ref('remote', 'origin/fix'));
+
+    await store.openCreate({ kind: 'remote', name: 'origin/fix' });
+
+    expect(store.dialog()).toMatchObject({ create: false, picked: 'refs/heads/fix' });
+  });
+
+  it('opens on New branch, with Existing branch greyed, when every branch is checked out', async () => {
+    mock.tree.refs = [ref('local', 'main')];
+
+    await store.openCreate({ kind: 'local', name: 'main' });
+
+    const dialog = store.dialog() as never;
+    expect(store.dialog()).toMatchObject({ create: true, picked: null });
+    expect(store.existingReason(dialog)).toBe('Every branch is already checked out');
+    store.edit({ create: false });
+    expect(store.dialog()).toMatchObject({ create: true });
   });
 
   it('keeps a typed folder when the branch changes, and refuses an existing new branch', async () => {
@@ -94,7 +199,7 @@ describe('WorktreeStore', () => {
   });
 
   it('opens a worktree made in a relative folder by its full path', async () => {
-    await store.openCreate('fix');
+    await store.openCreate({ kind: 'local', name: 'fix' });
     store.edit({ folder: '../app-fix' });
 
     await store.create();

@@ -323,7 +323,11 @@ describe('BranchTreeStore', () => {
     await tree.menu(find('origin/feature/x'), { x: 1, y: 2 });
     const menu = TestBed.inject(MenuStore).menu()!;
     expect(menu.selection).toEqual({ kind: 'branch', branch: 'origin/feature/x' });
-    expect(menu.entries.map((entry) => entry.label)).toEqual(['Check out as…', 'Pin']);
+    expect(menu.entries.map((entry) => entry.label)).toEqual([
+      'Check out as…',
+      'Check out in new worktree…',
+      'Pin',
+    ]);
     expect(menu.actions!.map((action) => action.id)).toEqual(['builtin.merge-branch', 'my-switch']);
   });
 
