@@ -24,20 +24,10 @@ import { Tooltip } from '../tooltip/tooltip';
     </button>
   `,
   styles: `
-    .act {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 1px 8px;
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      background: var(--panel);
-      color: var(--text);
-      font: 12px var(--font);
-      cursor: pointer;
-    }
+    /* The shape comes from the global .act (styles.css). */
     .act:hover {
-      border-color: var(--del-text);
+      background: var(--del);
+      color: var(--del-text);
     }
     .act.armed {
       border-color: var(--del-text);

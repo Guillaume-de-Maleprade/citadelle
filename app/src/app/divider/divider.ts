@@ -25,15 +25,25 @@ import { Component, ElementRef, inject, input, output } from '@angular/core';
          margin of one gap each side, two panes stay one gap apart. */
       width: var(--gap);
       margin: 0 calc(var(--gap) * -1);
+      position: relative;
       cursor: col-resize;
       touch-action: none;
       z-index: 1;
+    }
+    /* The gap is only 3px: a wider invisible strip keeps the divider easy to grab. */
+    :host::before {
+      content: '';
+      position: absolute;
+      inset: 0 -2px;
     }
     :host(.y) {
       width: auto;
       height: var(--gap);
       margin: calc(var(--gap) * -1) 0;
       cursor: row-resize;
+    }
+    :host(.y)::before {
+      inset: -2px 0;
     }
     :host(:hover) {
       background: var(--accent-soft);
