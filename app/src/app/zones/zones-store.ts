@@ -25,7 +25,7 @@ import {
   pickLine,
 } from './line-selection';
 import { predictMove } from './predict-move';
-import { FileSelection, HunkFocus, KeptZones, NO_FILES, NO_ZONES } from './zones-state';
+import { FileSelection, HunkFocus, KeptZones, NO_FILES, NO_ZONES, ZoneOpen } from './zones-state';
 
 /**
  * The working-directory changes pane's state (spec §16): both zones, the
@@ -47,6 +47,10 @@ export class ZonesStore {
   readonly lines = signal<LineSelection | null>(null);
   readonly activeZone = signal<Zone>('unstaged');
   readonly focused = signal(NO_ZONES.focused, { equal: deepEqual });
+  /** Each zone's expanded flag (spec §16.1): kept per tab, in memory only. */
+  readonly open = signal<ZoneOpen>(NO_ZONES.open, { equal: deepEqual });
+  /** The Unstaged | Staged divider shows only while both zones are expanded. */
+  readonly dividerShown = computed(() => this.open().unstaged && this.open().staged);
   /** Every file the pane lists, conflicted ones included: what collapse all acts on. */
   readonly allFiles = computed((): FileDiff[] => {
     const changes = this.changes();
@@ -74,6 +78,7 @@ export class ZonesStore {
         lines: this.lines(),
         focused: this.focused(),
         activeZone: this.activeZone(),
+        open: this.open(),
       }),
       restore: (kept) => this.restore(kept),
       reset: (root) => {
@@ -91,6 +96,12 @@ export class ZonesStore {
     this.lines.set(kept.lines);
     this.focused.set(kept.focused);
     this.activeZone.set(kept.activeZone);
+    this.open.set(kept.open);
+  }
+
+  /** A click on a zone header: the zone collapses or expands. */
+  toggleZone(zone: Zone): void {
+    this.open.update((open) => ({ ...open, [zone]: !open[zone] }));
   }
 
   /** Reads both zones from disk; a failure shows as a toast. */
@@ -211,6 +222,7 @@ export class ZonesStore {
     if (key === 'Tab') {
       const next = zone === 'unstaged' ? 'staged' : 'unstaged';
       this.activeZone.set(next);
+      this.open.update((open) => ({ ...open, [next]: true }));
       if (!this.focused()[next]) this.focusHunk(next, this.hunkOrder(next)[0] ?? null);
       return true;
     }
@@ -222,6 +234,8 @@ export class ZonesStore {
       this.extendByLine(key === 'ArrowDown' ? 1 : -1);
       return true;
     }
+    // Hunk keys act only on an expanded zone (spec §16.6).
+    if (!this.open()[zone]) return false;
     if (['ArrowDown', 'ArrowUp', 'j', 'J', 'k', 'K'].includes(key)) {
       const order = this.hunkOrder(zone);
       const focused = this.focused()[zone];
@@ -257,8 +271,8 @@ export class ZonesStore {
   /** Space uses all picked lines in their file, otherwise the focused hunk;
    * binary and mode-only files move whole. */
   async moveFocused(): Promise<void> {
-    if (this.runs.active()) return;
     const zone = this.activeZone();
+    if (this.runs.active() || !this.open()[zone]) return;
     const lines = this.lines();
     const focus =
       lines?.zone === zone
