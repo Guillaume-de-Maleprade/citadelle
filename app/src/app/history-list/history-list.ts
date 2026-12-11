@@ -18,6 +18,7 @@ import { Tooltip } from '../tooltip/tooltip';
 import { HistoryScopeView } from './history-scope';
 import { Glow, RowGraphView } from './row-graph';
 import { shownChips } from './chip-fold';
+import { visibleChips } from './chip-filter';
 import {
   RowGraph,
   WORKING_PATH,
@@ -164,9 +165,10 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
           </div>
           <div class="line">
             <span class="author">{{ commit.authorName }}</span>
-            @if (commit.refs.length) {
+            @let refs = chips()[row];
+            @if (refs.length) {
               <span class="chips">
-                @for (ref of commit.refs; track ref.kind + ref.name) {
+                @for (ref of refs; track ref.kind + ref.name) {
                   <span
                     class="ref-chip {{ ref.kind }}"
                     data-ui="ref-chip"
@@ -209,6 +211,8 @@ export class HistoryList {
   /** The graph's rows, one per commit; `null` with the graph off. */
   readonly graph = input<readonly GraphRow[] | null>(null);
   readonly counts = input.required<WorkingDirCounts | null>();
+  /** The full names of the refs the history shows; only their chips show, `null` shows every chip. */
+  readonly shownRefs = input<readonly string[] | null>(null);
   readonly selection = input.required<HistorySelection>();
   /** True once every commit of the scope is loaded. */
   readonly complete = input.required<boolean>();
@@ -244,6 +248,11 @@ export class HistoryList {
       short: rowDate(commit.authorTime, now, style),
       full: fullDate(commit.authorTime, style),
     }));
+  });
+  /** Each row's chips: those of shown refs and HEAD's branch (spec §14). */
+  protected readonly chips = computed(() => {
+    const shown = this.shownRefs();
+    return this.commits().map((commit) => (shown ? visibleChips(commit.refs, shown) : commit.refs));
   });
   protected readonly countsLabel = computed(() => workingDirLabel(this.counts()));
   protected readonly clean = computed(() => {
