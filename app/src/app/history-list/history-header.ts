@@ -21,6 +21,8 @@ import { ColumnName, TableColumn, columnWidth } from './history-columns';
           (pointerdown)="start($event, column.name)"
           (pointermove)="drag($event)"
           (pointerup)="end($event)"
+          (pointercancel)="end($event)"
+          (lostpointercapture)="end($event)"
         ></span>
       </div>
     }

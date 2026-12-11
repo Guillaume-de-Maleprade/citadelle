@@ -1,6 +1,6 @@
 import { Service, inject, signal } from '@angular/core';
 
-import { Commands, DEFAULT_LAYOUT, DiffView, Layout } from './commands/commands';
+import { ColumnName, Commands, DEFAULT_LAYOUT, DiffView, Layout } from './commands/commands';
 
 /** A divider never leaves a pane smaller than this share of its container. */
 const MIN_SHARE = 0.15;
@@ -16,6 +16,12 @@ export function clampShare(share: number, name = ''): number {
   const max = name === COMMIT_BOX_DIVIDER ? 1 : 1 - MIN_SHARE;
   return Math.min(max, Math.max(MIN_SHARE, share));
 }
+
+/** The table's column widths with one column changed. */
+const resized = (layout: Layout, name: ColumnName, width: number) => ({
+  ...layout.historyColumns,
+  [name]: width,
+});
 
 /**
  * The window layout (spec §12): divider positions, the Diff view and line
@@ -74,16 +80,13 @@ export class LayoutStore {
   }
 
   /** While dragging a table column border: resizes the column without saving (#230). */
-  previewColumn(name: string, width: number): void {
-    this.layout.update((layout) => ({
-      ...layout,
-      historyColumns: { ...layout.historyColumns, [name]: Math.round(width) },
-    }));
+  previewColumn(name: ColumnName, width: number): void {
+    this.layout.update((layout) => ({ ...layout, historyColumns: resized(layout, name, width) }));
   }
 
   /** End of a column drag: resizes the column and saves. */
-  setColumn(name: string, width: number): void {
-    this.update({ historyColumns: { ...this.layout().historyColumns, [name]: Math.round(width) } });
+  setColumn(name: ColumnName, width: number): void {
+    this.update({ historyColumns: resized(this.layout(), name, width) });
   }
 
   /** Long lines wrap, or scroll sideways (spec §15). */

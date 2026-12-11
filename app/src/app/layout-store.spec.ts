@@ -68,7 +68,7 @@ describe('LayoutStore', () => {
   });
 
   it('resizes a history column while dragging, and saves it at the end', () => {
-    store.previewColumn('author', 180.4);
+    store.previewColumn('author', 180);
     expect(store.layout().historyColumns).toEqual({ author: 180 });
     expect(mock.calls).toEqual([]);
 

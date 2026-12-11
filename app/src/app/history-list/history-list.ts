@@ -20,18 +20,10 @@ import { Tooltip } from '../tooltip/tooltip';
 import { HistoryScopeView } from './history-scope';
 import { Glow, RowGraphView } from './row-graph';
 import { shownChips } from './chip-fold';
-import {
-  Frame,
-  RowGraph,
-  graphWidth,
-  laneColor,
-  lanesIn,
-  rowGraph,
-  workingPath,
-  workingViewBox,
-} from './graph-paths';
+import { graphWidth, laneColor, lanesIn, workingPath, workingViewBox } from './graph-paths';
 import { ColumnName, TABLE_ROW_HEIGHT, tableColumns } from './history-columns';
 import { HistoryHeader } from './history-header';
+import { DrawFrame, RowDrawings } from './row-drawings';
 import { GraphRow, MergeState } from './lane-layout';
 import {
   HistorySelection,
@@ -148,11 +140,11 @@ export class HistoryList {
   protected readonly columns = computed(() =>
     tableColumns(this.layout.layout().historyColumns, !!this.graph()),
   );
+  /** Each shown column's width; no `graph` with the graph off. */
   protected readonly widths = computed(
     () =>
-      Object.fromEntries(this.columns().map((column) => [column.name, column.width])) as Record<
-        ColumnName,
-        number
+      Object.fromEntries(this.columns().map((column) => [column.name, column.width])) as Partial<
+        Record<ColumnName, number>
       >,
   );
   /** The table's width: wider than the pane, it scrolls sideways, header included. */
@@ -160,16 +152,13 @@ export class HistoryList {
     this.columns().reduce((total, column) => total + column.width, 0),
   );
 
-  /** The drawings kept per row while the frame stays, so a new page only draws its own rows. */
-  private drawn = new WeakMap<GraphRow, RowGraph>();
-  /** The frame the kept drawings were made in. */
-  private drawnFrame = '';
+  private readonly drawings = new RowDrawings();
   /**
    * The frame every row is drawn in, `null` for each row's own lanes: in the
    * table, the Graph column's width sets the lanes shown (#230); with a fixed
    * graph width, the widest loaded row does.
    */
-  private readonly frame = computed<(Frame & { columns: number }) | null>(() => {
+  private readonly frame = computed<DrawFrame | null>(() => {
     if (this.table()) {
       const width = this.widths().graph ?? 0;
       const cap = lanesIn(width);
@@ -183,18 +172,7 @@ export class HistoryList {
   protected readonly graphs = computed(() => {
     const rows = this.graph();
     if (!rows) return null;
-    const frame = this.frame();
-    const key = JSON.stringify(frame);
-    if (key !== this.drawnFrame) this.drawn = new WeakMap();
-    this.drawnFrame = key;
-    return rows.map((row) => {
-      let drawing = this.drawn.get(row);
-      if (!drawing) {
-        drawing = rowGraph(row, frame?.columns ?? row.width, frame ?? {});
-        this.drawn.set(row, drawing);
-      }
-      return drawing;
-    });
+    return this.drawings.draw(rows, this.frame());
   });
   /**
    * The working-directory row's column: lane 0 alone, as wide as the others
