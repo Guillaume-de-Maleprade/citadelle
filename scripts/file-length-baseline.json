@@ -1,9 +1,9 @@
 {
-  "app/src/app/app.ts": 527,
+  "app/src/app/app.ts": 516,
   "app/src/app/commands/commands.ts": 847,
   "app/src/app/commands/mock-commands.ts": 867,
   "app/src/app/commands/tauri-commands.ts": 522,
-  "app/src/app/diff/file-diff.ts": 815,
+  "app/src/app/diff/file-diff.ts": 802,
   "app/src/app/history-list/history-list.ts": 545,
   "app/src/app/repo-store.ts": 559,
   "app/src/app/zones/zones-store.ts": 551,

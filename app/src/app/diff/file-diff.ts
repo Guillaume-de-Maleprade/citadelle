@@ -37,8 +37,8 @@ const ROW_HEIGHT = 18;
 const HEAD_HEIGHT = 26;
 /** Unified hunk header height in px: one 18px line in `.hunk-head`'s padding. */
 const UNIFIED_HEAD_HEIGHT = 22;
-/** The file header's height in px, the card's borders included (`.head`, `:host`). */
-const FILE_HEAD_HEIGHT = 34;
+/** The file header's height in px, the card's two 1px borders included (`.head`, `:host`). */
+const FILE_HEAD_HEIGHT = 28;
 /** The "Show diff" button or binary note under a header, in px (`.show`, `.note`). */
 const BODY_NOTE_HEIGHT = 36;
 
@@ -336,28 +336,13 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       color: var(--muted);
       font-size: 11px;
     }
-    .act {
-      flex: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 1px 8px;
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      background: var(--panel);
-      color: var(--text);
-      font: 12px var(--font);
-      cursor: pointer;
-    }
-    .act:hover {
-      border-color: var(--accent);
-    }
+    .act,
     app-confirm-button {
       flex: none;
     }
     .hunk-acts {
       display: inline-flex;
-      gap: 6px;
+      gap: 2px;
       white-space: normal;
     }
     .hunk-head.focused {
@@ -366,8 +351,9 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     .head {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 10px;
+      gap: 6px;
+      min-height: 26px;
+      padding: 0 8px;
       background: var(--panel2);
       white-space: nowrap;
     }
@@ -466,6 +452,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       justify-content: space-between;
       gap: 8px;
       padding: 2px 10px;
+      --act-height: 18px; /* its buttons fit, so it keeps its 22px */
       background: var(--accent-soft);
       color: var(--muted);
       white-space: pre;

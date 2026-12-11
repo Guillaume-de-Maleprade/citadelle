@@ -12,15 +12,22 @@ const DEFAULT_LAYOUT: Layout = {
 };
 
 /**
- * The zones | commit box divider. The commit box's own minimum height (one
- * line of message and its footer) stops it, so its share has no upper bound.
+ * Dividers that no longer exist. App state from an older build can still hold
+ * their share: it loads, and the next save drops it.
  */
-export const COMMIT_BOX_DIVIDER = 'commit-box';
+const RETIRED_DIVIDERS = ['commit-box'];
 
 /** Keeps a divider share inside the container, leaving room on both sides. */
-export function clampShare(share: number, name = ''): number {
-  const max = name === COMMIT_BOX_DIVIDER ? 1 : 1 - MIN_SHARE;
-  return Math.min(max, Math.max(MIN_SHARE, share));
+export function clampShare(share: number): number {
+  return Math.min(1 - MIN_SHARE, Math.max(MIN_SHARE, share));
+}
+
+/** `layout` without the shares of retired dividers. */
+function withoutRetired(layout: Layout): Layout {
+  const dividers = Object.fromEntries(
+    Object.entries(layout.dividers).filter(([name]) => !RETIRED_DIVIDERS.includes(name)),
+  );
+  return { ...layout, dividers };
 }
 
 /**
@@ -37,9 +44,9 @@ export class LayoutStore {
   /** Restores the saved layout; a failed read keeps the default. */
   async start(): Promise<void> {
     // The other window's saves (the Diff view in Settings) apply here at once.
-    await this.commands.onLayoutChanged((layout) => this.layout.set(layout));
+    await this.commands.onLayoutChanged((layout) => this.layout.set(withoutRetired(layout)));
     try {
-      this.layout.set(await this.commands.loadLayout());
+      this.layout.set(withoutRetired(await this.commands.loadLayout()));
     } catch {
       // App state is a convenience: the default layout still works.
     }
@@ -54,13 +61,13 @@ export class LayoutStore {
   previewShare(name: string, share: number): void {
     this.layout.update((layout) => ({
       ...layout,
-      dividers: { ...layout.dividers, [name]: clampShare(share, name) },
+      dividers: { ...layout.dividers, [name]: clampShare(share) },
     }));
   }
 
   /** End of a drag: moves a divider and saves. */
   setShare(name: string, share: number): void {
-    this.update({ dividers: { ...this.layout().dividers, [name]: clampShare(share, name) } });
+    this.update({ dividers: { ...this.layout().dividers, [name]: clampShare(share) } });
   }
 
   /** Double-click: back to the default position. */

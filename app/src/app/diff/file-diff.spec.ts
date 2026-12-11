@@ -120,3 +120,18 @@ describe('hunk header in a file card', () => {
     );
   });
 });
+
+describe('file card height before it is drawn', () => {
+  it('reserves the compact header, the hunk header and the rows (spec §16)', () => {
+    TestBed.configureTestingModule({
+      providers: [provideMockCommands(new MockCommands()), DiffPane],
+    });
+    TestBed.inject(LayoutStore).layout.update((layout) => ({ ...layout, diffView: 'unified' }));
+    const fixture = TestBed.createComponent(FileDiffCard);
+    fixture.componentRef.setInput('file', FILE);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    // A 26px file header and the card's two 1px borders, one 22px hunk header, three 18px rows.
+    expect(host.style.getPropertyValue('contain-intrinsic-block-size')).toBe('auto 104px');
+  });
+});

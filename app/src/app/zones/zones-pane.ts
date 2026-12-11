@@ -155,7 +155,9 @@ interface ZoneView {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 12px;
+      height: 28px;
+      flex: none;
+      padding: 0 8px;
     }
     h2 {
       margin: 0;
@@ -185,8 +187,10 @@ interface ZoneView {
     .zone-head {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 10px;
+      gap: 6px;
+      height: 28px;
+      flex: none;
+      padding: 0 8px;
       border-bottom: 1px solid var(--line);
     }
     :host(:focus-within) .zone-active {
@@ -200,11 +204,13 @@ interface ZoneView {
       color: var(--muted);
       font-family: var(--mono);
     }
+    /* Stage all / Unstage all keep their border (spec §16). */
     .all {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      padding: 2px 10px;
+      height: 20px;
+      padding: 0 7px;
       border: 1px solid var(--line);
       border-radius: 6px;
       background: var(--panel2);
