@@ -46,6 +46,8 @@
   --accent2: #e6b84a;
   --warn: #e6b84a;
   --warn-soft: #3a3018;
+  --tag-bg: #3a3018;
+  --tag-text: #e6b84a;
   --add: #17321f;
   --add-text: #8fe0a4;
   --del: #3a1a26;
@@ -82,6 +84,8 @@
   --accent2: #b8861c;
   --warn: #b8861c;
   --warn-soft: #f8edd2;
+  --tag-bg: #f8edd2;
+  --tag-text: #8a6210;
   --add: #e2f4e6;
   --add-text: #2a7a40;
   --del: #fbe3e6;
@@ -174,7 +178,8 @@ kbd,
 
 /* A ref chip, in history rows and commit details (spec §14). A local
    branch is outlined in its graph lane's colour (`--stripe`, set on history
-   rows), else the accent; the checked-out one is filled. Tags are pills. */
+   rows), else the accent; the checked-out one is filled. Tags are yellow
+   pills: a soft `--tag-bg` tint with `--tag-text` text and outline. */
 .ref-chip {
   flex: none;
   padding: 0 6px;
@@ -203,8 +208,10 @@ kbd,
   color: var(--muted);
 }
 .ref-chip.tag {
+  border-color: color-mix(in srgb, var(--tag-text) 40%, transparent);
   border-radius: 999px;
-  color: var(--warn);
+  background: var(--tag-bg);
+  color: var(--tag-text);
 }
 
 /* A pane or banner: a floating card on the window background. Its shadow

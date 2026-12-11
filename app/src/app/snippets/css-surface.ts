@@ -40,6 +40,8 @@ export const MODE_VARIABLES: readonly SurfaceName[] = [
   { name: '--accent2', use: 'second accent (HEAD chip, markers)' },
   { name: '--warn', use: 'warnings, operation banner, conflicts' },
   { name: '--warn-soft', use: 'soft warning tint' },
+  { name: '--tag-bg', use: 'tag chip background' },
+  { name: '--tag-text', use: 'tag chip text and outline' },
   { name: '--add', use: 'added lines background' },
   { name: '--add-text', use: 'added lines text' },
   { name: '--del', use: 'removed lines background' },
