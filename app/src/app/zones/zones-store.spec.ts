@@ -112,6 +112,56 @@ describe('ZonesStore', () => {
     });
   });
 
+  describe('empty zones', () => {
+    const empty = { unstaged: [], staged: [], conflicted: [] };
+
+    it('hides a zone with no files and counts conflicted files as Unstaged files', async () => {
+      mock.changes = { ...empty, conflicted: [{ ...zoneFile('x.txt'), conflicts: 1 }] };
+      await zones.load();
+      expect(zones.shown()).toEqual({ unstaged: true, staged: false });
+    });
+
+    it('shows the only shown zone expanded without writing its flag', async () => {
+      const unstaged = mock.changes.unstaged;
+      mock.changes = { ...empty, staged: mock.changes.staged };
+      await zones.load();
+      expect(zones.expanded()).toEqual({ unstaged: false, staged: true });
+      expect(zones.open()).toEqual({ unstaged: true, staged: false });
+      mock.changes = { ...mock.changes, unstaged };
+      await zones.load();
+      expect(zones.expanded()).toEqual({ unstaged: true, staged: false });
+    });
+
+    it('shows no divider when one zone is hidden, even with both flags set', async () => {
+      zones.toggleZone('staged');
+      mock.changes = { ...mock.changes, staged: [] };
+      await zones.load();
+      expect(zones.dividerShown()).toBe(false);
+    });
+
+    it('does nothing on Tab with one shown zone', async () => {
+      mock.changes = { ...mock.changes, staged: [] };
+      await zones.load();
+      zones.key('Tab');
+      expect(zones.activeZone()).toBe('unstaged');
+      expect(zones.open().staged).toBe(false);
+    });
+
+    it('moves the active zone off a zone that hides', async () => {
+      zones.key('Tab');
+      mock.changes = { ...mock.changes, staged: [] };
+      await zones.load();
+      expect(zones.activeZone()).toBe('unstaged');
+    });
+
+    it('moves between hunks in the only shown zone, even with its flag false', async () => {
+      mock.changes = { ...empty, staged: mock.changes.staged };
+      await zones.load();
+      zones.key('ArrowDown');
+      expect(zones.focused().staged).toEqual({ path: 'new.txt', hunk: 0 });
+    });
+  });
+
   it('keeps a focused hunk per zone, navigates with arrows/J/K, and collapses its file', () => {
     zones.key('ArrowDown');
     expect(zones.focused().unstaged).toEqual({ path: 'a.txt', hunk: 0 });
