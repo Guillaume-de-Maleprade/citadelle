@@ -12,6 +12,7 @@ import { DiffCollapse } from '../diff/collapse';
 import { isTextField } from '../keyboard/keymap';
 import { wantsNativeMenu } from '../menus/native-menu';
 import { FileDiffCard } from '../diff/file-diff';
+import { StatsChip } from '../diff/stats-chip';
 import { Icon } from '../icon/icon';
 import { absoluteDate } from '../relative-time';
 import { RepoStore } from '../repo-store';
@@ -35,6 +36,7 @@ import { Tooltip } from '../tooltip/tooltip';
     DiffViewToggle,
     FileDiffCard,
     Icon,
+    StatsChip,
     Tooltip,
     WrapToggle,
   ],
@@ -69,9 +71,6 @@ import { Tooltip } from '../tooltip/tooltip';
       <header class="header">
         <div class="title">
           <h2 class="subject">{{ commit.subject }}</h2>
-          <app-collapse-all-toggle [files]="commit.files" />
-          <app-wrap-toggle />
-          <app-diff-view-toggle />
         </div>
         @if (body()) {
           <pre class="body">{{ body() }}</pre>
@@ -133,6 +132,14 @@ import { Tooltip } from '../tooltip/tooltip';
           }
         </dl>
       </header>
+      <div class="toolbar">
+        <app-stats-chip [files]="commit.files" />
+        <span class="tools">
+          <app-collapse-all-toggle [files]="commit.files" />
+          <app-wrap-toggle />
+          <app-diff-view-toggle />
+        </span>
+      </div>
       <section class="files" aria-label="Changed files" appDiffColumn>
         @for (file of commit.files; track file.path) {
           <app-file-diff
@@ -186,14 +193,19 @@ import { Tooltip } from '../tooltip/tooltip';
       font-size: 10px;
       color: var(--muted);
     }
-    .title {
+    .toolbar {
       display: flex;
-      align-items: flex-start;
-      gap: 4px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: 28px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--line);
     }
-    .title .subject {
-      flex: 1;
-      min-width: 0;
+    .tools {
+      display: flex;
+      align-items: center;
+      gap: 4px;
     }
     .subject {
       margin: 0 0 6px;
