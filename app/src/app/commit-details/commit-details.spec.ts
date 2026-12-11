@@ -271,7 +271,33 @@ describe('commit details collapse all', () => {
     expect(TestBed.inject(DiffCollapse).isCollapsed(file('a.rs', 3))).toBe(false);
   });
 
-  it('toggles every file from the header button', () => {
+  it('puts the stats chip and the three toggles in a row above the files, not in the title', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const title = host.querySelector('.title')!;
+    expect(
+      title.querySelector('app-collapse-all-toggle, app-wrap-toggle, app-diff-view-toggle'),
+    ).toBeNull();
+    const row = host.querySelector('.toolbar')!;
+    expect(row).not.toBeNull();
+    expect(row.compareDocumentPosition(host.querySelector('.meta')!)).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
+    );
+    expect(row.compareDocumentPosition(host.querySelector('app-file-diff')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const chip = row.querySelector('app-stats-chip')!;
+    expect(chip.querySelector('.files-n')!.textContent!.trim()).toBe('2');
+    expect(chip.querySelector('.add')!.textContent).toBe('+903');
+    expect(chip.querySelector('.del')!.textContent).toBe('−0');
+    const tools = row.querySelector('.tools')!;
+    expect([...tools.children].map((el) => el.tagName.toLowerCase())).toEqual([
+      'app-collapse-all-toggle',
+      'app-wrap-toggle',
+      'app-diff-view-toggle',
+    ]);
+  });
+
+  it('toggles every file from the toolbar button', () => {
     toggle().click();
     fixture.detectChanges();
     expect(TestBed.inject(DiffCollapse).isCollapsed(file('a.rs', 3))).toBe(true);
