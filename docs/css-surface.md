@@ -95,7 +95,7 @@ Match with `[data-ui~="<name>"]`.
 | `commit-details` | the commit details pane |
 | `changes` | the working-directory changes pane |
 | `zone` | one zone; `[data-zone="unstaged"]` or `[data-zone="staged"]` tells which |
-| `stats-chip` | the size of a file list: the file-count chip and `+N −N`, in a zone header |
+| `stats-chip` | the size of a file list: the file-count chip and `+N −N`, in a zone header and the commit details toolbar row |
 | `file-diff` | one file's diff card, in a zone or in commit details |
 | `commit-box` | the commit box |
 | `commit-button` | the Commit button |
