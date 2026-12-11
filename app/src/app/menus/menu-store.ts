@@ -6,7 +6,7 @@ import { CurrentSelection, copySelection } from '../current-selection';
 import { RunStore } from '../runs/run-store';
 import { TwoClick } from '../confirm/two-click';
 import { ViewSync } from '../refresh/view-sync';
-import { ActionEditorStore } from '../editor/action-editor-store';
+import { ActionEditorStore, canRemove } from '../editor/action-editor-store';
 
 /** A UI-built menu entry (Stage file, …), listed before the place's actions. */
 export interface MenuEntry {
@@ -113,7 +113,8 @@ export class MenuStore {
 
   /**
    * Right-click on a toolbar button or a menu's action entry (spec §33.1):
-   * Edit action…, Disable, Duplicate…, then the footer's New ‹place› action….
+   * Edit action…, Disable, Duplicate…, Remove (user and repo actions only),
+   * then the footer's New ‹place› action….
    * Place and selection default to those of the menu showing.
    */
   async openEntry(
@@ -129,6 +130,8 @@ export class MenuStore {
       { label: 'Disable', run: () => void this.editor.disable(action.id) },
       { label: 'Duplicate…', run: () => this.editor.duplicate(action.id, frozen) },
     ];
+    if (canRemove(action))
+      entries.push({ label: 'Remove', run: () => this.editor.askRemove(action.id) });
     await this.open(at, place, selection, entries, { uiOnly: true });
   }
 

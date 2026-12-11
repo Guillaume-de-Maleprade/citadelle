@@ -109,6 +109,34 @@ describe('MenuStore', () => {
     expect(mock.calls).toContain('disableAction lint');
   });
 
+  it('adds Remove to the entry menu of a user or repo action, and asks before it removes', async () => {
+    const mine = placedAction({ id: 'mine', layer: 'user', label: 'Mine' });
+    mock.config = configView({ actions: [mine] });
+    await TestBed.inject(ConfigStore).start();
+    await menus.openEntry(AT, mine, 'toolbar', { kind: 'nothing' });
+
+    const entries = menus.menu()!.entries;
+    expect(entries.map((entry) => entry.label)).toEqual([
+      'Edit action…',
+      'Disable',
+      'Duplicate…',
+      'Remove',
+    ]);
+    menus.chooseEntry(entries[3]);
+
+    expect(menus.menu()).toBeNull();
+    expect(TestBed.inject(ActionEditorStore).removing()?.id).toBe('mine');
+    expect(mock.calls).not.toContain('removeAction mine');
+  });
+
+  it('leaves Remove out for a built-in and for an overridden action', async () => {
+    const overridden = placedAction({ id: 'lint', layer: 'repo', overriddenBy: ['user'] });
+    for (const action of [placedAction(), overridden]) {
+      await menus.openEntry(AT, action, 'toolbar', { kind: 'nothing' });
+      expect(menus.menu()!.entries.map((entry) => entry.label)).not.toContain('Remove');
+    }
+  });
+
   it("lists the place's actions for the selection of the pane it opened in", async () => {
     await menus.open(AT, 'file', FILES);
 

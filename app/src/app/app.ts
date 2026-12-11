@@ -49,6 +49,7 @@ import { ActionsListDialog } from './settings/actions-list-dialog';
 import { UpdatePromptDialog } from './updates/update-prompt';
 import { UpdateStore } from './updates/update-store';
 import { ActionEditor } from './editor/action-editor';
+import { RemoveActionDialog } from './editor/remove-action-dialog';
 import { TooltipView } from './tooltip/tooltip-view';
 
 /** The history | right side divider's name in app state, and its default share. */
@@ -76,6 +77,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     ActionsListDialog,
     UpdatePromptDialog,
     ActionEditor,
+    RemoveActionDialog,
     TrustBanner,
     TrustReview,
     OperationBanner,
@@ -182,6 +184,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
     <app-trust-review />
     <app-actions-list-dialog />
     <app-action-editor />
+    <app-remove-action-dialog />
     <app-update-prompt />
     <app-tooltip />
     <div class="toasts" data-ui="toasts">

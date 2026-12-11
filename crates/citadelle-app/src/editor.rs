@@ -1,5 +1,5 @@
 //! The action editor's commands (spec §33): its live check and preview,
-//! Save, Disable, Reset to built-in, and the History with Undo. Every write
+//! Save, Disable, Remove, Reset to built-in, and the History with Undo. Every write
 //! goes through the core config store with writer `form`; the config
 //! watcher brings the new config back.
 
@@ -121,6 +121,23 @@ pub async fn disable_action(id: String, config: State<'_, Config>) -> Result<(),
         Ok(())
     })
     .await
+}
+
+/// Removes action `id` from the file that holds it, with writer `form`
+/// (spec §33.4). A built-in with no entry is refused.
+pub fn remove_action_in(config: &Config, id: &str) -> Result<(), String> {
+    let target = config.target_of(id)?;
+    config
+        .store()
+        .remove(&target, Writer::Editor, id)
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn remove_action(id: String, config: State<'_, Config>) -> Result<(), String> {
+    let config = config.inner().clone();
+    blocking(move || remove_action_in(&config, &id)).await
 }
 
 #[tauri::command]

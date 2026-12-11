@@ -11,6 +11,7 @@ import { RepoStore } from '../repo-store';
 import { PaletteStore } from '../palette/palette-store';
 import { ActionStarter } from '../runs/action-starter';
 import { KeyboardStore } from './keyboard-store';
+import { ActionEditorStore } from '../editor/action-editor-store';
 import { PaneFocus } from './pane-focus';
 import { TrustStore } from '../trust/trust-store';
 import { BranchTreeStore } from '../branch-tree/branch-tree-store';
@@ -118,6 +119,19 @@ describe('keyboard routing', () => {
     expect(mock.started).toEqual([]);
     await keyboard.handle(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(trust.review()).toBeNull();
+  });
+  it('closes the Remove confirm with Escape and leaves the editor open', async () => {
+    const editor = TestBed.inject(ActionEditorStore);
+    mock.config = configView({ actions: [placedAction({ id: 'mine', layer: 'user' })] });
+    await TestBed.inject(ConfigStore).start();
+    editor.openEdit('mine', { kind: 'nothing' });
+    editor.remove();
+    await keyboard.handle(new KeyboardEvent('keydown', { key: 'F6' }));
+    expect(mock.started).toEqual([]);
+    await keyboard.handle(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(editor.removing()).toBeNull();
+    expect(editor.isOpen()).toBe(true);
+    expect(mock.calls).not.toContain('removeAction mine');
   });
   it('shows and hides the branch tree on Ctrl+B and opens the palette on its branch picker with Ctrl+Shift+B', async () => {
     const tree = TestBed.inject(BranchTreeStore);

@@ -426,6 +426,10 @@ export class TauriCommands implements Commands {
     return invoke<void>('disable_action', { id });
   }
 
+  removeAction(id: string): Promise<void> {
+    return invoke<void>('remove_action', { id });
+  }
+
   resetAction(id: string): Promise<void> {
     return invoke<void>('reset_action', { id });
   }

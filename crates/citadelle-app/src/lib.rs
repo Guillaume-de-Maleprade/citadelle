@@ -891,6 +891,7 @@ pub fn run() {
             editor::editor_view,
             editor::save_editor_fields,
             editor::disable_action,
+            editor::remove_action,
             editor::reset_action,
             editor::action_history,
             editor::undo_change,

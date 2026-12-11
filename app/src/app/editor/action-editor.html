@@ -170,6 +170,9 @@
         @if (editor.error(); as error) {
           <span class="err footer-error" role="alert">{{ error }}</span>
         }
+        @if (editor.removable()) {
+          <button type="button" (click)="editor.remove()">Remove</button>
+        }
         <button type="button" (click)="editor.cancel()">Cancel</button>
         <button
           type="button"
