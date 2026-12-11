@@ -128,18 +128,42 @@ describe('ActionEditorStore', () => {
     expect(editor.error()).toBe('action "ship" is already in the user file');
   });
 
-  it('defaults a repo action edit to the user file and keeps its id fixed', async () => {
+  it('defaults a repo action edit to the repo file and keeps its id fixed', async () => {
     editor.openEdit('lint', COMMIT);
     await settle();
 
     expect(editor.title()).toBe('Edit action');
     expect(editor.fields()?.command).toBe('npm run lint');
-    expect(editor.toRepo()).toBe(false);
+    expect(editor.toRepo()).toBe(true);
     editor.setId('other');
     expect(editor.fields()?.id).toBe('lint');
 
     await editor.save();
+    expect(mock.savedFields[0]).toMatchObject({ isNew: false, toRepo: true });
+  });
+
+  it('saves a repo action to the user file when Save to is switched', async () => {
+    editor.openEdit('lint', COMMIT);
+    await settle();
+    editor.setSaveTo(false);
+
+    await editor.save();
     expect(mock.savedFields[0]).toMatchObject({ isNew: false, toRepo: false });
+  });
+
+  it('defaults a user action, a built-in, a new action and a duplicate to the user file', () => {
+    editor.openEdit('deploy', COMMIT);
+    expect(editor.toRepo()).toBe(false);
+
+    editor.openEdit('builtin.fetch', COMMIT);
+    expect(editor.toRepo()).toBe(false);
+
+    editor.openNew(null, COMMIT);
+    expect(editor.toRepo()).toBe(false);
+
+    editor.duplicate('lint', COMMIT);
+    expect(editor.isNew()).toBe(true);
+    expect(editor.toRepo()).toBe(false);
   });
 
   it('saves an edited built-in as an override in the user file', async () => {

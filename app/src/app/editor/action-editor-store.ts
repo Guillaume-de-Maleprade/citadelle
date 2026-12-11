@@ -79,6 +79,8 @@ export class ActionEditorStore {
   readonly title = computed(() => (this.isNew() ? 'New action' : 'Edit action'));
   /** An edit of a built-in: it saves as an override in the user file. */
   readonly builtIn = computed(() => this.original()?.layer === 'builtIn');
+  /** The repo file defines the edited action. */
+  readonly repoAction = computed(() => this.original()?.layer === 'repo');
   readonly toRepo = computed(() => !this.builtIn() && (this.editing()?.toRepo ?? false));
   /** Its latest change came over MCP (spec §32.2): the Unreviewed bar shows. */
   readonly unreviewed = computed(() => {
@@ -301,7 +303,8 @@ export class ActionEditorStore {
       unreviewedChanges: original ? (this.config.unreviewedChanges()[original.id] ?? []) : [],
       fields,
       idTyped: false,
-      toRepo: false,
+      // The editor edits the file that defines the action (spec §33.2).
+      toRepo: original?.layer === 'repo',
       selection: copySelection(selection),
       tab: 'fields',
       seeingChange: false,

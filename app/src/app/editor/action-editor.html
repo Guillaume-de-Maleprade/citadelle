@@ -162,7 +162,7 @@
               </option>
             </select>
           </label>
-          @if (!editor.toRepo() && editor.original()?.layer === 'repo') {
+          @if (!editor.toRepo() && editor.repoAction()) {
             <span class="warn">The repo entry still takes precedence in this repo.</span>
           }
         }
