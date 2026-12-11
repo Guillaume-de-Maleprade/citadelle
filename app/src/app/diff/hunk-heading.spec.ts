@@ -13,6 +13,7 @@ describe('hunkHeading', () => {
     expect(hunkHeading(hunk('@@ -0,0 +1,185 @@', 'added'), 'added')).toEqual({
       label: 'New file · 185 lines',
       context: '',
+      raw: '@@ -0,0 +1,185 @@',
     });
     expect(hunkHeading(hunk('@@ -0,0 +1 @@', 'added'), 'added').label).toBe('New file · 1 line');
   });
@@ -49,6 +50,7 @@ describe('hunkHeading', () => {
     expect(hunkHeading(hunk('@@ -10,3 +10,3 @@ fn main() {', 'added'), null)).toEqual({
       label: 'Lines 10–12',
       context: 'fn main() {',
+      raw: '@@ -10,3 +10,3 @@ fn main() {',
     });
   });
 
@@ -57,6 +59,6 @@ describe('hunkHeading', () => {
   });
 
   it('falls back to the raw line when it cannot read it', () => {
-    expect(hunkHeading(hunk('@@', 'added'), null)).toEqual({ label: '@@', context: '' });
+    expect(hunkHeading(hunk('@@', 'added'), null)).toEqual({ label: '@@', context: '', raw: '@@' });
   });
 });
