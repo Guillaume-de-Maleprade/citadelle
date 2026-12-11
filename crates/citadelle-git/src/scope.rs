@@ -2,31 +2,32 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Which commits the history list shows. It goes straight into the `git log`
-/// revision argument; a new scope (one branch, all refs) is a new variant, not
-/// a new view.
+/// Which commits the history list shows: HEAD, always, plus the tips of
+/// the refs the visibility resolver leaves on (spec §14). A new scope is a
+/// new value, not a new view.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum HistoryScope {
-    /// The current branch's history: `git log HEAD`.
-    #[default]
-    Head,
-    Branch {
-        name: String,
-    },
-    /// Every local branch, remote branch and tag, plus HEAD so a detached
-    /// HEAD shows too: `git log HEAD --branches --remotes --tags`.
-    All,
+#[serde(rename_all = "camelCase")]
+pub struct HistoryScope {
+    /// Full ref names, such as `refs/heads/main`, shown next to HEAD.
+    pub tips: Vec<String>,
 }
 
 impl HistoryScope {
-    /// The `git log` revision arguments for this scope.
-    pub(crate) fn revisions(&self) -> Vec<&str> {
-        match self {
-            HistoryScope::Head => vec!["HEAD"],
-            HistoryScope::Branch { name } => vec!["--end-of-options", name],
-            HistoryScope::All => vec!["HEAD", "--branches", "--remotes", "--tags"],
+    /// The scope of HEAD and these tips.
+    pub fn of<T: Into<String>>(tips: impl IntoIterator<Item = T>) -> HistoryScope {
+        HistoryScope {
+            tips: tips.into_iter().map(Into::into).collect(),
         }
+    }
+
+    /// The `git log` revision arguments for this scope: HEAD first, so a
+    /// detached HEAD shows and starts the first lane, then the tips, never
+    /// read as options. A tip deleted since it was resolved is skipped.
+    pub(crate) fn revisions(&self) -> Vec<&str> {
+        ["--ignore-missing", "HEAD", "--end-of-options"]
+            .into_iter()
+            .chain(self.tips.iter().map(String::as_str))
+            .collect()
     }
 }
 

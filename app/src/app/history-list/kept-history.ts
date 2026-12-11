@@ -13,8 +13,6 @@ import { KeptMerges } from './merge-store';
 /** The history's part of a tab's kept view (`docs/spec/tabs.md`). */
 export interface KeptHistory {
   scope: HistoryScope;
-  /** The repo's kept All branches choice (spec §14). */
-  allBranches: boolean;
   pages: Commit[];
   /** `null`: every merge collapsed. */
   merges: KeptMerges | null;
@@ -29,7 +27,6 @@ export interface KeptHistory {
 /** A repo with nothing read yet: HEAD's scope, the working-directory row selected. */
 export const NO_HISTORY: KeptHistory = {
   scope: HEAD_SCOPE,
-  allBranches: false,
   pages: [],
   merges: null,
   complete: false,

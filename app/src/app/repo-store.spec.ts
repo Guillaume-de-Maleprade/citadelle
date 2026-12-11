@@ -68,6 +68,7 @@ describe('RepoStore', () => {
       'checkGit',
       'recentRepos',
       'openRepo C:/code/citadelle/src',
+      'branchTree',
       'workingDirCounts',
       'headState',
       'historyPage head 0',
@@ -242,15 +243,6 @@ describe('RepoStore', () => {
       expect(store.graph()).toBeNull();
     });
 
-    it('views all branches, then returns to HEAD', async () => {
-      await store.setAllBranches(true);
-      expect(store.scope()).toEqual({ kind: 'all' });
-      expect(mock.calls).toContain('historyPage all 0');
-
-      await store.setAllBranches(false);
-      expect(store.scope()).toEqual({ kind: 'head' });
-    });
-
     it('fills the selected shas oldest first', () => {
       store.selection.set(toggle(click(2), 0));
 
@@ -400,7 +392,7 @@ describe('RepoStore', () => {
 
     await store.refresh();
 
-    expect(mock.calls).toEqual(['historyPage head 0', 'workingDirCounts']);
+    expect(mock.calls).toEqual(['branchTree', 'workingDirCounts', 'historyPage head 0']);
     expect(store.commits().map((c) => c.subject)).toEqual(['commit 2', 'commit 1']);
     expect(store.counts()).toEqual({ unstaged: 0, staged: 1 });
   });

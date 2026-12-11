@@ -127,6 +127,7 @@ describe('customization surface', () => {
       ],
       stashes: [],
       worktrees: [],
+      main: null,
     };
     mock.placed.toolbar = [
       placedAction({ id: 'fetch', label: 'Fetch' }),

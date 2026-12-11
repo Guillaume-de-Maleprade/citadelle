@@ -125,6 +125,7 @@ describe('WorktreeStore', () => {
   it("opens a branch's worktree in place of checking it out", async () => {
     const tree = TestBed.inject(BranchTreeStore);
     tree.snapshot.set({
+      main: null,
       refs: [],
       stashes: [],
       worktrees: [

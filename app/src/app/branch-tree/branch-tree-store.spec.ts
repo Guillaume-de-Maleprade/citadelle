@@ -164,8 +164,9 @@ describe('BranchTreeStore', () => {
   it('selects a branch tip and publishes its full branch name without checking out', async () => {
     const node = find('origin/feature/x');
     mock.history = [commit(node.ref!.sha)];
+    const scope = repos.scope();
     await tree.select(node);
-    expect(repos.scope()).toEqual({ kind: 'branch', name: 'refs/remotes/origin/feature/x' });
+    expect(repos.scope()).toBe(scope);
     expect(repos.detailsSha()).toBe(node.ref!.sha);
     expect(TestBed.inject(CurrentSelection).snapshot()).toEqual({
       kind: 'branch',
@@ -173,8 +174,6 @@ describe('BranchTreeStore', () => {
     });
     expect(mock.treeWrites).toEqual([]);
     expect(mock.calls.some((call) => call.startsWith('switchBranch'))).toBe(false);
-    await repos.showDefaultScope();
-    expect(repos.scope()).toEqual({ kind: 'head' });
   });
 
   it('keeps its snapshot, tree and rows when a refresh reads an identical tree', async () => {
@@ -204,20 +203,20 @@ describe('BranchTreeStore', () => {
     expect(repos.detailsSha()).toBe('v1');
     const calls = mock.calls.length;
     await tree.select(find('stash@{0}'));
-    expect(repos.scope()).toEqual({ kind: 'branch', name: 'refs/heads/alpha' });
     expect(repos.detailsSha()).toBe('saved');
     expect(mock.calls.slice(calls).some((call) => call.startsWith('historyPage'))).toBe(false);
   });
 
-  it('keeps a later tag selection when an earlier branch scope finishes loading', async () => {
-    let resolve!: (commits: Commit[]) => void;
-    mock.historyPage = () =>
-      new Promise<Commit[]>((done) => {
+  it('keeps a later tag selection when an earlier branch click finishes looking for its tip', async () => {
+    let resolve!: (merges: string[] | null) => void;
+    mock.hidingMerges = () =>
+      new Promise<string[] | null>((done) => {
         resolve = done;
       });
     const pending = tree.select(find('alpha'));
+    mock.hidingMerges = async () => null;
     await tree.select(find('v1'));
-    resolve([commit('alpha')]);
+    resolve(null);
     await pending;
     expect(repos.detailsSha()).toBe('v1');
     expect(TestBed.inject(CurrentSelection).snapshot()).toEqual({ kind: 'commits', shas: ['v1'] });
@@ -256,7 +255,7 @@ describe('BranchTreeStore', () => {
     tree.key('Home');
     tree.key('ArrowDown');
     expect(tree.active()).toBe(find('alpha').id);
-    expect(repos.scope()).toEqual({ kind: 'head' });
+    expect(repos.detailsSha()).toBeNull();
     tree.key('ArrowUp');
     tree.key('ArrowLeft');
     expect(tree.rows().map((row) => row.node.label)).toEqual([
@@ -273,7 +272,7 @@ describe('BranchTreeStore', () => {
     expect(tree.rows().map((row) => row.node.label)).toEqual(['Remotes', 'origin', 'feature', 'x']);
     tree.key(' ');
     await settle();
-    expect(repos.scope()).toEqual({ kind: 'branch', name: 'refs/remotes/origin/feature/x' });
+    expect(repos.detailsSha()).toBe('origin/feature/x');
     expect(tree.key('Escape')).toBe(true);
     expect(tree.query()).toBe('');
     expect(tree.key('Escape')).toBe(false);
@@ -303,7 +302,7 @@ describe('BranchTreeStore', () => {
     await tree.checkout(find('origin/feature/x'));
     expect(mock.treeWrites).toHaveLength(2);
     await tree.select(find('alpha'));
-    expect(repos.scope().kind).toBe('branch');
+    expect(repos.detailsSha()).toBe('alpha');
   });
 
   it('shows UI entries and user actions while omitting local-only built-ins on remote rows', async () => {

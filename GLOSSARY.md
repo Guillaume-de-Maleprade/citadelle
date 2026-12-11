@@ -189,8 +189,12 @@ Reloading the window's views from the repo after it changed, whether the change 
 _Avoid_: Reload, sync, poll
 
 **History scope**:
-Which commits the history list shows: the current branch's history by default, one other branch's while the user is viewing it from the branch tree, or all branches, remote branches and tags together. The commit graph follows it. Whether all branches show is kept per repo; viewing one branch is not.
+Which commits the history list shows: a set of refs, always with HEAD, resolved from the branch tree. HEAD's branch and the main branch always show; every other ref takes its section's default (Local and Tags shown, Remotes hidden). The commit graph follows it, and lane 0 is always HEAD's first-parent chain.
 _Avoid_: Filter, view, log range
+
+**Main branch**:
+The branch every other branch is compared with, always shown in the history: the branch `origin/HEAD` points to (its local twin when one exists), else local `main`, else local `master`, else none.
+_Avoid_: Default branch, trunk
 
 **Collapsed merge**:
 A merge in the history list that hides every commit only its second or later parents brought in, nested merges included; its dot is a ring with a dash. Merges start collapsed; expanding one shows its side chains under it, and collapsing it again hides everything inside.

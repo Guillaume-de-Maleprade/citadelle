@@ -76,6 +76,21 @@ impl TestRepo {
         self.git(&["rev-parse", "HEAD"]).trim().to_owned()
     }
 
+    /// Every local branch, remote branch and tag, as full ref names: the
+    /// tips of a scope that shows everything.
+    pub fn every_ref(&self) -> Vec<String> {
+        self.git(&[
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/heads/",
+            "refs/remotes/",
+            "refs/tags/",
+        ])
+        .lines()
+        .map(str::to_owned)
+        .collect()
+    }
+
     pub fn git(&self, args: &[&str]) -> String {
         let output = Command::new("git")
             .args(args)

@@ -53,12 +53,15 @@ import { placedAction, editorViewWith, configView, snippetsView } from './mock-v
 
 export { placedAction, editorViewWith, configView, snippetsView };
 
+/** A scope in `calls`: `head` for HEAD alone, else its tips joined by commas. */
+const scopeLabel = (scope: HistoryScope) => scope.tips.join(',') || 'head';
+
 /**
  * An in-memory `Commands` for tests (spec §10.1): set the fields to shape what
  * the "backend" answers, then read `calls` to see what was asked.
  */
 export class MockCommands implements Commands {
-  tree: BranchTreeSnapshot = { refs: [], stashes: [], worktrees: [] };
+  tree: BranchTreeSnapshot = { refs: [], stashes: [], worktrees: [], main: null };
   /** What an unseen repo loads; saving keeps only the shared width here. */
   treeState: BranchTreeState = { shown: true, width: 260, pins: [] };
   treeStates = new Map<string, BranchTreeState>();
@@ -100,15 +103,6 @@ export class MockCommands implements Commands {
   async saveBranchTreeState(root: string, value: BranchTreeState): Promise<void> {
     this.treeState = { ...this.treeState, width: value.width };
     this.treeStates.set(root, structuredClone(value));
-  }
-  /** The repos whose history shows all branches. */
-  allBranches = new Set<string>();
-  async loadAllBranches(root: string): Promise<boolean> {
-    return this.allBranches.has(root);
-  }
-  async saveAllBranches(root: string, all: boolean): Promise<void> {
-    if (all) this.allBranches.add(root);
-    else this.allBranches.delete(root);
   }
   gitCheck: GitCheck = { ok: true, version: '2.49.0' };
   /** The folder the picker returns; `null` acts as a cancelled picker. */
@@ -694,7 +688,7 @@ export class MockCommands implements Commands {
   hiding = new Map<string, string[]>();
 
   async hidingMerges(scope: HistoryScope, sha: string): Promise<string[] | null> {
-    this.calls.push(`hidingMerges ${scope.kind} ${sha}`);
+    this.calls.push(`hidingMerges ${scopeLabel(scope)} ${sha}`);
     return this.hiding.get(sha) ?? (this.history.some((commit) => commit.sha === sha) ? [] : null);
   }
 
@@ -704,7 +698,7 @@ export class MockCommands implements Commands {
     skip: number,
     withoutFiles = false,
   ): Promise<Commit[]> {
-    this.calls.push(`historyPage ${scope.kind} ${skip}`);
+    this.calls.push(`historyPage ${scopeLabel(scope)} ${skip}`);
     this.historyOrder = order;
     if (this.historyError) throw this.historyError;
     const page = this.history.slice(skip, skip + HISTORY_PAGE_SIZE);

@@ -90,6 +90,7 @@ describe('ViewSync', () => {
     await vi.advanceTimersByTimeAsync(QUIET_MS);
 
     expect(mock.calls.sort()).toEqual([
+      'branchTree',
       'headState',
       'historyPage head 0',
       'workingDirChanges',
@@ -110,6 +111,7 @@ describe('ViewSync', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(mock.calls.sort()).toEqual([
+      'branchTree',
       'headState',
       'historyPage head 0',
       'workingDirChanges',
@@ -117,7 +119,13 @@ describe('ViewSync', () => {
     ]);
   });
 
-  const fullRefresh = ['headState', 'historyPage head 0', 'workingDirChanges', 'workingDirCounts'];
+  const fullRefresh = [
+    'branchTree',
+    'headState',
+    'historyPage head 0',
+    'workingDirChanges',
+    'workingDirCounts',
+  ];
 
   it('skips the focus refresh when the repo is as its last refresh read it', async () => {
     mock.unchanged = true;
@@ -255,6 +263,7 @@ describe('ViewSync', () => {
       (call) => !call.startsWith('startRun') && !call.startsWith('placeActions'),
     );
     expect(reads.sort()).toEqual([
+      'branchTree',
       'headState',
       'historyPage head 0',
       'workingDirChanges',

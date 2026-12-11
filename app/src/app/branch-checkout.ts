@@ -51,7 +51,7 @@ export class BranchCheckout {
   async checkout(branch: string): Promise<void> {
     if (this.blocked() || !this.repos.repo()) return;
     if (branch === this.current()) {
-      await this.repos.showDefaultScope();
+      await this.repos.restartHistory();
       return;
     }
     const head = this.repos.head();
@@ -60,7 +60,7 @@ export class BranchCheckout {
     const end = this.sync.suspend();
     try {
       await this.commands.switchBranch(branch);
-      await this.repos.showDefaultScope();
+      await this.repos.restartHistory();
     } catch (message) {
       this.runs.reportWriteFailure(
         'Switch branch',

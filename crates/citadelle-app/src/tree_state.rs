@@ -34,17 +34,3 @@ pub async fn save_branch_tree_state(
     })
     .await
 }
-
-/// Whether `root`'s history shows all branches (the eye toggle, spec §14).
-#[tauri::command]
-pub async fn load_all_branches(root: String) -> Result<bool, String> {
-    blocking(move || Ok(citadelle_core::load_all_branches(&state_path(), &root))).await
-}
-
-#[tauri::command]
-pub async fn save_all_branches(root: String, all: bool) -> Result<(), String> {
-    blocking(move || {
-        citadelle_core::save_all_branches(&state_path(), &root, all).map_err(|e| e.to_string())
-    })
-    .await
-}

@@ -27,18 +27,12 @@ impl Default for BranchTreeState {
 struct RepoTree {
     shown: bool,
     pins: Vec<String>,
-    /// The history shows all branches rather than HEAD's (the eye toggle).
-    all_branches: bool,
 }
 
 impl Default for RepoTree {
     fn default() -> Self {
         let BranchTreeState { shown, pins, .. } = BranchTreeState::default();
-        Self {
-            shown,
-            pins,
-            all_branches: false,
-        }
+        Self { shown, pins }
     }
 }
 
@@ -82,20 +76,6 @@ pub fn save_branch_tree_state(path: &Path, root: &str, state: &BranchTreeState) 
         let repo = saved.repos.entry(root.into()).or_default();
         repo.shown = state.shown;
         repo.pins = state.pins.clone();
-    })
-}
-
-/// Whether `root`'s history shows all branches; HEAD's by default.
-pub fn load_all_branches(path: &Path, root: &str) -> bool {
-    crate::state::read_key(path, "branchTree")
-        .and_then(|v| serde_json::from_value::<Saved>(v).ok())
-        .and_then(|mut saved| saved.repos.remove(root))
-        .is_some_and(|repo| repo.all_branches)
-}
-
-pub fn save_all_branches(path: &Path, root: &str, all: bool) -> io::Result<()> {
-    update(path, |saved| {
-        saved.repos.entry(root.into()).or_default().all_branches = all
     })
 }
 

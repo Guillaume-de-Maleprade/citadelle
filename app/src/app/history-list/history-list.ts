@@ -11,7 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 
-import { Commit, HistoryScope, RefChip, WorkingDirCounts } from '../commands/commands';
+import { Commit, RefChip, WorkingDirCounts } from '../commands/commands';
 import { ConfigStore } from '../config-store';
 import { TooltipStore } from '../tooltip/tooltip-store';
 import { Tooltip } from '../tooltip/tooltip';
@@ -77,11 +77,7 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
     '(keydown)': 'onKey($event)',
   },
   template: `
-    <app-history-scope
-      [scope]="scope()"
-      (leave)="leaveScope()"
-      (allBranches)="allBranches.emit($event)"
-    />
+    <app-history-scope />
     <div
       class="row working"
       role="option"
@@ -209,11 +205,6 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
   styleUrl: './history-list.css',
 })
 export class HistoryList {
-  readonly scope = input<HistoryScope>({ kind: 'head' });
-  /** Leaving a viewed branch: back to HEAD or all branches, whichever is kept. */
-  readonly clearScope = output<void>();
-  /** The eye toggle at the top of the list: show all branches, or HEAD only. */
-  readonly allBranches = output<boolean>();
   readonly commits = input.required<readonly Commit[]>();
   /** The graph's rows, one per commit; `null` with the graph off. */
   readonly graph = input<readonly GraphRow[] | null>(null);
@@ -302,9 +293,7 @@ export class HistoryList {
     return cursor === WORKING_DIR ? 0 : (this.graph()?.[cursor]?.color ?? null);
   });
   /** HEAD is in the list, on lane 0: a dashed line leads down to it. */
-  protected readonly headBelow = computed(
-    () => this.scope().kind !== 'branch' && this.commits().some((commit) => commit.head),
-  );
+  protected readonly headBelow = computed(() => this.commits().some((commit) => commit.head));
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /**
@@ -404,12 +393,6 @@ export class HistoryList {
     return this.chipWidths.get(chip) ?? 0;
   }
 
-  /** The Viewing chip's ✕ or Esc: all branches turn off; a viewed branch is left. */
-  protected leaveScope(): void {
-    if (this.scope().kind === 'all') this.allBranches.emit(false);
-    else this.clearScope.emit();
-  }
-
   protected onClick(event: MouseEvent, row: Row): void {
     const selection = this.selection();
     if (event.shiftKey) this.selectionChange.emit(extendTo(selection, row));
@@ -429,11 +412,6 @@ export class HistoryList {
   }
 
   protected onKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && this.scope().kind !== 'head') {
-      event.preventDefault();
-      this.leaveScope();
-      return;
-    }
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     const selection = this.selection();
     const count = this.commits().length;

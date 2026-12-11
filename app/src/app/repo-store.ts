@@ -1,6 +1,7 @@
 import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
 
 import {
+  BranchTreeSnapshot,
   Commands,
   Commit,
   HEAD_SCOPE,
@@ -31,6 +32,7 @@ import { KeptView, RepoViews } from './refresh/repo-views';
 import { ViewSync, deepEqual, traced } from './refresh/view-sync';
 import { CurrentSelection } from './current-selection';
 import { RecentRepos } from './switchers/recent-repos';
+import { shownRefs } from './branch-tree/branch-visibility';
 
 /**
  * The window's state: the git check, the recent repos, the open repo, where
@@ -52,10 +54,8 @@ export class RepoStore {
   readonly repo = signal<Repo | null>(null);
   /** The open repo's current branch or detached commit; `null` until read. */
   readonly head = traced('head', signal<HeadState | null>(null, { equal: deepEqual }));
-  /** The one value the history list is built from: HEAD, one branch or all branches (spec §14). */
-  readonly scope = signal<HistoryScope>(HEAD_SCOPE);
-  /** All branches rather than HEAD's when no branch is viewed; kept per repo. */
-  readonly allBranches = signal(false);
+  /** What the history shows: HEAD and the refs the branch tree leaves shown (spec §14). */
+  readonly scope = signal<HistoryScope>(HEAD_SCOPE, { equal: deepEqual });
   /**
    * Topological with the graph on, so children stay above their parents,
    * and along first parents only with merges collapsed (spec §14).
@@ -84,13 +84,11 @@ export class RepoStore {
   /**
    * The graph's rows, one per row of `commits`, `null` with the graph off.
    * Lays out only from where the rows changed: a new page, an expanded or
-   * collapsed merge. Lane 0 follows HEAD's first-parent chain, or the
-   * viewed branch's.
+   * collapsed merge. Lane 0 always follows HEAD's first-parent chain.
    */
   readonly graph = computed(() => {
     if (this.order() === 'default') return null;
-    const main = this.scope().kind === 'branch' ? 'first' : 'head';
-    this.layout = extendLayout(this.layout, this.merges.rows()?.lanes ?? this.pages(), main);
+    this.layout = extendLayout(this.layout, this.merges.rows()?.lanes ?? this.pages(), 'head');
     return this.layout.rows;
   });
   /** True once a page came back short: the scope has no more commits. */
@@ -132,6 +130,8 @@ export class RepoStore {
   private layout: Layout | null = null;
   /** The reads a fresh repo opens with; `openPath` waits for them. */
   private firstRead: Promise<void> = Promise.resolve();
+  /** The branch tree read in flight, shared by the history and the tree. */
+  private treeRead: Promise<BranchTreeSnapshot> | null = null;
 
   constructor() {
     this.views.register<KeptHistory>('history', {
@@ -216,7 +216,6 @@ export class RepoStore {
   private saveHistory(): KeptHistory {
     return {
       scope: this.scope(),
-      allBranches: this.allBranches(),
       pages: this.pages(),
       merges: this.merges.save(),
       complete: this.historyComplete(),
@@ -234,7 +233,6 @@ export class RepoStore {
     this.scopeRequest++;
     this.layout = null;
     this.scope.set(kept.scope);
-    this.allBranches.set(kept.allBranches);
     this.pages.set(kept.pages);
     if (kept.merges) this.merges.restore(kept.merges);
     else this.merges.reset();
@@ -254,16 +252,31 @@ export class RepoStore {
     if (root === null) return;
     void this.select(click(WORKING_DIR));
     const generation = this.generation;
-    const scope = this.commands.loadAllBranches(root).then((all) => {
-      if (generation !== this.generation || !all) return;
-      this.allBranches.set(true);
-      this.scope.set({ kind: 'all' });
+    // The tree reports its own read failure; the history then shows HEAD alone.
+    const scope = this.readScope().then((scope) => {
+      if (generation === this.generation) this.scope.set(scope);
     });
     this.firstRead = Promise.all([
       scope.catch(() => undefined).then(() => this.loadMore(true)),
       this.refreshCounts(),
       this.refreshHead(),
     ]).then();
+  }
+
+  /** The branch tree; a read in flight is shared, so the tree and the history read it once. */
+  readTree(): Promise<BranchTreeSnapshot> {
+    if (!this.treeRead) {
+      const read = this.commands.branchTree().finally(() => {
+        if (this.treeRead === read) this.treeRead = null;
+      });
+      this.treeRead = read;
+    }
+    return this.treeRead;
+  }
+
+  /** The scope the branch tree resolves to now (spec §14). */
+  private async readScope(): Promise<HistoryScope> {
+    return { tips: shownRefs(await this.readTree()) };
   }
 
   /** Reads where HEAD points again; a failure shows as a toast. */
@@ -307,10 +320,10 @@ export class RepoStore {
     this.loading = null;
     const current = () => generation === this.generation && refresh === this.refreshes;
     const pages = Math.max(1, Math.ceil(this.pages().length / HISTORY_PAGE_SIZE));
-    const [history, counts] = await Promise.all([
-      readPages(this.commands, this.scope(), this.order(), pages),
-      this.commands.workingDirCounts(),
-    ]);
+    const [scope, counts] = await Promise.all([this.readScope(), this.commands.workingDirCounts()]);
+    if (!current()) return;
+    this.scope.set(scope);
+    const history = await readPages(this.commands, scope, this.order(), pages);
     if (!current()) return;
     const before = this.commits();
     this.pages.set(history.commits);
@@ -330,30 +343,12 @@ export class RepoStore {
     return this.loadDetails();
   }
 
-  /** A tree branch changes scope; its tip is selected without checking out. */
-  async viewBranch(name: string, sha: string): Promise<void> {
+  /** After a checkout: the history from its top, the working directory selected. */
+  async restartHistory(): Promise<void> {
     const request = ++this.scopeRequest;
-    await this.changeScope({ kind: 'branch', name });
-    if (request !== this.scopeRequest) return;
-    await this.showCommit(sha, false);
-  }
-
-  /** The eye toggle at the top of the history list: saved for the repo. */
-  async setAllBranches(all: boolean): Promise<void> {
-    this.allBranches.set(all);
-    const root = this.repo()?.root;
-    if (root) this.commands.saveAllBranches(root, all).catch((e) => this.toast.set(String(e)));
-    await this.showDefaultScope();
-  }
-
-  /** HEAD's history, or all branches when the repo keeps that choice. */
-  async showDefaultScope(): Promise<void> {
-    ++this.scopeRequest;
     this.currentSelection.set({ kind: 'nothing' }, 'history');
-    await this.changeScope(this.allBranches() ? { kind: 'all' } : HEAD_SCOPE);
-  }
-
-  private async changeScope(scope: HistoryScope): Promise<void> {
+    const scope = await this.readScope().catch(() => this.scope());
+    if (request !== this.scopeRequest) return;
     this.refreshes++;
     this.loading = null;
     this.scope.set(scope);
@@ -367,9 +362,9 @@ export class RepoStore {
   }
 
   /**
-   * Tags and stashes can show details without replacing the current scope.
-   * A loaded commit is selected in the list, the merges hiding it expanded
-   * first (spec §14).
+   * Branches, tags and stashes show their commit without changing the
+   * scope. A loaded commit is selected in the list, the merges hiding it
+   * expanded first (spec §14); any other shows its details with no row selected.
    */
   async showCommit(sha: string, publish = true): Promise<void> {
     const request = ++this.scopeRequest;

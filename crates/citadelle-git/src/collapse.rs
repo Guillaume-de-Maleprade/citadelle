@@ -76,12 +76,13 @@ impl StartsCache {
 
 impl Repo {
     /// Where the first-parent chains of a collapsed list in `scope` start:
-    /// HEAD (or the viewed branch) first, then every other tip of the scope
+    /// HEAD first, then every other tip of the scope
     /// that is no ancestor of another. A tip that is an ancestor of another
     /// is either on that tip's first-parent chain, and shows anyway, or only
     /// reachable through a merge's later parent, and is hidden: a merged
     /// branch never deleted, a tag on a side commit. HEAD always starts, so
-    /// the current branch shows in All branches even once merged elsewhere.
+    /// the current branch shows even once merged elsewhere, and lane 0 is
+    /// always HEAD's first-parent chain.
     ///
     /// One call for the scope's tips, HEAD's first, then, when there are
     /// several, `git rev-list --stdin` over `<tip>` and `^<tip>^@` for each:

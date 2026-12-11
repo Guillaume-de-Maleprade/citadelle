@@ -49,6 +49,7 @@ interface KeptTree {
 }
 
 const DEFAULT_STATE: BranchTreeState = { shown: true, width: 260, pins: [] };
+const NO_SNAPSHOT: BranchTreeSnapshot = { refs: [], stashes: [], worktrees: [], main: null };
 const SWITCH_BRANCH = 'builtin.switch-branch';
 const LOCAL_ONLY = ['switch-branch', 'rename-branch', 'delete-branch', 'force-delete-branch'].map(
   (id) => `builtin.${id}`,
@@ -110,7 +111,7 @@ export class BranchTreeStore {
   readonly worktrees = inject(WorktreeStore);
   readonly snapshot = traced(
     'branchTree',
-    signal<BranchTreeSnapshot>({ refs: [], stashes: [], worktrees: [] }, { equal: deepEqual }),
+    signal<BranchTreeSnapshot>(NO_SNAPSHOT, { equal: deepEqual }),
   );
   readonly state = signal<BranchTreeState>(DEFAULT_STATE);
   readonly query = signal('');
@@ -210,7 +211,7 @@ export class BranchTreeStore {
       reset: (root) => {
         ++this.generation;
         this.state.update((state) => ({ ...state, pins: [] }));
-        this.snapshot.set({ refs: [], stashes: [], worktrees: [] });
+        this.snapshot.set(NO_SNAPSHOT);
         this.selected.set(null);
         this.active.set(null);
         this.query.set('');
@@ -224,11 +225,9 @@ export class BranchTreeStore {
   private async load(root: string): Promise<void> {
     const generation = this.generation;
     try {
+      const tree = this.repos.readTree(); // At once: the history's read is shared.
       await this.saves;
-      const [snapshot, state] = await Promise.all([
-        this.commands.branchTree(),
-        this.commands.loadBranchTreeState(root),
-      ]);
+      const [snapshot, state] = await Promise.all([tree, this.commands.loadBranchTreeState(root)]);
       if (generation !== this.generation) return;
       this.snapshot.set(snapshot);
       this.state.set({ ...state, width: treeWidth(state.width) });
@@ -249,7 +248,7 @@ export class BranchTreeStore {
   async refresh(): Promise<void> {
     if (!this.repos.repo()) return;
     const generation = this.generation;
-    const snapshot = await this.commands.branchTree();
+    const snapshot = await this.repos.readTree();
     if (generation !== this.generation) return;
     this.snapshot.set(snapshot);
     if (!this.rows().some((row) => row.node.id === this.active()))
@@ -324,7 +323,7 @@ export class BranchTreeStore {
     if (node.ref && node.ref.kind !== 'tag') {
       const ref = node.ref;
       this.current.set({ kind: 'branch', branch: ref.name }, 'branches');
-      await this.repos.viewBranch(ref.fullName, ref.sha);
+      await this.repos.showCommit(ref.sha, false);
     } else {
       const sha = node.ref?.sha ?? node.stash?.sha;
       if (sha) {
@@ -380,7 +379,7 @@ export class BranchTreeStore {
     }[action];
     try {
       await this.commands.treeWrite(action, name);
-      if (checkout) await this.repos.showDefaultScope();
+      if (checkout) await this.repos.restartHistory();
     } catch (error) {
       this.runs.reportWriteFailure(
         'Branch tree',

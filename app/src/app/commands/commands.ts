@@ -218,10 +218,10 @@ export interface Layout {
 }
 
 /**
- * Which commits the history list shows (spec §14; Rust: `citadelle_git::HistoryScope`).
- * One value the history view is built from; new scopes are new variants.
+ * Which commits the history list shows (spec §14; Rust: `citadelle_git::HistoryScope`): HEAD,
+ * always, plus the tips of these full ref names. The one value the history view is built from.
  */
-export type HistoryScope = { kind: 'head' } | { kind: 'branch'; name: string } | { kind: 'all' };
+export type HistoryScope = { tips: string[] };
 
 /**
  * The order of a history page (Rust: `citadelle_git::HistoryOrder`): git's
@@ -260,6 +260,8 @@ export interface BranchTreeSnapshot {
   stashes: Stash[];
   /** The Worktrees section, the main one first (#173). */
   worktrees: Worktree[];
+  /** The main branch's full ref name (spec §14); `null` when the repo has none. */
+  main: string | null;
 }
 /** One entry of `git worktree list` (Rust: `citadelle_git::Worktree`). */
 export interface Worktree {
@@ -293,8 +295,8 @@ export interface BranchTreeState {
 export type TreeWrite =
   'checkoutRemote' | 'checkoutTag' | 'deleteTag' | 'applyStash' | 'popStash' | 'dropStash';
 
-/** The default history scope: `git log HEAD`. */
-export const HEAD_SCOPE: HistoryScope = { kind: 'head' };
+/** HEAD's history alone: the scope before the branch tree is read. */
+export const HEAD_SCOPE: HistoryScope = { tips: [] };
 
 /** Commits per history page (spec §3); matches `HISTORY_PAGE_SIZE` in the app crate. */
 export const HISTORY_PAGE_SIZE = 500;
@@ -620,8 +622,6 @@ export abstract class Commands {
   abstract loadBranchTreeState(root: string): Promise<BranchTreeState>;
   abstract saveBranchTreeState(root: string, value: BranchTreeState): Promise<void>;
   /** Whether `root`'s history shows all branches, kept per repo (spec §14). */
-  abstract loadAllBranches(root: string): Promise<boolean>;
-  abstract saveAllBranches(root: string, all: boolean): Promise<void>;
   abstract checkGit(): Promise<GitCheck>;
   /** Opens the repo holding `path`; it becomes the open repo (the shown tab's). */
   abstract openRepo(path: string): Promise<Repo>;

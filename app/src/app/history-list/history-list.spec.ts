@@ -327,44 +327,4 @@ describe('history list rows', () => {
       expect(view.top()).toBe(61 * 52 + 10);
     });
   });
-
-  describe('history scope', () => {
-    const key = (key: string) =>
-      fixture.nativeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
-
-    it('switches all branches on and off with the eye toggle at the top of the list', () => {
-      render([commit('a1', {})]);
-      const allBranches = vi.fn();
-      fixture.componentInstance.allBranches.subscribe(allBranches);
-
-      const toggle = fixture.nativeElement.querySelector('[data-ui~="history-scope"] button.all');
-      expect(toggle.getAttribute('aria-label')).toBe('All branches');
-      expect(toggle.getAttribute('aria-pressed')).toBe('false');
-      expect(toggle.getAttribute('aria-description')).toBe('Show all branches');
-      expect(text(toggle)).toBe('');
-      toggle.click();
-      expect(allBranches).toHaveBeenLastCalledWith(true);
-
-      fixture.componentRef.setInput('scope', { kind: 'all' });
-      fixture.detectChanges();
-      expect(toggle.getAttribute('aria-pressed')).toBe('true');
-      expect(toggle.getAttribute('aria-description')).toBe('Show HEAD only');
-      toggle.click();
-      expect(allBranches).toHaveBeenLastCalledWith(false);
-    });
-
-    it('turns all branches off with Esc or the chip’s ✕', () => {
-      render([commit('a1', {})], undefined, { scope: { kind: 'all' } });
-      const clear = vi.fn();
-      fixture.componentInstance.allBranches.subscribe(clear);
-
-      expect(text(fixture.nativeElement.querySelector('.viewing'))).toContain(
-        'Viewing all branches',
-      );
-      key('Escape');
-      fixture.nativeElement.querySelector('.viewing button').click();
-
-      expect(clear.mock.calls).toEqual([[false], [false]]);
-    });
-  });
 });
