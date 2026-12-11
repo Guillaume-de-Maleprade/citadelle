@@ -26,7 +26,7 @@ export interface CollapsibleHistory {
 }
 
 /** How many side chain reads run at once while reading ahead. */
-const READS_AHEAD = 2;
+const READS_AHEAD = 1;
 
 /** The merges a tab had expanded, kept while another tab shows (`docs/spec/tabs.md`). */
 export interface KeptMerges {
