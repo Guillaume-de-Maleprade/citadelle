@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Compact changes zone</title>
+<style>
+  @font-face { font-family: 'Inter'; src: url('../../app/src/fonts/InterVariable.woff2') format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: 'Fira Code'; src: url('../../app/src/fonts/FiraCode-VF.woff2') format('woff2'); font-weight: 300 700; }
+  :root {
+    --font: 'Inter', system-ui, sans-serif; --mono: 'Fira Code', monospace;
+    --radius: 6px; --radius-lg: 9px;
+    --bg: #100e22; --panel: #1a1834; --panel2: #221f40; --line: #2f2b52; --text: #e8e5f5;
+    --muted: #9893b8; --accent: #b6a4ff; --accent-soft: #2e2860;
+    --add: #17321f; --add-text: #8fe0a4; --del: #3a1a26; --del-text: #ff9db0;
+    /* Density knobs, set per variant below. */
+    --gap: 5px; --pane-head: 34px; --zone-head: 36px; --file-head: 34px;
+    --btn-h: 22px; --btn-pad: 0 10px; --btn-border: 1px solid var(--line); --btn-bg: var(--panel2);
+    --head-pad: 0 10px;
+  }
+  body[data-v='compact'] {
+    --gap: 3px; --pane-head: 28px; --zone-head: 28px; --file-head: 26px;
+    --btn-h: 20px; --btn-pad: 0 7px; --btn-border: 1px solid transparent; --btn-bg: transparent;
+    --head-pad: 0 8px;
+  }
+  body[data-v='tight'] {
+    --gap: 0px; --pane-head: 24px; --zone-head: 24px; --file-head: 22px;
+    --btn-h: 18px; --btn-pad: 0 4px; --btn-border: 1px solid transparent; --btn-bg: transparent;
+    --head-pad: 0 6px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px var(--font); }
+  .bar { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  .bar fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: 6px; align-items: center; }
+  .bar legend { float: left; margin-right: 6px; color: var(--muted); }
+  .bar label { display: inline-flex; gap: 4px; align-items: center; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  .bar label:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); }
+  .bar input[type=radio] { display: none; }
+  .note { color: var(--muted); font-size: 12px; padding: 6px 16px 0; }
+  .stage { padding: 16px; display: flex; gap: 16px; flex-wrap: wrap; }
+  .pane { width: 760px; max-width: 100%; height: 640px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+  .pane-head { height: var(--pane-head); flex: none; display: flex; align-items: center; justify-content: space-between; padding: var(--head-pad); }
+  .pane-head h2 { margin: 0; font-size: 13px; }
+  .icon-btn { width: 22px; height: 22px; display: inline-grid; place-items: center; border-radius: 5px; color: var(--muted); }
+  .icon-btn.on { background: var(--accent-soft); color: var(--accent); }
+  .zones { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); padding: 0 var(--gap) var(--gap); }
+  body[data-v='tight'] .zones { gap: 0; }
+  .zone { min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+  .zone.open { flex: 1 1 0; }
+  .zone.collapsed { flex: none; }
+  .zone[hidden] { display: none; }
+  .divider { height: 4px; flex: none; cursor: row-resize; }
+  body[data-v='tight'] .divider { height: 3px; background: var(--line); }
+  .zone-head { height: var(--zone-head); flex: none; display: flex; align-items: center; gap: 6px; padding: var(--head-pad); cursor: pointer; user-select: none; }
+  .zone.open .zone-head { border-bottom: 1px solid var(--line); }
+  .zone-head:hover { background: var(--panel2); }
+  .chev { width: 14px; color: var(--muted); transition: transform .12s; display: inline-block; text-align: center; }
+  .collapsed > .zone-head .chev, .file.collapsed .chev { transform: rotate(-90deg); }
+  .zone-name { font-weight: 600; }
+  .stats { flex: 1; display: inline-flex; gap: 8px; align-items: baseline; color: var(--muted); font-size: 12px; }
+  .stats .files-n { color: var(--text); }
+  .stats .add { color: var(--add-text); font-family: var(--mono); }
+  .stats .del { color: var(--del-text); font-family: var(--mono); }
+  .stats.chip .files-n { padding: 0 6px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); }
+  .btn { height: var(--btn-h); display: inline-flex; align-items: center; gap: 4px; padding: var(--btn-pad); border: var(--btn-border); border-radius: 5px; background: var(--btn-bg); color: var(--text); font: 12px var(--font); cursor: pointer; white-space: nowrap; }
+  .btn:hover { background: var(--accent-soft); }
+  body[data-v='tight'] .btn .lbl { display: none; }
+  body[data-v='tight'] .zone-head .btn .lbl { display: inline; }
+  .files { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--gap); padding: var(--gap); }
+  body[data-v='tight'] .files { padding: 0; }
+  .file { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; flex: none; }
+  body[data-v='tight'] .file { border: 0; border-radius: 0; border-bottom: 1px solid var(--line); }
+  .file-head { height: var(--file-head); display: flex; align-items: center; gap: 6px; padding: var(--head-pad); background: var(--panel2); cursor: pointer; white-space: nowrap; }
+  .badge { font: 600 10px var(--mono); padding: 1px 4px; border-radius: 3px; background: var(--accent-soft); color: var(--accent); }
+  .path { flex: 1; font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+  .counts { font: 12px var(--mono); }
+  .counts .a { color: var(--add-text); } .counts .d { color: var(--del-text); }
+  .file.collapsed .body { display: none; }
+  .hunk-head { height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 0 0 8px; background: var(--accent-soft); color: var(--muted); font: 12px var(--mono); white-space: nowrap; }
+  .hunk-head span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  .hunk-head .btn { height: 18px; }
+  .row { height: 18px; line-height: 18px; display: flex; font: 12px var(--mono); white-space: pre; }
+  .row .n { width: 36px; text-align: right; padding-right: 8px; color: var(--muted); }
+  .row .s { width: 14px; }
+  .row.add { background: var(--add); } .row.add .s { color: var(--add-text); }
+  .row.del { background: var(--del); } .row.del .s { color: var(--del-text); }
+  .no-changes { flex: 1; display: grid; place-items: center; color: var(--muted); }
+  .measure { font: 12px var(--mono); color: var(--muted); padding: 0 16px; }
+</style>
+</head>
+<body data-v="compact">
+  <div class="bar">
+    <fieldset><legend>Density</legend>
+      <label><input type="radio" name="v" value="current">Current</label>
+      <label><input type="radio" name="v" value="compact" checked>Compact</label>
+      <label><input type="radio" name="v" value="tight">Tight (Sublime-like)</label>
+    </fieldset>
+    <fieldset><legend>Zone stats</legend>
+      <label><input type="radio" name="s" value="text" checked>3 files · +52 −2</label>
+      <label><input type="radio" name="s" value="chip">chip + lines</label>
+    </fieldset>
+    <fieldset><legend>Content</legend>
+      <label><input type="radio" name="c" value="both" checked>Both zones</label>
+      <label><input type="radio" name="c" value="unstaged">Staged empty</label>
+      <label><input type="radio" name="c" value="none">No changes</label>
+    </fieldset>
+  </div>
+  <p class="note">Click a zone header or a file header to collapse it. Staged starts collapsed. The Collapse all button is gone from the Changes header. Hunk headers and code rows keep today's size.</p>
+  <p class="measure" id="measure"></p>
+  <div class="stage"><div class="pane" id="pane"></div></div>
+
+<script>
+const FILES = {
+  unstaged: [
+    { path: 'README.md', badge: 'M', add: 2, del: 1, hunks: [
+      ['@@ -18,8 +18,9 @@ Without the script', [[' ',18,'- **Nodes:** open issues.'],[' ',19,'- **Colours:** the triage labels.'],['-',20,'- **Live:** polls every minute.'],['+',20,'- **Live:** polls every minute, or on focus.'],['+',21,'- **Status dot:** the board Status.'],[' ',22,'- **Edges:** grey for parent.'],[' ',23,'']]] ] },
+    { path: 'index.html', badge: 'M', add: 49, del: 1, hunks: [
+      ['@@ -28,6 +28,7 @@', [[' ',28,'  #legend { display: flex; gap: 4px 12px; }'],[' ',29,'  #legend span::before { content: ""; }'],['+',30,'  #legend span.status::before { width: 7px; }'],[' ',31,'  #diff { padding: 6px 16px; }']]] ] },
+    { path: 'app/src/app/app.ts', badge: 'M', add: 3, del: 0, collapsed: true, hunks: [] },
+  ],
+  staged: [
+    { path: 'server.mjs', badge: 'A', add: 1, del: 0, hunks: [
+      ['@@ -0,0 +1,1 @@', [['+',1,'export const port = 4000;']]] ] },
+  ],
+};
+const state = { v: 'compact', s: 'text', c: 'both', open: { unstaged: true, staged: false }, fileCollapsed: {} };
+
+function zoneHtml(zone, files) {
+  const add = files.reduce((t, f) => t + f.add, 0), del = files.reduce((t, f) => t + f.del, 0);
+  const open = state.open[zone];
+  const name = zone === 'unstaged' ? 'Unstaged' : 'Staged';
+  const all = zone === 'unstaged' ? ['+', 'Stage all'] : ['−', 'Unstage all'];
+  const fileWord = files.length === 1 ? 'file' : 'files';
+  const stats = state.s === 'text'
+    ? `<span class="files-n">${files.length} ${fileWord}</span><span>·</span><span class="add">+${add}</span><span class="del">−${del}</span>`
+    : `<span class="files-n">${files.length}</span><span class="add">+${add}</span><span class="del">−${del}</span>`;
+  const act = zone === 'unstaged' ? ['Discard file', 'Stage file', 'Discard hunk', 'Stage hunk'] : [null, 'Unstage file', null, 'Unstage hunk'];
+  const fileHtml = files.map(f => {
+    const key = zone + f.path;
+    const collapsed = state.fileCollapsed[key] ?? !!f.collapsed;
+    const hunks = f.hunks.map(([h, rows]) => `
+      <div class="hunk-head"><span>${h}</span>${act[2] ? `<button class="btn" title="${act[2]}">⟲<span class="lbl"> ${act[2]}</span></button>` : ''}<button class="btn" title="${act[3]}">${zone === 'unstaged' ? '+' : '−'}<span class="lbl"> ${act[3]}</span></button></div>
+      ${rows.map(([s, n, t]) => `<div class="row ${s === '+' ? 'add' : s === '-' ? 'del' : ''}"><span class="n">${n}</span><span class="s">${s === '-' ? '−' : s}</span><span>${t.replace(/</g, '&lt;')}</span></div>`).join('')}`).join('');
+    return `<div class="file ${collapsed ? 'collapsed' : ''}" data-key="${key}">
+      <div class="file-head"><span class="chev">▾</span><span class="badge">${f.badge}</span><span class="path">${f.path}</span>
+        <span class="counts"><span class="a">+${f.add}</span> <span class="d">−${f.del}</span></span>
+        ${act[0] ? `<button class="btn" title="${act[0]}">⟲<span class="lbl"> ${act[0]}</span></button>` : ''}
+        <button class="btn" title="${act[1]}">${zone === 'unstaged' ? '+' : '−'}<span class="lbl"> ${act[1]}</span></button></div>
+      <div class="body">${hunks}</div></div>`;
+  }).join('');
+  return `<section class="zone ${open ? 'open' : 'collapsed'}" data-zone="${zone}">
+    <header class="zone-head"><span class="chev">▾</span><span class="zone-name">${name}</span><span class="stats ${state.s}">${stats}</span>
+      <button class="btn all" style="border:1px solid var(--line)">${all[0]}<span class="lbl"> ${all[1]}</span></button></header>
+    ${open ? `<div class="files">${fileHtml}</div>` : ''}</section>`;
+}
+
+function render() {
+  document.body.dataset.v = state.v;
+  const u = state.c === 'none' ? [] : FILES.unstaged;
+  const s = state.c === 'both' ? FILES.staged : [];
+  const zones = [];
+  if (u.length) zones.push(zoneHtml('unstaged', u));
+  if (s.length) zones.push(zoneHtml('staged', s));
+  const showDivider = zones.length === 2 && state.open.unstaged && state.open.staged;
+  const body = zones.length ? zones.join(showDivider ? '<div class="divider"></div>' : '') : '<div class="no-changes">No changes</div>';
+  document.getElementById('pane').innerHTML = `
+    <header class="pane-head"><h2>Changes</h2><span><span class="icon-btn on" title="Line wrap">↩</span> <span class="icon-btn" title="Diff view">◫</span></span></header>
+    <div class="zones">${body}</div>`;
+  const px = sel => { const e = document.querySelector(sel); return e ? Math.round(e.getBoundingClientRect().height) + 'px' : '–'; };
+  document.getElementById('measure').textContent =
+    `pane header ${px('.pane-head')} · zone header ${px('.zone-head')} · file header ${px('.file-head')} · hunk header ${px('.hunk-head')} · row ${px('.row')}`;
+}
+
+document.addEventListener('change', e => { state[e.target.name] = e.target.value; render(); });
+document.addEventListener('click', e => {
+  if (e.target.closest('.btn')) return;
+  const zh = e.target.closest('.zone-head');
+  if (zh) { const z = zh.parentElement.dataset.zone; state.open[z] = !state.open[z]; render(); return; }
+  const fh = e.target.closest('.file-head');
+  if (fh) { const f = fh.parentElement; state.fileCollapsed[f.dataset.key] = !f.classList.contains('collapsed'); render(); }
+});
+render();
+</script>
+</body>
+</html>
