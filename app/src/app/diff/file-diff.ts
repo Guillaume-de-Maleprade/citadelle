@@ -36,8 +36,8 @@ const ROW_HEIGHT = 18;
 const HEAD_HEIGHT = 26;
 /** Unified hunk header height in px: one 18px line in `.hunk-head`'s padding. */
 const UNIFIED_HEAD_HEIGHT = 22;
-/** The file header's height in px, the card's borders included (`.head`, `:host`). */
-const FILE_HEAD_HEIGHT = 34;
+/** The file header's height in px, the card's two 1px borders included (`.head`, `:host`). */
+const FILE_HEAD_HEIGHT = 28;
 /** The "Show diff" button or binary note under a header, in px (`.show`, `.note`). */
 const BODY_NOTE_HEIGHT = 36;
 
@@ -299,6 +299,8 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       border-color: var(--accent);
     }
     .head.conflicted {
+      height: auto;
+      min-height: 26px;
       background: var(--warn-soft);
       color: var(--warn);
       flex-wrap: wrap;
@@ -335,29 +337,40 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       color: var(--muted);
       font-size: 11px;
     }
+    /* Compact file and hunk buttons (spec §16): borderless, with a hover background. */
     .act {
       flex: none;
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      padding: 1px 8px;
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      background: var(--panel);
+      box-sizing: border-box;
+      height: 20px;
+      padding: 0 7px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: transparent;
       color: var(--text);
       font: 12px var(--font);
+      white-space: nowrap;
       cursor: pointer;
     }
     .act:hover {
-      border-color: var(--accent);
+      background: var(--accent-soft);
     }
     app-confirm-button {
       flex: none;
     }
     .hunk-acts {
       display: inline-flex;
-      gap: 6px;
+      gap: 2px;
       white-space: normal;
+    }
+    /* Hunk headers keep their height (22px unified): their buttons are 18px. */
+    .hunk-head .act {
+      height: 18px;
+    }
+    .hunk-head app-confirm-button {
+      --act-height: 18px;
     }
     .hunk-head.focused {
       box-shadow: inset 3px 0 var(--accent);
@@ -365,8 +378,10 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     .head {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 10px;
+      gap: 6px;
+      box-sizing: border-box;
+      height: 26px;
+      padding: 0 8px;
       background: var(--panel2);
       white-space: nowrap;
     }
