@@ -130,9 +130,49 @@ describe('the branch eye', () => {
     await vi.waitFor(() => expect(store.scope().tips).toContain('refs/remotes/origin/side'));
   });
 
-  it('gives section, folder, stash and worktree rows no eye', async () => {
+  const section = (id: string) => tree.tree().find((n) => n.id === id)!;
+  const folder = (id: string) => tree.rows().find((row) => row.node.id === id)!.node;
+
+  it('hides a section: the wildcard rule is saved and only locked branches stay', async () => {
     await store.openPath(ROOT);
 
-    expect(tree.eye(tree.tree()[0])).toBeNull();
+    await tree.toggleVisibility(section('local'));
+
+    expect(tree.eye(section('local'))).toEqual({ state: 'off' });
+    expect(mock.treeStates.get(ROOT)?.visibility).toEqual({ 'refs/heads/*': false });
+    expect(store.scope().tips).toEqual(['refs/heads/main', 'refs/heads/topic']);
+  });
+
+  it("shows one remote's folder: that remote comes back", async () => {
+    mock.tree = { ...mock.tree, refs: [...mock.tree.refs, ref('remote', 'upstream/b')] };
+    await store.openPath(ROOT);
+    tree.toggle(section('remotes'));
+
+    expect(tree.eye(section('remotes'))).toEqual({ state: 'off' });
+    await tree.toggleVisibility(folder('remotes/folder/upstream'));
+
+    expect(mock.treeStates.get(ROOT)?.visibility).toEqual({ 'refs/remotes/upstream/*': true });
+    expect(store.scope().tips).toContain('refs/remotes/upstream/b');
+    expect(store.scope().tips).not.toContain('refs/remotes/origin/side');
+    expect(tree.eye(section('remotes'))).toEqual({ state: 'mixed' });
+  });
+
+  it('V toggles the selected folder row', async () => {
+    mock.tree = { ...mock.tree, refs: [...mock.tree.refs, ref('local', 'feature/a')] };
+    await store.openPath(ROOT);
+    tree.active.set('local/folder/feature');
+
+    expect(tree.key('V')).toBe(true);
+
+    await vi.waitFor(() =>
+      expect(mock.treeStates.get(ROOT)?.visibility).toEqual({ 'refs/heads/feature/*': false }),
+    );
+  });
+
+  it('gives the pinned, stash and worktree sections no eye', async () => {
+    await store.openPath(ROOT);
+    tree.togglePin(node('side').ref!);
+
+    for (const id of ['pinned', 'stashes', 'worktrees']) expect(tree.eye(section(id))).toBeNull();
   });
 });

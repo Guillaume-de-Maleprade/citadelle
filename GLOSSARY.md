@@ -189,11 +189,11 @@ Reloading the window's views from the repo after it changed, whether the change 
 _Avoid_: Reload, sync, poll
 
 **History scope**:
-Which commits the history list shows: a set of refs, always with HEAD, resolved from the branch tree. HEAD's branch, the main branch and pinned branches always show; every other ref follows its branch visibility rule, else its section's default (Local and Tags shown, Remotes hidden). The commit graph follows it, and lane 0 is always HEAD's first-parent chain.
+Which commits the history list shows: a set of refs, always with HEAD, resolved from the branch tree. HEAD's branch, the main branch and pinned branches always show; every other ref follows its branch visibility rules, else its section's default (Local and Tags shown, Remotes hidden). The commit graph follows it, and lane 0 is always HEAD's first-parent chain.
 _Avoid_: Filter, view, log range
 
 **Branch visibility rule**:
-A saved per-repo choice to show or hide one ref in the history, set by the eye on its branch tree row. A rule for a ref that no longer exists is ignored.
+A saved per-repo choice to show or hide refs in the history, set by an eye in the branch tree: a ref's own choice (its branch row), or a wildcard rule for a folder or section (such as `refs/heads/feature/*` or `refs/remotes/upstream/*`) that refs created later under it follow too. A ref's own choice wins over a folder or section rule, and the deepest rule wins over shallower ones. A rule for a ref that no longer exists is ignored.
 _Avoid_: Filter, hidden flag
 
 **Main branch**:

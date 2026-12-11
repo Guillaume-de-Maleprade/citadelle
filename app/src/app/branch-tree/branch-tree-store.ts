@@ -22,23 +22,18 @@ import { RunStore } from '../runs/run-store';
 import { BranchCheckout } from '../branch-checkout';
 import { WorktreeStore, checkedOutElsewhere } from './worktree-store';
 import { allFoldersOpen, toggleAllFolders } from './tree-folders';
-import { EyeState, VisibilityInput, eyeState, toggleBranch } from './branch-visibility';
+import { TreeNode, TreeRow, buildTree } from './tree-nodes';
+import {
+  EyeState,
+  FolderEyeState,
+  VisibilityInput,
+  eyeState,
+  folderEye,
+  toggleBranch,
+  toggleFolder,
+} from './branch-visibility';
 
-export interface TreeNode {
-  id: string;
-  label: string;
-  kind: 'section' | 'folder' | 'ref' | 'stash' | 'worktree';
-  children: TreeNode[];
-  ref?: TreeRef;
-  stash?: Stash;
-  worktree?: Worktree;
-  count: number;
-}
-export interface TreeRow {
-  node: TreeNode;
-  depth: number;
-  parent: string | null;
-}
+export type { TreeNode, TreeRow } from './tree-nodes';
 
 /** The tree's part of a tab's kept view. */
 interface KeptTree {
@@ -61,42 +56,6 @@ const isLeaf = (node: TreeNode) => node.kind !== 'section' && node.kind !== 'fol
 
 /** Whole pixels, so the history list and its graph start on a pixel edge (#135). */
 const treeWidth = (width: number) => Math.round(Math.max(180, Math.min(600, width)));
-
-/** Branches precede folders at every level; each group is alphabetic. */
-function group(refs: TreeRef[], prefix: string, path = ''): TreeNode[] {
-  const leaves: TreeNode[] = [];
-  const folders = new Map<string, TreeRef[]>();
-  for (const ref of refs) {
-    const relative = ref.name.slice(path.length);
-    const slash = relative.indexOf('/');
-    if (slash < 0)
-      leaves.push({
-        id: `${prefix}/${ref.fullName}`,
-        label: relative,
-        kind: 'ref',
-        ref,
-        children: [],
-        count: 0,
-      });
-    else {
-      const folder = relative.slice(0, slash);
-      folders.set(folder, [...(folders.get(folder) ?? []), ref]);
-    }
-  }
-  leaves.sort((a, b) => a.label.localeCompare(b.label));
-  return [
-    ...leaves,
-    ...[...folders]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([label, refs]): TreeNode => ({
-        id: `${prefix}/folder/${path}${label}`,
-        label,
-        kind: 'folder',
-        count: refs.length,
-        children: group(refs, prefix, `${path}${label}/`),
-      })),
-  ];
-}
 
 @Service()
 export class BranchTreeStore {
@@ -126,45 +85,7 @@ export class BranchTreeStore {
   readonly width = computed(() => this.state().width);
   readonly tree = computed(() => {
     const snapshot = this.snapshot();
-    const refs = snapshot.refs;
-    const sections: TreeNode[] = [];
-    const section = (id: string, label: string, children: TreeNode[], count: number): TreeNode => ({
-      id,
-      label,
-      kind: 'section',
-      children,
-      count,
-    });
-    const pins = refs.filter(
-      (ref) => this.state().pins.includes(ref.fullName) && ref.kind !== 'tag',
-    );
-    if (pins.length) sections.push(section('pinned', 'Pinned', group(pins, 'pinned'), pins.length));
-    for (const [kind, id, label] of [
-      ['local', 'local', 'Local'],
-      ['remote', 'remotes', 'Remotes'],
-      ['tag', 'tags', 'Tags'],
-    ] as const) {
-      const matching = refs.filter((ref) => ref.kind === kind);
-      sections.push(section(id, label, group(matching, id), matching.length));
-    }
-    sections.push(
-      section(
-        'stashes',
-        'Stashes',
-        snapshot.stashes.map((stash) => ({
-          id: `stashes/${stash.name}`,
-          label: `${stash.name}: ${stash.subject}`,
-          kind: 'stash',
-          children: [],
-          stash,
-          count: 0,
-        })),
-        snapshot.stashes.length,
-      ),
-    );
-    const worktrees = this.worktrees.nodes(snapshot.worktrees);
-    sections.push(section('worktrees', 'Worktrees', worktrees, worktrees.length));
-    return sections;
+    return buildTree(snapshot, this.state().pins, this.worktrees.nodes(snapshot.worktrees));
   });
   readonly rows = computed(() => {
     const query = this.query().toLowerCase();
@@ -302,15 +223,21 @@ export class BranchTreeStore {
     const { pins, visibility } = this.state();
     return { ...this.snapshot(), pins, choices: visibility };
   }
-  /** A branch or tag row's eye (spec §19.2); `null` for any other row. */
-  eye(node: TreeNode): EyeState | null {
-    return node.ref ? eyeState(node.ref, this.visibility()) : null;
+  /** A branch, tag, folder or section row's eye (spec §19.2); `null` for the
+   * Pinned, Stashes and Worktrees sections and their rows. */
+  eye(node: TreeNode): EyeState | FolderEyeState | null {
+    if (node.ref) return eyeState(node.ref, this.visibility());
+    return node.refPrefix ? folderEye(node.refPrefix, this.visibility()) : null;
   }
-  /** The eye's click and V: shows or hides the row's branch, and the history follows. */
+  /** The eye's click and V: shows or hides the row's branch, or every branch
+   * of its folder or section, and the history follows. */
   async toggleVisibility(node: TreeNode): Promise<void> {
-    if (!node.ref) return;
     const input = this.visibility();
-    const choices = toggleBranch(node.ref, input);
+    const choices = node.ref
+      ? toggleBranch(node.ref, input)
+      : node.refPrefix
+        ? toggleFolder(node.refPrefix, input)
+        : input.choices;
     if (choices === input.choices) return;
     this.state.update((state) => ({ ...state, visibility: choices }));
     this.save();

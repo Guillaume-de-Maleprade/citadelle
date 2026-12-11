@@ -7,7 +7,11 @@ const SECTION_DEFAULT: Record<TreeRef['kind'], boolean> = {
   tag: true,
 };
 
-/** Shown (`true`) or hidden (`false`), by full ref name: the saved branch visibility rules. */
+/**
+ * The saved branch visibility rules: shown (`true`) or hidden (`false`), by
+ * full ref name (a branch's own choice) or by wildcard pattern (a folder or
+ * section rule, such as `refs/heads/feature/*`).
+ */
 export type VisibilityChoices = Record<string, boolean>;
 
 /** The branch tree data the visibility of its refs depends on. */
@@ -28,6 +32,9 @@ export type LockReason = 'head' | 'main' | 'pinned';
 /** A branch row's eye (spec §19.2). */
 export type EyeState = { state: 'on' | 'off' } | { state: 'locked'; reason: LockReason };
 
+/** A folder or section row's eye: `mixed` when its branches differ. */
+export type FolderEyeState = { state: 'on' | 'off' | 'mixed' };
+
 /** The locked eye's tooltip. */
 export const LOCK_TOOLTIP: Record<LockReason, string> = {
   head: 'The current branch always shows',
@@ -42,12 +49,58 @@ function lockOf(ref: TreeRef, { main, pins }: VisibilityInput): LockReason | nul
   return null;
 }
 
-/** Precedence, strongest first: locked, the branch's own choice, the section default. */
+/** The section a full ref name or folder prefix belongs to. */
+function sectionOf(name: string): TreeRef['kind'] {
+  if (name.startsWith('refs/heads/')) return 'local';
+  if (name.startsWith('refs/remotes/')) return 'remote';
+  return 'tag';
+}
+
+/**
+ * Whether a ref named `name` with no choice of its own shows: the deepest
+ * folder or section rule over it, else its section default.
+ */
+function ruled(name: string, choices: VisibilityChoices): boolean {
+  let depth = -1;
+  let shown = SECTION_DEFAULT[sectionOf(name)];
+  for (const [pattern, value] of Object.entries(choices)) {
+    if (!pattern.endsWith('/*')) continue;
+    const prefix = pattern.slice(0, -1);
+    if (name.startsWith(prefix) && prefix.length > depth) {
+      depth = prefix.length;
+      shown = value;
+    }
+  }
+  return shown;
+}
+
+/**
+ * Precedence, strongest first: locked, the branch's own choice, the deepest
+ * folder or section rule, the section default.
+ */
 export function eyeState(ref: TreeRef, input: VisibilityInput): EyeState {
   const reason = lockOf(ref, input);
   if (reason) return { state: 'locked', reason };
-  const shown = input.choices[ref.fullName] ?? SECTION_DEFAULT[ref.kind];
+  const shown = input.choices[ref.fullName] ?? ruled(ref.fullName, input.choices);
   return { state: shown ? 'on' : 'off' };
+}
+
+/**
+ * The eye of the folder or section whose refs' full names start with
+ * `prefix` (such as `refs/heads/feature/` or `refs/remotes/`). Locked
+ * branches don't count; with no free branch, the folder shows what a new
+ * branch in it would get.
+ */
+export function folderEye(prefix: string, input: VisibilityInput): FolderEyeState {
+  const states = new Set(
+    input.refs
+      .filter((ref) => ref.fullName.startsWith(prefix))
+      .map((ref) => eyeState(ref, input).state)
+      .filter((state) => state !== 'locked'),
+  );
+  if (states.size > 1) return { state: 'mixed' };
+  const [state] = states;
+  return { state: (state ?? (ruled(prefix, input.choices) ? 'on' : 'off')) as 'on' | 'off' };
 }
 
 /**
@@ -65,4 +118,15 @@ export function toggleBranch(ref: TreeRef, input: VisibilityInput): VisibilityCh
   const eye = eyeState(ref, input);
   if (eye.state === 'locked') return input.choices;
   return { ...input.choices, [ref.fullName]: eye.state === 'off' };
+}
+
+/**
+ * The choices after toggling the folder or section of `prefix`: a wildcard
+ * rule for it replaces every choice and deeper rule under it. An `off` folder
+ * shows, an `on` one hides, a `mixed` one shows.
+ */
+export function toggleFolder(prefix: string, input: VisibilityInput): VisibilityChoices {
+  const shown = folderEye(prefix, input).state !== 'on';
+  const kept = Object.entries(input.choices).filter(([name]) => !name.startsWith(prefix));
+  return { ...Object.fromEntries(kept), [`${prefix}*`]: shown };
 }
