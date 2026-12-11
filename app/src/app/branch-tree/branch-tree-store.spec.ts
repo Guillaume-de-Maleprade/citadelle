@@ -151,14 +151,20 @@ describe('BranchTreeStore', () => {
       shown: false,
       width: 325,
       pins: ['refs/heads/alpha'],
+      visibility: {},
     });
     mock.repos.set('other', { ...REPO, root: 'other' });
     await repos.openPath('other');
     await settle();
-    expect(tree.state()).toEqual({ shown: true, width: 325, pins: [] });
+    expect(tree.state()).toEqual({ shown: true, width: 325, pins: [], visibility: {} });
     await repos.openPath(ROOT);
     await settle();
-    expect(tree.state()).toEqual({ shown: false, width: 325, pins: ['refs/heads/alpha'] });
+    expect(tree.state()).toEqual({
+      shown: false,
+      width: 325,
+      pins: ['refs/heads/alpha'],
+      visibility: {},
+    });
   });
 
   it('selects a branch tip and publishes its full branch name without checking out', async () => {

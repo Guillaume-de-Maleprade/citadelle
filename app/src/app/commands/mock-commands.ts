@@ -63,7 +63,7 @@ const scopeLabel = (scope: HistoryScope) => scope.tips.join(',') || 'head';
 export class MockCommands implements Commands {
   tree: BranchTreeSnapshot = { refs: [], stashes: [], worktrees: [], main: null };
   /** What an unseen repo loads; saving keeps only the shared width here. */
-  treeState: BranchTreeState = { shown: true, width: 260, pins: [] };
+  treeState: BranchTreeState = { shown: true, width: 260, pins: [], visibility: {} };
   treeStates = new Map<string, BranchTreeState>();
   treeWrites: { action: TreeWrite; name: string }[] = [];
   async branchTree(): Promise<BranchTreeSnapshot> {
