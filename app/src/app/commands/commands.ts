@@ -291,7 +291,16 @@ export interface BranchTreeState {
   shown: boolean;
   width: number;
   pins: string[];
+  /** The branch visibility choices: shown (`true`) or hidden, by full ref name (spec §19.2). */
+  visibility: Record<string, boolean>;
 }
+/** A repo's branch tree state before it is read. */
+export const DEFAULT_TREE_STATE: BranchTreeState = {
+  shown: true,
+  width: 260,
+  pins: [],
+  visibility: {},
+};
 export type TreeWrite =
   'checkoutRemote' | 'checkoutTag' | 'deleteTag' | 'applyStash' | 'popStash' | 'dropStash';
 

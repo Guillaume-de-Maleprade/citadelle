@@ -33,6 +33,7 @@ import { ViewSync, deepEqual, traced } from './refresh/view-sync';
 import { CurrentSelection } from './current-selection';
 import { RecentRepos } from './switchers/recent-repos';
 import { shownRefs } from './branch-tree/branch-visibility';
+import { SavedTreeState } from './branch-tree/saved-tree-state';
 
 /**
  * The window's state: the git check, the recent repos, the open repo, where
@@ -105,6 +106,8 @@ export class RepoStore {
   /** The latest failure, shown as a toast. */
   readonly toast = signal<string | null>(null);
   readonly recent = new RecentRepos(this.commands, (message) => this.toast.set(message));
+  /** The branch tree's saved state; its pins and visibility choices resolve the scope. */
+  readonly treeState = new SavedTreeState(this.commands, (message) => this.toast.set(message));
   private readonly detailsLoader = new CommitDetailsLoader(
     this.commands,
     () => this.detailsSha(),
@@ -249,6 +252,7 @@ export class RepoStore {
     if (root === null) return;
     void this.select(click(WORKING_DIR));
     const generation = this.generation;
+    this.treeState.load(root, () => generation === this.generation);
     // The tree reports its own read failure; the history then shows HEAD alone.
     const scope = this.readScope().then((scope) => {
       if (generation === this.generation) this.scope.set(scope);
@@ -273,7 +277,23 @@ export class RepoStore {
 
   /** The scope the branch tree resolves to now (spec §14). */
   private async readScope(): Promise<HistoryScope> {
-    return { tips: shownRefs(await this.readTree()) };
+    const [tree] = await Promise.all([this.readTree(), this.treeState.loaded()]);
+    return this.scopeOf(tree);
+  }
+
+  /** The scope `tree` resolves to with the saved pins and visibility choices. */
+  private scopeOf(tree: BranchTreeSnapshot): HistoryScope {
+    const { pins, visibility } = this.treeState.value();
+    return { tips: shownRefs({ ...tree, pins, choices: visibility }) };
+  }
+
+  /**
+   * After a visibility choice or a pin: the history reads the scope `tree`
+   * now resolves to, if it changed (spec §14).
+   */
+  rescope(tree: BranchTreeSnapshot): Promise<void> {
+    if (deepEqual(this.scopeOf(tree), this.scope())) return Promise.resolve();
+    return this.reporting(() => this.readHistory(tree));
   }
 
   /** Reads where HEAD points again; a failure shows as a toast. */
@@ -308,16 +328,20 @@ export class RepoStore {
   /**
    * Reads the history again from its first page, as many pages as were
    * loaded, and the working-directory counts. The selection follows its
-   * commits by SHA (spec §23.4). Rejects when a read fails.
+   * commits by SHA (spec §23.4). Rejects when a read fails. With `tree`,
+   * the scope resolves from it and the counts stay.
    */
-  private async readHistory(): Promise<void> {
+  private async readHistory(tree?: BranchTreeSnapshot): Promise<void> {
     if (!this.repo()) return;
     const generation = this.generation;
     const refresh = ++this.refreshes;
     this.loading = null;
     const current = () => generation === this.generation && refresh === this.refreshes;
     const pages = Math.max(1, Math.ceil(this.pages().length / HISTORY_PAGE_SIZE));
-    const [scope, counts] = await Promise.all([this.readScope(), this.commands.workingDirCounts()]);
+    const [scope, counts] = await Promise.all([
+      tree ? this.scopeOf(tree) : this.readScope(),
+      tree ? this.counts() : this.commands.workingDirCounts(),
+    ]);
     if (!current()) return;
     this.scope.set(scope);
     const history = await readPages(this.commands, scope, this.order(), pages);

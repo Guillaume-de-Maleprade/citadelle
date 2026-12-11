@@ -103,7 +103,7 @@ describe('customization surface', () => {
       staged: [],
       conflicted: [{ ...file('src/clash.ts'), conflicts: 1 }],
     };
-    mock.treeState = { shown: true, width: 260, pins: [] };
+    mock.treeState = { shown: true, width: 260, pins: [], visibility: {} };
     mock.tree = {
       refs: [
         {

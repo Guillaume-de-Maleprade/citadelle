@@ -22,6 +22,7 @@ import { RunStore } from '../runs/run-store';
 import { BranchCheckout } from '../branch-checkout';
 import { WorktreeStore, checkedOutElsewhere } from './worktree-store';
 import { allFoldersOpen, toggleAllFolders } from './tree-folders';
+import { EyeState, VisibilityInput, eyeState, toggleBranch } from './branch-visibility';
 
 export interface TreeNode {
   id: string;
@@ -49,7 +50,6 @@ interface KeptTree {
   selected: string | null;
 }
 
-const DEFAULT_STATE: BranchTreeState = { shown: true, width: 260, pins: [] };
 const NO_SNAPSHOT: BranchTreeSnapshot = { refs: [], stashes: [], worktrees: [], main: null };
 const SWITCH_BRANCH = 'builtin.switch-branch';
 const LOCAL_ONLY = ['switch-branch', 'rename-branch', 'delete-branch', 'force-delete-branch'].map(
@@ -114,7 +114,8 @@ export class BranchTreeStore {
     'branchTree',
     signal<BranchTreeSnapshot>(NO_SNAPSHOT, { equal: deepEqual }),
   );
-  readonly state = signal<BranchTreeState>(DEFAULT_STATE);
+  /** Shared with the repo store, whose scope follows its pins and visibility choices. */
+  readonly state = this.repos.treeState.value;
   readonly query = signal('');
   readonly expanded = signal(new Set<string>(['local', 'pinned']));
   readonly active = signal<string | null>(null);
@@ -184,7 +185,6 @@ export class BranchTreeStore {
   });
 
   private generation = 0;
-  private saves: Promise<void> = Promise.resolve();
 
   constructor() {
     // Switching repo replaces the tree; a tab shown again gets its own back
@@ -211,7 +211,7 @@ export class BranchTreeStore {
       },
       reset: (root) => {
         ++this.generation;
-        this.state.update((state) => ({ ...state, pins: [] }));
+        this.state.update((state) => ({ ...state, pins: [], visibility: {} }));
         this.snapshot.set(NO_SNAPSHOT);
         this.selected.set(null);
         this.active.set(null);
@@ -226,9 +226,11 @@ export class BranchTreeStore {
   private async load(root: string): Promise<void> {
     const generation = this.generation;
     try {
-      const tree = this.repos.readTree(); // At once: the history's read is shared.
-      await this.saves;
-      const [snapshot, state] = await Promise.all([tree, this.commands.loadBranchTreeState(root)]);
+      // Both reads are shared with the history's.
+      const [snapshot, state] = await Promise.all([
+        this.repos.readTree(),
+        this.repos.treeState.loaded(),
+      ]);
       if (generation !== this.generation) return;
       this.snapshot.set(snapshot);
       this.state.set({ ...state, width: treeWidth(state.width) });
@@ -281,6 +283,7 @@ export class BranchTreeStore {
     this.state.update((state) => ({ ...state, width: treeWidth(width) }));
     if (save) this.save();
   }
+  /** Pinning a hidden branch shows it; unpinning gives it back its choice. */
   togglePin(ref: TreeRef): void {
     this.state.update((state) => ({
       ...state,
@@ -289,14 +292,29 @@ export class BranchTreeStore {
         : [...state.pins, ref.fullName],
     }));
     this.save();
+    void this.repos.rescope(this.snapshot());
   }
   private save(): void {
     const root = this.repos.repo()?.root;
-    if (!root) return;
-    const value = structuredClone(this.state());
-    this.saves = this.saves
-      .then(() => this.commands.saveBranchTreeState(root, value))
-      .catch((error) => this.repos.toast.set(String(error)));
+    if (root) this.repos.treeState.save(root);
+  }
+  private visibility(): VisibilityInput {
+    const { pins, visibility } = this.state();
+    return { ...this.snapshot(), pins, choices: visibility };
+  }
+  /** A branch or tag row's eye (spec §19.2); `null` for any other row. */
+  eye(node: TreeNode): EyeState | null {
+    return node.ref ? eyeState(node.ref, this.visibility()) : null;
+  }
+  /** The eye's click and V: shows or hides the row's branch, and the history follows. */
+  async toggleVisibility(node: TreeNode): Promise<void> {
+    if (!node.ref) return;
+    const input = this.visibility();
+    const choices = toggleBranch(node.ref, input);
+    if (choices === input.choices) return;
+    this.state.update((state) => ({ ...state, visibility: choices }));
+    this.save();
+    await this.repos.rescope(this.snapshot());
   }
   toggle(node: TreeNode): void {
     this.expanded.update((before) => {
@@ -490,6 +508,10 @@ export class BranchTreeStore {
     if (key === 'Enter') {
       if (isLeaf(row.node)) void this.checkout(row.node);
       else this.toggle(row.node);
+      return true;
+    }
+    if (key === 'V') {
+      void this.toggleVisibility(row.node);
       return true;
     }
     if (key === 'Backspace') {

@@ -14,6 +14,7 @@ fn per_repo_the_tree_width_is_global_but_shown_and_pins_belong_to_each_repo() {
         shown: false,
         width: 310.0,
         pins: vec!["refs/heads/main".into()],
+        ..BranchTreeState::default()
     };
     save_branch_tree_state(&path, "a", &a).unwrap();
     let b = load_branch_tree_state(&path, "b", true);
@@ -46,4 +47,34 @@ fn window_wide_the_last_shown_or_hidden_applies_to_every_repo() {
     save_branch_tree_state(&path, "b", &BranchTreeState::default()).unwrap();
     assert!(load_branch_tree_state(&path, "a", false).shown);
     assert!(!load_branch_tree_state(&path, "a", true).shown);
+}
+
+#[test]
+fn visibility_choices_belong_to_each_repo_and_survive_a_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.json");
+    assert!(
+        load_branch_tree_state(&path, "a", true)
+            .visibility
+            .is_empty()
+    );
+    let a = BranchTreeState {
+        visibility: [
+            ("refs/heads/topic".to_string(), false),
+            ("refs/remotes/origin/x".to_string(), true),
+        ]
+        .into(),
+        ..BranchTreeState::default()
+    };
+    save_branch_tree_state(&path, "a", &a).unwrap();
+
+    assert!(
+        load_branch_tree_state(&path, "b", true)
+            .visibility
+            .is_empty()
+    );
+    assert_eq!(
+        load_branch_tree_state(&path, "a", false).visibility,
+        a.visibility
+    );
 }
