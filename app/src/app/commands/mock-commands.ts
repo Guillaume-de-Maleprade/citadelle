@@ -435,6 +435,10 @@ export class MockCommands implements Commands {
     this.editorWrite(`disableAction ${id}`);
   }
 
+  async removeAction(id: string): Promise<void> {
+    this.editorWrite(`removeAction ${id}`);
+  }
+
   async resetAction(id: string): Promise<void> {
     this.editorWrite(`resetAction ${id}`);
   }

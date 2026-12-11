@@ -73,6 +73,22 @@ describe('ActionEditor', () => {
     expect(text('.body > .err')).toEqual(['form: Broken']);
   });
 
+  it('shows Remove in the footer of a user action only, and it opens the confirm', async () => {
+    const footerButtons = () => text('footer button');
+    editor.openEdit('deploy', COMMIT);
+    await settle();
+    expect(footerButtons()).toEqual(['Remove', 'Cancel', 'Save']);
+
+    const remove = [...(fixture.nativeElement as HTMLElement).querySelectorAll('footer button')][0];
+    (remove as HTMLButtonElement).click();
+    expect(editor.removing()?.title).toBe('Remove action "Deploy"?');
+
+    editor.cancelRemove();
+    editor.openNew('toolbar', COMMIT);
+    await settle();
+    expect(footerButtons()).toEqual(['Cancel', 'Save']);
+  });
+
   it('explains the Detached field and saves it ticked', async () => {
     editor.openEdit('deploy', COMMIT);
     await settle();

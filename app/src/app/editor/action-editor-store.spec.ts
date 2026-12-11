@@ -13,7 +13,7 @@ import { UiCommandHooks } from '../keyboard/ui-command-hooks';
 import { RepoStore } from '../repo-store';
 import { ActionStarter } from '../runs/action-starter';
 import { RunStore } from '../runs/run-store';
-import { ActionEditorStore } from './action-editor-store';
+import { ActionEditorStore, canRemove } from './action-editor-store';
 
 const REPO = { root: 'C:/code/app', gitDir: 'C:/code/app/.git', commonDir: 'C:/code/app/.git' };
 const COMMIT: Selection = { kind: 'commits', shas: ['abc'] };
@@ -280,6 +280,83 @@ describe('ActionEditorStore', () => {
 
     expect(mock.calls).toContain('resetAction builtin.fetch');
     expect(editor.isOpen()).toBe(false);
+  });
+
+  it('offers Remove only for an action its top entry defines in the user or repo file', () => {
+    expect(canRemove(DEPLOY)).toBe(true);
+    expect(canRemove(SCRIPT)).toBe(true);
+    expect(canRemove(FETCH)).toBe(false);
+    expect(canRemove({ ...FETCH, overriddenBy: ['user'] })).toBe(false);
+    expect(canRemove({ ...DEPLOY, overriddenBy: ['repo'] })).toBe(false);
+  });
+
+  it('asks before it removes, naming the file and the shortcut that goes with it', async () => {
+    mock.config = configView({ actions: [{ ...DEPLOY, shortcut: 'ctrl+shift+d' }] });
+    await TestBed.inject(ConfigStore).start();
+    mock.calls = [];
+
+    editor.askRemove('deploy');
+
+    expect(editor.removing()).toEqual({
+      id: 'deploy',
+      title: 'Remove action "Deploy"?',
+      lines: ['This removes it from config.toml.', 'Its shortcut ctrl+shift+d goes with it.'],
+    });
+    expect(mock.calls).toEqual([]);
+  });
+
+  it('warns that the repo file is shared when it removes a repo action', () => {
+    editor.askRemove('lint');
+
+    expect(editor.removing()?.lines).toEqual([
+      'This removes it from .citadelle.toml.',
+      'This file is committed and shared with the repo.',
+    ]);
+  });
+
+  it('does not ask to remove a built-in or an override', () => {
+    editor.askRemove('builtin.fetch');
+
+    expect(editor.removing()).toBeNull();
+  });
+
+  it('removes nothing when the confirm is cancelled', () => {
+    editor.openEdit('deploy', COMMIT);
+    editor.askRemove('deploy');
+
+    editor.cancelRemove();
+
+    expect(editor.removing()).toBeNull();
+    expect(editor.isOpen()).toBe(true);
+    expect(mock.calls).not.toContain('removeAction deploy');
+  });
+
+  it('removes the action once confirmed and goes back to the actions list', async () => {
+    const hooks = TestBed.inject(UiCommandHooks);
+    editor.openEdit('deploy', COMMIT, { fromList: true });
+    editor.remove();
+
+    await editor.confirmRemove();
+
+    expect(mock.calls).toContain('removeAction deploy');
+    expect(editor.removing()).toBeNull();
+    expect(editor.isOpen()).toBe(false);
+    expect(hooks.dialog()).toBe('actions');
+  });
+
+  it('keeps the editor open and shows a failure toast when the removal fails', async () => {
+    editor.openEdit('deploy', COMMIT);
+    editor.remove();
+    mock.editorError = 'config.toml is read-only';
+
+    await editor.confirmRemove();
+
+    expect(editor.removing()).toBeNull();
+    expect(editor.isOpen()).toBe(true);
+    expect(TestBed.inject(RunStore).toasts()[0]).toMatchObject({
+      kind: 'failure',
+      title: 'Remove failed',
+    });
   });
 
   it("tests the editor's fields on the selection it opened on and follows that run's output", async () => {

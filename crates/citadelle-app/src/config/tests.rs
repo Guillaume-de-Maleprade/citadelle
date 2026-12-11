@@ -390,3 +390,37 @@ fn a_masked_user_change_is_marked_and_reviewed_by_a_run() {
     assert_eq!(run.action.command, "echo repo deploy");
     assert_eq!(run.reviews, [agent], "the run clears the mark it shows");
 }
+
+#[test]
+fn remove_action_removes_from_the_file_that_holds_it_and_refuses_a_built_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config::new(dir.path().join("state.json"));
+    let user_path = dir.path().join("config.toml");
+    fs::write(
+        &user_path,
+        "[[action]]\nid = 'mine'\nlabel = 'Mine'\ncommand = 'echo mine'\n",
+    )
+    .unwrap();
+    config.inner.lock().unwrap().user_path = user_path.clone();
+    let repo_path = dir.path().join(REPO_FILE);
+    fs::write(
+        &repo_path,
+        "[[action]]\nid = 'shared'\nlabel = 'Shared'\ncommand = 'echo shared'\n",
+    )
+    .unwrap();
+    let app = tauri::test::mock_app();
+    config.open_repo(app.handle(), dir.path(), "common");
+    let hash = config.review().unwrap().hash;
+    config
+        .decide_trust(app.handle(), &hash, Trust::Trusted)
+        .unwrap();
+
+    crate::editor::remove_action_in(&config, "mine").unwrap();
+    assert!(!fs::read_to_string(&user_path).unwrap().contains("mine"));
+
+    crate::editor::remove_action_in(&config, "shared").unwrap();
+    assert!(!fs::read_to_string(&repo_path).unwrap().contains("shared"));
+
+    let error = crate::editor::remove_action_in(&config, "builtin.push").unwrap_err();
+    assert!(error.contains("built in"), "{error}");
+}

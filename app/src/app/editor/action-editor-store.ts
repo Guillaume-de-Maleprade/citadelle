@@ -37,6 +37,29 @@ interface Editing {
   fromList: boolean;
 }
 
+/** The Remove confirm dialog showing (spec §33.4). */
+export interface RemoveConfirm {
+  id: string;
+  title: string;
+  lines: string[];
+}
+
+/**
+ * Remove shows only for an action whose top entry defines it in the user or
+ * repo file. An override has Reset to built-in; a built-in has Disable.
+ */
+export function canRemove(action: Action): boolean {
+  return action.layer !== 'builtIn' && action.overriddenBy.length === 0;
+}
+
+function removeConfirm(action: Action): RemoveConfirm {
+  const repo = action.layer === 'repo';
+  const lines = [`This removes it from ${repo ? '.citadelle.toml' : 'config.toml'}.`];
+  if (action.shortcut) lines.push(`Its shortcut ${action.shortcut} goes with it.`);
+  if (repo) lines.push('This file is committed and shared with the repo.');
+  return { id: action.id, title: `Remove action "${action.label}"?`, lines };
+}
+
 export interface OpenOptions {
   /** Opened from the actions list: closing goes back to it. */
   fromList?: boolean;
@@ -45,7 +68,8 @@ export interface OpenOptions {
 /**
  * The action editor dialog (spec §33): one action's fields, its live check
  * and preview for the selection it opened on, Test, Save, History with
- * Undo, Reset to built-in; and the menus' Disable and Duplicate.
+ * Undo, Reset to built-in, Remove; and the menus' Disable, Duplicate and
+ * Remove.
  */
 @Service()
 export class ActionEditorStore {
@@ -62,6 +86,8 @@ export class ActionEditorStore {
   /** A refused save, undo or reset, or why Test can't run. */
   readonly error = signal<string | null>(null);
   readonly saving = signal(false);
+  /** The Remove confirm dialog, asked from the editor or an entry menu. */
+  readonly removing = signal<RemoveConfirm | null>(null);
   /** The run the last Test started. */
   private readonly testRunId = signal<number | null>(null);
   /** Bumped by every check and history read, so only the latest answer shows. */
@@ -81,6 +107,11 @@ export class ActionEditorStore {
   readonly builtIn = computed(() => this.original()?.layer === 'builtIn');
   /** The repo file defines the edited action. */
   readonly repoAction = computed(() => this.original()?.layer === 'repo');
+  /** The edited action shows Remove in the footer. */
+  readonly removable = computed(() => {
+    const original = this.original();
+    return !this.isNew() && !!original && canRemove(original);
+  });
   readonly toRepo = computed(() => !this.builtIn() && (this.editing()?.toRepo ?? false));
   /** Its latest change came over MCP (spec §32.2): the Unreviewed bar shows. */
   readonly unreviewed = computed(() => {
@@ -178,6 +209,44 @@ export class ActionEditorStore {
     } catch (error) {
       this.runs.reportWriteFailure('Disable', `disable ${id}`, String(error), 'Nothing changed.');
     }
+  }
+
+  /** Remove (spec §33.4): asks first; a built-in or an override is never asked. */
+  askRemove(id: string): void {
+    const action = this.find(id);
+    if (action && canRemove(action)) this.removing.set(removeConfirm(action));
+  }
+
+  /** The editor footer's Remove, on the edited action. */
+  remove(): void {
+    const original = this.original();
+    if (original && this.removable()) this.askRemove(original.id);
+  }
+
+  cancelRemove(): void {
+    this.removing.set(null);
+  }
+
+  /**
+   * The confirm's Remove: removes the entry from the file holding it. The
+   * editor open on it closes; on a failure it stays open with a toast.
+   */
+  async confirmRemove(): Promise<void> {
+    const removing = this.removing();
+    if (!removing) return;
+    this.removing.set(null);
+    try {
+      await this.commands.removeAction(removing.id);
+    } catch (error) {
+      this.runs.reportWriteFailure(
+        'Remove',
+        `remove ${removing.id}`,
+        String(error),
+        'Nothing changed.',
+      );
+      return;
+    }
+    if (this.original()?.id === removing.id) this.close();
   }
 
   /** A field changed. On a new action the label fills the id until it is typed. */

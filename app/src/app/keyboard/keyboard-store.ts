@@ -48,6 +48,7 @@ export class KeyboardStore {
           this.ui.dialog() ||
           this.trust.review() ||
           this.editor.isOpen() ||
+          this.editor.removing() ||
           this.tabs.pendingClose()) &&
         reserved !== 'refresh'
       )
@@ -123,6 +124,7 @@ export class KeyboardStore {
       !!this.ui.dialog() ||
       !!this.trust.review() ||
       this.editor.isOpen() ||
+      !!this.editor.removing() ||
       this.recent.isOpen() ||
       !!this.tabs.pendingClose() ||
       this.runs.logOpen() ||
@@ -133,6 +135,7 @@ export class KeyboardStore {
     this.runs.disarmCancel();
     if (this.tabs.pendingClose()) return this.tabs.cancelClose();
     if (this.trust.review()) return this.trust.cancel();
+    if (this.editor.removing()) return this.editor.cancelRemove();
     if (this.menus.menu()) return this.menus.close();
     if (this.palette.isOpen()) return this.palette.close();
     if (this.recent.isOpen()) return this.recent.close();

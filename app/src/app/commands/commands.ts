@@ -798,6 +798,8 @@ export abstract class Commands {
   abstract saveEditorFields(edit: EditorState, unreviewedChanges: string[]): Promise<void>;
   /** Writes `enabled = false` to the file holding the action (spec §33.4). */
   abstract disableAction(id: string): Promise<void>;
+  /** Removes the action's entry from the file holding it (spec §33.4). */
+  abstract removeAction(id: string): Promise<void>;
   /** Removes a built-in's override from the user file. */
   abstract resetAction(id: string): Promise<void>;
   /** The action's config changes, newest first (spec §33.3). */
