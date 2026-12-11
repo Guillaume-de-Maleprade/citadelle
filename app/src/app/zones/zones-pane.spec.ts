@@ -111,4 +111,12 @@ describe('ZonesPane', () => {
     expect(host.querySelector('[data-zone]')).toBeNull();
     expect(host.querySelector('.no-changes')?.textContent?.trim()).toBe('No changes');
   });
+
+  it('shows no "Nothing to stage" under the Conflicted group of an otherwise empty Unstaged', async () => {
+    mock.changes = { ...mock.changes, unstaged: [] };
+    await TestBed.inject(ZonesStore).load();
+    render();
+    expect(zone('unstaged').querySelector('.conflicted app-file-diff')).not.toBeNull();
+    expect(zone('unstaged').querySelector('.empty')).toBeNull();
+  });
 });

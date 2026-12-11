@@ -25,12 +25,20 @@ import { fieldLines, subjectOverflow } from './commit-text';
 /** The space between the row's buttons, in pixels; `.box-actions` uses the same `gap`. */
 const GAP = 4;
 
+/** What `fit` measured: the run's button width when one runs, then the others'. */
+interface Measured {
+  running: number | null;
+  others: number[];
+  more: number;
+}
+
 /**
  * The commit box pane (spec §17), two rows that take only the height they
  * need: the message field, growing from 1 line to 8, then the button row.
  * The row holds the subject-length counter, the `commit-box` actions as
  * compact buttons laid out as each says, and Commit. Actions that don't fit
- * go into a ⋯ menu, the right end first; Commit always keeps its label.
+ * go into a ⋯ menu, the right end first, but a running action keeps its
+ * button; Commit always keeps its label.
  */
 @Component({
   selector: 'app-commit-box',
@@ -69,10 +77,10 @@ const GAP = 4;
         }}</span>
       }
       <div class="box-actions">
-        @for (action of box.actions().slice(0, shown()); track action.id) {
+        @for (action of rowActions(); track action.id) {
           @if (runningHere(action)) {
             <button
-              class="box-action running"
+              class="act box-action running"
               type="button"
               data-ui="action"
               data-ui-running
@@ -91,7 +99,7 @@ const GAP = 4;
             </button>
           } @else {
             <button
-              class="box-action"
+              class="act box-action"
               type="button"
               data-ui="action"
               [attr.data-ui-greyed]="box.reason(action) !== null ? '' : null"
@@ -108,9 +116,9 @@ const GAP = 4;
             </button>
           }
         }
-        @if (shown() < box.actions().length) {
+        @if (moreActions().length) {
           <button
-            class="box-action more"
+            class="act box-action more"
             type="button"
             data-ui="commit-more"
             aria-haspopup="menu"
@@ -136,17 +144,28 @@ const GAP = 4;
         Commit
       </button>
     </footer>
-    <!-- Every action at full width, out of sight, so the row knows what fits. -->
+    <!-- Every action at full width, out of sight, so the row knows what fits.
+         A running action measures as its row button shows it. -->
     <div class="measure" aria-hidden="true" inert>
       @for (action of box.actions(); track action.id) {
-        <span class="box-action">
-          <app-action-face [action]="action" />
-          @if (action.untrusted) {
-            <span class="repo-tag">repo</span>
-          }
-        </span>
+        @if (runningHere(action)) {
+          <span class="act box-action running" [class.armed]="runs.cancelArmed()">
+            @if (runs.cancelArmed()) {
+              Click again to stop
+            } @else {
+              <span class="spinner"></span>
+            }
+          </span>
+        } @else {
+          <span class="act box-action">
+            <app-action-face [action]="action" />
+            @if (action.untrusted) {
+              <span class="repo-tag">repo</span>
+            }
+          </span>
+        }
       }
-      <span class="box-action more">⋯</span>
+      <span class="act box-action more">⋯</span>
     </div>
   `,
   styles: `
@@ -209,7 +228,6 @@ const GAP = 4;
       min-width: 0;
       display: flex;
       align-items: center;
-      justify-content: flex-end;
       gap: 4px;
       overflow: hidden;
     }
@@ -225,25 +243,11 @@ const GAP = 4;
       color: var(--muted);
       font: 12px var(--mono);
     }
+    /* The look comes from the shared compact button, .act (spec §16). */
     .box-action {
-      display: inline-flex;
-      align-items: center;
       justify-content: center;
       flex: none;
-      gap: 6px;
       min-width: 20px;
-      height: 20px;
-      padding: 0 7px;
-      border: 0;
-      border-radius: var(--radius);
-      background: transparent;
-      color: var(--text);
-      font: inherit;
-      white-space: nowrap;
-      cursor: pointer;
-    }
-    .box-action:hover {
-      background: var(--panel2);
     }
     .box-action.armed {
       padding: 0 10px;
@@ -256,7 +260,7 @@ const GAP = 4;
       opacity: 0.45;
       cursor: default;
     }
-    .box-action.greyed:hover {
+    .act.greyed:hover {
       background: transparent;
     }
     .commit {
@@ -305,8 +309,27 @@ export class CommitBox {
     this.box.text.filling() ? 1 : fieldLines(this.box.text.text()),
   );
 
-  /** How many actions show as buttons; the rest are in the ⋯ menu. */
-  protected readonly shown = signal(Infinity);
+  /**
+   * How many actions, the running one left out, show as buttons; the rest
+   * are in the ⋯ menu.
+   */
+  private readonly shown = signal(Infinity);
+  /** The action whose run goes in this repo, if it is a commit box action. */
+  private readonly running = computed(
+    () => this.box.actions().find((action) => this.runningHere(action)) ?? null,
+  );
+  /** The row's buttons, in place order: a running action always keeps its
+   * button, so its spinner and two-click Cancel stay in reach (spec §17.3). */
+  protected readonly rowActions = computed(() => {
+    const running = this.running();
+    let count = 0;
+    return this.box.actions().filter((action) => action === running || count++ < this.shown());
+  });
+  /** The actions in the ⋯ menu. */
+  protected readonly moreActions = computed(() => {
+    const row = new Set(this.rowActions());
+    return this.box.actions().filter((action) => !row.has(action));
+  });
 
   constructor() {
     // Fit again when the actions, the counter or a run's button change.
@@ -339,26 +362,43 @@ export class CommitBox {
     return reason ? `Commit (Ctrl+Enter)\n${reason}` : 'Commit (Ctrl+Enter)';
   });
 
-  /** Reads the width each action takes and the width left for them. */
+  /**
+   * Reads the width each action takes and the width left for them. A
+   * running action's button is always in the row, so its width comes off
+   * first.
+   */
   protected fit(): void {
     const row = this.host.querySelector<HTMLElement>('.box-actions');
-    const measured = [...this.host.querySelectorAll<HTMLElement>('.measure > .box-action')].map(
-      (element) => element.getBoundingClientRect().width,
-    );
-    const more = measured.pop();
-    if (!row || more === undefined) return;
+    const measured = this.measure();
+    if (!row || !measured) return;
     // A row not laid out (hidden by a snippet, say) has nothing to fit.
     if (row.clientWidth === 0) return this.shown.set(Infinity);
-    this.shown.set(fitCount(measured, row.clientWidth, GAP, more));
+    const reserved = measured.running === null ? 0 : measured.running + GAP;
+    this.shown.set(fitCount(measured.others, row.clientWidth - reserved, GAP, measured.more));
+  }
+
+  /** The widths of the out-of-sight measure row, `null` before it renders. */
+  private measure(): Measured | null {
+    const widths = [...this.host.querySelectorAll<HTMLElement>('.measure > .box-action')].map(
+      (element) => element.getBoundingClientRect().width,
+    );
+    const more = widths.pop();
+    if (more === undefined) return null;
+    const at = this.box.actions().findIndex((action) => this.runningHere(action));
+    return {
+      running: at < 0 ? null : widths[at],
+      others: widths.filter((_, index) => index !== at),
+      more,
+    };
   }
 
   /** The ⋯ menu: the actions that don't fit, greyed out and run as their buttons would. */
   protected openMore(event: MouseEvent): void {
     const button = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const actions = this.box
-      .actions()
-      .slice(this.shown())
-      .map((action) => ({ ...action, greyed: this.box.reason(action) }));
+    const actions = this.moreActions().map((action) => ({
+      ...action,
+      greyed: this.box.reason(action),
+    }));
     void this.menus.open(
       { x: button.left, y: button.bottom + 4 },
       'commit-box',

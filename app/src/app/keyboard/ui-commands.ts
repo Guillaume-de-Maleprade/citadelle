@@ -228,13 +228,11 @@ export class UiCommands {
     ];
   }
 
-  /** The files collapse all acts on: the commit details' when that pane has
-   * focus, else the changes pane's (spec §21). */
-  /** Collapse all / Expand all on the focused pane: commit details, else the changes pane. */
+  /** Collapse all / Expand all on the focused pane: commit details, else the changes pane (spec §21). */
   private setAllCollapsed(collapsed: boolean): void {
     const focus = this.focus.returnTo ?? document.activeElement;
     if (focus?.closest('app-commit-details'))
-      this.collapse.setAll(this.repos.details()?.files ?? [], collapsed);
+      this.collapse.in(null).setAll(this.repos.details()?.files ?? [], collapsed);
     else this.zones.setAllCollapsed(collapsed);
   }
 

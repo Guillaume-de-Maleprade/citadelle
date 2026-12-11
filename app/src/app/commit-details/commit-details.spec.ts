@@ -259,16 +259,16 @@ describe('commit details collapse all', () => {
   it('collapses every file with Shift+Left and expands them all, large ones too, with Shift+Right', () => {
     const collapse = TestBed.inject(DiffCollapse);
     key('ArrowLeft', true);
-    expect(collapse.isCollapsed(file('a.rs', 3))).toBe(true);
+    expect(collapse.in(null).isCollapsed(file('a.rs', 3))).toBe(true);
     expect(toggle().getAttribute('aria-label')).toBe('Expand all');
     key('ArrowRight', true);
-    expect(collapse.isCollapsed(file('big.lock', 900))).toBe(false);
+    expect(collapse.in(null).isCollapsed(file('big.lock', 900))).toBe(false);
     expect(toggle().getAttribute('aria-label')).toBe('Collapse all');
   });
 
   it('ignores plain arrows', () => {
     key('ArrowLeft', false);
-    expect(TestBed.inject(DiffCollapse).isCollapsed(file('a.rs', 3))).toBe(false);
+    expect(TestBed.inject(DiffCollapse).in(null).isCollapsed(file('a.rs', 3))).toBe(false);
   });
 
   it('puts the stats chip and the three toggles in a row above the files, not in the title', () => {
@@ -277,7 +277,7 @@ describe('commit details collapse all', () => {
     expect(
       title.querySelector('app-collapse-all-toggle, app-wrap-toggle, app-diff-view-toggle'),
     ).toBeNull();
-    const row = host.querySelector('.toolbar')!;
+    const row = host.querySelector('.files-bar')!;
     expect(row).not.toBeNull();
     expect(row.compareDocumentPosition(host.querySelector('.meta')!)).toBe(
       Node.DOCUMENT_POSITION_PRECEDING,
@@ -297,10 +297,10 @@ describe('commit details collapse all', () => {
     ]);
   });
 
-  it('toggles every file from the toolbar button', () => {
+  it('toggles every file from the files bar button', () => {
     toggle().click();
     fixture.detectChanges();
-    expect(TestBed.inject(DiffCollapse).isCollapsed(file('a.rs', 3))).toBe(true);
+    expect(TestBed.inject(DiffCollapse).in(null).isCollapsed(file('a.rs', 3))).toBe(true);
     expect(toggle().getAttribute('aria-label')).toBe('Expand all');
   });
 });

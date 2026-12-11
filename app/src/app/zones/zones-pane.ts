@@ -12,6 +12,7 @@ import { Icon } from '../icon/icon';
 import { LayoutStore } from '../layout-store';
 import { MenuStore } from '../menus/menu-store';
 import { wantsNativeMenu } from '../menus/native-menu';
+import { zoneFiles } from './zones-state';
 import { ZonesStore } from './zones-store';
 
 /** The Unstaged | Staged divider's name in app state, and its default share. */
@@ -24,7 +25,7 @@ interface ZoneView {
   files: ZoneFile[];
   /** What the header counts: Unstaged's files include the conflicted ones. */
   counted: FileDiff[];
-  open: boolean;
+  expanded: boolean;
   all: string;
   empty: string;
 }
@@ -69,7 +70,7 @@ interface ZoneView {
           class="zone"
           data-ui="zone"
           [class.zone-active]="zones.activeZone() === view.zone"
-          [class.zone-collapsed]="!view.open"
+          [attr.data-ui-collapsed]="view.expanded ? null : ''"
           [attr.data-zone]="view.zone"
           (pointerdown)="zones.activeZone.set(view.zone)"
           [attr.aria-label]="view.name"
@@ -77,10 +78,10 @@ interface ZoneView {
         >
           <header
             class="zone-head"
-            [attr.aria-expanded]="view.open"
+            [attr.aria-expanded]="view.expanded"
             (click)="onZoneHead($event, view.zone)"
           >
-            <app-icon class="chev" name="chevron-down" [class.closed]="!view.open" />
+            <app-icon class="chev" name="chevron-down" [class.closed]="!view.expanded" />
             <span class="zone-name">{{ view.name }}</span>
             <app-stats-chip class="stats" [files]="view.counted" />
             <button
@@ -93,7 +94,7 @@ interface ZoneView {
               {{ view.all }}
             </button>
           </header>
-          @if (view.open) {
+          @if (view.expanded) {
             <div class="files" appDiffColumn>
               @if (view.zone === 'unstaged' && zones.changes()?.conflicted?.length) {
                 <section class="conflicted" aria-label="Conflicted files">
@@ -144,7 +145,10 @@ interface ZoneView {
                   (lineDrag)="dragging && zones.dragLine(view.zone, file, $event)"
                 />
               } @empty {
-                <p class="empty">{{ zones.changes() ? view.empty : 'Reading changes…' }}</p>
+                <!-- Conflicted files fill Unstaged: no "Nothing to stage" under them. -->
+                @if (!zones.changes()?.conflicted?.length || view.zone !== 'unstaged') {
+                  <p class="empty">{{ zones.changes() ? view.empty : 'Reading changes…' }}</p>
+                }
               }
             </div>
           }
@@ -207,7 +211,7 @@ interface ZoneView {
     .zone-head:hover {
       background: var(--panel2);
     }
-    .zone:not(.zone-collapsed) .zone-head {
+    .zone:not([data-ui-collapsed]) .zone-head {
       border-bottom: 1px solid var(--line);
     }
     .chev {
@@ -337,21 +341,21 @@ export class ZonesPane {
    * an expanded zone takes the free height and a collapsed one its header.
    */
   protected zoneFlex(view: ZoneView, first: boolean): string {
-    if (!view.open) return '0 0 auto';
+    if (!view.expanded) return '0 0 auto';
     return first && this.zones.dividerShown() ? '0 0 ' + this.share() * 100 + '%' : '1 1 0';
   }
 
   protected readonly share = computed(() => this.layout.share(ZONES_DIVIDER, ZONES_DEFAULT));
   protected readonly views = computed((): ZoneView[] => {
     const changes = this.zones.changes();
-    const open = this.zones.expanded();
+    const expanded = this.zones.expanded();
     const views: ZoneView[] = [
       {
         zone: 'unstaged',
         name: 'Unstaged',
         files: changes?.unstaged ?? [],
-        counted: [...(changes?.conflicted ?? []), ...(changes?.unstaged ?? [])],
-        open: open.unstaged,
+        counted: zoneFiles(changes, 'unstaged'),
+        expanded: expanded.unstaged,
         all: 'Stage all',
         empty: 'Nothing to stage',
       },
@@ -359,8 +363,8 @@ export class ZonesPane {
         zone: 'staged',
         name: 'Staged',
         files: changes?.staged ?? [],
-        counted: changes?.staged ?? [],
-        open: open.staged,
+        counted: zoneFiles(changes, 'staged'),
+        expanded: expanded.staged,
         all: 'Unstage all',
         empty: 'Nothing staged',
       },

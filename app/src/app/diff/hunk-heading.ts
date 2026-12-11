@@ -1,7 +1,6 @@
 import { Component, input } from '@angular/core';
 
 import { FileDiff, Hunk } from '../commands/commands';
-import { Tooltip } from '../tooltip/tooltip';
 
 /** Set when the whole file is added or deleted, so its line numbers mean nothing. */
 export type WholeFile = 'added' | 'deleted' | null;
@@ -54,16 +53,16 @@ function range(start: number, count: number): string {
   return count <= 1 ? `Line ${start}` : `Lines ${start}–${start + count - 1}`;
 }
 
-/** A hunk header's text in a file card: the range, the context muted, the raw line as tooltip. */
+/**
+ * A hunk header's text in a file card: the range and the context muted. The
+ * header row around it shows the raw line as its tooltip.
+ */
 @Component({
   selector: 'app-hunk-heading',
-  imports: [Tooltip],
-  template: `<span [appTooltip]="heading().raw"
-    ><span class="hunk-range">{{ heading().label }}</span>
+  template: `<span class="hunk-range">{{ heading().label }}</span>
     @if (heading().context) {
       <span class="hunk-context">{{ heading().context }}</span>
-    }
-  </span>`,
+    }`,
   styles: `
     .hunk-range {
       color: var(--text);

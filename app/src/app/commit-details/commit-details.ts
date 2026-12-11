@@ -132,7 +132,7 @@ import { Tooltip } from '../tooltip/tooltip';
           }
         </dl>
       </header>
-      <div class="toolbar">
+      <div class="files-bar">
         <app-stats-chip [files]="commit.files" />
         <span class="tools">
           <app-collapse-all-toggle [files]="commit.files" />
@@ -193,7 +193,7 @@ import { Tooltip } from '../tooltip/tooltip';
       font-size: 10px;
       color: var(--muted);
     }
-    .toolbar {
+    .files-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -322,7 +322,7 @@ export class CommitDetailsPane {
     )
       return;
     if (!event.shiftKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
-    this.collapse.setAll(this.details()?.files ?? [], event.key === 'ArrowLeft');
+    this.collapse.in(null).setAll(this.details()?.files ?? [], event.key === 'ArrowLeft');
     event.preventDefault();
   }
 

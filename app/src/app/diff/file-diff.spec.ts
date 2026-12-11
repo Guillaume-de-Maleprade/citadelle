@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { DiffLine, FileDiff, Zone } from '../commands/commands';
 import { MockCommands, provideMockCommands } from '../commands/mock-commands';
 import { LayoutStore } from '../layout-store';
+import { TOOLTIP_DELAY_MS, TooltipStore } from '../tooltip/tooltip-store';
 import { DiffPane } from './diff-pane';
 import { FileDiffCard } from './file-diff';
 
@@ -88,11 +89,26 @@ describe('hunk header in a file card', () => {
       expect(head?.querySelector('.hunk-text')?.textContent).toBe('Lines 1–2fn main() {');
       expect(head?.querySelector('.hunk-range')?.textContent?.trim()).toBe('Lines 1–2');
       expect(head?.querySelector('.hunk-context')?.textContent?.trim()).toBe('fn main() {');
-      expect(head?.querySelector('[aria-description]')?.getAttribute('aria-description')).toBe(
-        '@@ -1,2 +1,2 @@ fn main() {',
-      );
+      expect(head?.getAttribute('aria-description')).toBe('@@ -1,2 +1,2 @@ fn main() {');
     },
   );
+
+  it('shows the raw line on hover anywhere over the hunk header row (#277)', () => {
+    vi.useFakeTimers();
+    try {
+      const head = render(withHeader('@@ -1,2 +1,2 @@ fn main() {'), 'unified').querySelector(
+        '.hunk-head',
+      )!;
+      head.dispatchEvent(new MouseEvent('mouseenter'));
+      vi.advanceTimersByTime(TOOLTIP_DELAY_MS);
+      expect(TestBed.inject(TooltipStore).shown()).toEqual({
+        lines: ['@@ -1,2 +1,2 @@ fn main() {'],
+        anchor: head,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('shows no context element when Git gives none', () => {
     expect(render(FILE, 'unified').querySelector('.hunk-context')).toBeNull();

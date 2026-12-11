@@ -11,23 +11,9 @@ const DEFAULT_LAYOUT: Layout = {
   wrapLines: false,
 };
 
-/**
- * Dividers that no longer exist. App state from an older build can still hold
- * their share: it loads, and the next save drops it.
- */
-const RETIRED_DIVIDERS = ['commit-box'];
-
 /** Keeps a divider share inside the container, leaving room on both sides. */
 export function clampShare(share: number): number {
   return Math.min(1 - MIN_SHARE, Math.max(MIN_SHARE, share));
-}
-
-/** `layout` without the shares of retired dividers. */
-function withoutRetired(layout: Layout): Layout {
-  const dividers = Object.fromEntries(
-    Object.entries(layout.dividers).filter(([name]) => !RETIRED_DIVIDERS.includes(name)),
-  );
-  return { ...layout, dividers };
 }
 
 /**
@@ -44,9 +30,9 @@ export class LayoutStore {
   /** Restores the saved layout; a failed read keeps the default. */
   async start(): Promise<void> {
     // The other window's saves (the Diff view in Settings) apply here at once.
-    await this.commands.onLayoutChanged((layout) => this.layout.set(withoutRetired(layout)));
+    await this.commands.onLayoutChanged((layout) => this.layout.set(layout));
     try {
-      this.layout.set(withoutRetired(await this.commands.loadLayout()));
+      this.layout.set(await this.commands.loadLayout());
     } catch {
       // App state is a convenience: the default layout still works.
     }

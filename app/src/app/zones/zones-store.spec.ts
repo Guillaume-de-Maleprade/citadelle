@@ -177,20 +177,20 @@ describe('ZonesStore', () => {
     const collapse = TestBed.inject(DiffCollapse);
     const a = zones.changes()!.unstaged[0];
     zones.key('ArrowLeft');
-    expect(collapse.isCollapsed(a, 'unstaged')).toBe(true);
+    expect(collapse.in('unstaged').isCollapsed(a)).toBe(true);
     zones.key('ArrowRight');
-    expect(collapse.isCollapsed(a, 'unstaged')).toBe(false);
+    expect(collapse.in('unstaged').isCollapsed(a)).toBe(false);
   });
 
   it('expands a Staged file when one of its hunks takes focus, in Staged only', () => {
     const collapse = TestBed.inject(DiffCollapse);
     const staged = zones.changes()!.staged[0];
-    expect(collapse.isCollapsed(staged, 'staged')).toBe(true);
+    expect(collapse.in('staged').isCollapsed(staged)).toBe(true);
     zones.key('Tab');
-    expect(collapse.isCollapsed(staged, 'staged')).toBe(false);
+    expect(collapse.in('staged').isCollapsed(staged)).toBe(false);
     zones.key('ArrowLeft');
-    expect(collapse.isCollapsed(staged, 'staged')).toBe(true);
-    expect(collapse.isCollapsed(staged, 'unstaged')).toBe(false);
+    expect(collapse.in('staged').isCollapsed(staged)).toBe(true);
+    expect(collapse.in('unstaged').isCollapsed(staged)).toBe(false);
   });
 
   it('collapses and expands every file of both zones with Shift+Left / Shift+Right', () => {
@@ -206,9 +206,9 @@ describe('ZonesStore', () => {
         const changes = zones.changes()!;
         return [
           ...[...changes.conflicted, ...changes.unstaged].map((file) =>
-            collapse.isCollapsed(file, 'unstaged'),
+            collapse.in('unstaged').isCollapsed(file),
           ),
-          ...changes.staged.map((file) => collapse.isCollapsed(file, 'staged')),
+          ...changes.staged.map((file) => collapse.in('staged').isCollapsed(file)),
         ];
       };
       expect(all()).toHaveLength(5);

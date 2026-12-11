@@ -117,7 +117,10 @@ export const STATES: readonly SurfaceName[] = [
   { name: 'data-ui-current', use: 'the checked-out branch: branch-row, ref-chip' },
   { name: 'data-ui-greyed', use: "can't run now: action, commit-button, menu-item, palette-entry" },
   { name: 'data-ui-conflicted', use: 'unresolved conflict: file-diff' },
-  { name: 'data-ui-collapsed', use: 'collapsed: a merge (graph-dot), a tab group (tab-group)' },
+  {
+    name: 'data-ui-collapsed',
+    use: 'collapsed: a merge (graph-dot), a tab group (tab-group), a zone (zone)',
+  },
   { name: 'data-ui-running', use: 'run in progress: action in the commit box, tab' },
   { name: 'data-ui-changed', use: 'a background tab whose repo changed: tab' },
 ];
