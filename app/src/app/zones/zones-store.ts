@@ -25,7 +25,7 @@ import {
   pickLine,
 } from './line-selection';
 import { predictMove } from './predict-move';
-import { FileSelection, HunkFocus, KeptZones, NO_FILES, NO_ZONES, ZoneOpen } from './zones-state';
+import { FileSelection, HunkFocus, KeptZones, NO_FILES, NO_ZONES } from './zones-state';
 
 /**
  * The working-directory changes pane's state (spec §16): both zones, the
@@ -48,7 +48,7 @@ export class ZonesStore {
   readonly activeZone = signal<Zone>('unstaged');
   readonly focused = signal(NO_ZONES.focused, { equal: deepEqual });
   /** Each zone's expanded flag (spec §16.1): kept per tab, in memory only. */
-  readonly open = signal<ZoneOpen>(NO_ZONES.open, { equal: deepEqual });
+  readonly open = signal(NO_ZONES.open, { equal: deepEqual });
   /** The Unstaged | Staged divider shows only while both zones are expanded. */
   readonly dividerShown = computed(() => this.open().unstaged && this.open().staged);
   /** Every file the pane lists, conflicted ones included: what collapse all acts on. */
