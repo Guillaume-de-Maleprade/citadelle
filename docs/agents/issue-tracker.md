@@ -18,6 +18,29 @@ Infer the repo from `git remote -v`; `gh` does this automatically when run insid
 
 File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. In a fork, `gh` can default to the upstream parent, so before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner` and confirm it with the user if it is not their repo.
 
+## Project board status
+
+Every issue sits on the **Citadelle** project board (user project 5). Its **Status** field (Backlog, Todo, In Progress, Done) tracks work. It is a project field, not a label and not an issue field.
+
+- **Start only from Todo.** An agent starts an issue automatically only when its Status is **Todo**. Any other Status, or no board item, means the issue is not startable: skip it. If the user names an issue that is not in Todo, ask before you start it.
+- **Mark it In Progress first.** When an agent starts to implement an issue, the first write is to set its Status to **In Progress**. Do this before you make the branch or change any file. This applies to every agent, scheduled loop or not.
+- **Stopping without a PR.** If an agent stops because the issue needs a design decision, it comments with the questions, replaces `ready-for-agent` with `needs-info`, and sets Status to **Backlog**.
+- **Done** is set by the board when the PR merges and closes the issue. Do not set it by hand.
+
+Read the Status and the board item id of issue `<n>`:
+
+```
+gh api graphql -F n=<n> -f query='query($n:Int!){repository(owner:"Guillaume-de-Maleprade",name:"citadelle"){issue(number:$n){projectItems(first:5){nodes{id project{number} fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}}}}' --jq '.data.repository.issue.projectItems.nodes[] | select(.project.number==5) | "\(.id) \(.fieldValueByName.name)"'
+```
+
+Set the Status (`<item-id>` comes from the query above):
+
+```
+gh project item-edit --id <item-id> --project-id PVT_kwHOAkWZOM4BrpoI --field-id PVTSSF_lAHOAkWZOM4BrpoIzhp7WpI --single-select-option-id <option-id>
+```
+
+Option ids: Backlog `e7a3ef57`, Todo `f75ad846`, In Progress `47fc9ee4`, Done `98236657`.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
