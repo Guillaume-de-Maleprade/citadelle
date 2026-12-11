@@ -18,6 +18,7 @@ import {
   pickLine,
 } from './line-selection';
 import { predictMove } from './predict-move';
+import { zonesKey } from './zones-keys';
 import {
   FileSelection,
   HunkFocus,
@@ -25,7 +26,9 @@ import {
   NO_FILES,
   NO_ZONES,
   expandedZones,
+  otherZone,
   shownZones,
+  zoneFiles,
 } from './zones-state';
 
 /**
@@ -129,7 +132,7 @@ export class ZonesStore {
   /** Sets both zones; an active zone that hides passes to the shown one. */
   private setChanges(changes: WorkingDirChanges): void {
     this.changes.set(changes);
-    const other = this.activeZone() === 'unstaged' ? 'staged' : 'unstaged';
+    const other = otherZone(this.activeZone());
     if (!this.shown()[this.activeZone()] && this.shown()[other]) this.activeZone.set(other);
   }
 
@@ -139,7 +142,7 @@ export class ZonesStore {
     const current = this.files();
     const same = current.zone === zone;
     if (gesture.shift && same && current.anchor !== null) {
-      const order = this.zoneFiles(zone).map((file) => file.path);
+      const order = this.listedFiles(zone).map((file) => file.path);
       const [a, b] = [order.indexOf(current.anchor), order.indexOf(path)].sort((x, y) => x - y);
       if (a >= 0) {
         this.files.set({ zone, paths: new Set(order.slice(a, b + 1)), anchor: current.anchor });
@@ -167,7 +170,7 @@ export class ZonesStore {
   menuFiles(zone: Zone, path: string): string[] {
     const picked = this.files();
     if (picked.zone === zone && picked.paths.has(path)) {
-      return this.zoneFiles(zone)
+      return this.listedFiles(zone)
         .map((file) => file.path)
         .filter((p) => picked.paths.has(p));
     }
@@ -220,63 +223,9 @@ export class ZonesStore {
     this.caret = null;
   }
 
-  /** Pane keys (§16.6). The view calls this only when the pane, rather than
-   * a text field or a modal, owns focus. No discard binding exists. */
+  /** Pane keys (§16.6): see `zonesKey`. */
   key(key: string, shift = false): boolean {
-    const zone = this.activeZone();
-    if (key === 'Escape') {
-      this.clearLines();
-      return true;
-    }
-    if (key === 'Tab') {
-      const next = zone === 'unstaged' ? 'staged' : 'unstaged';
-      // Tab skips a hidden zone; with one shown zone it does nothing (spec §16.6).
-      if (!this.shown()[next]) return true;
-      this.activeZone.set(next);
-      this.open.update((open) => ({ ...open, [next]: true }));
-      if (!this.focused()[next]) this.focusHunk(next, this.hunkOrder(next)[0] ?? null);
-      return true;
-    }
-    if (shift && (key === 'ArrowLeft' || key === 'ArrowRight')) {
-      this.setAllCollapsed(key === 'ArrowLeft');
-      return true;
-    }
-    if (shift && (key === 'ArrowDown' || key === 'ArrowUp')) {
-      this.extendByLine(key === 'ArrowDown' ? 1 : -1);
-      return true;
-    }
-    // Hunk keys act only on an expanded zone (spec §16.6).
-    if (!this.expanded()[zone]) return false;
-    if (['ArrowDown', 'ArrowUp', 'j', 'J', 'k', 'K'].includes(key)) {
-      const order = this.hunkOrder(zone);
-      const focused = this.focused()[zone];
-      const index = order.findIndex(
-        (row) => row.path === focused?.path && row.hunk === focused.hunk,
-      );
-      const delta = ['ArrowDown', 'j', 'J'].includes(key) ? 1 : -1;
-      const at =
-        index < 0
-          ? delta > 0
-            ? 0
-            : order.length - 1
-          : Math.max(0, Math.min(order.length - 1, index + delta));
-      this.focusHunk(zone, order[at] ?? null);
-      this.clearLines();
-      return true;
-    }
-    const focused = this.focused()[zone] ?? this.hunkOrder(zone)[0];
-    if (key === 'ArrowLeft' || key === 'ArrowRight') {
-      if (focused) {
-        this.focusHunk(zone, focused, false);
-        this.collapse.setCollapsed(focused.path, key === 'ArrowLeft', zone);
-      }
-      return true;
-    }
-    if (key === ' ') {
-      void this.moveFocused();
-      return true;
-    }
-    return false;
+    return zonesKey(this, key, shift);
   }
 
   /** Space uses all picked lines in their file, otherwise the focused hunk;
@@ -289,7 +238,7 @@ export class ZonesStore {
       lines?.zone === zone
         ? { path: lines.path, hunk: lines.anchor.hunk }
         : (this.focused()[zone] ?? this.hunkOrder(zone)[0]);
-    const file = this.zoneFiles(zone).find((file) => file.path === focus?.path);
+    const file = this.listedFiles(zone).find((file) => file.path === focus?.path);
     if (!focus || !file) return;
     if (file.binary || !file.hunks.length) await this.moveFile(zone, file);
     else await this.moveHunk(zone, file, focus.hunk);
@@ -298,7 +247,7 @@ export class ZonesStore {
   focusHunk(zone: Zone, focus: HunkFocus | null, expand = true): void {
     this.activeZone.set(zone);
     this.focused.update((current) => ({ ...current, [zone]: focus }));
-    if (focus && expand) this.collapse.setCollapsed(focus.path, false, zone);
+    if (focus && expand) this.collapse.in(zone).setCollapsed(focus.path, false);
   }
 
   /**
@@ -308,22 +257,29 @@ export class ZonesStore {
   setAllCollapsed(collapsed: boolean): void {
     const changes = this.changes();
     if (!changes) return;
-    this.collapse.setAll([...changes.conflicted, ...changes.unstaged], collapsed, 'unstaged');
-    this.collapse.setAll(changes.staged, collapsed, 'staged');
+    for (const zone of ['unstaged', 'staged'] as const)
+      this.collapse.in(zone).setAll(zoneFiles(changes, zone), collapsed);
   }
 
-  private hunkOrder(zone: Zone): HunkFocus[] {
-    return this.zoneFiles(zone).flatMap((file) =>
+  /** Collapses or expands one file of a zone (spec §15). */
+  setCollapsed(zone: Zone, path: string, collapsed: boolean): void {
+    this.collapse.in(zone).setCollapsed(path, collapsed);
+  }
+
+  /** Every hunk of the zone in list order; a file with none counts as one. */
+  hunkOrder(zone: Zone): HunkFocus[] {
+    return this.listedFiles(zone).flatMap((file) =>
       file.hunks.length
         ? file.hunks.map((_, hunk) => ({ path: file.path, hunk }))
         : [{ path: file.path, hunk: 0 }],
     );
   }
 
-  private extendByLine(delta: number): void {
+  /** Shift+↓ / Shift+↑: picks lines one at a time from the focused hunk. */
+  extendByLine(delta: number): void {
     const zone = this.activeZone();
     const focus = this.focused()[zone] ?? this.hunkOrder(zone)[0];
-    const file = this.zoneFiles(zone).find((file) => file.path === focus?.path);
+    const file = this.listedFiles(zone).find((file) => file.path === focus?.path);
     if (!focus || !file || file.binary) return;
     const points = file.hunks.flatMap((hunk, h) =>
       hunk.lines.flatMap((line, l) => (line.kind === 'context' ? [] : [{ hunk: h, line: l }])),
@@ -352,7 +308,7 @@ export class ZonesStore {
 
   private publishFiles(): void {
     const picked = this.files();
-    const files = this.zoneFiles(picked.zone)
+    const files = this.listedFiles(picked.zone)
       .map((file) => file.path)
       .filter((path) => picked.paths.has(path));
     this.currentSelection.set(
@@ -446,14 +402,14 @@ export class ZonesStore {
   stageAll(): Promise<boolean> {
     return this.write('Stage all', 'git add --all', () => this.commands.stageAll(), {
       zone: 'unstaged',
-      paths: new Set(this.zoneFiles('unstaged').map((file) => file.path)),
+      paths: new Set(this.listedFiles('unstaged').map((file) => file.path)),
     });
   }
 
   unstageAll(): Promise<boolean> {
     return this.write('Unstage all', 'git reset', () => this.commands.unstageAll(), {
       zone: 'staged',
-      paths: new Set(this.zoneFiles('staged').map((file) => file.path)),
+      paths: new Set(this.listedFiles('staged').map((file) => file.path)),
     });
   }
 
@@ -494,7 +450,7 @@ export class ZonesStore {
         const remaining = this.hunkOrder(zone);
         const sameHunk =
           JSON.stringify(
-            this.zoneFiles(zone).find((file) => file.path === focused.path)?.hunks[focused.hunk],
+            this.listedFiles(zone).find((file) => file.path === focused.path)?.hunks[focused.hunk],
           ) === JSON.stringify(oldHunk);
         const at = Math.max(0, Math.min(remaining.length - 1, index + (sameHunk ? 1 : 0)));
         this.focusHunk(zone, remaining[at] ?? null);
@@ -513,7 +469,7 @@ export class ZonesStore {
     const index = this.hunkOrder(zone).findIndex(
       (row) => row.path === focused?.path && row.hunk === focused.hunk,
     );
-    const oldHunk = this.zoneFiles(zone).find((file) => file.path === focused?.path)?.hunks[
+    const oldHunk = this.listedFiles(zone).find((file) => file.path === focused?.path)?.hunks[
       focused?.hunk ?? -1
     ];
     return { zone, focused, index, oldHunk };
@@ -523,7 +479,7 @@ export class ZonesStore {
   private fileTargets(zone: Zone, file: ZoneFile): ZoneFile[] {
     const picked = this.files();
     return picked.zone === zone && picked.paths.has(file.path)
-      ? this.zoneFiles(zone).filter((f) => picked.paths.has(f.path))
+      ? this.listedFiles(zone).filter((f) => picked.paths.has(f.path))
       : [file];
   }
 
@@ -540,7 +496,8 @@ export class ZonesStore {
     return { picks: [{ index, hunk: file.hunks[index], lines: null }], what: 'hunk' };
   }
 
-  private zoneFiles(zone: Zone): ZoneFile[] {
+  /** The zone's own list, without the Conflicted group. */
+  private listedFiles(zone: Zone): ZoneFile[] {
     return this.changes()?.[zone] ?? [];
   }
 

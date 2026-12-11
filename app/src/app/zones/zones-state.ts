@@ -1,6 +1,6 @@
 /** The working-directory pane's view state (spec §16), as a tab keeps it (`docs/spec/tabs.md`). */
 
-import { WorkingDirChanges, Zone } from '../commands/commands';
+import { FileDiff, WorkingDirChanges, Zone } from '../commands/commands';
 import { LineSelection } from './line-selection';
 
 /** The files picked by clicking their headers, in one zone (spec §16.3). */
@@ -26,14 +26,14 @@ export interface KeptZones {
   focused: Record<Zone, HunkFocus | null>;
   activeZone: Zone;
   /** Each zone's expanded flag (spec §16.1); in memory only, never in app state. */
-  open: ZoneOpen;
+  open: PerZone<boolean>;
 }
 
-/** Which zones are expanded. */
-export type ZoneOpen = Readonly<Record<Zone, boolean>>;
+/** One value for each zone. */
+export type PerZone<T> = Readonly<Record<Zone, T>>;
 
 /** A new tab: Unstaged expanded, Staged collapsed (spec §16.1). */
-export const DEFAULT_OPEN: ZoneOpen = { unstaged: true, staged: false };
+export const DEFAULT_OPEN: PerZone<boolean> = { unstaged: true, staged: false };
 
 /** No repo read yet: nothing picked or focused. */
 export const NO_ZONES: KeptZones = {
@@ -45,19 +45,33 @@ export const NO_ZONES: KeptZones = {
   open: DEFAULT_OPEN,
 };
 
-/** Which zones the pane shows: a zone with no files hides, and Unstaged
- * counts conflicted files. Both show until the first read. */
-export function shownZones(changes: WorkingDirChanges | null): ZoneOpen {
+/**
+ * The files a zone counts, collapses and hides by: the Conflicted group
+ * counts as Unstaged (spec §16.1).
+ */
+export function zoneFiles(changes: WorkingDirChanges | null, zone: Zone): FileDiff[] {
+  if (!changes) return [];
+  return zone === 'unstaged' ? [...changes.conflicted, ...changes.unstaged] : changes.staged;
+}
+
+/** The zone that is not `zone`. */
+export function otherZone(zone: Zone): Zone {
+  return zone === 'unstaged' ? 'staged' : 'unstaged';
+}
+
+/** Which zones the pane shows: a zone with no files hides. Both show
+ * until the first read. */
+export function shownZones(changes: WorkingDirChanges | null): PerZone<boolean> {
   if (!changes) return { unstaged: true, staged: true };
   return {
-    unstaged: changes.conflicted.length + changes.unstaged.length > 0,
-    staged: changes.staged.length > 0,
+    unstaged: zoneFiles(changes, 'unstaged').length > 0,
+    staged: zoneFiles(changes, 'staged').length > 0,
   };
 }
 
 /** Which zones show their files: a hidden zone never does, and the only
  * shown zone always does, whatever its `open` flag says. */
-export function expandedZones(shown: ZoneOpen, open: ZoneOpen): ZoneOpen {
+export function expandedZones(shown: PerZone<boolean>, open: PerZone<boolean>): PerZone<boolean> {
   const both = shown.unstaged && shown.staged;
   return {
     unstaged: shown.unstaged && (open.unstaged || !both),

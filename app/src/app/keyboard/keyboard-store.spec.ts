@@ -228,15 +228,15 @@ describe('keyboard routing', () => {
     }
 
     await commands.run('collapse-all-diffs');
-    expect(collapse.isCollapsed(zoneFile, 'unstaged')).toBe(true);
-    expect(collapse.isCollapsed(file('commit.rs'))).toBe(false);
+    expect(collapse.in('unstaged').isCollapsed(zoneFile)).toBe(true);
+    expect(collapse.in(null).isCollapsed(file('commit.rs'))).toBe(false);
 
     const details = document.body.appendChild(document.createElement('app-commit-details'));
     const inside = details.appendChild(document.createElement('div'));
     TestBed.inject(PaneFocus).returnTo = inside;
     await commands.run('expand-all-diffs');
-    expect(collapse.isCollapsed(file('big.lock', 900))).toBe(false);
-    expect(collapse.isCollapsed(zoneFile, 'unstaged')).toBe(true);
+    expect(collapse.in(null).isCollapsed(file('big.lock', 900))).toBe(false);
+    expect(collapse.in('unstaged').isCollapsed(zoneFile)).toBe(true);
     details.remove();
   });
 

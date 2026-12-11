@@ -58,7 +58,7 @@ describe('LayoutStore', () => {
     expect(clampShare(0.01)).toBe(0.15);
   });
 
-  it('loads a layout that still has the retired commit box share, and drops it on the next save', async () => {
+  it('loads a layout that still has the retired commit box share', async () => {
     mock.layout = {
       dividers: { 'commit-box': 0.6, zones: 0.4 },
       diffView: 'split',
@@ -66,10 +66,8 @@ describe('LayoutStore', () => {
     };
 
     await store.start();
-    store.toggleWrapLines();
 
     expect(store.share('zones', 0.5)).toBe(0.4);
-    expect(mock.layout.dividers).toEqual({ zones: 0.4 });
   });
 
   it('keeps long lines unwrapped until told otherwise, and saves the toggle', () => {

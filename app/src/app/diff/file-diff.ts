@@ -259,6 +259,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
             [style.top.px]="split() && !wrap() ? hunk.top : null"
             [class.focused]="focusedHunk() === h"
             [attr.data-focused-hunk]="focusedHunk() === h ? true : null"
+            [appTooltip]="hunk.heading.raw"
             (pointerdown)="hunkFocus.emit(h)"
           >
             <app-hunk-heading class="hunk-text" [heading]="hunk.heading" />
@@ -654,12 +655,12 @@ export class FileDiffCard {
       showsSplit(this.file(), this.untracked()),
   );
   protected readonly binaryLabel = binaryLabel;
-  /** Collapse state is kept per zone; the Conflicted group counts as Unstaged. */
-  private readonly collapseZone = computed(
-    () => this.zone() ?? (this.conflicts() !== null ? 'unstaged' : null),
+  /** This card's collapse choices: kept per zone, the Conflicted group counting as Unstaged. */
+  private readonly collapseIn = computed(() =>
+    this.collapse.in(this.zone() ?? (this.conflicts() !== null ? 'unstaged' : null)),
   );
   protected readonly collapsed = computed(
-    () => !this.file().binary && this.collapse.isCollapsed(this.file(), this.collapseZone()),
+    () => !this.file().binary && this.collapseIn().isCollapsed(this.file()),
   );
   /** Tokens and word highlights only for an open diff: a collapsed one gets neither. */
   protected readonly hunks = computed(() => {
@@ -784,7 +785,7 @@ export class FileDiffCard {
   }
 
   protected toggle(): void {
-    this.collapse.setCollapsed(this.file().path, !this.collapsed(), this.collapseZone());
+    this.collapseIn().setCollapsed(this.file().path, !this.collapsed());
   }
 
   /**

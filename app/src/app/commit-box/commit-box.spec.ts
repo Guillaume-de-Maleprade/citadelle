@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MockCommands, placedAction, provideMockCommands } from '../commands/mock-commands';
 import { ContextMenuView } from '../menus/context-menu';
 import { RepoStore } from '../repo-store';
+import { RunStore } from '../runs/run-store';
 import { CommitBox } from './commit-box';
 import { CommitBoxStore } from './commit-box-store';
 
@@ -12,6 +13,8 @@ const ROOT = 'C:/code/app';
 const WIDTH = 100;
 /** The space between the row's buttons; `.box-actions` uses the same `gap`. */
 const GAP = 4;
+/** A running action's button once its Cancel is armed. */
+const ARMED_WIDTH = 160;
 
 describe('commit box', () => {
   let mock: MockCommands;
@@ -57,9 +60,12 @@ describe('commit box', () => {
 
   beforeEach(() => {
     rowWidth = 3 * WIDTH + 2 * GAP;
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
-      new DOMRect(0, 0, WIDTH, 20),
-    );
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      // "Click again to stop" is wider than the spinner.
+      return new DOMRect(0, 0, this.classList.contains('armed') ? ARMED_WIDTH : WIDTH, 20);
+    });
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
       this: HTMLElement,
     ) {
@@ -126,5 +132,43 @@ describe('commit box', () => {
     await settle();
 
     expect(mock.started).toEqual([expect.objectContaining({ id: 'lint', place: 'commit-box' })]);
+  });
+
+  /** Starts a run of `id` in the shown repo, as the run store does. */
+  function running(id: string): void {
+    TestBed.inject(RunStore).running.set(
+      new Map([[ROOT, { runId: 1, actionId: id, label: id, startedAt: 0 }]]),
+    );
+  }
+
+  it('keeps a running action in the row, never in the ⋯ menu', async () => {
+    // Room for one action and ⋯, not for two.
+    rowWidth = 2 * WIDTH + GAP + 10;
+    await start();
+    running('lint');
+    await settle();
+
+    expect(buttons().map(label)).toEqual(['Cancel Lint']);
+    expect(buttons()[0].hasAttribute('data-ui-running')).toBe(true);
+    document.querySelector<HTMLElement>('[data-ui~="commit-more"]')!.click();
+    await settle();
+    const items = [
+      ...document.querySelectorAll<HTMLElement>('[data-ui~="context-menu"] [data-ui~="action"]'),
+    ];
+    expect(items.map(label)).toEqual(['Draft', 'Sign']);
+  });
+
+  it('fits the row again when the running button changes width', async () => {
+    await start();
+    running('sign');
+    await settle();
+    expect(buttons().map(label)).toEqual(['Draft', 'Lint', 'Cancel Sign']);
+
+    // The first click arms Cancel: "Click again to stop" stays reachable.
+    buttons()[2].click();
+    await settle();
+
+    expect(buttons().map(label)).toEqual(['Click again to stop']);
+    expect(document.querySelector('[data-ui~="commit-more"]')).not.toBeNull();
   });
 });
