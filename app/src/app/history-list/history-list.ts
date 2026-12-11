@@ -4,6 +4,7 @@ import {
   ElementRef,
   afterRenderEffect,
   computed,
+  effect,
   inject,
   input,
   output,
@@ -226,6 +227,8 @@ export class HistoryList {
   readonly selectionChange = output<HistorySelection>();
   /** Scrolling neared the end of the loaded commits. */
   readonly loadMore = output<void>();
+  /** The rows the list renders changed: those near them have their merges read ahead. */
+  readonly rowsShown = output<RowRange>();
   /** A merge's dot, or → / ← on its row: expand (`open`) or collapse it (spec §14). */
   readonly mergeOpen = output<{ sha: string; open: boolean }>();
   /** The header button: expand every loaded merge, or collapse them all (spec §14). */
@@ -347,6 +350,10 @@ export class HistoryList {
         this.recordAnchor();
         this.updateWindow();
       });
+    });
+    effect(() => {
+      const rows = this.range();
+      untracked(() => this.rowsShown.emit(rows));
     });
     // Rows entering the window fold their chips.
     afterRenderEffect(() => {

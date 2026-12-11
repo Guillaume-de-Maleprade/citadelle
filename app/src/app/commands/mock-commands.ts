@@ -679,8 +679,16 @@ export class MockCommands implements Commands {
   /** What `mergeSides` answers, by the merge's SHA; no sides when absent. */
   sides = new Map<string, SideChain[]>();
 
+  /** The most `mergeSides` reads in flight at once. */
+  sidesPeak = 0;
+  private sidesReading = 0;
+
   async mergeSides(merge: Commit): Promise<SideChain[]> {
     this.calls.push(`mergeSides ${merge.sha}`);
+    this.sidesPeak = Math.max(this.sidesPeak, ++this.sidesReading);
+    // Answers on a later task, so reads started together overlap.
+    await new Promise((later) => setTimeout(later));
+    this.sidesReading--;
     return this.sides.get(merge.sha) ?? [];
   }
 

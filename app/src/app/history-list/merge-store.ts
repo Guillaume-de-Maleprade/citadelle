@@ -3,6 +3,8 @@ import { Signal, computed, signal } from '@angular/core';
 import { Commands, Commit, HistoryOrder, HistoryScope, SideChain } from '../commands/commands';
 import { HistorySelection, click } from './history-selection';
 import { OpenMerges, closeMerge, openMerge, shownInside, visibleHistory } from './merge-collapse';
+import { RowRange } from './row-window';
+import { sharedRead } from '../shared-read';
 
 /** What merge collapse needs from the history list that owns it. */
 export interface CollapsibleHistory {
@@ -21,12 +23,37 @@ export interface CollapsibleHistory {
   /** Changes the rows, the selection following its commits by SHA. */
   changeRows(change: () => void): void;
   select(selection: HistorySelection): Promise<void>;
-  /** Resolves once no history page is being read. */
-  idle(): Promise<void>;
+  /** Resolves once no history page is being read; true when it waited for one. */
+  idle(): Promise<boolean>;
 }
 
-/** How many side chain reads run at once while reading ahead. */
-const READS_AHEAD = 1;
+/** How many rows above and below the shown ones have their merges read ahead. */
+const AHEAD_ROWS = 50;
+/** How deep reading ahead goes into the sides it read: 1 reads the merges a side shows. */
+const AHEAD_DEPTH = 1;
+/** How long, in ms, no page must be read before reading ahead goes on, so paging runs alone. */
+const PAGING_PAUSE = 200;
+/** How many side chain reads run at once, so expanding every merge starts few git reads. */
+const SIDE_READS = 4;
+
+/** Runs at most `size` reads at once; the others wait their turn. */
+class ReadSlots {
+  private readonly waiting: (() => void)[] = [];
+
+  constructor(private free: number) {}
+
+  async run<T>(read: () => Promise<T>): Promise<T> {
+    if (this.free > 0) this.free--;
+    else await new Promise<void>((turn) => this.waiting.push(turn));
+    try {
+      return await read();
+    } finally {
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.free++;
+    }
+  }
+}
 
 /** The merges a tab had expanded, kept while another tab shows (`docs/spec/tabs.md`). */
 export interface KeptMerges {
@@ -52,6 +79,9 @@ export class MergeStore {
   private aheadRun = 0;
   /** The read ahead running now. */
   private ahead: Promise<void> = Promise.resolve();
+  /** The rows the list shows now; reading ahead starts from them. */
+  private shownRows: RowRange = { start: 0, end: 0 };
+  private readonly slots = new ReadSlots(SIDE_READS);
 
   /** The rows and their graph with merges collapsed; `null` otherwise. */
   readonly rows = computed(() =>
@@ -101,12 +131,18 @@ export class MergeStore {
     this.aheadRun++;
   }
 
+  /** The list shows other rows: reading ahead starts again from them. */
+  showRows(rows: RowRange): void {
+    this.shownRows = rows;
+    this.readAhead();
+  }
+
   /**
-   * Reads, in the background, the sides of every collapsed merge the pages
-   * show and of the merges inside those sides, top rows first, so expanding
-   * is instant (spec §14). It starts once no page is being read and yields
-   * to every page read; a later call or a refresh stops it. `fresh`, as the
-   * history is read again, first forgets the sides kept so far.
+   * Reads, in the background, the sides of the merges near the shown rows
+   * and of the merges inside those sides, shown rows first, so expanding is
+   * instant (spec §14). It reads one side at a time, only once no page has
+   * been read for a moment; a later call or a refresh stops it. `fresh`, as
+   * the history is read again, first forgets the sides kept so far.
    */
   readAhead(fresh = false): void {
     if (fresh) this.forget();
@@ -127,28 +163,45 @@ export class MergeStore {
   private async runAhead(run: number): Promise<void> {
     // Let the page show first.
     await new Promise((shown) => setTimeout(shown));
-    await this.history.idle();
+    await this.pagingPaused();
     if (run !== this.aheadRun) return;
-    const queue = this.history.pages().filter((commit) => commit.parents.length > 1);
-    const queued = new Set(queue.map((merge) => merge.sha));
-    const worker = async (): Promise<void> => {
-      for (let merge = queue.shift(); merge; merge = queue.shift()) {
-        await this.history.idle();
-        if (run !== this.aheadRun) return;
-        let sides: readonly SideChain[];
-        try {
-          sides = await this.readSides(merge);
-        } catch {
-          continue; // Expanding it reads it again and reports the failure.
-        }
-        for (const commit of sides.flatMap((side) => side.commits)) {
-          if (commit.parents.length < 2 || queued.has(commit.sha)) continue;
-          queued.add(commit.sha);
-          queue.push(commit);
-        }
+    const queue = this.nearMerges().map((merge) => ({ merge, depth: 0 }));
+    const queued = new Set(queue.map(({ merge }) => merge.sha));
+    // The loop also takes the merges pushed while it runs.
+    for (const { merge, depth } of queue) {
+      await this.pagingPaused();
+      if (run !== this.aheadRun) return;
+      let sides: readonly SideChain[];
+      try {
+        sides = await this.readSides(merge);
+      } catch {
+        continue; // Expanding it reads it again and reports the failure.
       }
-    };
-    await Promise.all(Array.from({ length: READS_AHEAD }, worker));
+      if (depth === AHEAD_DEPTH) continue;
+      for (const commit of sides.flatMap((side) => side.commits)) {
+        if (commit.parents.length < 2 || queued.has(commit.sha)) continue;
+        queued.add(commit.sha);
+        queue.push({ merge: commit, depth: depth + 1 });
+      }
+    }
+  }
+
+  /** The merges on the shown rows, then on the rows below and above them. */
+  private nearMerges(): Commit[] {
+    const rows = this.history.commits();
+    const { start, end } = this.shownRows;
+    return [
+      ...rows.slice(start, end),
+      ...rows.slice(end, end + AHEAD_ROWS),
+      ...rows.slice(Math.max(0, start - AHEAD_ROWS), start),
+    ].filter((commit) => commit.parents.length > 1);
+  }
+
+  /** Resolves once no page has been read for `PAGING_PAUSE` ms. */
+  private async pagingPaused(): Promise<void> {
+    while (await this.history.idle()) {
+      await new Promise((later) => setTimeout(later, PAGING_PAUSE));
+    }
   }
 
   /**
@@ -190,7 +243,8 @@ export class MergeStore {
 
   /**
    * Expands every merge the list shows, then the merges their sides show,
-   * until none is left collapsed. Sides are read together, a level at a time.
+   * until none is left collapsed. Sides are read a level at a time, at most
+   * `SIDE_READS` at once.
    */
   async expandEvery(): Promise<void> {
     if (this.history.order() !== 'firstParent') return;
@@ -231,23 +285,11 @@ export class MergeStore {
     const kept = this.sides.get(merge.sha);
     if (kept) return Promise.resolve(kept);
     const sides = this.sides;
-    const reading = this.reading;
-    let read = reading.get(merge.sha);
-    if (!read) {
-      read = this.history.commands.mergeSides(merge).then(
-        (chains) => {
-          sides.set(merge.sha, chains);
-          reading.delete(merge.sha);
-          return chains;
-        },
-        (message: unknown) => {
-          reading.delete(merge.sha);
-          throw message;
-        },
-      );
-      reading.set(merge.sha, read);
-    }
-    return read;
+    return sharedRead(this.reading, merge.sha, async () => {
+      const chains = await this.slots.run(() => this.history.commands.mergeSides(merge));
+      sides.set(merge.sha, chains);
+      return chains;
+    });
   }
 
   /**

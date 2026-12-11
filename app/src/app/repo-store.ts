@@ -22,6 +22,7 @@ import {
 } from './history-list/history-selection';
 import { Layout, extendLayout } from './history-list/lane-layout';
 import { KeptMerges, MergeStore } from './history-list/merge-store';
+import { RowRange } from './history-list/row-window';
 import { CommitDetailsLoader } from './history-list/commit-details';
 import { readPages } from './history-list/history-pages';
 import { markOpen, measureOpen } from './refresh/open-timing';
@@ -77,7 +78,12 @@ export class RepoStore {
     changeRows: (change) => this.changeRows(change),
     select: (selection) => this.select(selection),
     idle: async () => {
-      while (this.loading) await this.loading;
+      let waited = false;
+      while (this.loading) {
+        waited = true;
+        await this.loading;
+      }
+      return waited;
     },
   });
   /** The history list's rows (newest first): the pages, expanded merges' sides under them. */
@@ -359,7 +365,12 @@ export class RepoStore {
     await this.loadDetails();
   }
 
-  /** Resolves once the loaded merges' sides are read ahead, or the read ahead stopped. */
+  /** The history list shows other rows: the merges near them are read ahead. */
+  showRows(rows: RowRange): void {
+    this.merges.showRows(rows);
+  }
+
+  /** Resolves once the shown merges' sides are read ahead, or the read ahead stopped. */
   sidesReadAhead(): Promise<void> {
     return this.merges.readAheadDone();
   }

@@ -73,6 +73,21 @@ describe('RepoStore merge collapse', () => {
       expect(mock.calls).toEqual([]);
     });
 
+    it('reads ahead the merges inside a side, but not the merges inside theirs', async () => {
+      const T1 = named('T1', ['F1']);
+      const MT = named('MT', ['F1', 'T1']);
+      mock.sides.set('MS', [{ commits: [MT, S1], meets: 'F1' }]);
+      mock.sides.set('MT', [{ commits: [T1], meets: 'F1' }]);
+
+      await store.refresh();
+      await store.sidesReadAhead();
+
+      expect(mock.calls.filter((call) => call.startsWith('mergeSides'))).toEqual([
+        'mergeSides MF',
+        'mergeSides MS',
+      ]);
+    });
+
     it('drops the kept side chains on refresh and reads them ahead again', async () => {
       mock.sides.set('MF', [{ commits: [F2], meets: 'A' }]);
 
@@ -114,7 +129,7 @@ describe('RepoStore merge collapse', () => {
     await store.setMergeOpen('MF', false);
     expect(shas()).toEqual(['C', 'MF', 'B', 'A']);
     await store.setMergeOpen('MF', true);
-    expect(mock.calls).toEqual(['mergeSides MF']);
+    expect(mock.calls.filter((call) => call === 'mergeSides MF')).toHaveLength(1);
   });
 
   it('expands every loaded merge, nested ones too, then collapses them all', async () => {
@@ -127,6 +142,21 @@ describe('RepoStore merge collapse', () => {
     await store.toggleAllMerges();
     expect(shas()).toEqual(['C', 'MF', 'B', 'A']);
     expect(store.allMergesExpanded()).toBe(false);
+  });
+
+  it('expands many merges with at most four side chain reads at once', async () => {
+    const merges = Array.from({ length: 12 }, (_, i) => named(`M${i}`, [`M${i + 1}`, `S${i}`]));
+    mock.history = [...merges, named('M12')];
+    for (const [i, merge] of merges.entries()) {
+      mock.sides.set(merge.sha, [{ commits: [named(`S${i}`, [`M${i + 1}`])], meets: `M${i + 1}` }]);
+    }
+    await store.openPath('C:/code/citadelle');
+    mock.sidesPeak = 0;
+
+    await store.toggleAllMerges();
+
+    expect(store.allMergesExpanded()).toBe(true);
+    expect(mock.sidesPeak).toBeLessThanOrEqual(4);
   });
 
   it('collapsing an outer merge hides the inner one it expanded', async () => {
@@ -206,11 +236,21 @@ describe('RepoStore merge collapse', () => {
       expect(shas().slice(498)).toEqual(['L498', 'M', 'X', 'N0', 'N1']);
     });
 
+    it('reads ahead only the merges near the shown rows', async () => {
+      await store.sidesReadAhead();
+      expect(mock.calls).toEqual([]);
+
+      store.showRows({ start: 470, end: 500 });
+      await store.sidesReadAhead();
+      expect(mock.calls).toEqual(['mergeSides M']);
+    });
+
     it('reads side chains ahead only while no page is being read', async () => {
       mock.history = [...line, M, named('N0', ['N1', 'Y']), named('N1')];
       mock.sides.set('N0', [{ commits: [named('Y', ['N1'])], meets: 'N1' }]);
       await store.openPath('C:/code/citadelle');
       mock.calls = [];
+      store.showRows({ start: 470, end: 500 });
       let release!: () => void;
       mock.pageGate = new Promise((resolve) => (release = resolve));
 
