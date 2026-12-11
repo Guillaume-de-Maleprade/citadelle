@@ -18,6 +18,47 @@ describe('DiffCollapse', () => {
   });
 });
 
+describe('DiffCollapse, per zone', () => {
+  const small = { path: 'a.rs', added: 3, removed: 1, binary: null };
+  const large = { path: 'b.lock', added: 900, removed: 0, binary: null };
+
+  it('starts Staged files collapsed, whatever their size', () => {
+    const collapse = new DiffCollapse();
+    expect(collapse.isCollapsed(small, 'staged')).toBe(true);
+    expect(collapse.isCollapsed(large, 'staged')).toBe(true);
+  });
+
+  it('keeps the 500-line rule in Unstaged', () => {
+    const collapse = new DiffCollapse();
+    expect(collapse.isCollapsed(small, 'unstaged')).toBe(false);
+    expect(collapse.isCollapsed(large, 'unstaged')).toBe(true);
+  });
+
+  it("lets the user's choice win over the Staged default", () => {
+    const collapse = new DiffCollapse();
+    collapse.setCollapsed('a.rs', false, 'staged');
+    expect(collapse.isCollapsed(small, 'staged')).toBe(false);
+  });
+
+  it('keeps one state per zone for a split file', () => {
+    const collapse = new DiffCollapse();
+    collapse.setCollapsed('a.rs', true, 'unstaged');
+    collapse.setCollapsed('a.rs', false, 'staged');
+    expect(collapse.isCollapsed(small, 'unstaged')).toBe(true);
+    expect(collapse.isCollapsed(small, 'staged')).toBe(false);
+    expect(collapse.isCollapsed(small)).toBe(false);
+  });
+
+  it('sets every file of a zone at once, leaving the other zone alone', () => {
+    const collapse = new DiffCollapse();
+    collapse.setAll([small], false, 'staged');
+    expect(collapse.isCollapsed(small, 'staged')).toBe(false);
+    collapse.setAll([small], true, 'unstaged');
+    expect(collapse.isCollapsed(small, 'staged')).toBe(false);
+    expect(collapse.allCollapsed([small], 'unstaged')).toBe(true);
+  });
+});
+
 describe('DiffCollapse, all files at once', () => {
   const small = { path: 'a.rs', added: 3, removed: 1, binary: null };
   const large = { path: 'b.lock', added: 900, removed: 0, binary: null };

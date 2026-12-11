@@ -39,7 +39,7 @@ const HEAD_HEIGHT = 26;
 const UNIFIED_HEAD_HEIGHT = 22;
 /** The file header's height in px, the card's two 1px borders included (`.head`, `:host`). */
 const FILE_HEAD_HEIGHT = 28;
-/** The "Show diff" button or binary note under a header, in px (`.show`, `.note`). */
+/** The "No content changes" note under a header, in px (`.note`). */
 const BODY_NOTE_HEIGHT = 36;
 
 const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−' };
@@ -48,8 +48,8 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
  * One file card (spec §15, shared with the zones in §16): a header with the
  * status letter, path and `+N −M`, then the diff in the Diff view (unified,
  * or split with old on the left and new on the right, unless its pane is
- * too narrow: see `DiffPane`), or the binary sizes,
- * or "Show diff" while a large diff is collapsed. Added, deleted and
+ * too narrow: see `DiffPane`), or the binary sizes. A collapsed file shows
+ * its header only, and a plain header click toggles it. Added, deleted and
  * untracked and conflicted files always show unified. With line wrap on, long lines wrap
  * instead of scrolling sideways.
  *
@@ -75,8 +75,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
       class="head"
       (pointerdown)="hunkFocus.emit(0)"
       [class.conflicted]="conflicts() !== null"
-      [class.clickable]="!!zone()"
-      (click)="headerClick.emit($event)"
+      (click)="headClick($event)"
       (contextmenu)="claimMenu($event, headerMenu)"
     >
       <button
@@ -138,12 +137,8 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
         </button>
       }
     </header>
-    @if (!file().binary) {
-      @if (collapsed()) {
-        <button class="show" type="button" (click)="toggle()">
-          Show diff · {{ file().added + file().removed }} changed lines
-        </button>
-      } @else if (file().hunks.length === 0) {
+    @if (!file().binary && !collapsed()) {
+      @if (file().hunks.length === 0) {
         <div class="note">No content changes</div>
       } @else {
         <div
@@ -325,7 +320,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     .line.theirs {
       background: var(--warn-soft);
     }
-    .head.clickable {
+    .head {
       cursor: pointer;
     }
     .tag {
@@ -424,19 +419,6 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
     }
     .minus {
       color: var(--del-text);
-    }
-    .show {
-      display: block;
-      width: 100%;
-      padding: 10px;
-      border: 0;
-      border-radius: 0;
-      background: transparent;
-      color: var(--accent);
-      cursor: pointer;
-    }
-    .show:hover {
-      background: var(--panel2);
     }
     .note {
       padding: 8px 12px;
@@ -672,8 +654,12 @@ export class FileDiffCard {
       showsSplit(this.file(), this.untracked()),
   );
   protected readonly binaryLabel = binaryLabel;
+  /** Collapse state is kept per zone; the Conflicted group counts as Unstaged. */
+  private readonly collapseZone = computed(
+    () => this.zone() ?? (this.conflicts() !== null ? 'unstaged' : null),
+  );
   protected readonly collapsed = computed(
-    () => !this.file().binary && this.collapse.isCollapsed(this.file()),
+    () => !this.file().binary && this.collapse.isCollapsed(this.file(), this.collapseZone()),
   );
   /** Tokens and word highlights only for an open diff: a collapsed one gets neither. */
   protected readonly hunks = computed(() => {
@@ -709,6 +695,7 @@ export class FileDiffCard {
    */
   protected readonly estimate = computed(() => {
     const hunks = this.hunks();
+    if (this.collapsed() || this.file().binary) return FILE_HEAD_HEIGHT;
     if (!hunks.length) return FILE_HEAD_HEIGHT + BODY_NOTE_HEIGHT;
     const split = this.split();
     const head = split ? HEAD_HEIGHT : UNIFIED_HEAD_HEIGHT;
@@ -797,6 +784,16 @@ export class FileDiffCard {
   }
 
   protected toggle(): void {
-    this.collapse.setCollapsed(this.file().path, !this.collapsed());
+    this.collapse.setCollapsed(this.file().path, !this.collapsed(), this.collapseZone());
+  }
+
+  /**
+   * A header click selects the file (spec §16.3); a plain one also toggles
+   * it. Its buttons stop their own clicks, and Ctrl/Shift-clicks only
+   * change the file selection.
+   */
+  protected headClick(event: MouseEvent): void {
+    this.headerClick.emit(event);
+    if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !this.file().binary) this.toggle();
   }
 }

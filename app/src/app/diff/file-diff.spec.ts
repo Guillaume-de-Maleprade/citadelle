@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
-import { DiffLine, FileDiff } from '../commands/commands';
+import { DiffLine, FileDiff, Zone } from '../commands/commands';
 import { MockCommands, provideMockCommands } from '../commands/mock-commands';
 import { LayoutStore } from '../layout-store';
 import { DiffPane } from './diff-pane';
@@ -133,5 +133,68 @@ describe('file card height before it is drawn', () => {
     const host = fixture.nativeElement as HTMLElement;
     // A 26px file header and the card's two 1px borders, one 22px hunk header, three 18px rows.
     expect(host.style.getPropertyValue('contain-intrinsic-block-size')).toBe('auto 104px');
+  });
+});
+
+describe('collapsing a file card', () => {
+  function render(zone: Zone | null) {
+    TestBed.configureTestingModule({
+      providers: [provideMockCommands(new MockCommands()), DiffPane],
+    });
+    TestBed.inject(LayoutStore).layout.update((layout) => ({ ...layout, diffView: 'unified' }));
+    const fixture = TestBed.createComponent(FileDiffCard);
+    fixture.componentRef.setInput('file', FILE);
+    fixture.componentRef.setInput('zone', zone);
+    const clicks: MouseEvent[] = [];
+    fixture.componentInstance.headerClick.subscribe((event) => clicks.push(event));
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const head = host.querySelector<HTMLElement>('header')!;
+    const click = (target: HTMLElement, init: MouseEventInit = {}) => {
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, ...init }));
+      fixture.detectChanges();
+    };
+    return { host, head, clicks, click, open: () => !!host.querySelector('.diff') };
+  }
+
+  it('shows a collapsed file as its header only, with no Show diff row', () => {
+    const { host, open } = render('staged');
+    expect(open()).toBe(false);
+    expect(host.children).toHaveLength(1);
+    expect(host.textContent).not.toContain('Show diff');
+    // The 26px header and the card's two 1px borders.
+    expect(host.style.getPropertyValue('contain-intrinsic-block-size')).toBe('auto 28px');
+  });
+
+  it('starts expanded in Unstaged and in commit details', () => {
+    expect(render('unstaged').open()).toBe(true);
+    TestBed.resetTestingModule();
+    expect(render(null).open()).toBe(true);
+  });
+
+  it('toggles the file and selects it on a plain header click', () => {
+    const { head, clicks, click, open } = render('staged');
+    click(head.querySelector('.path')!);
+    expect(open()).toBe(true);
+    expect(clicks).toHaveLength(1);
+    click(head);
+    expect(open()).toBe(false);
+  });
+
+  it('keeps the file as it is on a click on a header button', () => {
+    const { head, click, open } = render('staged');
+    const stage = [...head.querySelectorAll<HTMLElement>('button')].find((button) =>
+      button.textContent?.includes('Unstage file'),
+    )!;
+    click(stage);
+    expect(open()).toBe(false);
+  });
+
+  it('only changes the selection on a Ctrl-click or Shift-click', () => {
+    const { head, clicks, click, open } = render('staged');
+    click(head, { ctrlKey: true });
+    click(head, { shiftKey: true });
+    expect(open()).toBe(false);
+    expect(clicks).toHaveLength(2);
   });
 });

@@ -72,6 +72,21 @@ describe('ZonesPane', () => {
     expect(host.querySelector('app-divider')).not.toBeNull();
   });
 
+  it('shows Staged files collapsed and Unstaged files expanded', () => {
+    head('staged').click();
+    render();
+    const cardsOpen = (name: string) =>
+      [...zone(name).querySelectorAll('app-file-diff')].map(
+        (card) => !!card.querySelector('.note'),
+      );
+    expect(cardsOpen('staged')).toEqual([false]);
+    expect(cardsOpen('unstaged')).toEqual([true, true, true]);
+  });
+
+  it('has no Collapse all button in the Changes header', () => {
+    expect(host.querySelector('.pane-head app-collapse-all-toggle')).toBeNull();
+  });
+
   it('does not toggle the zone on a Stage all / Unstage all click', () => {
     head('staged').querySelector<HTMLElement>('button')!.click();
     render();

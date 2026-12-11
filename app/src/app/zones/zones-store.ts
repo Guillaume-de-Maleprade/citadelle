@@ -1,13 +1,6 @@
 import { Service, computed, inject, signal } from '@angular/core';
 
-import {
-  Commands,
-  FileDiff,
-  HunkPick,
-  WorkingDirChanges,
-  Zone,
-  ZoneFile,
-} from '../commands/commands';
+import { Commands, HunkPick, WorkingDirChanges, Zone, ZoneFile } from '../commands/commands';
 import { touchesZones } from '../refresh/repo-changes';
 import { RepoViews } from '../refresh/repo-views';
 import { ViewSync, deepEqual, traced } from '../refresh/view-sync';
@@ -51,11 +44,6 @@ export class ZonesStore {
   readonly open = signal(NO_ZONES.open, { equal: deepEqual });
   /** The Unstaged | Staged divider shows only while both zones are expanded. */
   readonly dividerShown = computed(() => this.open().unstaged && this.open().staged);
-  /** Every file the pane lists, conflicted ones included: what collapse all acts on. */
-  readonly allFiles = computed((): FileDiff[] => {
-    const changes = this.changes();
-    return changes ? [...changes.conflicted, ...changes.unstaged, ...changes.staged] : [];
-  });
   private caret: LinePoint | null = null;
 
   /** The writes so far, chained so each starts after the one before. */
@@ -227,7 +215,7 @@ export class ZonesStore {
       return true;
     }
     if (shift && (key === 'ArrowLeft' || key === 'ArrowRight')) {
-      this.collapse.setAll(this.allFiles(), key === 'ArrowLeft');
+      this.setAllCollapsed(key === 'ArrowLeft');
       return true;
     }
     if (shift && (key === 'ArrowDown' || key === 'ArrowUp')) {
@@ -257,7 +245,7 @@ export class ZonesStore {
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
       if (focused) {
         this.focusHunk(zone, focused, false);
-        this.collapse.setCollapsed(focused.path, key === 'ArrowLeft');
+        this.collapse.setCollapsed(focused.path, key === 'ArrowLeft', zone);
       }
       return true;
     }
@@ -287,7 +275,18 @@ export class ZonesStore {
   focusHunk(zone: Zone, focus: HunkFocus | null, expand = true): void {
     this.activeZone.set(zone);
     this.focused.update((current) => ({ ...current, [zone]: focus }));
-    if (focus && expand) this.collapse.setCollapsed(focus.path, false);
+    if (focus && expand) this.collapse.setCollapsed(focus.path, false, zone);
+  }
+
+  /**
+   * Collapse all / Expand all on every file of both zones (spec §15), each
+   * in its own zone; the Conflicted group counts as Unstaged.
+   */
+  setAllCollapsed(collapsed: boolean): void {
+    const changes = this.changes();
+    if (!changes) return;
+    this.collapse.setAll([...changes.conflicted, ...changes.unstaged], collapsed, 'unstaged');
+    this.collapse.setAll(changes.staged, collapsed, 'staged');
   }
 
   private hunkOrder(zone: Zone): HunkFocus[] {
