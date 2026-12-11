@@ -21,6 +21,7 @@ import { span } from '../runs/fuzzy';
 import { RunStore } from '../runs/run-store';
 import { BranchCheckout } from '../branch-checkout';
 import { WorktreeStore, checkedOutElsewhere } from './worktree-store';
+import { allFoldersOpen, toggleAllFolders } from './tree-folders';
 
 export interface TreeNode {
   id: string;
@@ -305,6 +306,10 @@ export class BranchTreeStore {
       return next;
     });
   }
+  /** The section row button's state and click (§19.2). */
+  allFoldersOpen = (section: TreeNode) => allFoldersOpen(section, this.expanded());
+  toggleAllFolders = (section: TreeNode) =>
+    this.expanded.update((before) => toggleAllFolders(section, before));
   setQuery(query: string): void {
     this.query.set(query);
     this.active.set(

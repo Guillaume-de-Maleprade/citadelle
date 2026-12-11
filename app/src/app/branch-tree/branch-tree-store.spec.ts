@@ -339,4 +339,41 @@ describe('BranchTreeStore', () => {
     await settle();
     expect(mock.treeWrites).toEqual([{ action: 'dropStash', name: 'stash@{0}' }]);
   });
+
+  it('opens a closed section and every folder in one click, then closes every folder but the section', async () => {
+    mock.tree.refs = [
+      ...mock.tree.refs,
+      ref('origin/feature/deep/y', 'remote'),
+      ref('upstream/main', 'remote'),
+    ];
+    await tree.refresh();
+    const remotes = tree.tree().find((node) => node.id === 'remotes')!;
+    const labels = () => tree.rows().map((row) => row.node.label);
+    expect(tree.allFoldersOpen(remotes)).toBe(false);
+    expect(labels()).not.toContain('x');
+
+    tree.toggleAllFolders(remotes);
+    expect(tree.allFoldersOpen(remotes)).toBe(true);
+    const from = labels().indexOf('Remotes');
+    expect(labels().slice(from, labels().indexOf('Tags'))).toEqual([
+      'Remotes',
+      'origin',
+      'feature',
+      'x',
+      'deep',
+      'y',
+      'upstream',
+      'main',
+    ]);
+
+    tree.toggleAllFolders(remotes);
+    expect(tree.allFoldersOpen(remotes)).toBe(false);
+    expect(labels().slice(from, labels().indexOf('Tags'))).toEqual([
+      'Remotes',
+      'origin',
+      'upstream',
+    ]);
+    // The other sections keep their own chevrons.
+    expect(labels()).toContain('a');
+  });
 });
