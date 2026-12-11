@@ -1,6 +1,6 @@
 {
   "app/src/app/app.ts": 525,
-  "app/src/app/branch-tree/branch-tree-store.ts": 501,
+  "app/src/app/branch-tree/branch-tree-store.ts": 506,
   "app/src/app/commands/commands.ts": 845,
   "app/src/app/commands/mock-commands.ts": 871,
   "app/src/app/commands/tauri-commands.ts": 528,

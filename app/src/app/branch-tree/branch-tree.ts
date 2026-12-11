@@ -6,6 +6,7 @@ import { PaneFocus } from '../keyboard/pane-focus';
 import { ViewSync } from '../refresh/view-sync';
 import { BranchTreeStore, TreeNode } from './branch-tree-store';
 import { Tooltip } from '../tooltip/tooltip';
+import { hasFolders } from './tree-folders';
 
 /** A leaf row has no icon: its name sits where a group row's name does,
  * after the 16 px chevron and the 5 px gap. */
@@ -74,6 +75,19 @@ const LEAF_OFFSET = 16 + 5;
                 />
               }
               <span class="label">{{ row.node.label }}</span>
+              @if (row.node.kind === 'section' && hasFolders(row.node)) {
+                @let open = tree.allFoldersOpen(row.node);
+                <button
+                  type="button"
+                  class="add expand-all"
+                  [attr.aria-label]="open ? 'Collapse all folders' : 'Expand all folders'"
+                  [appTooltip]="open ? 'Collapse all folders' : 'Expand all folders'"
+                  (click)="$event.stopPropagation(); tree.toggleAllFolders(row.node)"
+                  (dblclick)="$event.stopPropagation()"
+                >
+                  <app-icon [name]="open ? 'chevrons-down-up' : 'chevrons-up-down'" />
+                </button>
+              }
               @if (isGroup(row.node)) {
                 <small>{{ row.node.count }}</small>
               }
@@ -224,6 +238,14 @@ const LEAF_OFFSET = 16 + 5;
       color: var(--muted);
       cursor: pointer;
     }
+    /* The section row's expand/collapse-all button shows on hover only. */
+    .expand-all {
+      visibility: hidden;
+    }
+    .row:hover .expand-all,
+    .expand-all:focus-visible {
+      visibility: visible;
+    }
     .add:hover {
       background: var(--panel);
       color: var(--text);
@@ -297,6 +319,7 @@ export class BranchTree {
   }
   protected readonly isGroup = (node: TreeNode): boolean =>
     node.kind === 'section' || node.kind === 'folder';
+  protected readonly hasFolders = hasFolders;
   protected readonly LEAF_OFFSET = LEAF_OFFSET;
   protected activeDomId(): string | null {
     const index = this.tree.rows().findIndex((row) => row.node.id === this.tree.active());
