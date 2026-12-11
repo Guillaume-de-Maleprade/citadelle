@@ -89,6 +89,7 @@ export const PARTS: readonly SurfaceName[] = [
   { name: 'commit-details', use: 'the commit details pane' },
   { name: 'changes', use: 'the working-directory changes pane' },
   { name: 'zone', use: 'one zone (data-zone="unstaged" or "staged")' },
+  { name: 'stats-chip', use: "a file list's size: file count and +N −N lines" },
   { name: 'file-diff', use: "one file's diff card" },
   { name: 'commit-box', use: 'the commit box' },
   { name: 'commit-button', use: 'the Commit button' },
