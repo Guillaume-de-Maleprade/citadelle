@@ -45,6 +45,8 @@ export interface CreateWorktree {
   branch: string;
   /** The existing branch picked, by full ref name; `null` when none is. */
   picked: string | null;
+  /** The highlighted row the arrows move and Enter picks; `null` when none is shown. */
+  active: string | null;
   /** The picker's filter text. */
   query: string;
   folder: string;
@@ -213,6 +215,7 @@ export class WorktreeStore {
       create,
       branch: '',
       picked: picked?.fullName ?? null,
+      active: picked?.fullName ?? null,
       query: '',
       folder: create || !picked ? '' : defaultWorktreeFolder(repo, localName(picked)),
       folderEdited: false,
@@ -234,40 +237,61 @@ export class WorktreeStore {
     if (change.create === false && this.existingReason(dialog) !== null) return;
     const next = { ...dialog, ...change };
     if (change.folder !== undefined) next.folderEdited = true;
-    if (!next.create && !this.pickedOption(next)) next.picked = this.firstPickable(next);
+    if (!next.create && !this.pickedOption(next)) {
+      next.picked = this.firstPickable(next);
+      next.active = next.picked;
+    }
     this.follow(next);
   }
 
-  /** The picker's filter: a pick the filter hides moves to the first match that can be picked. */
+  /**
+   * The picker's filter. The pick stays; the highlight stays on it while
+   * shown, else goes to the first match that can be picked.
+   */
   filter(query: string): void {
     const dialog = this.dialog();
     if (dialog?.kind !== 'create') return;
     const next = { ...dialog, query };
-    const shown = shownOptions(next);
-    if (!shown.some((o) => o.fullName === next.picked)) next.picked = this.firstPickable(next);
-    this.follow(next);
+    if (!shownOptions(next).some((o) => o.fullName === next.picked && o.worktree === null))
+      next.active = this.firstPickable(next);
+    else next.active = next.picked;
+    this.dialog.set(next);
   }
 
-  /** Up or Down in the picker: the next shown branch that can be picked. */
+  /** Up or Down in the picker: the highlight goes to the next shown branch that can be picked. */
   move(delta: number): void {
     const dialog = this.dialog();
     if (dialog?.kind !== 'create') return;
     const shown = shownOptions(dialog);
-    let at = shown.findIndex((o) => o.fullName === dialog.picked);
+    let at = shown.findIndex((o) => o.fullName === dialog.active);
     for (let step = 0; step < shown.length; step++) {
       at = moveActive(at < 0 && delta < 0 ? 0 : at, delta, shown.length);
       if (shown[at].worktree === null) {
-        this.pick(shown[at]);
+        this.dialog.set({ ...dialog, active: shown[at].fullName });
         return;
       }
     }
   }
 
-  /** Picks an existing branch; one checked out in a worktree can't be picked. */
+  /**
+   * Enter in the filter: picks the highlighted branch and answers true. It
+   * answers false, for the form's Create to run, when the highlight is
+   * already picked or none is shown.
+   */
+  enter(): boolean {
+    const dialog = this.dialog();
+    if (dialog?.kind !== 'create' || dialog.active === null || dialog.active === dialog.picked)
+      return false;
+    const option = dialog.options.find((o) => o.fullName === dialog.active);
+    if (option) this.pick(option);
+    return option !== undefined;
+  }
+
+  /** Picks an existing branch, and highlights it; one checked out in a worktree can't be picked. */
   pick(option: BranchOption): void {
     const dialog = this.dialog();
     if (dialog?.kind !== 'create' || option.worktree !== null) return;
-    this.follow({ ...dialog, picked: option.fullName });
+    this.follow({ ...dialog, picked: option.fullName, active: option.fullName });
   }
 
   /** The picked branch's option, `null` when none is picked. */

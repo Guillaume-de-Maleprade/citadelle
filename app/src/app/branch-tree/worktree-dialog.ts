@@ -1,5 +1,6 @@
 import { Component, ElementRef, afterRenderEffect, inject } from '@angular/core';
 
+import { Icon } from '../icon/icon';
 import { WorktreeStore } from './worktree-store';
 
 /**
@@ -10,6 +11,7 @@ import { WorktreeStore } from './worktree-store';
  */
 @Component({
   selector: 'app-worktree-dialog',
+  imports: [Icon],
   template: `
     @if (store.dialog(); as dialog) {
       <div
@@ -75,11 +77,12 @@ import { WorktreeStore } from './worktree-store';
                   placeholder="Filter branches"
                   autocomplete="off"
                   spellcheck="false"
-                  [attr.aria-activedescendant]="dialog.picked ? optionId(dialog.picked) : null"
+                  [attr.aria-activedescendant]="dialog.active ? optionId(dialog.active) : null"
                   [value]="dialog.query"
                   (input)="store.filter($any($event.target).value)"
                   (keydown.arrowdown)="$event.preventDefault(); store.move(1)"
                   (keydown.arrowup)="$event.preventDefault(); store.move(-1)"
+                  (keydown.enter)="store.enter() ? $event.preventDefault() : undefined"
                 />
                 <div class="list" id="worktree-branch-options" role="listbox" aria-label="Branches">
                   @for (group of store.pickerGroups(); track group.title) {
@@ -90,7 +93,8 @@ import { WorktreeStore } from './worktree-store';
                           class="row"
                           role="option"
                           [id]="optionId(option.fullName)"
-                          [class.active]="option.fullName === dialog.picked"
+                          [class.active]="option.fullName === dialog.active"
+                          [class.picked]="option.fullName === dialog.picked"
                           [class.greyed]="option.worktree !== null"
                           [attr.aria-selected]="option.fullName === dialog.picked"
                           [attr.aria-disabled]="option.worktree !== null"
@@ -98,6 +102,9 @@ import { WorktreeStore } from './worktree-store';
                           (click)="store.pick(option)"
                         >
                           <span class="label">{{ option.name }}</span>
+                          @if (option.fullName === dialog.picked) {
+                            <app-icon class="check" name="check" />
+                          }
                           @if (option.worktree; as folder) {
                             <span class="sub">in worktree {{ folder }}</span>
                           }
@@ -251,6 +258,13 @@ import { WorktreeStore } from './worktree-store';
     }
     .row.active {
       background: var(--accent-soft);
+    }
+    .row.picked .label {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .row .check {
+      color: var(--accent);
     }
     .row.greyed {
       opacity: 0.5;

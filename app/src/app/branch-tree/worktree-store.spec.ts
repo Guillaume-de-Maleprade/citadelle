@@ -109,31 +109,44 @@ describe('WorktreeStore', () => {
     expect(tabs.shown()?.path).toBe('C:/code/app-fix');
   });
 
-  it('filters as you type and moves the pick with the arrows, past checked-out branches', async () => {
+  it('moves the highlight with the arrows and the filter, and picks it with Enter', async () => {
     mock.tree.refs.push(ref('local', 'feat/a'), ref('local', 'feat/b'));
     await store.openCreate();
     store.edit({ create: false });
-    expect(store.dialog()).toMatchObject({ picked: 'refs/heads/feat/a' });
+    expect(store.dialog()).toMatchObject({
+      picked: 'refs/heads/feat/a',
+      active: 'refs/heads/feat/a',
+    });
 
-    store.move(1);
-    store.move(1);
-    // main is checked out in app: the pick skips it and wraps to feat/a.
     store.move(1);
     expect(store.dialog()).toMatchObject({
       picked: 'refs/heads/feat/a',
+      active: 'refs/heads/feat/b',
       folder: 'C:/code/app-feat-a',
     });
+    store.move(1);
+    // main is checked out in app: the highlight skips it and wraps to feat/a.
+    store.move(1);
+    expect(store.dialog()).toMatchObject({ active: 'refs/heads/feat/a' });
 
     store.filter('fb');
     expect(store.pickerGroups().flatMap((g) => g.options.map((o) => o.name))).toEqual(['feat/b']);
     expect(store.dialog()).toMatchObject({
+      picked: 'refs/heads/feat/a',
+      active: 'refs/heads/feat/b',
+    });
+
+    expect(store.enter()).toBe(true);
+    expect(store.dialog()).toMatchObject({
       picked: 'refs/heads/feat/b',
       folder: 'C:/code/app-feat-b',
     });
+    // The highlight is already picked: Enter goes on to the form's Create.
+    expect(store.enter()).toBe(false);
 
     store.filter('zzz');
-    expect(store.dialog()).toMatchObject({ picked: null, folder: '' });
-    expect(store.createReason(store.dialog() as never)).toBe('Pick a branch');
+    expect(store.dialog()).toMatchObject({ picked: 'refs/heads/feat/b', active: null });
+    expect(store.enter()).toBe(false);
   });
 
   it("checks out a remote branch as a local tracking branch, in the local twin's folder", async () => {
