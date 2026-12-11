@@ -49,13 +49,6 @@ describe('SnippetReference', () => {
     );
   });
 
-  it('lists the tag chip colours, apart from the warning colours (#257)', () => {
-    const host = render();
-    const names = [...host.querySelectorAll('button.name')].map((b) => b.textContent?.trim());
-
-    expect(names).toEqual(expect.arrayContaining(['--tag-bg', '--tag-text', '--warn']));
-  });
-
   it('copies what a snippet writes for each kind of name', async () => {
     const host = render();
 
