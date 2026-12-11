@@ -1,5 +1,5 @@
 //! Per-repo view state kept in app state: the branch tree, its pins and its
-//! branch visibility choices.
+//! branch visibility rules.
 
 use tauri::State;
 

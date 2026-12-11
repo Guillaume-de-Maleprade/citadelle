@@ -22,7 +22,7 @@ const input = (refs: TreeRef[], more: Partial<VisibilityInput> = {}): Visibility
   refs,
   main: null,
   pins: [],
-  choices: {},
+  visibilityRules: {},
   ...more,
 });
 
@@ -65,9 +65,9 @@ describe('branch visibility', () => {
 
   it("follows a branch's own choice over its section default", () => {
     const refs = [ref('local', 'topic'), ref('remote', 'origin/topic'), ref('tag', 'v1')];
-    const choices = { 'refs/heads/topic': false, 'refs/remotes/origin/topic': true };
+    const visibilityRules = { 'refs/heads/topic': false, 'refs/remotes/origin/topic': true };
 
-    expect(shownRefs(input(refs, { choices }))).toEqual([
+    expect(shownRefs(input(refs, { visibilityRules }))).toEqual([
       'refs/remotes/origin/topic',
       'refs/tags/v1',
     ]);
@@ -79,7 +79,7 @@ describe('branch visibility', () => {
       ref('local', 'topic', true),
       ref('remote', 'origin/pinned'),
     ];
-    const choices = {
+    const visibilityRules = {
       'refs/heads/main': false,
       'refs/heads/topic': false,
       'refs/remotes/origin/pinned': false,
@@ -87,7 +87,7 @@ describe('branch visibility', () => {
     const visibility = input(refs, {
       main: 'refs/heads/main',
       pins: ['refs/remotes/origin/pinned'],
-      choices,
+      visibilityRules,
     });
 
     expect(shownRefs(visibility)).toEqual([
@@ -105,7 +105,7 @@ describe('branch visibility', () => {
   it('ignores a choice for a branch that no longer exists', () => {
     const refs = [ref('local', 'topic')];
 
-    expect(shownRefs(input(refs, { choices: { 'refs/heads/gone': true } }))).toEqual([
+    expect(shownRefs(input(refs, { visibilityRules: { 'refs/heads/gone': true } }))).toEqual([
       'refs/heads/topic',
     ]);
   });
@@ -121,10 +121,10 @@ describe('branch visibility', () => {
     const refs = [ref('local', 'topic'), ref('remote', 'origin/topic')];
     let visibility = input(refs);
 
-    visibility = { ...visibility, choices: toggleBranch(refs[0], visibility) };
-    visibility = { ...visibility, choices: toggleBranch(refs[1], visibility) };
+    visibility = { ...visibility, visibilityRules: toggleBranch(refs[0], visibility) };
+    visibility = { ...visibility, visibilityRules: toggleBranch(refs[1], visibility) };
 
-    expect(visibility.choices).toEqual({
+    expect(visibility.visibilityRules).toEqual({
       'refs/heads/topic': false,
       'refs/remotes/origin/topic': true,
     });
@@ -135,7 +135,7 @@ describe('branch visibility', () => {
     const refs = [ref('local', 'topic', true)];
     const visibility = input(refs);
 
-    expect(toggleBranch(refs[0], visibility)).toBe(visibility.choices);
+    expect(toggleBranch(refs[0], visibility)).toBe(visibility.visibilityRules);
   });
 
   describe('folder and section rules', () => {
@@ -143,9 +143,9 @@ describe('branch visibility', () => {
       const refs = [ref('local', 'topic'), ref('local', 'feature/a')];
       let visibility = input(refs);
 
-      visibility = { ...visibility, choices: toggleFolder('refs/heads/feature/', visibility) };
+      visibility = { ...visibility, visibilityRules: toggleFolder('refs/heads/feature/', visibility) };
 
-      expect(visibility.choices).toEqual({ 'refs/heads/feature/*': false });
+      expect(visibility.visibilityRules).toEqual({ 'refs/heads/feature/*': false });
       visibility = { ...visibility, refs: [...refs, ref('local', 'feature/new')] };
       expect(shownRefs(visibility)).toEqual(['refs/heads/topic']);
       expect(folderEye('refs/heads/feature/', visibility)).toEqual({ state: 'off' });
@@ -153,24 +153,24 @@ describe('branch visibility', () => {
 
     it('follows the deepest folder rule over a shallower one', () => {
       const refs = [ref('local', 'feature/a'), ref('local', 'feature/ui/b'), ref('local', 'c')];
-      const choices = { 'refs/heads/*': false, 'refs/heads/feature/ui/*': true };
+      const visibilityRules = { 'refs/heads/*': false, 'refs/heads/feature/ui/*': true };
 
-      expect(shownRefs(input(refs, { choices }))).toEqual(['refs/heads/feature/ui/b']);
+      expect(shownRefs(input(refs, { visibilityRules }))).toEqual(['refs/heads/feature/ui/b']);
     });
 
     it("keeps a branch's own choice over its folder rule: an exception", () => {
       const refs = [ref('local', 'feature/a'), ref('local', 'feature/b')];
       let visibility = input(refs);
 
-      visibility = { ...visibility, choices: toggleFolder('refs/heads/feature/', visibility) };
-      visibility = { ...visibility, choices: toggleBranch(refs[1], visibility) };
+      visibility = { ...visibility, visibilityRules: toggleFolder('refs/heads/feature/', visibility) };
+      visibility = { ...visibility, visibilityRules: toggleBranch(refs[1], visibility) };
 
       expect(shownRefs(visibility)).toEqual(['refs/heads/feature/b']);
     });
 
     it('toggling a folder clears every choice and deeper rule under it, and nothing else', () => {
       const refs = [ref('local', 'feature/a'), ref('local', 'feature/ui/b'), ref('local', 'c')];
-      const choices = {
+      const visibilityRules = {
         'refs/heads/feature/a': true,
         'refs/heads/feature/ui/*': true,
         'refs/heads/feature/ui/b': false,
@@ -178,7 +178,7 @@ describe('branch visibility', () => {
         'refs/heads/*': true,
       };
 
-      expect(toggleFolder('refs/heads/feature/', input(refs, { choices }))).toEqual({
+      expect(toggleFolder('refs/heads/feature/', input(refs, { visibilityRules }))).toEqual({
         'refs/heads/c': false,
         'refs/heads/*': true,
         'refs/heads/feature/*': true,
@@ -187,9 +187,9 @@ describe('branch visibility', () => {
 
     it('shows a mixed folder; a click shows them all, the next hides them all', () => {
       const refs = [ref('local', 'feature/a'), ref('local', 'feature/b')];
-      let visibility = input(refs, { choices: { 'refs/heads/feature/b': false } });
+      let visibility = input(refs, { visibilityRules: { 'refs/heads/feature/b': false } });
       const click = () => {
-        visibility = { ...visibility, choices: toggleFolder('refs/heads/feature/', visibility) };
+        visibility = { ...visibility, visibilityRules: toggleFolder('refs/heads/feature/', visibility) };
       };
 
       expect(folderEye('refs/heads/feature/', visibility)).toEqual({ state: 'mixed' });
@@ -214,7 +214,7 @@ describe('branch visibility', () => {
       const visibility = input(refs, {
         main: 'refs/heads/feature/main',
         pins: ['refs/heads/feature/pinned'],
-        choices: { 'refs/heads/feature/*': false },
+        visibilityRules: { 'refs/heads/feature/*': false },
       });
 
       expect(shownRefs(visibility)).toEqual([
@@ -240,15 +240,15 @@ describe('branch visibility', () => {
       ];
       let visibility = input(refs, {
         pins: ['refs/remotes/origin/pinned'],
-        choices: { 'refs/remotes/origin/a': true, 'refs/remotes/upstream/*': true },
+        visibilityRules: { 'refs/remotes/origin/a': true, 'refs/remotes/upstream/*': true },
       });
       expect(folderEye('refs/remotes/', visibility)).toEqual({ state: 'on' });
 
-      visibility = { ...visibility, choices: toggleFolder('refs/remotes/', visibility) };
-      expect(visibility.choices).toEqual({ 'refs/remotes/*': false });
+      visibility = { ...visibility, visibilityRules: toggleFolder('refs/remotes/', visibility) };
+      expect(visibility.visibilityRules).toEqual({ 'refs/remotes/*': false });
       expect(shownRefs(visibility)).toEqual(['refs/remotes/origin/pinned']);
 
-      visibility = { ...visibility, choices: toggleFolder('refs/remotes/upstream/', visibility) };
+      visibility = { ...visibility, visibilityRules: toggleFolder('refs/remotes/upstream/', visibility) };
       expect(shownRefs(visibility)).toEqual([
         'refs/remotes/origin/pinned',
         'refs/remotes/upstream/b',
@@ -258,9 +258,9 @@ describe('branch visibility', () => {
 
     it('a folder rule does not reach a sibling folder that shares its name start', () => {
       const refs = [ref('local', 'fix/a'), ref('local', 'fixes/b')];
-      const choices = { 'refs/heads/fix/*': false };
+      const visibilityRules = { 'refs/heads/fix/*': false };
 
-      expect(shownRefs(input(refs, { choices }))).toEqual(['refs/heads/fixes/b']);
+      expect(shownRefs(input(refs, { visibilityRules }))).toEqual(['refs/heads/fixes/b']);
     });
   });
 });

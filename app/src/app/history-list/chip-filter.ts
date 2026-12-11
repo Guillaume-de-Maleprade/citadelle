@@ -1,10 +1,5 @@
 import { RefChip } from '../commands/commands';
-
-const PREFIX: Record<RefChip['kind'], string> = {
-  local: 'refs/heads/',
-  remote: 'refs/remotes/',
-  tag: 'refs/tags/',
-};
+import { REF_PREFIX } from '../branch-tree/branch-visibility';
 
 /**
  * The chips a commit shows (spec §14): those of the refs the history shows
@@ -14,6 +9,6 @@ const PREFIX: Record<RefChip['kind'], string> = {
 export function visibleChips(chips: readonly RefChip[], shown: readonly string[]): RefChip[] {
   const names = new Set(shown);
   return chips.filter(
-    (chip) => (chip.kind === 'local' && chip.head) || names.has(PREFIX[chip.kind] + chip.name),
+    (chip) => (chip.kind === 'local' && chip.head) || names.has(REF_PREFIX[chip.kind] + chip.name),
   );
 }

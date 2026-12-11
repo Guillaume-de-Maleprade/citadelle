@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, io, path::Path};
 
 /// The branch tree's state for one repo: its pinned branches and branch
-/// visibility choices (full ref name to shown) are per repo,
+/// visibility rules (full ref name or pattern to shown) are per repo,
 /// its width is shared by every repo, and whether it is shown is shared too
 /// unless `[settings] branch_tree_per_repo` makes it per repo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11,16 +11,17 @@ pub struct BranchTreeState {
     pub shown: bool,
     pub width: f64,
     pub pins: Vec<String>,
-    pub visibility: BTreeMap<String, bool>,
+    pub visibility_rules: BTreeMap<String, bool>,
 }
 
+/// Twin of TypeScript `DEFAULT_TREE_STATE` (`app/src/app/branch-tree/saved-tree-state.ts`).
 impl Default for BranchTreeState {
     fn default() -> Self {
         Self {
             shown: true,
             width: 260.0,
             pins: vec![],
-            visibility: BTreeMap::new(),
+            visibility_rules: BTreeMap::new(),
         }
     }
 }
@@ -30,7 +31,7 @@ impl Default for BranchTreeState {
 struct RepoTree {
     shown: bool,
     pins: Vec<String>,
-    visibility: BTreeMap<String, bool>,
+    visibility_rules: BTreeMap<String, bool>,
 }
 
 impl Default for RepoTree {
@@ -38,13 +39,13 @@ impl Default for RepoTree {
         let BranchTreeState {
             shown,
             pins,
-            visibility,
+            visibility_rules,
             ..
         } = BranchTreeState::default();
         Self {
             shown,
             pins,
-            visibility,
+            visibility_rules,
         }
     }
 }
@@ -73,7 +74,7 @@ pub fn load_branch_tree_state(path: &Path, root: &str, per_repo: bool) -> Branch
         },
         width: saved.width.unwrap_or(260.0).clamp(180.0, 600.0),
         pins: repo.pins,
-        visibility: repo.visibility,
+        visibility_rules: repo.visibility_rules,
     }
 }
 
@@ -90,7 +91,7 @@ pub fn save_branch_tree_state(path: &Path, root: &str, state: &BranchTreeState) 
         let repo = saved.repos.entry(root.into()).or_default();
         repo.shown = state.shown;
         repo.pins = state.pins.clone();
-        repo.visibility = state.visibility.clone();
+        repo.visibility_rules = state.visibility_rules.clone();
     })
 }
 

@@ -73,7 +73,7 @@ export class BranchTreeStore {
     'branchTree',
     signal<BranchTreeSnapshot>(NO_SNAPSHOT, { equal: deepEqual }),
   );
-  /** Shared with the repo store, whose scope follows its pins and visibility choices. */
+  /** Shared with the repo store, whose scope follows its pins and branch visibility rules. */
   readonly state = this.repos.treeState.value;
   readonly query = signal('');
   readonly expanded = signal(new Set<string>(['local', 'pinned']));
@@ -132,7 +132,7 @@ export class BranchTreeStore {
       },
       reset: (root) => {
         ++this.generation;
-        this.state.update((state) => ({ ...state, pins: [], visibility: {} }));
+        this.state.update((state) => ({ ...state, pins: [], visibilityRules: {} }));
         this.snapshot.set(NO_SNAPSHOT);
         this.selected.set(null);
         this.active.set(null);
@@ -220,8 +220,7 @@ export class BranchTreeStore {
     if (root) this.repos.treeState.save(root);
   }
   private visibility(): VisibilityInput {
-    const { pins, visibility } = this.state();
-    return { ...this.snapshot(), pins, choices: visibility };
+    return this.repos.treeState.visibilityOf(this.snapshot());
   }
   /** A branch, tag, folder or section row's eye (spec §19.2); `null` for the
    * Pinned, Stashes and Worktrees sections and their rows. */
@@ -233,13 +232,13 @@ export class BranchTreeStore {
    * of its folder or section, and the history follows. */
   async toggleVisibility(node: TreeNode): Promise<void> {
     const input = this.visibility();
-    const choices = node.ref
+    const visibilityRules = node.ref
       ? toggleBranch(node.ref, input)
       : node.refPrefix
         ? toggleFolder(node.refPrefix, input)
-        : input.choices;
-    if (choices === input.choices) return;
-    this.state.update((state) => ({ ...state, visibility: choices }));
+        : input.visibilityRules;
+    if (visibilityRules === input.visibilityRules) return;
+    this.state.update((state) => ({ ...state, visibilityRules }));
     this.save();
     await this.repos.rescope(this.snapshot());
   }

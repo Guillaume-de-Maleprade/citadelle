@@ -50,16 +50,16 @@ fn window_wide_the_last_shown_or_hidden_applies_to_every_repo() {
 }
 
 #[test]
-fn visibility_choices_belong_to_each_repo_and_survive_a_reload() {
+fn visibility_rules_belong_to_each_repo_and_survive_a_reload() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("state.json");
     assert!(
         load_branch_tree_state(&path, "a", true)
-            .visibility
+            .visibility_rules
             .is_empty()
     );
     let a = BranchTreeState {
-        visibility: [
+        visibility_rules: [
             ("refs/heads/topic".to_string(), false),
             ("refs/remotes/origin/x".to_string(), true),
         ]
@@ -70,11 +70,11 @@ fn visibility_choices_belong_to_each_repo_and_survive_a_reload() {
 
     assert!(
         load_branch_tree_state(&path, "b", true)
-            .visibility
+            .visibility_rules
             .is_empty()
     );
     assert_eq!(
-        load_branch_tree_state(&path, "a", false).visibility,
-        a.visibility
+        load_branch_tree_state(&path, "a", false).visibility_rules,
+        a.visibility_rules
     );
 }

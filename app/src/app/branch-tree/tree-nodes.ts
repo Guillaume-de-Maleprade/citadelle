@@ -1,4 +1,5 @@
 import { BranchTreeSnapshot, Stash, TreeRef, Worktree } from '../commands/commands';
+import { REF_PREFIX } from './branch-visibility';
 
 export interface TreeNode {
   id: string;
@@ -83,11 +84,12 @@ export function buildTree(
   const pinned = refs.filter((ref) => pins.includes(ref.fullName) && ref.kind !== 'tag');
   if (pinned.length)
     sections.push(section('pinned', 'Pinned', group(pinned, 'pinned'), pinned.length));
-  for (const [kind, id, label, refPrefix] of [
-    ['local', 'local', 'Local', 'refs/heads/'],
-    ['remote', 'remotes', 'Remotes', 'refs/remotes/'],
-    ['tag', 'tags', 'Tags', 'refs/tags/'],
+  for (const [kind, id, label] of [
+    ['local', 'local', 'Local'],
+    ['remote', 'remotes', 'Remotes'],
+    ['tag', 'tags', 'Tags'],
   ] as const) {
+    const refPrefix = REF_PREFIX[kind];
     const matching = refs.filter((ref) => ref.kind === kind);
     sections.push(section(id, label, group(matching, id, refPrefix), matching.length, refPrefix));
   }

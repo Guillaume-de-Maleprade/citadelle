@@ -68,7 +68,7 @@ describe('the branch eye', () => {
     await tree.toggleVisibility(node('side'));
 
     expect(tree.eye(node('side'))).toEqual({ state: 'off' });
-    expect(mock.treeStates.get(ROOT)?.visibility).toEqual({ 'refs/heads/side': false });
+    expect(mock.treeStates.get(ROOT)?.visibilityRules).toEqual({ 'refs/heads/side': false });
     expect(store.scope().tips).toEqual(['refs/heads/main', 'refs/heads/topic']);
     expect(lastPage()).toBe('historyPage refs/heads/main,refs/heads/topic 0');
 
@@ -77,10 +77,10 @@ describe('the branch eye', () => {
     expect(store.scope().tips).toContain('refs/heads/side');
   });
 
-  it('opens each repo with its own saved choices', async () => {
+  it('opens each repo with its own saved branch visibility rules', async () => {
     mock.treeStates.set(ROOT, {
       ...mock.treeState,
-      visibility: { 'refs/heads/side': false, 'refs/remotes/origin/side': true },
+      visibilityRules: { 'refs/heads/side': false, 'refs/remotes/origin/side': true },
     });
 
     await store.openPath(ROOT);
@@ -94,7 +94,7 @@ describe('the branch eye', () => {
     expect(store.scope().tips).toEqual(['refs/heads/main', 'refs/heads/topic', 'refs/heads/side']);
   });
 
-  it('keeps the choices on refresh', async () => {
+  it('keeps the branch visibility rules on refresh', async () => {
     await store.openPath(ROOT);
     await tree.toggleVisibility(node('side'));
 
@@ -117,7 +117,7 @@ describe('the branch eye', () => {
     await vi.waitFor(() => expect(store.scope().tips).toContain('refs/heads/side'));
 
     await tree.toggleVisibility(node('topic'));
-    expect(mock.treeStates.get(ROOT)?.visibility).toEqual({ 'refs/heads/side': false });
+    expect(mock.treeStates.get(ROOT)?.visibilityRules).toEqual({ 'refs/heads/side': false });
   });
 
   it('V toggles the selected row while the tree is filtered', async () => {
@@ -139,7 +139,7 @@ describe('the branch eye', () => {
     await tree.toggleVisibility(section('local'));
 
     expect(tree.eye(section('local'))).toEqual({ state: 'off' });
-    expect(mock.treeStates.get(ROOT)?.visibility).toEqual({ 'refs/heads/*': false });
+    expect(mock.treeStates.get(ROOT)?.visibilityRules).toEqual({ 'refs/heads/*': false });
     expect(store.scope().tips).toEqual(['refs/heads/main', 'refs/heads/topic']);
   });
 
@@ -151,7 +151,7 @@ describe('the branch eye', () => {
     expect(tree.eye(section('remotes'))).toEqual({ state: 'off' });
     await tree.toggleVisibility(folder('remotes/folder/upstream'));
 
-    expect(mock.treeStates.get(ROOT)?.visibility).toEqual({ 'refs/remotes/upstream/*': true });
+    expect(mock.treeStates.get(ROOT)?.visibilityRules).toEqual({ 'refs/remotes/upstream/*': true });
     expect(store.scope().tips).toContain('refs/remotes/upstream/b');
     expect(store.scope().tips).not.toContain('refs/remotes/origin/side');
     expect(tree.eye(section('remotes'))).toEqual({ state: 'mixed' });
@@ -165,7 +165,7 @@ describe('the branch eye', () => {
     expect(tree.key('V')).toBe(true);
 
     await vi.waitFor(() =>
-      expect(mock.treeStates.get(ROOT)?.visibility).toEqual({ 'refs/heads/feature/*': false }),
+      expect(mock.treeStates.get(ROOT)?.visibilityRules).toEqual({ 'refs/heads/feature/*': false }),
     );
   });
 

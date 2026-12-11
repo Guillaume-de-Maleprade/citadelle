@@ -63,7 +63,7 @@ describe('a branch click', () => {
     await tree.select(node('origin/fix'));
 
     expect(tree.eye(node('origin/fix'))).toEqual({ state: 'on' });
-    expect(mock.treeStates.get(ROOT)?.visibility).toEqual({ 'refs/remotes/origin/fix': true });
+    expect(mock.treeStates.get(ROOT)?.visibilityRules).toEqual({ 'refs/remotes/origin/fix': true });
     expect(store.scope().tips).toContain('refs/remotes/origin/fix');
     expect(store.selectedShas()).toEqual([sha('F')]);
     expect(store.externalDetailsSha()).toBeNull();

@@ -115,7 +115,7 @@ export class RepoStore {
   /** The latest failure, shown as a toast. */
   readonly toast = signal<string | null>(null);
   readonly recent = new RecentRepos(this.commands, (message) => this.toast.set(message));
-  /** The branch tree's saved state; its pins and visibility choices resolve the scope. */
+  /** The branch tree's saved state; its pins and branch visibility rules resolve the scope. */
   readonly treeState = new SavedTreeState(this.commands, (message) => this.toast.set(message));
   private readonly detailsLoader = new CommitDetailsLoader(
     this.commands,
@@ -290,14 +290,13 @@ export class RepoStore {
     return this.scopeOf(tree);
   }
 
-  /** The scope `tree` resolves to with the saved pins and visibility choices. */
+  /** The scope `tree` resolves to with the saved pins and branch visibility rules. */
   private scopeOf(tree: BranchTreeSnapshot): HistoryScope {
-    const { pins, visibility } = this.treeState.value();
-    return { tips: shownRefs({ ...tree, pins, choices: visibility }) };
+    return { tips: shownRefs(this.treeState.visibilityOf(tree)) };
   }
 
   /**
-   * After a visibility choice or a pin: the history reads the scope `tree`
+   * After a branch visibility rule or a pin changes: the history reads the scope `tree`
    * now resolves to, if it changed (spec §14).
    */
   rescope(tree: BranchTreeSnapshot): Promise<void> {

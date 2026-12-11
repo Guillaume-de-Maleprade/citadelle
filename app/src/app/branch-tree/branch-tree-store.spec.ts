@@ -151,19 +151,19 @@ describe('BranchTreeStore', () => {
       shown: false,
       width: 325,
       pins: ['refs/heads/alpha'],
-      visibility: {},
+      visibilityRules: {},
     });
     mock.repos.set('other', { ...REPO, root: 'other' });
     await repos.openPath('other');
     await settle();
-    expect(tree.state()).toEqual({ shown: true, width: 325, pins: [], visibility: {} });
+    expect(tree.state()).toEqual({ shown: true, width: 325, pins: [], visibilityRules: {} });
     await repos.openPath(ROOT);
     await settle();
     expect(tree.state()).toEqual({
       shown: false,
       width: 325,
       pins: ['refs/heads/alpha'],
-      visibility: {},
+      visibilityRules: {},
     });
   });
 

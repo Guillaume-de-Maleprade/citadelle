@@ -14,6 +14,7 @@ import { MenuStore } from './menus/menu-store';
 import { PARTS } from './snippets/css-surface';
 import { PaletteStore } from './palette/palette-store';
 import { RunStore } from './runs/run-store';
+import { DEFAULT_TREE_STATE } from './branch-tree/saved-tree-state';
 
 /**
  * The supported customization surface (`docs/css-surface.md`, ADR 0003):
@@ -103,7 +104,7 @@ describe('customization surface', () => {
       staged: [],
       conflicted: [{ ...file('src/clash.ts'), conflicts: 1 }],
     };
-    mock.treeState = { shown: true, width: 260, pins: [], visibility: {} };
+    mock.treeState = structuredClone(DEFAULT_TREE_STATE);
     mock.tree = {
       refs: [
         {
