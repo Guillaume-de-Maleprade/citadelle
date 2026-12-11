@@ -30,6 +30,14 @@ interface Replaced {
   text: string;
 }
 
+/** The message field grows to this many lines, then scrolls (spec §17.1). */
+export const MAX_FIELD_LINES = 8;
+
+/** The message field's height in lines: one per line of `text`, 1 to `MAX_FIELD_LINES`. */
+export function fieldLines(text: string): number {
+  return Math.min(MAX_FIELD_LINES, text.split(/\r?\n/).length);
+}
+
 /** The first line's length when it runs past `SUBJECT_LIMIT`, else `null`. */
 export function subjectOverflow(text: string): number | null {
   const subject = text.split(/\r?\n/, 1)[0];
