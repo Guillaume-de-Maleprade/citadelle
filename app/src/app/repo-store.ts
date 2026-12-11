@@ -383,20 +383,22 @@ export class RepoStore {
   }
 
   /**
-   * Branches, tags and stashes show their commit without changing the
-   * scope. A loaded commit is selected in the list, the merges hiding it
-   * expanded first (spec §14); any other shows its details with no row selected.
+   * A clicked branch or tag's tip, which the scope shows (spec §19.3): reads
+   * pages until it, or the outermost merge hiding it, is a row, expands
+   * those merges outermost first and selects it. A tip the scope lacks
+   * shows its details with no row selected.
    */
-  async showCommit(sha: string, publish = true): Promise<void> {
+  async showTip(sha: string, publish = true): Promise<void> {
     const request = ++this.scopeRequest;
-    const merges = this.rowOf(sha) < 0 ? await this.merges.hidingMerges(sha) : [];
+    const reached = await this.reach(sha, () => request === this.scopeRequest);
     if (request !== this.scopeRequest) return;
-    if (merges?.length && this.rowOf(merges[0]) >= 0) {
-      for (const merge of merges) if (!(await this.merges.expand(merge))) break;
-      if (request !== this.scopeRequest) return;
-    }
-    const row = this.rowOf(sha);
-    if (row >= 0) return this.select(click(row), publish);
+    if (reached) return this.select(click(this.rowOf(sha)), publish);
+    await this.showApart(sha, publish);
+  }
+
+  /** Shows a commit's details with no row selected: a clicked stash, or a tip out of scope. */
+  async showApart(sha: string, publish = true): Promise<void> {
+    ++this.scopeRequest;
     this.externalDetailsSha.set(sha);
     if (publish) this.currentSelection.set({ kind: 'commits', shas: [sha] }, 'branches');
     await this.loadDetails();
@@ -417,12 +419,24 @@ export class RepoStore {
    */
   async selectSha(sha: string): Promise<void> {
     const generation = this.generation;
-    const merges = this.rowOf(sha) < 0 ? await this.merges.hidingMerges(sha) : [];
-    if (merges === null || generation !== this.generation) return;
-    for (const merge of merges) {
-      if (!(await this.loadUntil(merge)) || !(await this.merges.expand(merge))) return;
+    if (await this.reach(sha, () => generation === this.generation)) {
+      await this.select(click(this.rowOf(sha)));
     }
-    if (await this.loadUntil(sha)) await this.select(click(this.rowOf(sha)));
+  }
+
+  /**
+   * Makes commit `sha` a row: reads pages until each merge hiding it is a
+   * row and expands it, outermost first, then reads pages until the commit
+   * is a row. False when the scope lacks it or `current` turns false.
+   */
+  private async reach(sha: string, current: () => boolean): Promise<boolean> {
+    const merges = this.rowOf(sha) < 0 ? await this.merges.hidingMerges(sha) : [];
+    if (merges === null || !current()) return false;
+    for (const merge of merges) {
+      if (!(await this.loadUntil(merge)) || !current()) return false;
+      if (!(await this.merges.expand(merge)) || !current()) return false;
+    }
+    return (await this.loadUntil(sha)) && current();
   }
 
   /** Reads history pages until commit `sha` is a row; false when it never comes. */

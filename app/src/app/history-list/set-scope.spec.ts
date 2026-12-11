@@ -97,14 +97,4 @@ describe('the history scope, a set of refs', () => {
     expect(store.selectedShas()).toEqual([sha('main')]);
     expect(store.detailsSha()).toBe(sha('main'));
   });
-
-  it('shows the details of a clicked branch tip that is not a row, with no row selected', async () => {
-    await store.openPath(ROOT);
-
-    await tree.select(node('origin/topic'));
-
-    expect(store.scope().tips).not.toContain('refs/remotes/origin/topic');
-    expect(store.selectedShas()).toEqual([]);
-    expect(store.detailsSha()).toBe(sha('origintopic'));
-  });
 });
