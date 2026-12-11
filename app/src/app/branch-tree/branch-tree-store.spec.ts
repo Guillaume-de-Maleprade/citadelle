@@ -382,4 +382,19 @@ describe('BranchTreeStore', () => {
     // The other sections keep their own chevrons.
     expect(labels()).toContain('a');
   });
+
+  it('opens a closed section whose folders are all open, every folder staying open', async () => {
+    mock.tree.refs = [...mock.tree.refs, ref('origin/feature/deep/y', 'remote')];
+    await tree.refresh();
+    const remotes = tree.tree().find((node) => node.id === 'remotes')!;
+    const labels = () => tree.rows().map((row) => row.node.label);
+    tree.toggleAllFolders(remotes);
+    tree.toggle(remotes);
+    expect(labels()).not.toContain('origin');
+    expect(tree.allFoldersOpen(remotes)).toBe(false);
+
+    tree.toggleAllFolders(remotes);
+    expect(tree.allFoldersOpen(remotes)).toBe(true);
+    expect(labels()).toContain('y');
+  });
 });

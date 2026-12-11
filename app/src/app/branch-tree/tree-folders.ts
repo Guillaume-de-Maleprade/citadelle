@@ -11,14 +11,13 @@ const folderIds = (node: TreeNode): string[] =>
 export const hasFolders = (node: TreeNode): boolean =>
   node.children.some((child) => child.kind === 'folder');
 
-/** Whether every folder in `section`, at every depth, is open. A section
- * without folders counts as open. */
+/** Whether `section` and every folder in it, at every depth, are open. */
 export const allFoldersOpen = (section: TreeNode, expanded: ReadonlySet<string>): boolean =>
-  folderIds(section).every((id) => expanded.has(id));
+  [section.id, ...folderIds(section)].every((id) => expanded.has(id));
 
-/** The section row button (§19.2): while any folder inside is closed, open the
- * section and every folder; once all are open, close every folder but leave
- * the section open. */
+/** The section row button (§19.2): while the section or any folder inside is
+ * closed, open the section and every folder; once all are open, close every
+ * folder but leave the section open. */
 export function toggleAllFolders(section: TreeNode, expanded: ReadonlySet<string>): Set<string> {
   const open = !allFoldersOpen(section, expanded);
   const next = new Set(expanded).add(section.id);
