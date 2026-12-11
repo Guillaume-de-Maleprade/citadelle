@@ -51,6 +51,7 @@ Set per mode (`:root[data-theme='dark']`, `:root[data-theme='light']`):
 | `--accent`, `--on-accent`, `--accent-soft` | accent colour, text on it, its soft tint (selection) |
 | `--accent2` | second accent (HEAD chip, markers) |
 | `--warn`, `--warn-soft` | warnings, operation banner, conflicts |
+| `--tag-bg`, `--tag-text` | tag chip background, tag chip text and outline |
 | `--add`, `--add-text` | added lines background and text |
 | `--del`, `--del-text` | removed lines background and text, errors |
 | `--add-word`, `--del-word` | word highlights: changed words inside added and removed lines (background only) |
