@@ -18,7 +18,7 @@ import { HistoryList } from './history-list/history-list';
 import { WORKING_DIR, click } from './history-list/history-selection';
 import { Icon } from './icon/icon';
 import { loadLucide } from './icon/lucide';
-import { COMMIT_BOX_DIVIDER, LayoutStore } from './layout-store';
+import { LayoutStore } from './layout-store';
 import { ContextMenuView } from './menus/context-menu';
 import { HistoryMenus } from './menus/history-menus';
 import { OperationBanner } from './operation/operation-banner';
@@ -55,8 +55,6 @@ import { TooltipView } from './tooltip/tooltip-view';
 /** The history | right side divider's name in app state, and its default share. */
 const HISTORY_DIVIDER = 'history';
 const HISTORY_DEFAULT = 0.42;
-/** The zones | commit box divider's default share. */
-const COMMIT_BOX_DEFAULT = 0.78;
 
 @Component({
   selector: 'app-root',
@@ -134,13 +132,7 @@ const COMMIT_BOX_DEFAULT = 0.78;
         />
         @if (workingDirSelected()) {
           <div class="right">
-            <app-zones-pane class="card" [style.flex]="'0 1 ' + commitBoxShare() * 100 + '%'" />
-            <app-divider
-              axis="y"
-              (move)="layout.previewShare(COMMIT_BOX_DIVIDER, $event)"
-              (release)="layout.setShare(COMMIT_BOX_DIVIDER, $event)"
-              (reset)="layout.resetShare(COMMIT_BOX_DIVIDER)"
-            />
+            <app-zones-pane class="card" />
             <app-commit-box class="card" />
           </div>
         } @else {
@@ -314,13 +306,14 @@ const COMMIT_BOX_DEFAULT = 0.78;
       flex-direction: column;
       gap: var(--gap);
     }
+    /* The commit box takes its content height; the zones take the rest (spec §12). */
     app-zones-pane.card {
+      flex: 1 1 0;
       display: flex;
       min-height: 0;
     }
     app-commit-box.card {
-      flex: 1 1 0;
-      min-height: min-content;
+      flex: none;
     }
     .empty,
     .message {
@@ -440,11 +433,7 @@ export class App implements OnInit {
   protected readonly layout = inject(LayoutStore);
   protected readonly zones = inject(ZonesStore);
   protected readonly HISTORY_DIVIDER = HISTORY_DIVIDER;
-  protected readonly COMMIT_BOX_DIVIDER = COMMIT_BOX_DIVIDER;
   protected readonly commitBox = inject(CommitBoxStore);
-  protected readonly commitBoxShare = computed(() =>
-    this.layout.share(COMMIT_BOX_DIVIDER, COMMIT_BOX_DEFAULT),
-  );
 
   protected readonly historyShare = computed(() =>
     this.layout.share(HISTORY_DIVIDER, HISTORY_DEFAULT),
