@@ -86,6 +86,13 @@ describe('RepoStore merge collapse', () => {
     });
   });
 
+  it('offers to expand every merge while no merge is loaded', async () => {
+    mock.history = [named('B', ['A']), named('A')];
+    await store.openPath('C:/code/citadelle');
+
+    expect(store.allMergesExpanded()).toBe(false);
+  });
+
   it('shows every merge collapsed, its dot marked so', () => {
     expect(shas()).toEqual(['C', 'MF', 'B', 'A']);
     expect(store.graph()![1]).toMatchObject({ merge: true, collapse: 'collapsed' });

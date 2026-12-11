@@ -60,12 +60,14 @@ export class MergeStore {
       : null,
   );
 
-  /** True once every merge the list shows is expanded, nested ones included. */
+  /**
+   * True once every merge the list shows is expanded, nested ones included;
+   * false while it shows none, so the header offers to expand.
+   */
   readonly allExpanded = computed(() => {
     const open = this.open();
-    return this.history
-      .commits()
-      .every((commit) => commit.parents.length < 2 || open.has(commit.sha));
+    const merges = this.history.commits().filter((commit) => commit.parents.length > 1);
+    return merges.length > 0 && merges.every((merge) => open.has(merge.sha));
   });
 
   constructor(private readonly history: CollapsibleHistory) {}
