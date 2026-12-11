@@ -15,7 +15,7 @@ import { ActionEditorStore } from '../editor/action-editor-store';
 import { CurrentSelection } from '../current-selection';
 import { BranchTreeStore } from '../branch-tree/branch-tree-store';
 import { SnippetsStore } from '../snippets/snippets-store';
-import { Commands, FileDiff } from '../commands/commands';
+import { Commands } from '../commands/commands';
 import { DiffCollapse } from '../diff/collapse';
 import { TabStore } from '../tabs/tab-store';
 import { UpdateStore } from '../updates/update-store';
@@ -165,12 +165,8 @@ export class UiCommands {
       ),
       entry('diff-view', 'Toggle diff view', null, () => this.layout.toggleDiffView()),
       entry('wrap-lines', 'Toggle line wrap', null, () => this.layout.toggleWrapLines()),
-      entry('collapse-all-diffs', 'Collapse all diffs', null, () =>
-        this.collapse.setAll(this.diffFiles(), true),
-      ),
-      entry('expand-all-diffs', 'Expand all diffs', null, () =>
-        this.collapse.setAll(this.diffFiles(), false),
-      ),
+      entry('collapse-all-diffs', 'Collapse all diffs', null, () => this.setAllCollapsed(true)),
+      entry('expand-all-diffs', 'Expand all diffs', null, () => this.setAllCollapsed(false)),
       entry(
         'toggle-branch-tree',
         'Toggle branch tree',
@@ -234,11 +230,12 @@ export class UiCommands {
 
   /** The files collapse all acts on: the commit details' when that pane has
    * focus, else the changes pane's (spec §21). */
-  private diffFiles(): readonly FileDiff[] {
+  /** Collapse all / Expand all on the focused pane: commit details, else the changes pane. */
+  private setAllCollapsed(collapsed: boolean): void {
     const focus = this.focus.returnTo ?? document.activeElement;
-    return focus?.closest('app-commit-details')
-      ? (this.repos.details()?.files ?? [])
-      : this.zones.allFiles();
+    if (focus?.closest('app-commit-details'))
+      this.collapse.setAll(this.repos.details()?.files ?? [], collapsed);
+    else this.zones.setAllCollapsed(collapsed);
   }
 
   async run(id: string): Promise<void> {

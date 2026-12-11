@@ -124,10 +124,23 @@ describe('ZonesStore', () => {
     zones.key('Tab');
     expect(zones.focused().unstaged).toEqual({ path: 'a.txt', hunk: 1 });
     zones.key('k');
+    const collapse = TestBed.inject(DiffCollapse);
+    const a = zones.changes()!.unstaged[0];
     zones.key('ArrowLeft');
-    expect(TestBed.inject(DiffCollapse).isCollapsed(zones.changes()!.unstaged[0])).toBe(true);
+    expect(collapse.isCollapsed(a, 'unstaged')).toBe(true);
     zones.key('ArrowRight');
-    expect(TestBed.inject(DiffCollapse).isCollapsed(zones.changes()!.unstaged[0])).toBe(false);
+    expect(collapse.isCollapsed(a, 'unstaged')).toBe(false);
+  });
+
+  it('expands a Staged file when one of its hunks takes focus, in Staged only', () => {
+    const collapse = TestBed.inject(DiffCollapse);
+    const staged = zones.changes()!.staged[0];
+    expect(collapse.isCollapsed(staged, 'staged')).toBe(true);
+    zones.key('Tab');
+    expect(collapse.isCollapsed(staged, 'staged')).toBe(false);
+    zones.key('ArrowLeft');
+    expect(collapse.isCollapsed(staged, 'staged')).toBe(true);
+    expect(collapse.isCollapsed(staged, 'unstaged')).toBe(false);
   });
 
   it('collapses and expands every file of both zones with Shift+Left / Shift+Right', () => {
@@ -139,10 +152,20 @@ describe('ZonesStore', () => {
     };
     return zones.load().then(() => {
       expect(zones.key('ArrowLeft', true)).toBe(true);
-      expect(all().every((file) => collapse.isCollapsed(file))).toBe(true);
+      const collapsed = () => {
+        const changes = zones.changes()!;
+        return [
+          ...[...changes.conflicted, ...changes.unstaged].map((file) =>
+            collapse.isCollapsed(file, 'unstaged'),
+          ),
+          ...changes.staged.map((file) => collapse.isCollapsed(file, 'staged')),
+        ];
+      };
+      expect(all()).toHaveLength(5);
+      expect(collapsed().every(Boolean)).toBe(true);
       expect(zones.focused().unstaged).toBeNull();
       zones.key('ArrowRight', true);
-      expect(all().some((file) => collapse.isCollapsed(file))).toBe(false);
+      expect(collapsed().some(Boolean)).toBe(false);
     });
   });
 
