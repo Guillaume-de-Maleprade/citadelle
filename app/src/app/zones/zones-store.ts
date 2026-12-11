@@ -18,7 +18,15 @@ import {
   pickLine,
 } from './line-selection';
 import { predictMove } from './predict-move';
-import { FileSelection, HunkFocus, KeptZones, NO_FILES, NO_ZONES } from './zones-state';
+import {
+  FileSelection,
+  HunkFocus,
+  KeptZones,
+  NO_FILES,
+  NO_ZONES,
+  expandedZones,
+  shownZones,
+} from './zones-state';
 
 /**
  * The working-directory changes pane's state (spec §16): both zones, the
@@ -42,8 +50,14 @@ export class ZonesStore {
   readonly focused = signal(NO_ZONES.focused, { equal: deepEqual });
   /** Each zone's expanded flag (spec §16.1): kept per tab, in memory only. */
   readonly open = signal(NO_ZONES.open, { equal: deepEqual });
+  /** A zone with no files hides (spec §16.1). */
+  readonly shown = computed(() => shownZones(this.changes()), { equal: deepEqual });
+  /** Whether each zone shows its files (spec §16.1). */
+  readonly expanded = computed(() => expandedZones(this.shown(), this.open()), {
+    equal: deepEqual,
+  });
   /** The Unstaged | Staged divider shows only while both zones are expanded. */
-  readonly dividerShown = computed(() => this.open().unstaged && this.open().staged);
+  readonly dividerShown = computed(() => this.expanded().unstaged && this.expanded().staged);
   private caret: LinePoint | null = null;
 
   /** The writes so far, chained so each starts after the one before. */
@@ -108,8 +122,15 @@ export class ZonesStore {
     const changes = await this.commands.workingDirChanges();
     if (generation !== this.generation) return;
     const before = this.changes();
-    this.changes.set(changes);
+    this.setChanges(changes);
     this.dropMissing(before, changes);
+  }
+
+  /** Sets both zones; an active zone that hides passes to the shown one. */
+  private setChanges(changes: WorkingDirChanges): void {
+    this.changes.set(changes);
+    const other = this.activeZone() === 'unstaged' ? 'staged' : 'unstaged';
+    if (!this.shown()[this.activeZone()] && this.shown()[other]) this.activeZone.set(other);
   }
 
   /** Click, Ctrl-click or Shift-click on a file header. */
@@ -209,6 +230,8 @@ export class ZonesStore {
     }
     if (key === 'Tab') {
       const next = zone === 'unstaged' ? 'staged' : 'unstaged';
+      // Tab skips a hidden zone; with one shown zone it does nothing (spec §16.6).
+      if (!this.shown()[next]) return true;
       this.activeZone.set(next);
       this.open.update((open) => ({ ...open, [next]: true }));
       if (!this.focused()[next]) this.focusHunk(next, this.hunkOrder(next)[0] ?? null);
@@ -223,7 +246,7 @@ export class ZonesStore {
       return true;
     }
     // Hunk keys act only on an expanded zone (spec §16.6).
-    if (!this.open()[zone]) return false;
+    if (!this.expanded()[zone]) return false;
     if (['ArrowDown', 'ArrowUp', 'j', 'J', 'k', 'K'].includes(key)) {
       const order = this.hunkOrder(zone);
       const focused = this.focused()[zone];
@@ -260,7 +283,7 @@ export class ZonesStore {
    * binary and mode-only files move whole. */
   async moveFocused(): Promise<void> {
     const zone = this.activeZone();
-    if (this.runs.active() || !this.open()[zone]) return;
+    if (this.runs.active() || !this.expanded()[zone]) return;
     const lines = this.lines();
     const focus =
       lines?.zone === zone
@@ -454,7 +477,7 @@ export class ZonesStore {
     // Where focus stood is read before the predicted move takes files away.
     const before = moving ? this.focusBefore() : null;
     const changes = this.changes();
-    if (moving && changes) this.changes.set(predictMove(changes, moving.zone, moving.paths));
+    if (moving && changes) this.setChanges(predictMove(changes, moving.zone, moving.paths));
     const next = this.queue.then(async () => {
       const { zone, focused, index, oldHunk } = before ?? this.focusBefore();
       let ok = true;

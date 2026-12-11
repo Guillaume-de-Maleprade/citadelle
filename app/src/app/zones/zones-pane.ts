@@ -149,6 +149,8 @@ interface ZoneView {
             </div>
           }
         </section>
+      } @empty {
+        <p class="empty no-changes">No changes</p>
       }
     </div>
   `,
@@ -342,8 +344,8 @@ export class ZonesPane {
   protected readonly share = computed(() => this.layout.share(ZONES_DIVIDER, ZONES_DEFAULT));
   protected readonly views = computed((): ZoneView[] => {
     const changes = this.zones.changes();
-    const open = this.zones.open();
-    return [
+    const open = this.zones.expanded();
+    const views: ZoneView[] = [
       {
         zone: 'unstaged',
         name: 'Unstaged',
@@ -363,6 +365,8 @@ export class ZonesPane {
         empty: 'Nothing staged',
       },
     ];
+    // A zone with no files takes no space (spec §16.1).
+    return views.filter((view) => this.zones.shown()[view.zone]);
   });
 
   /**

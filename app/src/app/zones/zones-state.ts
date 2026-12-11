@@ -44,3 +44,23 @@ export const NO_ZONES: KeptZones = {
   activeZone: 'unstaged',
   open: DEFAULT_OPEN,
 };
+
+/** Which zones the pane shows: a zone with no files hides, and Unstaged
+ * counts conflicted files. Both show until the first read. */
+export function shownZones(changes: WorkingDirChanges | null): ZoneOpen {
+  if (!changes) return { unstaged: true, staged: true };
+  return {
+    unstaged: changes.conflicted.length + changes.unstaged.length > 0,
+    staged: changes.staged.length > 0,
+  };
+}
+
+/** Which zones show their files: a hidden zone never does, and the only
+ * shown zone always does, whatever its `open` flag says. */
+export function expandedZones(shown: ZoneOpen, open: ZoneOpen): ZoneOpen {
+  const both = shown.unstaged && shown.staged;
+  return {
+    unstaged: shown.unstaged && (open.unstaged || !both),
+    staged: shown.staged && (open.staged || !both),
+  };
+}

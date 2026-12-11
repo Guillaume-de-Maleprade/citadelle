@@ -24,9 +24,10 @@ function zoneFile(path: string, added: number, removed: number): ZoneFile {
 describe('ZonesPane', () => {
   let host: HTMLElement;
   let render: () => void;
+  let mock: MockCommands;
 
   beforeEach(async () => {
-    const mock = new MockCommands();
+    mock = new MockCommands();
     mock.pickedFolder = 'C:/code/r';
     mock.repos.set('C:/code/r', REPO);
     mock.changes = {
@@ -91,5 +92,23 @@ describe('ZonesPane', () => {
     head('staged').querySelector<HTMLElement>('button')!.click();
     render();
     expect(TestBed.inject(ZonesStore).open().staged).toBe(false);
+  });
+
+  it('hides a zone with no files, header and divider included', async () => {
+    mock.changes = { ...mock.changes, staged: [] };
+    TestBed.inject(ZonesStore).toggleZone('staged');
+    await TestBed.inject(ZonesStore).load();
+    render();
+    expect(host.querySelector('[data-zone="staged"]')).toBeNull();
+    expect(host.querySelector('app-divider')).toBeNull();
+    expect(zone('unstaged').querySelector('app-file-diff')).not.toBeNull();
+  });
+
+  it('shows only "No changes" when both zones are empty', async () => {
+    mock.changes = { unstaged: [], staged: [], conflicted: [] };
+    await TestBed.inject(ZonesStore).load();
+    render();
+    expect(host.querySelector('[data-zone]')).toBeNull();
+    expect(host.querySelector('.no-changes')?.textContent?.trim()).toBe('No changes');
   });
 });

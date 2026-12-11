@@ -98,10 +98,10 @@ describe('customization surface', () => {
     mock.repos.set(ROOT, REPO);
     mock.launch = ROOT;
     mock.history = [commit('a1', 'Second'), commit('b2', 'First')];
-    mock.counts = { unstaged: 1, staged: 0 };
+    mock.counts = { unstaged: 1, staged: 1 };
     mock.changes = {
       unstaged: [{ ...file('src/edited.ts'), untracked: false }],
-      staged: [],
+      staged: [{ ...file('src/staged.ts'), untracked: false }],
       conflicted: [{ ...file('src/clash.ts'), conflicts: 1 }],
     };
     mock.treeState = structuredClone(DEFAULT_TREE_STATE);
