@@ -33,8 +33,8 @@ import { KeptView, RepoViews } from './refresh/repo-views';
 import { ViewSync, deepEqual, traced } from './refresh/view-sync';
 import { CurrentSelection } from './current-selection';
 import { RecentRepos } from './switchers/recent-repos';
-import { shownRefs } from './branch-tree/branch-visibility';
 import { SavedTreeState } from './branch-tree/saved-tree-state';
+import { TreeScope } from './history-list/tree-scope';
 
 /**
  * The window's state: the git check, the recent repos, the open repo, where
@@ -117,6 +117,8 @@ export class RepoStore {
   readonly recent = new RecentRepos(this.commands, (message) => this.toast.set(message));
   /** The branch tree's saved state; its pins and branch visibility rules resolve the scope. */
   readonly treeState = new SavedTreeState(this.commands, (message) => this.toast.set(message));
+  /** The branch tree read and the scope it resolves to. */
+  readonly treeScope = new TreeScope(this.commands, this.treeState);
   private readonly detailsLoader = new CommitDetailsLoader(
     this.commands,
     () => this.detailsSha(),
@@ -139,8 +141,6 @@ export class RepoStore {
   private layout: Layout | null = null;
   /** The reads a fresh repo opens with; `openPath` waits for them. */
   private firstRead: Promise<void> = Promise.resolve();
-  /** The branch tree read in flight, shared by the history and the tree. */
-  private treeRead: Promise<BranchTreeSnapshot> | null = null;
 
   constructor() {
     this.views.register<KeptHistory>('history', {
@@ -263,7 +263,7 @@ export class RepoStore {
     const generation = this.generation;
     this.treeState.load(root, () => generation === this.generation);
     // The tree reports its own read failure; the history then shows HEAD alone.
-    const scope = this.readScope().then((scope) => {
+    const scope = this.treeScope.read().then((scope) => {
       if (generation === this.generation) this.scope.set(scope);
     });
     this.firstRead = Promise.all([
@@ -273,34 +273,12 @@ export class RepoStore {
     ]).then();
   }
 
-  /** The branch tree; a read in flight is shared, so the tree and the history read it once. */
-  readTree(): Promise<BranchTreeSnapshot> {
-    if (!this.treeRead) {
-      const read = this.commands.branchTree().finally(() => {
-        if (this.treeRead === read) this.treeRead = null;
-      });
-      this.treeRead = read;
-    }
-    return this.treeRead;
-  }
-
-  /** The scope the branch tree resolves to now (spec §14). */
-  private async readScope(): Promise<HistoryScope> {
-    const [tree] = await Promise.all([this.readTree(), this.treeState.loaded()]);
-    return this.scopeOf(tree);
-  }
-
-  /** The scope `tree` resolves to with the saved pins and branch visibility rules. */
-  private scopeOf(tree: BranchTreeSnapshot): HistoryScope {
-    return { tips: shownRefs(this.treeState.visibilityOf(tree)) };
-  }
-
   /**
    * After a branch visibility rule or a pin changes: the history reads the scope `tree`
    * now resolves to, if it changed (spec §14).
    */
   rescope(tree: BranchTreeSnapshot): Promise<void> {
-    if (deepEqual(this.scopeOf(tree), this.scope())) return Promise.resolve();
+    if (deepEqual(this.treeScope.of(tree), this.scope())) return Promise.resolve();
     return this.reporting(() => this.readHistory(tree));
   }
 
@@ -347,7 +325,7 @@ export class RepoStore {
     const current = () => generation === this.generation && refresh === this.refreshes;
     const pages = Math.max(1, Math.ceil(this.pages().length / HISTORY_PAGE_SIZE));
     const [scope, counts] = await Promise.all([
-      tree ? this.scopeOf(tree) : this.readScope(),
+      tree ? this.treeScope.of(tree) : this.treeScope.read(),
       tree ? this.counts() : this.commands.workingDirCounts(),
     ]);
     if (!current()) return;
@@ -387,7 +365,7 @@ export class RepoStore {
   async restartHistory(): Promise<void> {
     const request = ++this.scopeRequest;
     this.currentSelection.set({ kind: 'nothing' }, 'history');
-    const scope = await this.readScope().catch(() => this.scope());
+    const scope = await this.treeScope.read().catch(() => this.scope());
     if (request !== this.scopeRequest) return;
     this.refreshes++;
     this.loading = null;

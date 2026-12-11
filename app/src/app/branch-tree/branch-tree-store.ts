@@ -149,7 +149,7 @@ export class BranchTreeStore {
     try {
       // Both reads are shared with the history's.
       const [snapshot, state] = await Promise.all([
-        this.repos.readTree(),
+        this.repos.treeScope.readTree(),
         this.repos.treeState.loaded(),
       ]);
       if (generation !== this.generation) return;
@@ -172,7 +172,7 @@ export class BranchTreeStore {
   async refresh(): Promise<void> {
     if (!this.repos.repo()) return;
     const generation = this.generation;
-    const snapshot = await this.repos.readTree();
+    const snapshot = await this.repos.treeScope.readTree();
     if (generation !== this.generation) return;
     this.snapshot.set(snapshot);
     if (!this.rows().some((row) => row.node.id === this.active()))
