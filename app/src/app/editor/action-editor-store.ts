@@ -301,7 +301,8 @@ export class ActionEditorStore {
       unreviewedChanges: original ? (this.config.unreviewedChanges()[original.id] ?? []) : [],
       fields,
       idTyped: false,
-      toRepo: false,
+      // The editor edits the file that defines the action (spec §33.2).
+      toRepo: original?.layer === 'repo',
       selection: copySelection(selection),
       tab: 'fields',
       seeingChange: false,
