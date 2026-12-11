@@ -167,8 +167,8 @@ describe('BranchTreeStore', () => {
     });
   });
 
-  it('selects a branch tip and publishes its full branch name without checking out', async () => {
-    const node = find('origin/feature/x');
+  it('selects a shown branch tip and publishes its branch name without checking out', async () => {
+    const node = find('zebra');
     mock.history = [commit(node.ref!.sha)];
     const scope = repos.scope();
     await tree.select(node);
@@ -176,7 +176,7 @@ describe('BranchTreeStore', () => {
     expect(repos.detailsSha()).toBe(node.ref!.sha);
     expect(TestBed.inject(CurrentSelection).snapshot()).toEqual({
       kind: 'branch',
-      branch: 'origin/feature/x',
+      branch: 'zebra',
     });
     expect(mock.treeWrites).toEqual([]);
     expect(mock.calls.some((call) => call.startsWith('switchBranch'))).toBe(false);

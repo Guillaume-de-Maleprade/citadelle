@@ -262,7 +262,10 @@ export class BranchTreeStore {
     );
   }
 
+  /** Bumped on every row click, so a click waiting on its eye drops behind a later one. */
+  private clicks = 0;
   async select(node: TreeNode): Promise<void> {
+    const click = ++this.clicks;
     this.active.set(node.id);
     if (node.kind === 'folder' || node.kind === 'section') {
       this.toggle(node);
@@ -270,16 +273,21 @@ export class BranchTreeStore {
     }
     this.selected.set(node.id);
     if (node.worktree) return;
-    if (node.ref && node.ref.kind !== 'tag') {
+    if (node.ref) {
       const ref = node.ref;
-      this.current.set({ kind: 'branch', branch: ref.name }, 'branches');
-      await this.repos.showCommit(ref.sha, false);
-    } else {
-      const sha = node.ref?.sha ?? node.stash?.sha;
-      if (sha) {
-        this.current.set({ kind: 'commits', shas: [sha] }, 'branches');
-        await this.repos.showCommit(sha, false);
-      }
+      this.current.set(
+        ref.kind === 'tag'
+          ? { kind: 'commits', shas: [ref.sha] }
+          : { kind: 'branch', branch: ref.name },
+        'branches',
+      );
+      // A hidden ref is turned on first, so its tip is in the history (§19.3).
+      if (this.eye(node)?.state === 'off') await this.toggleVisibility(node);
+      if (click !== this.clicks) return;
+      await this.repos.showTip(ref.sha, false);
+    } else if (node.stash) {
+      this.current.set({ kind: 'commits', shas: [node.stash.sha] }, 'branches');
+      await this.repos.showApart(node.stash.sha, false);
     }
   }
 
