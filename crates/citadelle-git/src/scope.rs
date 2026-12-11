@@ -39,7 +39,8 @@ pub enum HistoryOrder {
     #[default]
     Default,
     /// `--topo-order`: children always above their parents and lines of
-    /// history kept apart, for the graph.
+    /// history kept apart. The app never asks for it; the `open_bench`
+    /// example times it.
     Topo,
     /// `--topo-order --first-parent`: the graph with merges collapsed, each
     /// merge hiding the commits its later parents brought in.

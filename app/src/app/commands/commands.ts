@@ -224,11 +224,11 @@ export interface Layout {
 export type HistoryScope = { tips: string[] };
 
 /**
- * The order of a history page (Rust: `citadelle_git::HistoryOrder`): git's
- * default for the flat list, `--topo-order` for the graph, and with
- * `--first-parent` too for the graph with merges collapsed.
+ * The order of a history page (Rust: `citadelle_git::HistoryOrder`, whose
+ * `Topo` only the `open_bench` example uses): git's default for the flat
+ * list, `--topo-order --first-parent` for the graph with merges collapsed.
  */
-export type HistoryOrder = 'default' | 'topo' | 'firstParent';
+export type HistoryOrder = 'default' | 'firstParent';
 
 /**
  * One side of a merge, read when it expands (spec §14; Rust:
@@ -623,7 +623,7 @@ export abstract class Commands {
   abstract unlockWorktree(path: string): Promise<void>;
   abstract loadBranchTreeState(root: string): Promise<BranchTreeState>;
   abstract saveBranchTreeState(root: string, value: BranchTreeState): Promise<void>;
-  /** Whether `root`'s history shows all branches, kept per repo (spec §14). */
+  /** The startup git check: git is found and new enough (spec §3). */
   abstract checkGit(): Promise<GitCheck>;
   /** Opens the repo holding `path`; it becomes the open repo (the shown tab's). */
   abstract openRepo(path: string): Promise<Repo>;

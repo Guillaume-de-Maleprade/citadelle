@@ -95,7 +95,7 @@ export class RepoStore {
    */
   readonly graph = computed(() => {
     if (this.order() === 'default') return null;
-    this.layout = extendLayout(this.layout, this.merges.rows()?.lanes ?? this.pages(), 'head');
+    this.layout = extendLayout(this.layout, this.merges.rows()?.lanes ?? this.pages());
     return this.layout.rows;
   });
   /** True once a page came back short: the scope has no more commits. */

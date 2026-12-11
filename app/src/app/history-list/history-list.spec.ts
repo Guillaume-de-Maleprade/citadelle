@@ -58,7 +58,7 @@ describe('history list rows', () => {
     fixture.componentRef.setInput(
       'graph',
       options.graph || options.lanes
-        ? layoutCommits(startLayout('head'), options.lanes ?? commits).rows
+        ? layoutCommits(startLayout(), options.lanes ?? commits).rows
         : null,
     );
     if (options.scope) fixture.componentRef.setInput('scope', options.scope);
@@ -234,7 +234,7 @@ describe('history list rows', () => {
 
         key('ArrowLeft');
         key('ArrowRight');
-        fixture.componentRef.setInput('graph', layoutCommits(startLayout('head'), expanded).rows);
+        fixture.componentRef.setInput('graph', layoutCommits(startLayout(), expanded).rows);
         key('ArrowRight');
         key('ArrowLeft');
         fixture.componentRef.setInput('selection', click(1));
