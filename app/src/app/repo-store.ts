@@ -1,6 +1,7 @@
 import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
 
 import {
+  BranchTreeSnapshot,
   Commands,
   Commit,
   HEAD_SCOPE,
@@ -21,6 +22,7 @@ import {
 } from './history-list/history-selection';
 import { Layout, extendLayout } from './history-list/lane-layout';
 import { KeptMerges, MergeStore } from './history-list/merge-store';
+import { RowRange } from './history-list/row-window';
 import { CommitDetailsLoader } from './history-list/commit-details';
 import { readPages } from './history-list/history-pages';
 import { markOpen, measureOpen } from './refresh/open-timing';
@@ -31,6 +33,8 @@ import { KeptView, RepoViews } from './refresh/repo-views';
 import { ViewSync, deepEqual, traced } from './refresh/view-sync';
 import { CurrentSelection } from './current-selection';
 import { RecentRepos } from './switchers/recent-repos';
+import { SavedTreeState } from './branch-tree/saved-tree-state';
+import { TreeScope } from './history-list/tree-scope';
 
 /**
  * The window's state: the git check, the recent repos, the open repo, where
@@ -52,18 +56,13 @@ export class RepoStore {
   readonly repo = signal<Repo | null>(null);
   /** The open repo's current branch or detached commit; `null` until read. */
   readonly head = traced('head', signal<HeadState | null>(null, { equal: deepEqual }));
-  /** The one value the history list is built from: HEAD, one branch or all branches (spec §14). */
-  readonly scope = signal<HistoryScope>(HEAD_SCOPE);
-  /** All branches rather than HEAD's when no branch is viewed; kept per repo. */
-  readonly allBranches = signal(false);
+  /** What the history shows: HEAD and the refs the branch tree leaves shown (spec §14). */
+  readonly scope = signal<HistoryScope>(HEAD_SCOPE, { equal: deepEqual });
   /**
-   * Topological with the graph on, so children stay above their parents,
-   * and along first parents only with merges collapsed (spec §14).
+   * With the graph on, topological along first parents only, every merge
+   * collapsed (spec §14); git's default order, flat, with the graph off.
    */
-  readonly order = computed<HistoryOrder>(() => {
-    if (!this.config.graph()) return 'default';
-    return this.config.collapseMerges() ? 'firstParent' : 'topo';
-  });
+  readonly order = computed<HistoryOrder>(() => (this.config.graph() ? 'firstParent' : 'default'));
   /** The scope's pages read so far, in `order` (newest first). */
   private readonly pages = traced('history', signal<Commit[]>([], { equal: deepEqual }));
   /** The merges expanded now and their sides (spec §14). */
@@ -78,19 +77,25 @@ export class RepoStore {
     fail: (message) => this.toast.set(String(message)),
     changeRows: (change) => this.changeRows(change),
     select: (selection) => this.select(selection),
+    idle: async () => {
+      let waited = false;
+      while (this.loading) {
+        waited = true;
+        await this.loading;
+      }
+      return waited;
+    },
   });
   /** The history list's rows (newest first): the pages, expanded merges' sides under them. */
   readonly commits = computed(() => this.merges.rows()?.commits ?? this.pages());
   /**
    * The graph's rows, one per row of `commits`, `null` with the graph off.
    * Lays out only from where the rows changed: a new page, an expanded or
-   * collapsed merge. Lane 0 follows HEAD's first-parent chain, or the
-   * viewed branch's.
+   * collapsed merge. Lane 0 always follows HEAD's first-parent chain.
    */
   readonly graph = computed(() => {
     if (this.order() === 'default') return null;
-    const main = this.scope().kind === 'branch' ? 'first' : 'head';
-    this.layout = extendLayout(this.layout, this.merges.rows()?.lanes ?? this.pages(), main);
+    this.layout = extendLayout(this.layout, this.merges.rows()?.lanes ?? this.pages());
     return this.layout.rows;
   });
   /** True once a page came back short: the scope has no more commits. */
@@ -110,6 +115,10 @@ export class RepoStore {
   /** The latest failure, shown as a toast. */
   readonly toast = signal<string | null>(null);
   readonly recent = new RecentRepos(this.commands, (message) => this.toast.set(message));
+  /** The branch tree's saved state; its pins and branch visibility rules resolve the scope. */
+  readonly treeState = new SavedTreeState(this.commands, (message) => this.toast.set(message));
+  /** The branch tree read and the scope it resolves to. */
+  readonly treeScope = new TreeScope(this.commands, this.treeState);
   private readonly detailsLoader = new CommitDetailsLoader(
     this.commands,
     () => this.detailsSha(),
@@ -216,7 +225,6 @@ export class RepoStore {
   private saveHistory(): KeptHistory {
     return {
       scope: this.scope(),
-      allBranches: this.allBranches(),
       pages: this.pages(),
       merges: this.merges.save(),
       complete: this.historyComplete(),
@@ -234,7 +242,6 @@ export class RepoStore {
     this.scopeRequest++;
     this.layout = null;
     this.scope.set(kept.scope);
-    this.allBranches.set(kept.allBranches);
     this.pages.set(kept.pages);
     if (kept.merges) this.merges.restore(kept.merges);
     else this.merges.reset();
@@ -254,16 +261,25 @@ export class RepoStore {
     if (root === null) return;
     void this.select(click(WORKING_DIR));
     const generation = this.generation;
-    const scope = this.commands.loadAllBranches(root).then((all) => {
-      if (generation !== this.generation || !all) return;
-      this.allBranches.set(true);
-      this.scope.set({ kind: 'all' });
+    this.treeState.load(root, () => generation === this.generation);
+    // The tree reports its own read failure; the history then shows HEAD alone.
+    const scope = this.treeScope.read().then((scope) => {
+      if (generation === this.generation) this.scope.set(scope);
     });
     this.firstRead = Promise.all([
       scope.catch(() => undefined).then(() => this.loadMore(true)),
       this.refreshCounts(),
       this.refreshHead(),
     ]).then();
+  }
+
+  /**
+   * After a branch visibility rule or a pin changes: the history reads the scope `tree`
+   * now resolves to, if it changed (spec §14).
+   */
+  rescope(tree: BranchTreeSnapshot): Promise<void> {
+    if (deepEqual(this.treeScope.of(tree), this.scope())) return Promise.resolve();
+    return this.reporting(() => this.readHistory(tree));
   }
 
   /** Reads where HEAD points again; a failure shows as a toast. */
@@ -298,19 +314,23 @@ export class RepoStore {
   /**
    * Reads the history again from its first page, as many pages as were
    * loaded, and the working-directory counts. The selection follows its
-   * commits by SHA (spec §23.4). Rejects when a read fails.
+   * commits by SHA (spec §23.4). Rejects when a read fails. With `tree`,
+   * the scope resolves from it and the counts stay.
    */
-  private async readHistory(): Promise<void> {
+  private async readHistory(tree?: BranchTreeSnapshot): Promise<void> {
     if (!this.repo()) return;
     const generation = this.generation;
     const refresh = ++this.refreshes;
     this.loading = null;
     const current = () => generation === this.generation && refresh === this.refreshes;
     const pages = Math.max(1, Math.ceil(this.pages().length / HISTORY_PAGE_SIZE));
-    const [history, counts] = await Promise.all([
-      readPages(this.commands, this.scope(), this.order(), pages),
-      this.commands.workingDirCounts(),
+    const [scope, counts] = await Promise.all([
+      tree ? this.treeScope.of(tree) : this.treeScope.read(),
+      tree ? this.counts() : this.commands.workingDirCounts(),
     ]);
+    if (!current()) return;
+    this.scope.set(scope);
+    const history = await readPages(this.commands, scope, this.order(), pages);
     if (!current()) return;
     const before = this.commits();
     this.pages.set(history.commits);
@@ -318,7 +338,18 @@ export class RepoStore {
     this.counts.set(counts);
     this.selection.set(keepBySha(this.selection(), before, this.commits()));
     if (this.currentSelection.source() === 'history') this.publishSelection();
+    this.merges.readAhead(true);
     await this.loadDetails();
+  }
+
+  /** The history list shows other rows: the merges near them are read ahead. */
+  showRows(rows: RowRange): void {
+    this.merges.showRows(rows);
+  }
+
+  /** Resolves once the shown merges' sides are read ahead, or the read ahead stopped. */
+  sidesReadAhead(): Promise<void> {
+    return this.merges.readAheadDone();
   }
 
   /** Selects these rows and reads the commit details when one commit is selected. */
@@ -330,35 +361,17 @@ export class RepoStore {
     return this.loadDetails();
   }
 
-  /** A tree branch changes scope; its tip is selected without checking out. */
-  async viewBranch(name: string, sha: string): Promise<void> {
+  /** After a checkout: the history from its top, the working directory selected. */
+  async restartHistory(): Promise<void> {
     const request = ++this.scopeRequest;
-    await this.changeScope({ kind: 'branch', name });
-    if (request !== this.scopeRequest) return;
-    await this.showCommit(sha, false);
-  }
-
-  /** The eye toggle at the top of the history list: saved for the repo. */
-  async setAllBranches(all: boolean): Promise<void> {
-    this.allBranches.set(all);
-    const root = this.repo()?.root;
-    if (root) this.commands.saveAllBranches(root, all).catch((e) => this.toast.set(String(e)));
-    await this.showDefaultScope();
-  }
-
-  /** HEAD's history, or all branches when the repo keeps that choice. */
-  async showDefaultScope(): Promise<void> {
-    ++this.scopeRequest;
     this.currentSelection.set({ kind: 'nothing' }, 'history');
-    await this.changeScope(this.allBranches() ? { kind: 'all' } : HEAD_SCOPE);
-  }
-
-  private async changeScope(scope: HistoryScope): Promise<void> {
+    const scope = await this.treeScope.read().catch(() => this.scope());
+    if (request !== this.scopeRequest) return;
     this.refreshes++;
     this.loading = null;
     this.scope.set(scope);
     this.pages.set([]);
-    this.merges.collapseAll();
+    this.merges.reset();
     this.historyComplete.set(false);
     this.externalDetailsSha.set(null);
     this.selection.set(click(WORKING_DIR));
@@ -367,20 +380,22 @@ export class RepoStore {
   }
 
   /**
-   * Tags and stashes can show details without replacing the current scope.
-   * A loaded commit is selected in the list, the merges hiding it expanded
-   * first (spec §14).
+   * A clicked branch or tag's tip, which the scope shows (spec §19.3): reads
+   * pages until it, or the outermost merge hiding it, is a row, expands
+   * those merges outermost first and selects it. A tip the scope lacks
+   * shows its details with no row selected.
    */
-  async showCommit(sha: string, publish = true): Promise<void> {
+  async showTip(sha: string, publish = true): Promise<void> {
     const request = ++this.scopeRequest;
-    const merges = this.rowOf(sha) < 0 ? await this.merges.hidingMerges(sha) : [];
+    const reached = await this.reach(sha, () => request === this.scopeRequest);
     if (request !== this.scopeRequest) return;
-    if (merges?.length && this.rowOf(merges[0]) >= 0) {
-      for (const merge of merges) if (!(await this.merges.expand(merge))) break;
-      if (request !== this.scopeRequest) return;
-    }
-    const row = this.rowOf(sha);
-    if (row >= 0) return this.select(click(row), publish);
+    if (reached) return this.select(click(this.rowOf(sha)), publish);
+    await this.showApart(sha, publish);
+  }
+
+  /** Shows a commit's details with no row selected: a clicked stash, or a tip out of scope. */
+  async showApart(sha: string, publish = true): Promise<void> {
+    ++this.scopeRequest;
     this.externalDetailsSha.set(sha);
     if (publish) this.currentSelection.set({ kind: 'commits', shas: [sha] }, 'branches');
     await this.loadDetails();
@@ -401,12 +416,24 @@ export class RepoStore {
    */
   async selectSha(sha: string): Promise<void> {
     const generation = this.generation;
-    const merges = this.rowOf(sha) < 0 ? await this.merges.hidingMerges(sha) : [];
-    if (merges === null || generation !== this.generation) return;
-    for (const merge of merges) {
-      if (!(await this.loadUntil(merge)) || !(await this.merges.expand(merge))) return;
+    if (await this.reach(sha, () => generation === this.generation)) {
+      await this.select(click(this.rowOf(sha)));
     }
-    if (await this.loadUntil(sha)) await this.select(click(this.rowOf(sha)));
+  }
+
+  /**
+   * Makes commit `sha` a row: reads pages until each merge hiding it is a
+   * row and expands it, outermost first, then reads pages until the commit
+   * is a row. False when the scope lacks it or `current` turns false.
+   */
+  private async reach(sha: string, current: () => boolean): Promise<boolean> {
+    const merges = this.rowOf(sha) < 0 ? await this.merges.hidingMerges(sha) : [];
+    if (merges === null || !current()) return false;
+    for (const merge of merges) {
+      if (!(await this.loadUntil(merge)) || !current()) return false;
+      if (!(await this.merges.expand(merge)) || !current()) return false;
+    }
+    return (await this.loadUntil(sha)) && current();
   }
 
   /** Reads history pages until commit `sha` is a row; false when it never comes. */
@@ -432,6 +459,18 @@ export class RepoStore {
   async setMergeOpen(sha: string, open: boolean): Promise<void> {
     if (!open) return this.merges.collapse(sha);
     await this.merges.expand(sha);
+  }
+
+  /** True once every merge the list shows is expanded (spec §14). */
+  readonly allMergesExpanded = computed(() => this.merges.allExpanded());
+
+  /**
+   * The history header's button (spec §14): expands every loaded merge while
+   * any is collapsed, else collapses them all. Merges loaded later start collapsed.
+   */
+  async toggleAllMerges(): Promise<void> {
+    if (this.allMergesExpanded()) return this.merges.collapseEvery();
+    await this.merges.expandEvery();
   }
 
   /**
@@ -477,7 +516,8 @@ export class RepoStore {
       this.toast.set(String(message));
       return;
     }
-    if (!first) return;
+    // The first page reads ahead once its exact version shows.
+    if (!first) return this.merges.readAhead();
     measureOpen('history');
     const exact = await this.commands.historyPage(this.scope(), this.order(), 0).catch(() => null);
     if (generation !== this.generation || refresh !== this.refreshes) return;
@@ -486,6 +526,7 @@ export class RepoStore {
     const selection = this.selection();
     this.changeRows(() => this.pages.set(exact));
     this.historyComplete.set(exact.length < HISTORY_PAGE_SIZE);
+    this.merges.readAhead();
     if (this.selection() === selection) return;
     if (this.currentSelection.source() === 'history') this.publishSelection();
     await this.loadDetails();

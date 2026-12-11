@@ -39,6 +39,10 @@ pub struct BranchTree {
     pub stashes: Vec<Stash>,
     /// The Worktrees section, the main one first (#173).
     pub worktrees: Vec<Worktree>,
+    /// The main branch, as a full ref name (spec §14): the branch
+    /// `origin/HEAD` points to, as its local twin when one exists, else
+    /// local `main`, else local `master`; `None` when none exists.
+    pub main: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -121,7 +125,13 @@ impl Repo {
             "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(HEAD)%00%(upstream:track)%00%(symref)%00%(objecttype)%00%(*objecttype)",
             "refs/heads/", "refs/remotes/", "refs/tags/",
         ]))?;
-        let refs = String::from_utf8_lossy(&refs)
+        let refs = String::from_utf8_lossy(&refs);
+        let origin_head = refs.lines().find_map(|line| {
+            let fields: Vec<_> = line.split('\0').collect();
+            (fields.len() == 8 && fields[0] == "refs/remotes/origin/HEAD" && !fields[5].is_empty())
+                .then(|| fields[5].to_owned())
+        });
+        let refs: Vec<TreeRef> = refs
             .lines()
             .filter_map(|line| {
                 let fields: Vec<_> = line.split('\0').collect();
@@ -180,10 +190,35 @@ impl Repo {
                 subject: f[2].into(),
             })
             .collect();
+        let main = main_branch(&refs, origin_head.as_deref());
         Ok(BranchTree {
+            main,
             refs,
             stashes,
             worktrees: self.worktrees()?,
         })
     }
+}
+
+/// The main branch among `refs` (spec §14), from the target of
+/// `origin/HEAD` when it is set.
+fn main_branch(refs: &[TreeRef], origin_head: Option<&str>) -> Option<String> {
+    let exists = |name: &str| refs.iter().any(|r| r.full_name == name);
+    let from_origin = origin_head.and_then(|target| {
+        let local = format!(
+            "refs/heads/{}",
+            target.strip_prefix("refs/remotes/origin/")?
+        );
+        if exists(&local) {
+            Some(local)
+        } else {
+            exists(target).then(|| target.to_owned())
+        }
+    });
+    from_origin.or_else(|| {
+        ["refs/heads/main", "refs/heads/master"]
+            .into_iter()
+            .find(|name| exists(name))
+            .map(str::to_owned)
+    })
 }

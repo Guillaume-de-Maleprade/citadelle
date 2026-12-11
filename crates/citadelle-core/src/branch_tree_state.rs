@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, io, path::Path};
 
-/// The branch tree's state for one repo: its pinned branches are per repo,
+/// The branch tree's state for one repo: its pinned branches and branch
+/// visibility rules (full ref name or pattern to shown) are per repo,
 /// its width is shared by every repo, and whether it is shown is shared too
 /// unless `[settings] branch_tree_per_repo` makes it per repo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10,14 +11,17 @@ pub struct BranchTreeState {
     pub shown: bool,
     pub width: f64,
     pub pins: Vec<String>,
+    pub visibility_rules: BTreeMap<String, bool>,
 }
 
+/// Twin of TypeScript `DEFAULT_TREE_STATE` (`app/src/app/branch-tree/saved-tree-state.ts`).
 impl Default for BranchTreeState {
     fn default() -> Self {
         Self {
             shown: true,
             width: 260.0,
             pins: vec![],
+            visibility_rules: BTreeMap::new(),
         }
     }
 }
@@ -27,17 +31,21 @@ impl Default for BranchTreeState {
 struct RepoTree {
     shown: bool,
     pins: Vec<String>,
-    /// The history shows all branches rather than HEAD's (the eye toggle).
-    all_branches: bool,
+    visibility_rules: BTreeMap<String, bool>,
 }
 
 impl Default for RepoTree {
     fn default() -> Self {
-        let BranchTreeState { shown, pins, .. } = BranchTreeState::default();
+        let BranchTreeState {
+            shown,
+            pins,
+            visibility_rules,
+            ..
+        } = BranchTreeState::default();
         Self {
             shown,
             pins,
-            all_branches: false,
+            visibility_rules,
         }
     }
 }
@@ -66,6 +74,7 @@ pub fn load_branch_tree_state(path: &Path, root: &str, per_repo: bool) -> Branch
         },
         width: saved.width.unwrap_or(260.0).clamp(180.0, 600.0),
         pins: repo.pins,
+        visibility_rules: repo.visibility_rules,
     }
 }
 
@@ -82,20 +91,7 @@ pub fn save_branch_tree_state(path: &Path, root: &str, state: &BranchTreeState) 
         let repo = saved.repos.entry(root.into()).or_default();
         repo.shown = state.shown;
         repo.pins = state.pins.clone();
-    })
-}
-
-/// Whether `root`'s history shows all branches; HEAD's by default.
-pub fn load_all_branches(path: &Path, root: &str) -> bool {
-    crate::state::read_key(path, "branchTree")
-        .and_then(|v| serde_json::from_value::<Saved>(v).ok())
-        .and_then(|mut saved| saved.repos.remove(root))
-        .is_some_and(|repo| repo.all_branches)
-}
-
-pub fn save_all_branches(path: &Path, root: &str, all: bool) -> io::Result<()> {
-    update(path, |saved| {
-        saved.repos.entry(root.into()).or_default().all_branches = all
+        repo.visibility_rules = state.visibility_rules.clone();
     })
 }
 

@@ -47,7 +47,10 @@ fn a_collapsed_page_hides_every_commit_a_merge_brought_in_nested_ones_included()
     let fixture = nested_merges();
     let repo = Repo::open(fixture.path()).unwrap();
 
-    assert_eq!(collapsed(&repo, &HistoryScope::Head), ["C", "MF", "B", "A"]);
+    assert_eq!(
+        collapsed(&repo, &HistoryScope::default()),
+        ["C", "MF", "B", "A"]
+    );
 }
 
 #[test]
@@ -64,7 +67,7 @@ fn a_collapsed_merge_keeps_its_parents_and_its_whole_badge() {
     let repo = Repo::open(fixture.path()).unwrap();
 
     let page = repo
-        .history_page(&HistoryScope::Head, HistoryOrder::FirstParent, 0, 500)
+        .history_page(&HistoryScope::default(), HistoryOrder::FirstParent, 0, 500)
         .unwrap();
 
     assert_eq!(subjects(&page), ["M", "A"]);
@@ -126,14 +129,17 @@ fn a_branch_continued_after_its_merge_is_not_hidden_in_all_branches() {
     fixture.git(&["checkout", "-q", "main"]);
     let repo = Repo::open(fixture.path()).unwrap();
 
-    let mut all = collapsed(&repo, &HistoryScope::All);
+    let mut all = collapsed(&repo, &HistoryScope::of(fixture.every_ref()));
     all.sort();
 
     assert_eq!(all, ["A", "B1", "B2", "B3", "M"]);
-    assert_eq!(collapsed(&repo, &HistoryScope::Head), ["M", "A"]);
+    assert_eq!(collapsed(&repo, &HistoryScope::default()), ["M", "A"]);
     assert_eq!(
-        repo.hiding_merges(&HistoryScope::All, &rev(&fixture, "b~1"))
-            .unwrap(),
+        repo.hiding_merges(
+            &HistoryScope::of(fixture.every_ref()),
+            &rev(&fixture, "b~1")
+        )
+        .unwrap(),
         Some(vec![])
     );
 }
@@ -157,9 +163,12 @@ fn a_merged_branch_left_in_place_is_hidden_in_all_branches() {
     let fixture = merged_branch_left_in_place();
     let repo = Repo::open(fixture.path()).unwrap();
 
-    assert_eq!(collapsed(&repo, &HistoryScope::All), ["C", "M", "A"]);
     assert_eq!(
-        repo.hiding_merges(&HistoryScope::All, &rev(&fixture, "b"))
+        collapsed(&repo, &HistoryScope::of(fixture.every_ref())),
+        ["C", "M", "A"]
+    );
+    assert_eq!(
+        repo.hiding_merges(&HistoryScope::of(fixture.every_ref()), &rev(&fixture, "b"))
             .unwrap(),
         Some(vec![rev(&fixture, "main~1")])
     );
@@ -172,10 +181,16 @@ fn a_tag_on_a_merged_side_commit_is_hidden_in_all_branches() {
     fixture.git(&["branch", "-q", "-D", "b"]);
     let repo = Repo::open(fixture.path()).unwrap();
 
-    assert_eq!(collapsed(&repo, &HistoryScope::All), ["C", "M", "A"]);
     assert_eq!(
-        repo.hiding_merges(&HistoryScope::All, &rev(&fixture, "v1^{commit}"))
-            .unwrap(),
+        collapsed(&repo, &HistoryScope::of(fixture.every_ref())),
+        ["C", "M", "A"]
+    );
+    assert_eq!(
+        repo.hiding_merges(
+            &HistoryScope::of(fixture.every_ref()),
+            &rev(&fixture, "v1^{commit}")
+        )
+        .unwrap(),
         Some(vec![rev(&fixture, "main~1")])
     );
 }
@@ -186,13 +201,16 @@ fn the_current_branch_shows_in_all_branches_even_once_merged() {
     fixture.git(&["checkout", "-q", "b"]);
     let repo = Repo::open(fixture.path()).unwrap();
 
-    let mut all = collapsed(&repo, &HistoryScope::All);
+    let mut all = collapsed(&repo, &HistoryScope::of(fixture.every_ref()));
     all.sort();
 
     assert_eq!(all, ["A", "B1", "B2", "C", "M"]);
     assert_eq!(
-        repo.hiding_merges(&HistoryScope::All, &rev(&fixture, "b~1"))
-            .unwrap(),
+        repo.hiding_merges(
+            &HistoryScope::of(fixture.every_ref()),
+            &rev(&fixture, "b~1")
+        )
+        .unwrap(),
         Some(vec![])
     );
 }
@@ -214,7 +232,7 @@ fn an_octopus_merge_hides_and_expands_every_side() {
         .merge_sides(&[a.clone(), rev(&fixture, "x"), rev(&fixture, "y")])
         .unwrap();
 
-    assert_eq!(collapsed(&repo, &HistoryScope::Head), ["O", "A"]);
+    assert_eq!(collapsed(&repo, &HistoryScope::default()), ["O", "A"]);
     let found: Vec<(Vec<&str>, Option<String>)> = sides
         .iter()
         .map(|side: &SideChain| (subjects(&side.commits), side.meets.clone()))
@@ -224,7 +242,7 @@ fn an_octopus_merge_hides_and_expands_every_side() {
         [(vec!["X"], Some(a.clone())), (vec!["Y"], Some(a.clone()))]
     );
     assert_eq!(
-        repo.hiding_merges(&HistoryScope::Head, &rev(&fixture, "y"))
+        repo.hiding_merges(&HistoryScope::default(), &rev(&fixture, "y"))
             .unwrap(),
         Some(vec![rev(&fixture, "main")])
     );
@@ -235,7 +253,7 @@ fn a_hidden_commit_names_the_merges_to_expand_outermost_first() {
     let fixture = nested_merges();
     let repo = Repo::open(fixture.path()).unwrap();
     let hiding = |name: &str| {
-        repo.hiding_merges(&HistoryScope::Head, &rev(&fixture, name))
+        repo.hiding_merges(&HistoryScope::default(), &rev(&fixture, name))
             .unwrap()
     };
     let mf = rev(&fixture, "main~1");
@@ -258,7 +276,7 @@ fn a_commit_outside_the_scope_has_no_merges_to_expand() {
     let repo = Repo::open(fixture.path()).unwrap();
 
     assert_eq!(
-        repo.hiding_merges(&HistoryScope::Head, &rev(&fixture, "other"))
+        repo.hiding_merges(&HistoryScope::default(), &rev(&fixture, "other"))
             .unwrap(),
         None
     );
@@ -271,7 +289,10 @@ fn refuses_anything_but_commit_ids() {
     let repo = Repo::open(fixture.path()).unwrap();
 
     assert!(repo.merge_sides(&["--all".into(), "HEAD".into()]).is_err());
-    assert!(repo.hiding_merges(&HistoryScope::Head, "--all").is_err());
+    assert!(
+        repo.hiding_merges(&HistoryScope::default(), "--all")
+            .is_err()
+    );
 }
 
 const DAY: i64 = 24 * 60 * 60;
@@ -301,7 +322,10 @@ fn shas(commits: &[Commit]) -> Vec<String> {
 fn a_quick_collapsed_page_uses_provisional_starts_until_the_exact_ones_are_kept() {
     let fixture = history_with_an_old_tip();
     let repo = Repo::open(fixture.path()).unwrap();
-    let (scope, order) = (HistoryScope::All, HistoryOrder::FirstParent);
+    let (scope, order) = (
+        HistoryScope::of(fixture.every_ref()),
+        HistoryOrder::FirstParent,
+    );
 
     let (quick, provisional) = repo
         .history_page_without_files(&scope, order, 0, 500)
@@ -324,7 +348,10 @@ fn provisional_starts_give_the_exact_rows_when_no_old_tip_stands_alone() {
     let fixture = history_with_an_old_tip();
     fixture.git(&["branch", "-D", "old"]);
     let repo = Repo::open(fixture.path()).unwrap();
-    let (scope, order) = (HistoryScope::All, HistoryOrder::FirstParent);
+    let (scope, order) = (
+        HistoryScope::of(fixture.every_ref()),
+        HistoryOrder::FirstParent,
+    );
 
     let (quick, provisional) = repo
         .history_page_without_files(&scope, order, 0, 500)
@@ -341,7 +368,7 @@ fn provisional_starts_give_the_exact_rows_when_no_old_tip_stands_alone() {
 fn a_quick_topological_page_stops_90_days_back_without_a_commit_graph() {
     let fixture = history_with_an_old_tip();
     let repo = Repo::open(fixture.path()).unwrap();
-    let (scope, order) = (HistoryScope::All, HistoryOrder::Topo);
+    let (scope, order) = (HistoryScope::of(fixture.every_ref()), HistoryOrder::Topo);
 
     let (quick, provisional) = repo
         .history_page_without_files(&scope, order, 0, 500)
@@ -368,7 +395,7 @@ fn a_quick_page_ignores_the_users_show_signature_setting() {
     let repo = Repo::open(fixture.path()).unwrap();
     for order in [HistoryOrder::FirstParent, HistoryOrder::Topo] {
         let (quick, _) = repo
-            .history_page_without_files(&HistoryScope::All, order, 0, 500)
+            .history_page_without_files(&HistoryScope::of(fixture.every_ref()), order, 0, 500)
             .unwrap();
         assert!(
             quick.iter().any(|c| c.subject.starts_with("Merge")),

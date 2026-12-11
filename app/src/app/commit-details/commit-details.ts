@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { CurrentSelection } from '../current-selection';
 
+import { visibleChips } from '../history-list/chip-filter';
 import { Commands, CommitDetails, FileDiff, PlacedAction, RefChip } from '../commands/commands';
 import { ConfigStore } from '../config-store';
 import { DiffColumn, DiffPane } from '../diff/diff-pane';
@@ -115,10 +116,10 @@ import { Tooltip } from '../tooltip/tooltip';
               }
             </dd>
           }
-          @if (commit.refs.length) {
+          @if (chips().length) {
             <dt>Refs</dt>
             <dd>
-              @for (ref of commit.refs; track ref.kind + ref.name) {
+              @for (ref of chips(); track ref.kind + ref.name) {
                 <span
                   class="ref-chip {{ ref.kind }}"
                   data-ui="ref-chip"
@@ -330,6 +331,14 @@ export class CommitDetailsPane {
   }
   readonly details = input.required<CommitDetails | null>();
   readonly loading = input(false);
+  /** The full names of the refs the history shows; only their chips show, `null` shows every chip. */
+  readonly shownRefs = input<readonly string[] | null>(null);
+  /** The commit's chips: those of shown refs and HEAD's branch (spec §14). */
+  protected readonly chips = computed(() => {
+    const refs = this.details()?.refs ?? [];
+    const shown = this.shownRefs();
+    return shown ? visibleChips(refs, shown) : refs;
+  });
   /** Shown when no single commit is selected. */
   readonly placeholder = input<string | null>(null);
 

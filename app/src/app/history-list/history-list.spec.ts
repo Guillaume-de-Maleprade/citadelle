@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Commit, GraphWidth, HistoryScope } from '../commands/commands';
 import { MockCommands, configView, provideMockCommands } from '../commands/mock-commands';
 import { ConfigStore } from '../config-store';
+import { iconMarkup } from '../icon/lucide';
 import { LaneCommit, layoutCommits, startLayout } from './lane-layout';
 import { HistoryList } from './history-list';
 import { WORKING_DIR, click } from './history-selection';
@@ -34,6 +35,7 @@ describe('history list rows', () => {
       graph?: boolean;
       lanes?: LaneCommit[];
       scope?: HistoryScope;
+      shown?: string[];
       width?: GraphWidth;
     } = {},
   ): HTMLElement[] {
@@ -46,7 +48,6 @@ describe('history list rows', () => {
         graph: true,
         graphWidth: options.width ?? 'per-row',
         graphGlow: 'selected',
-        collapseMerges: true,
         branchTreePerRepo: false,
         groupWorktreeTabs: true,
       },
@@ -57,10 +58,11 @@ describe('history list rows', () => {
     fixture.componentRef.setInput(
       'graph',
       options.graph || options.lanes
-        ? layoutCommits(startLayout('head'), options.lanes ?? commits).rows
+        ? layoutCommits(startLayout(), options.lanes ?? commits).rows
         : null,
     );
     if (options.scope) fixture.componentRef.setInput('scope', options.scope);
+    if (options.shown) fixture.componentRef.setInput('shownRefs', options.shown);
     fixture.componentRef.setInput('counts', counts);
     fixture.componentRef.setInput('selection', click(WORKING_DIR));
     fixture.componentRef.setInput('complete', true);
@@ -109,6 +111,26 @@ describe('history list rows', () => {
     expect(plain.querySelector('[data-ui~="ref-chip"]')).toBeNull();
     expect(plain.querySelector('.date')).not.toBeNull();
     expect(plain.querySelector('.subject.head')).toBeNull();
+  });
+
+  it('shows no chip for a hidden ref, and the date when no chip is left', () => {
+    const [, mixed, hidden] = render(
+      [
+        commit('a1', {
+          refs: [
+            { kind: 'remote', name: 'origin/main' },
+            { kind: 'tag', name: 'v1' },
+          ],
+        }),
+        commit('b2', { refs: [{ kind: 'local', name: 'topic', head: false }] }),
+      ],
+      undefined,
+      { shown: ['refs/tags/v1'] },
+    );
+
+    expect([...mixed.querySelectorAll('[data-ui~="ref-chip"]')].map(text)).toEqual(['v1']);
+    expect(hidden.querySelector('[data-ui~="ref-chip"]')).toBeNull();
+    expect(hidden.querySelector('.date')).not.toBeNull();
   });
 
   describe('with the graph on', () => {
@@ -212,7 +234,7 @@ describe('history list rows', () => {
 
         key('ArrowLeft');
         key('ArrowRight');
-        fixture.componentRef.setInput('graph', layoutCommits(startLayout('head'), expanded).rows);
+        fixture.componentRef.setInput('graph', layoutCommits(startLayout(), expanded).rows);
         key('ArrowRight');
         key('ArrowLeft');
         fixture.componentRef.setInput('selection', click(1));
@@ -328,43 +350,35 @@ describe('history list rows', () => {
     });
   });
 
-  describe('history scope', () => {
-    const key = (key: string) =>
-      fixture.nativeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  describe('merges button', () => {
+    const button = (): HTMLButtonElement | null =>
+      fixture.nativeElement.querySelector('[data-ui~="history-scope"] button.merges');
+    /** The icon as the DOM serializes it, to compare with what a button draws. */
+    const drawn = (name: string) => {
+      const element = document.createElement('span');
+      element.innerHTML = iconMarkup(name)!;
+      return element.innerHTML;
+    };
 
-    it('switches all branches on and off with the eye toggle at the top of the list', () => {
-      render([commit('a1', {})]);
-      const allBranches = vi.fn();
-      fixture.componentInstance.allBranches.subscribe(allBranches);
+    it('expands every merge while one is collapsed, then collapses them all', () => {
+      render([commit('a1', {})], undefined, { graph: true });
+      const toggle = vi.fn();
+      fixture.componentInstance.toggleAllMerges.subscribe(toggle);
 
-      const toggle = fixture.nativeElement.querySelector('[data-ui~="history-scope"] button.all');
-      expect(toggle.getAttribute('aria-label')).toBe('All branches');
-      expect(toggle.getAttribute('aria-pressed')).toBe('false');
-      expect(toggle.getAttribute('aria-description')).toBe('Show all branches');
-      expect(text(toggle)).toBe('');
-      toggle.click();
-      expect(allBranches).toHaveBeenLastCalledWith(true);
+      expect(button()!.getAttribute('aria-label')).toBe('Expand all merges');
+      expect(button()!.querySelector('app-icon')!.innerHTML).toBe(drawn('unfold-vertical'));
+      button()!.click();
+      expect(toggle).toHaveBeenCalledTimes(1);
 
-      fixture.componentRef.setInput('scope', { kind: 'all' });
+      fixture.componentRef.setInput('allMergesExpanded', true);
       fixture.detectChanges();
-      expect(toggle.getAttribute('aria-pressed')).toBe('true');
-      expect(toggle.getAttribute('aria-description')).toBe('Show HEAD only');
-      toggle.click();
-      expect(allBranches).toHaveBeenLastCalledWith(false);
+      expect(button()!.getAttribute('aria-label')).toBe('Collapse all merges');
+      expect(button()!.querySelector('app-icon')!.innerHTML).toBe(drawn('fold-vertical'));
     });
 
-    it('turns all branches off with Esc or the chip’s ✕', () => {
-      render([commit('a1', {})], undefined, { scope: { kind: 'all' } });
-      const clear = vi.fn();
-      fixture.componentInstance.allBranches.subscribe(clear);
-
-      expect(text(fixture.nativeElement.querySelector('.viewing'))).toContain(
-        'Viewing all branches',
-      );
-      key('Escape');
-      fixture.nativeElement.querySelector('.viewing button').click();
-
-      expect(clear.mock.calls).toEqual([[false], [false]]);
+    it('is gone with the graph off, the list flat', () => {
+      render([commit('a1', {})]);
+      expect(button()).toBeNull();
     });
   });
 });

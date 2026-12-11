@@ -82,7 +82,7 @@ export const PARTS: readonly SurfaceName[] = [
   { name: 'file-count', use: "a history row's count of changed files" },
   { name: 'ref-chip', use: 'a branch or tag chip: history row, commit details' },
   { name: 'chip-pill', use: "the +N pill holding a history row's folded chips" },
-  { name: 'history-scope', use: 'the history scope bar: Viewing chip, All branches toggle' },
+  { name: 'history-scope', use: 'the bar at the top of the history list' },
   { name: 'history-graph', use: "a history row's slice of the commit graph" },
   { name: 'graph-dot', use: "a commit's dot in the graph; a merge's toggles it" },
   { name: 'divider', use: 'a draggable divider' },

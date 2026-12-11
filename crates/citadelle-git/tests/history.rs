@@ -4,7 +4,7 @@ use citadelle_git::{Commit, HistoryOrder, HistoryScope, RefChip, Repo};
 use support::TestRepo;
 
 fn subjects(repo: &Repo, skip: usize, limit: usize) -> Vec<String> {
-    repo.history_page(&HistoryScope::Head, HistoryOrder::Default, skip, limit)
+    repo.history_page(&HistoryScope::default(), HistoryOrder::Default, skip, limit)
         .unwrap()
         .into_iter()
         .map(|c| c.subject)
@@ -19,7 +19,7 @@ fn lists_head_history_newest_first_with_its_branch() {
     let repo = Repo::open(fixture.path()).unwrap();
 
     let page = repo
-        .history_page(&HistoryScope::Head, HistoryOrder::Default, 0, 500)
+        .history_page(&HistoryScope::default(), HistoryOrder::Default, 0, 500)
         .unwrap();
 
     assert_eq!(page.len(), 2);
@@ -59,7 +59,7 @@ fn a_repo_without_commits_has_an_empty_history() {
     let repo = Repo::open(fixture.path()).unwrap();
 
     assert!(
-        repo.history_page(&HistoryScope::Head, HistoryOrder::Default, 0, 500)
+        repo.history_page(&HistoryScope::default(), HistoryOrder::Default, 0, 500)
             .unwrap()
             .is_empty()
     );
@@ -87,11 +87,11 @@ fn a_page_without_files_is_the_full_page_with_no_file_counts() {
         HistoryOrder::FirstParent,
     ] {
         let full = repo
-            .history_page(&HistoryScope::All, order, 0, 500)
+            .history_page(&HistoryScope::of(fixture.every_ref()), order, 0, 500)
             .unwrap();
 
         let (quick, _) = repo
-            .history_page_without_files(&HistoryScope::All, order, 0, 500)
+            .history_page_without_files(&HistoryScope::of(fixture.every_ref()), order, 0, 500)
             .unwrap();
 
         let no_files: Vec<Commit> = full.into_iter().map(|c| Commit { files: 0, ..c }).collect();
@@ -124,7 +124,7 @@ fn counts_files_against_the_first_parent_with_renames_once() {
     let repo = Repo::open(fixture.path()).unwrap();
 
     let page = repo
-        .history_page(&HistoryScope::Head, HistoryOrder::Default, 0, 500)
+        .history_page(&HistoryScope::default(), HistoryOrder::Default, 0, 500)
         .unwrap();
     let counts: Vec<(&str, u32)> = page
         .iter()
@@ -178,10 +178,10 @@ fn default_order_interleaves_lines_by_date_and_topo_order_keeps_them_apart() {
     let repo = Repo::open(fixture.path()).unwrap();
 
     assert_eq!(
-        subjects_in(&repo, &HistoryScope::Head, HistoryOrder::Default),
+        subjects_in(&repo, &HistoryScope::default(), HistoryOrder::Default),
         ["Merge branch 'side'", "S2", "M2", "S1", "M1", "A"]
     );
-    let topo = subjects_in(&repo, &HistoryScope::Head, HistoryOrder::Topo);
+    let topo = subjects_in(&repo, &HistoryScope::default(), HistoryOrder::Topo);
     let at = |subject: &str| topo.iter().position(|s| s == subject).unwrap();
     assert_eq!(topo.len(), 6);
     assert_eq!(at("S2") + 1, at("S1"));
@@ -196,7 +196,7 @@ fn gives_each_commit_its_parents() {
     let rev = |name: &str| fixture.git(&["rev-parse", name]).trim().to_owned();
 
     let page = repo
-        .history_page(&HistoryScope::Head, HistoryOrder::Topo, 0, 500)
+        .history_page(&HistoryScope::default(), HistoryOrder::Topo, 0, 500)
         .unwrap();
 
     assert_eq!(page[0].parents, [rev("main^1"), rev("main^2")]);
@@ -204,38 +204,43 @@ fn gives_each_commit_its_parents() {
 }
 
 #[test]
-fn the_all_branches_scope_shows_every_branch_remote_branch_and_tag() {
+fn a_set_scope_shows_exactly_its_tips_plus_head_in_every_order() {
     let fixture = TestRepo::new();
     fixture.commit("base");
     fixture.git(&["checkout", "-q", "-b", "feature/x"]);
     fixture.commit("on feature");
-    fixture.git(&["checkout", "-q", "main"]);
-    let remote_only = {
-        fixture.git(&["checkout", "-q", "--detach"]);
-        fixture.commit("on the remote");
-        fixture.git(&["rev-parse", "HEAD"]).trim().to_owned()
-    };
-    fixture.git(&["update-ref", "refs/remotes/origin/main", &remote_only]);
+    fixture.git(&["checkout", "-q", "-b", "hidden", "main"]);
+    fixture.commit("on hidden");
     fixture.git(&["checkout", "-q", "--detach", "main"]);
     fixture.commit("tagged");
     fixture.git(&["tag", "v1"]);
+    fixture.git(&["update-ref", "refs/remotes/origin/main", "v1"]);
     fixture.git(&["checkout", "-q", "--detach", "main"]);
     fixture.commit("detached HEAD");
     let repo = Repo::open(fixture.path()).unwrap();
+    let scope = HistoryScope::of(["refs/heads/feature/x", "refs/tags/v1"]);
 
-    let mut all = subjects_in(&repo, &HistoryScope::All, HistoryOrder::Topo);
-    all.sort();
+    for order in [HistoryOrder::Topo, HistoryOrder::FirstParent] {
+        let mut shown = subjects_in(&repo, &scope, order);
+        shown.sort();
+        assert_eq!(
+            shown,
+            ["base", "detached HEAD", "on feature", "tagged"],
+            "{order:?}"
+        );
+    }
+}
 
-    assert_eq!(
-        all,
-        [
-            "base",
-            "detached HEAD",
-            "on feature",
-            "on the remote",
-            "tagged"
-        ]
-    );
+#[test]
+fn a_set_scope_ignores_a_tip_deleted_since_it_was_resolved() {
+    let fixture = TestRepo::new();
+    fixture.commit("base");
+    let repo = Repo::open(fixture.path()).unwrap();
+    let scope = HistoryScope::of(["refs/heads/gone"]);
+
+    for order in [HistoryOrder::Topo, HistoryOrder::FirstParent] {
+        assert_eq!(subjects_in(&repo, &scope, order), ["base"], "{order:?}");
+    }
 }
 
 #[test]

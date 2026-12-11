@@ -133,9 +133,6 @@ pub struct Settings {
     pub graph_width: GraphWidth,
     /// The neon glow under the graph's lines (#135), on the selected row's lane by default.
     pub graph_glow: GraphGlow,
-    /// Merges collapsed in the history list (spec §14), on by default; only
-    /// with the graph on.
-    pub collapse_merges: bool,
     /// Each repo remembers whether its branch tree is shown, instead of one
     /// window-wide state (spec §19.1); off by default.
     pub branch_tree_per_repo: bool,
@@ -154,7 +151,6 @@ impl Default for Settings {
             graph: true,
             graph_width: GraphWidth::default(),
             graph_glow: GraphGlow::default(),
-            collapse_merges: true,
             branch_tree_per_repo: false,
             group_worktree_tabs: true,
         }
@@ -181,8 +177,6 @@ pub struct SettingsEntry {
     pub graph_width: Option<GraphWidth>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub graph_glow: Option<GraphGlow>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub collapse_merges: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branch_tree_per_repo: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]

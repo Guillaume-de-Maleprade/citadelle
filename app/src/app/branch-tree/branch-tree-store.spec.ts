@@ -151,30 +151,35 @@ describe('BranchTreeStore', () => {
       shown: false,
       width: 325,
       pins: ['refs/heads/alpha'],
+      visibilityRules: {},
     });
     mock.repos.set('other', { ...REPO, root: 'other' });
     await repos.openPath('other');
     await settle();
-    expect(tree.state()).toEqual({ shown: true, width: 325, pins: [] });
+    expect(tree.state()).toEqual({ shown: true, width: 325, pins: [], visibilityRules: {} });
     await repos.openPath(ROOT);
     await settle();
-    expect(tree.state()).toEqual({ shown: false, width: 325, pins: ['refs/heads/alpha'] });
+    expect(tree.state()).toEqual({
+      shown: false,
+      width: 325,
+      pins: ['refs/heads/alpha'],
+      visibilityRules: {},
+    });
   });
 
-  it('selects a branch tip and publishes its full branch name without checking out', async () => {
-    const node = find('origin/feature/x');
+  it('selects a shown branch tip and publishes its branch name without checking out', async () => {
+    const node = find('zebra');
     mock.history = [commit(node.ref!.sha)];
+    const scope = repos.scope();
     await tree.select(node);
-    expect(repos.scope()).toEqual({ kind: 'branch', name: 'refs/remotes/origin/feature/x' });
+    expect(repos.scope()).toBe(scope);
     expect(repos.detailsSha()).toBe(node.ref!.sha);
     expect(TestBed.inject(CurrentSelection).snapshot()).toEqual({
       kind: 'branch',
-      branch: 'origin/feature/x',
+      branch: 'zebra',
     });
     expect(mock.treeWrites).toEqual([]);
     expect(mock.calls.some((call) => call.startsWith('switchBranch'))).toBe(false);
-    await repos.showDefaultScope();
-    expect(repos.scope()).toEqual({ kind: 'head' });
   });
 
   it('keeps its snapshot, tree and rows when a refresh reads an identical tree', async () => {
@@ -204,20 +209,20 @@ describe('BranchTreeStore', () => {
     expect(repos.detailsSha()).toBe('v1');
     const calls = mock.calls.length;
     await tree.select(find('stash@{0}'));
-    expect(repos.scope()).toEqual({ kind: 'branch', name: 'refs/heads/alpha' });
     expect(repos.detailsSha()).toBe('saved');
     expect(mock.calls.slice(calls).some((call) => call.startsWith('historyPage'))).toBe(false);
   });
 
-  it('keeps a later tag selection when an earlier branch scope finishes loading', async () => {
-    let resolve!: (commits: Commit[]) => void;
-    mock.historyPage = () =>
-      new Promise<Commit[]>((done) => {
+  it('keeps a later tag selection when an earlier branch click finishes looking for its tip', async () => {
+    let resolve!: (merges: string[] | null) => void;
+    mock.hidingMerges = () =>
+      new Promise<string[] | null>((done) => {
         resolve = done;
       });
     const pending = tree.select(find('alpha'));
+    mock.hidingMerges = async () => null;
     await tree.select(find('v1'));
-    resolve([commit('alpha')]);
+    resolve(null);
     await pending;
     expect(repos.detailsSha()).toBe('v1');
     expect(TestBed.inject(CurrentSelection).snapshot()).toEqual({ kind: 'commits', shas: ['v1'] });
@@ -256,7 +261,7 @@ describe('BranchTreeStore', () => {
     tree.key('Home');
     tree.key('ArrowDown');
     expect(tree.active()).toBe(find('alpha').id);
-    expect(repos.scope()).toEqual({ kind: 'head' });
+    expect(repos.detailsSha()).toBeNull();
     tree.key('ArrowUp');
     tree.key('ArrowLeft');
     expect(tree.rows().map((row) => row.node.label)).toEqual([
@@ -273,7 +278,7 @@ describe('BranchTreeStore', () => {
     expect(tree.rows().map((row) => row.node.label)).toEqual(['Remotes', 'origin', 'feature', 'x']);
     tree.key(' ');
     await settle();
-    expect(repos.scope()).toEqual({ kind: 'branch', name: 'refs/remotes/origin/feature/x' });
+    expect(repos.detailsSha()).toBe('origin/feature/x');
     expect(tree.key('Escape')).toBe(true);
     expect(tree.query()).toBe('');
     expect(tree.key('Escape')).toBe(false);
@@ -303,7 +308,7 @@ describe('BranchTreeStore', () => {
     await tree.checkout(find('origin/feature/x'));
     expect(mock.treeWrites).toHaveLength(2);
     await tree.select(find('alpha'));
-    expect(repos.scope().kind).toBe('branch');
+    expect(repos.detailsSha()).toBe('alpha');
   });
 
   it('shows UI entries and user actions while omitting local-only built-ins on remote rows', async () => {
@@ -339,5 +344,57 @@ describe('BranchTreeStore', () => {
     menus.chooseEntry(menu.entries[2]);
     await settle();
     expect(mock.treeWrites).toEqual([{ action: 'dropStash', name: 'stash@{0}' }]);
+  });
+
+  it('opens a closed section and every folder in one click, then closes every folder but the section', async () => {
+    mock.tree.refs = [
+      ...mock.tree.refs,
+      ref('origin/feature/deep/y', 'remote'),
+      ref('upstream/main', 'remote'),
+    ];
+    await tree.refresh();
+    const remotes = tree.tree().find((node) => node.id === 'remotes')!;
+    const labels = () => tree.rows().map((row) => row.node.label);
+    expect(tree.allFoldersOpen(remotes)).toBe(false);
+    expect(labels()).not.toContain('x');
+
+    tree.toggleAllFolders(remotes);
+    expect(tree.allFoldersOpen(remotes)).toBe(true);
+    const from = labels().indexOf('Remotes');
+    expect(labels().slice(from, labels().indexOf('Tags'))).toEqual([
+      'Remotes',
+      'origin',
+      'feature',
+      'x',
+      'deep',
+      'y',
+      'upstream',
+      'main',
+    ]);
+
+    tree.toggleAllFolders(remotes);
+    expect(tree.allFoldersOpen(remotes)).toBe(false);
+    expect(labels().slice(from, labels().indexOf('Tags'))).toEqual([
+      'Remotes',
+      'origin',
+      'upstream',
+    ]);
+    // The other sections keep their own chevrons.
+    expect(labels()).toContain('a');
+  });
+
+  it('opens a closed section whose folders are all open, every folder staying open', async () => {
+    mock.tree.refs = [...mock.tree.refs, ref('origin/feature/deep/y', 'remote')];
+    await tree.refresh();
+    const remotes = tree.tree().find((node) => node.id === 'remotes')!;
+    const labels = () => tree.rows().map((row) => row.node.label);
+    tree.toggleAllFolders(remotes);
+    tree.toggle(remotes);
+    expect(labels()).not.toContain('origin');
+    expect(tree.allFoldersOpen(remotes)).toBe(false);
+
+    tree.toggleAllFolders(remotes);
+    expect(tree.allFoldersOpen(remotes)).toBe(true);
+    expect(labels()).toContain('y');
   });
 });

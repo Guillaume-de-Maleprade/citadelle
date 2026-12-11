@@ -179,9 +179,6 @@ impl ConfigSet {
             if let Some(graph_glow) = entry.graph_glow {
                 settings.graph_glow = graph_glow;
             }
-            if let Some(collapse_merges) = entry.collapse_merges {
-                settings.collapse_merges = collapse_merges;
-            }
             if let Some(per_repo) = entry.branch_tree_per_repo {
                 settings.branch_tree_per_repo = per_repo;
             }

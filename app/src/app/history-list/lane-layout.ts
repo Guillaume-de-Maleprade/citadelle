@@ -23,13 +23,6 @@ export interface LaneCommit {
 /** Whether a merge shows the commits its later parents brought in (spec §14). */
 export type MergeState = 'collapsed' | 'expanded';
 
-/**
- * Whose first-parent chain owns lane 0: HEAD's (the HEAD and All branches
- * scopes; lane 0 waits for HEAD, dashed from the working directory), or the
- * first commit's (a viewed branch: its tip).
- */
-export type MainLine = 'head' | 'first';
-
 /** The lanes between two rows, carried from one row, and page, to the next. */
 export interface LaneState {
   /** The SHA each lane waits for, `null` where a lane is free. */
@@ -38,8 +31,11 @@ export interface LaneState {
   readonly colors: readonly number[];
   /** The colour the next lane to open takes, 1 to 7. */
   readonly nextColor: number;
-  /** Lane 0 is still waiting for its first commit; `null` once it came. */
-  readonly waiting: MainLine | null;
+  /**
+   * Lane 0, HEAD's first-parent chain, still waits for HEAD's commit: it
+   * runs dashed from the working directory until it comes.
+   */
+  readonly waiting: boolean;
 }
 
 /** One line in a row: in its top half (from the row above into the dot's height) or bottom half. */
@@ -70,8 +66,8 @@ export interface GraphRow {
 /** The colours lanes other than lane 0 cycle through: `--lane-1` to `--lane-7`. */
 const OTHER_COLORS = 7;
 
-export function startLayout(main: MainLine): LaneState {
-  return { lanes: [], colors: [], nextColor: 1, waiting: main };
+export function startLayout(): LaneState {
+  return { lanes: [], colors: [], nextColor: 1, waiting: true };
 }
 
 /** Lays out `commits` after `state`; returns their rows and the state after the last one. */
@@ -101,11 +97,11 @@ export function layoutCommits(
   const rows = commits.map((commit): GraphRow => {
     const before = [...lanes];
     const beforeColors = [...colors];
-    const dashedAbove = waiting === 'head';
-    const main = waiting === 'first' || (waiting === 'head' && commit.head);
+    const dashedAbove = waiting;
+    const main = waiting && commit.head;
     let lane = main ? 0 : lanes.indexOf(commit.sha);
     if (main) {
-      waiting = null;
+      waiting = false;
       lanes[0] = commit.sha;
       colors[0] = 0;
     } else if (lane === -1) {
@@ -169,7 +165,6 @@ const CHECKPOINT_EVERY = 64;
 
 /** Laid-out commits, kept so the next layout only lays out what changed. */
 export interface Layout {
-  readonly main: MainLine;
   readonly commits: readonly LaneCommit[];
   readonly rows: readonly GraphRow[];
   /**
@@ -180,16 +175,11 @@ export interface Layout {
 }
 
 /**
- * The layout of `commits`, reusing `previous` up to where they differ: a new
+ * The layout of `commits`, reusing `known` up to where they differ: a new
  * page lays out only its own rows, an expanded or collapsed merge (spec §14)
- * from the checkpoint above it. Another main line starts again.
+ * from the checkpoint above it.
  */
-export function extendLayout(
-  previous: Layout | null,
-  commits: readonly LaneCommit[],
-  main: MainLine,
-): Layout {
-  const known = previous?.main === main ? previous : null;
+export function extendLayout(known: Layout | null, commits: readonly LaneCommit[]): Layout {
   let same = 0;
   if (known) {
     const most = Math.min(known.commits.length, commits.length);
@@ -197,7 +187,7 @@ export function extendLayout(
   }
   const checkpoints = known
     ? known.checkpoints.filter((checkpoint) => checkpoint.row <= same)
-    : [{ row: 0, state: startLayout(main) }];
+    : [{ row: 0, state: startLayout() }];
   // Every layout ends on a checkpoint, so a new page continues from its last row.
   let { row, state } = checkpoints.at(-1)!;
   const rows = known ? known.rows.slice(0, row) : [];
@@ -208,7 +198,7 @@ export function extendLayout(
     state = added.state;
     checkpoints.push({ row, state });
   }
-  return { main, commits, rows, checkpoints };
+  return { commits, rows, checkpoints };
 }
 
 function sameLane(a: LaneCommit, b: LaneCommit): boolean {

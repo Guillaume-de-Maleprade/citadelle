@@ -32,7 +32,6 @@ impl Parser<'_> {
                 "graph_glow" => {
                     settings.graph_glow = Some(setting.choice(&GraphGlow::ALL, GraphGlow::as_str)?);
                 }
-                "collapse_merges" => settings.collapse_merges = Some(setting.bool()?),
                 "branch_tree_per_repo" => settings.branch_tree_per_repo = Some(setting.bool()?),
                 "group_worktree_tabs" => settings.group_worktree_tabs = Some(setting.bool()?),
                 other => {

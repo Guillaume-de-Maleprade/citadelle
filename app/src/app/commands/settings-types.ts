@@ -22,8 +22,6 @@ export interface Settings {
   graphWidth: GraphWidth;
   /** Which parts of the graph glow (#135). */
   graphGlow: GraphGlow;
-  /** Merges collapsed in the history list, with the graph on. */
-  collapseMerges: boolean;
   /** Each repo remembers whether its branch tree is shown; off: one window-wide state. */
   branchTreePerRepo: boolean;
   /** A worktree's tab joins a group with its repo's other tab (#173). */
@@ -42,7 +40,6 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   graph: true,
   graphWidth: 'per-row',
   graphGlow: 'selected',
-  collapseMerges: true,
   branchTreePerRepo: false,
   groupWorktreeTabs: true,
 };

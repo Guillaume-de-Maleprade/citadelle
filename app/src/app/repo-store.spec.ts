@@ -68,6 +68,7 @@ describe('RepoStore', () => {
       'checkGit',
       'recentRepos',
       'openRepo C:/code/citadelle/src',
+      'branchTree',
       'workingDirCounts',
       'headState',
       'historyPage head 0',
@@ -205,16 +206,6 @@ describe('RepoStore', () => {
       expect(store.graph()).toHaveLength(500);
     });
 
-    it('pages in topological order with every merge open once merge collapse is off', async () => {
-      const config = TestBed.inject(ConfigStore);
-      await config.start();
-      mock.emitConfig(
-        configView({ settings: { ...configView().settings, collapseMerges: false } }),
-      );
-      TestBed.tick();
-      await vi.waitFor(() => expect(mock.historyOrder).toBe('topo'));
-    });
-
     it('reads the history again in git’s default order, with no graph, once the graph is off', async () => {
       const config = TestBed.inject(ConfigStore);
       await config.start();
@@ -227,7 +218,6 @@ describe('RepoStore', () => {
             graph: false,
             graphWidth: 'per-row',
             graphGlow: 'selected',
-            collapseMerges: true,
             branchTreePerRepo: false,
             groupWorktreeTabs: true,
           },
@@ -240,15 +230,6 @@ describe('RepoStore', () => {
         'historyPage head 0',
       ]);
       expect(store.graph()).toBeNull();
-    });
-
-    it('views all branches, then returns to HEAD', async () => {
-      await store.setAllBranches(true);
-      expect(store.scope()).toEqual({ kind: 'all' });
-      expect(mock.calls).toContain('historyPage all 0');
-
-      await store.setAllBranches(false);
-      expect(store.scope()).toEqual({ kind: 'head' });
     });
 
     it('fills the selected shas oldest first', () => {
@@ -400,7 +381,7 @@ describe('RepoStore', () => {
 
     await store.refresh();
 
-    expect(mock.calls).toEqual(['historyPage head 0', 'workingDirCounts']);
+    expect(mock.calls).toEqual(['branchTree', 'workingDirCounts', 'historyPage head 0']);
     expect(store.commits().map((c) => c.subject)).toEqual(['commit 2', 'commit 1']);
     expect(store.counts()).toEqual({ unstaged: 0, staged: 1 });
   });
@@ -417,147 +398,5 @@ describe('RepoStore', () => {
     expect(store.gitProblem()).toBe(message);
     expect(store.repo()).toBeNull();
     expect(mock.calls).toEqual(['checkGit']);
-  });
-
-  describe('merge collapse', () => {
-    /** A commit with a readable SHA, so rows read as their names. */
-    const named = (sha: string, parents: string[] = []): Commit => ({
-      ...commit(0),
-      sha,
-      subject: sha,
-      parents,
-    });
-    const shas = () => store.commits().map((c) => c.sha);
-    // main: A, B, MF (merges f: F1, MS, F2), C; MS merges s: S1.
-    const F1 = named('F1', ['A']);
-    const S1 = named('S1', ['F1']);
-    const MS = named('MS', ['F1', 'S1']);
-    const F2 = named('F2', ['MS']);
-    const MF = named('MF', ['B', 'F2']);
-    const pages = [named('C', ['MF']), MF, named('B', ['A']), named('A')];
-
-    beforeEach(async () => {
-      mock.pickedFolder = 'C:/code/citadelle';
-      mock.repos.set('C:/code/citadelle', REPO);
-      mock.history = pages;
-      mock.sides.set('MF', [{ commits: [F2, MS, F1], meets: 'A' }]);
-      mock.sides.set('MS', [{ commits: [S1], meets: 'F1' }]);
-      await store.start();
-      await store.openPath(mock.pickedFolder!);
-      mock.calls = [];
-    });
-
-    it('shows every merge collapsed, its dot marked so', () => {
-      expect(shas()).toEqual(['C', 'MF', 'B', 'A']);
-      expect(store.graph()![1]).toMatchObject({ merge: true, collapse: 'collapsed' });
-    });
-
-    it('expands a merge one level, reading its sides once, and collapses it again', async () => {
-      await store.setMergeOpen('MF', true);
-      expect(shas()).toEqual(['C', 'MF', 'F2', 'MS', 'F1', 'B', 'A']);
-      expect(store.graph()!.map((row) => row.collapse ?? '')).toEqual([
-        '',
-        'expanded',
-        '',
-        'collapsed',
-        '',
-        '',
-        '',
-      ]);
-
-      await store.setMergeOpen('MF', false);
-      expect(shas()).toEqual(['C', 'MF', 'B', 'A']);
-      await store.setMergeOpen('MF', true);
-      expect(mock.calls).toEqual(['mergeSides MF']);
-    });
-
-    it('collapsing an outer merge hides the inner one it expanded', async () => {
-      await store.setMergeOpen('MF', true);
-      await store.setMergeOpen('MS', true);
-      expect(shas()).toContain('S1');
-
-      await store.setMergeOpen('MF', false);
-      await store.setMergeOpen('MF', true);
-      expect(shas()).toEqual(['C', 'MF', 'F2', 'MS', 'F1', 'B', 'A']);
-    });
-
-    it('keeps the selected commit selected as rows come and go above it', async () => {
-      await store.select(click(2));
-      await store.setMergeOpen('MF', true);
-      expect(store.selectedShas()).toEqual(['B']);
-
-      await store.setMergeOpen('MF', false);
-      expect(store.selectedShas()).toEqual(['B']);
-    });
-
-    it('selects the merge when collapsing it hides the selected commit', async () => {
-      await store.setMergeOpen('MF', true);
-      await store.select(click(3));
-      expect(store.selectedShas()).toEqual(['MS']);
-
-      await store.setMergeOpen('MF', false);
-      expect(store.selectedShas()).toEqual(['MF']);
-    });
-
-    it('jumps to a hidden commit by expanding the merges hiding it', async () => {
-      mock.hiding.set('S1', ['MF', 'MS']);
-
-      await store.selectSha('S1');
-
-      expect(shas()).toEqual(['C', 'MF', 'F2', 'MS', 'S1', 'F1', 'B', 'A']);
-      expect(store.selectedShas()).toEqual(['S1']);
-    });
-
-    it('shows a hidden tag’s commit in the list, not apart from it', async () => {
-      mock.hiding.set('F1', ['MF']);
-
-      await store.showCommit('F1', false);
-
-      expect(store.selectedShas()).toEqual(['F1']);
-      expect(store.externalDetailsSha()).toBeNull();
-    });
-
-    it('starts collapsed again in a repo opened anew', async () => {
-      await store.setMergeOpen('MF', true);
-      await store.openPath('C:/code/citadelle');
-
-      expect(shas()).toEqual(['C', 'MF', 'B', 'A']);
-    });
-
-    describe('across a page boundary', () => {
-      // 500 commits on the first page, the merge last; its side, then the next page, under it.
-      const line = Array.from({ length: 499 }, (_, i) =>
-        named(`L${i}`, [i === 498 ? 'M' : `L${i + 1}`]),
-      );
-      const M = named('M', ['N0', 'X']);
-      const next = [named('N0', ['N1']), named('N1')];
-
-      beforeEach(async () => {
-        mock.history = [...line, M, ...next];
-        mock.sides.set('M', [{ commits: [named('X', ['N1'])], meets: 'N1' }]);
-        await store.openPath('C:/code/citadelle');
-        mock.calls = [];
-      });
-
-      it('inserts the side under the page’s last row and reads the next page after it', async () => {
-        await store.setMergeOpen('M', true);
-        expect(shas().slice(498)).toEqual(['L498', 'M', 'X']);
-
-        await store.loadMore();
-        expect(mock.calls).toEqual(['mergeSides M', 'historyPage head 500']);
-        expect(shas().slice(498)).toEqual(['L498', 'M', 'X', 'N0', 'N1']);
-      });
-
-      it('removes the side when the merge collapses, the next page following the merge', async () => {
-        await store.setMergeOpen('M', true);
-        await store.loadMore();
-        await store.select(click(501));
-        expect(store.selectedShas()).toEqual(['N0']);
-
-        await store.setMergeOpen('M', false);
-        expect(shas().slice(498)).toEqual(['L498', 'M', 'N0', 'N1']);
-        expect(store.selectedShas()).toEqual(['N0']);
-      });
-    });
   });
 });

@@ -4,6 +4,7 @@ import {
   ElementRef,
   afterRenderEffect,
   computed,
+  model,
   inject,
   input,
   output,
@@ -11,13 +12,14 @@ import {
   untracked,
 } from '@angular/core';
 
-import { Commit, HistoryScope, RefChip, WorkingDirCounts } from '../commands/commands';
+import { Commit, RefChip, WorkingDirCounts } from '../commands/commands';
 import { ConfigStore } from '../config-store';
 import { TooltipStore } from '../tooltip/tooltip-store';
 import { Tooltip } from '../tooltip/tooltip';
 import { HistoryScopeView } from './history-scope';
 import { Glow, RowGraphView } from './row-graph';
 import { shownChips } from './chip-fold';
+import { visibleChips } from './chip-filter';
 import {
   RowGraph,
   WORKING_PATH,
@@ -78,9 +80,9 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
   },
   template: `
     <app-history-scope
-      [scope]="scope()"
-      (leave)="leaveScope()"
-      (allBranches)="allBranches.emit($event)"
+      [graph]="graph() !== null"
+      [allMergesExpanded]="allMergesExpanded()"
+      (toggleAllMerges)="toggleAllMerges.emit()"
     />
     <div
       class="row working"
@@ -168,9 +170,10 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
           </div>
           <div class="line">
             <span class="author">{{ commit.authorName }}</span>
-            @if (commit.refs.length) {
+            @let refs = chips()[row];
+            @if (refs.length) {
               <span class="chips">
-                @for (ref of commit.refs; track ref.kind + ref.name) {
+                @for (ref of refs; track ref.kind + ref.name) {
                   <span
                     class="ref-chip {{ ref.kind }}"
                     data-ui="ref-chip"
@@ -209,24 +212,25 @@ const MERGE_KEYS: Partial<Record<string, MergeState>> = {
   styleUrl: './history-list.css',
 })
 export class HistoryList {
-  readonly scope = input<HistoryScope>({ kind: 'head' });
-  /** Leaving a viewed branch: back to HEAD or all branches, whichever is kept. */
-  readonly clearScope = output<void>();
-  /** The eye toggle at the top of the list: show all branches, or HEAD only. */
-  readonly allBranches = output<boolean>();
   readonly commits = input.required<readonly Commit[]>();
   /** The graph's rows, one per commit; `null` with the graph off. */
   readonly graph = input<readonly GraphRow[] | null>(null);
   readonly counts = input.required<WorkingDirCounts | null>();
+  /** The full names of the refs the history shows; only their chips show, `null` shows every chip. */
+  readonly shownRefs = input<readonly string[] | null>(null);
   readonly selection = input.required<HistorySelection>();
   /** True once every commit of the scope is loaded. */
   readonly complete = input.required<boolean>();
+  /** Every loaded merge is expanded: the header button collapses them all (spec §14). */
+  readonly allMergesExpanded = input(false);
 
   readonly selectionChange = output<HistorySelection>();
   /** Scrolling neared the end of the loaded commits. */
   readonly loadMore = output<void>();
   /** A merge's dot, or → / ← on its row: expand (`open`) or collapse it (spec §14). */
   readonly mergeOpen = output<{ sha: string; open: boolean }>();
+  /** The header button: expand every loaded merge, or collapse them all (spec §14). */
+  readonly toggleAllMerges = output<void>();
   /** Enter: focus moves into the commit details (spec §14). */
   readonly openDetails = output<void>();
   /** Right-click on a row: its `commit` or `working` menu (spec §6.2). */
@@ -253,6 +257,11 @@ export class HistoryList {
       short: rowDate(commit.authorTime, now, style),
       full: fullDate(commit.authorTime, style),
     }));
+  });
+  /** Each row's chips: those of shown refs and HEAD's branch (spec §14). */
+  protected readonly chips = computed(() => {
+    const shown = this.shownRefs();
+    return this.commits().map((commit) => (shown ? visibleChips(commit.refs, shown) : commit.refs));
   });
   protected readonly countsLabel = computed(() => workingDirLabel(this.counts()));
   protected readonly clean = computed(() => {
@@ -302,17 +311,15 @@ export class HistoryList {
     return cursor === WORKING_DIR ? 0 : (this.graph()?.[cursor]?.color ?? null);
   });
   /** HEAD is in the list, on lane 0: a dashed line leads down to it. */
-  protected readonly headBelow = computed(
-    () => this.scope().kind !== 'branch' && this.commits().some((commit) => commit.head),
-  );
+  protected readonly headBelow = computed(() => this.commits().some((commit) => commit.head));
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /**
    * The commit rows in the DOM (#129): those in view plus an overscan, with
-   * spacers above and below standing in for the rest. Rows have one fixed
-   * height, so a row's index gives its offset.
+   * spacers above and below standing in for the rest; the app reads ahead
+   * the merges near them. Rows have one fixed height, so a row's index gives its offset.
    */
-  protected readonly range = signal<RowRange>({ start: 0, end: OVERSCAN });
+  readonly range = model<RowRange>({ start: 0, end: OVERSCAN });
   protected readonly rowHeight = signal(HISTORY_ROW_HEIGHT);
   protected readonly shown = computed(() =>
     this.commits().slice(this.range().start, this.range().end),
@@ -404,12 +411,6 @@ export class HistoryList {
     return this.chipWidths.get(chip) ?? 0;
   }
 
-  /** The Viewing chip's ✕ or Esc: all branches turn off; a viewed branch is left. */
-  protected leaveScope(): void {
-    if (this.scope().kind === 'all') this.allBranches.emit(false);
-    else this.clearScope.emit();
-  }
-
   protected onClick(event: MouseEvent, row: Row): void {
     const selection = this.selection();
     if (event.shiftKey) this.selectionChange.emit(extendTo(selection, row));
@@ -429,11 +430,6 @@ export class HistoryList {
   }
 
   protected onKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && this.scope().kind !== 'head') {
-      event.preventDefault();
-      this.leaveScope();
-      return;
-    }
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     const selection = this.selection();
     const count = this.commits().length;

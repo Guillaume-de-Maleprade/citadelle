@@ -829,8 +829,6 @@ pub fn run() {
             worktrees::unlock_worktree,
             tree_state::load_branch_tree_state,
             tree_state::save_branch_tree_state,
-            tree_state::load_all_branches,
-            tree_state::save_all_branches,
             history::history_page,
             merge_sides,
             hiding_merges,

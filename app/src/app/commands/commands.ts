@@ -218,17 +218,17 @@ export interface Layout {
 }
 
 /**
- * Which commits the history list shows (spec §14; Rust: `citadelle_git::HistoryScope`).
- * One value the history view is built from; new scopes are new variants.
+ * Which commits the history list shows (spec §14; Rust: `citadelle_git::HistoryScope`): HEAD,
+ * always, plus the tips of these full ref names. The one value the history view is built from.
  */
-export type HistoryScope = { kind: 'head' } | { kind: 'branch'; name: string } | { kind: 'all' };
+export type HistoryScope = { tips: string[] };
 
 /**
- * The order of a history page (Rust: `citadelle_git::HistoryOrder`): git's
- * default for the flat list, `--topo-order` for the graph, and with
- * `--first-parent` too for the graph with merges collapsed.
+ * The order of a history page (Rust: `citadelle_git::HistoryOrder`, whose
+ * `Topo` only the `open_bench` example uses): git's default for the flat
+ * list, `--topo-order --first-parent` for the graph with merges collapsed.
  */
-export type HistoryOrder = 'default' | 'topo' | 'firstParent';
+export type HistoryOrder = 'default' | 'firstParent';
 
 /**
  * One side of a merge, read when it expands (spec §14; Rust:
@@ -260,6 +260,8 @@ export interface BranchTreeSnapshot {
   stashes: Stash[];
   /** The Worktrees section, the main one first (#173). */
   worktrees: Worktree[];
+  /** The main branch's full ref name (spec §14); `null` when the repo has none. */
+  main: string | null;
 }
 /** One entry of `git worktree list` (Rust: `citadelle_git::Worktree`). */
 export interface Worktree {
@@ -289,12 +291,14 @@ export interface BranchTreeState {
   shown: boolean;
   width: number;
   pins: string[];
+  /** The branch visibility rules: shown (`true`) or hidden, by full ref name or pattern (spec §19.2). */
+  visibilityRules: Record<string, boolean>;
 }
 export type TreeWrite =
   'checkoutRemote' | 'checkoutTag' | 'deleteTag' | 'applyStash' | 'popStash' | 'dropStash';
 
-/** The default history scope: `git log HEAD`. */
-export const HEAD_SCOPE: HistoryScope = { kind: 'head' };
+/** HEAD's history alone: the scope before the branch tree is read. */
+export const HEAD_SCOPE: HistoryScope = { tips: [] };
 
 /** Commits per history page (spec §3); matches `HISTORY_PAGE_SIZE` in the app crate. */
 export const HISTORY_PAGE_SIZE = 500;
@@ -619,9 +623,7 @@ export abstract class Commands {
   abstract unlockWorktree(path: string): Promise<void>;
   abstract loadBranchTreeState(root: string): Promise<BranchTreeState>;
   abstract saveBranchTreeState(root: string, value: BranchTreeState): Promise<void>;
-  /** Whether `root`'s history shows all branches, kept per repo (spec §14). */
-  abstract loadAllBranches(root: string): Promise<boolean>;
-  abstract saveAllBranches(root: string, all: boolean): Promise<void>;
+  /** The startup git check: git is found and new enough (spec §3). */
   abstract checkGit(): Promise<GitCheck>;
   /** Opens the repo holding `path`; it becomes the open repo (the shown tab's). */
   abstract openRepo(path: string): Promise<Repo>;

@@ -1,5 +1,5 @@
-//! Per-repo view state kept in app state: the branch tree, and whether the
-//! history shows all branches.
+//! Per-repo view state kept in app state: the branch tree, its pins and its
+//! branch visibility rules.
 
 use tauri::State;
 
@@ -31,20 +31,6 @@ pub async fn save_branch_tree_state(
     blocking(move || {
         citadelle_core::save_branch_tree_state(&state_path(), &root, &value)
             .map_err(|e| e.to_string())
-    })
-    .await
-}
-
-/// Whether `root`'s history shows all branches (the eye toggle, spec §14).
-#[tauri::command]
-pub async fn load_all_branches(root: String) -> Result<bool, String> {
-    blocking(move || Ok(citadelle_core::load_all_branches(&state_path(), &root))).await
-}
-
-#[tauri::command]
-pub async fn save_all_branches(root: String, all: bool) -> Result<(), String> {
-    blocking(move || {
-        citadelle_core::save_all_branches(&state_path(), &root, all).map_err(|e| e.to_string())
     })
     .await
 }

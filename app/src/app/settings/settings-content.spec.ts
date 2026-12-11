@@ -122,10 +122,7 @@ describe('Settings content', () => {
 
     const width = host.querySelector('[role=radiogroup][aria-label="Graph width"]')!;
     expect(width.getAttribute('aria-disabled')).toBe('true');
-    expect(host.querySelectorAll('.row.dim')).toHaveLength(3);
-    expect(
-      host.querySelector<HTMLButtonElement>('[aria-labelledby="collapse-merges-label"]')!.disabled,
-    ).toBe(true);
+    expect(host.querySelectorAll('.row.dim')).toHaveLength(2);
   });
 
   it('opens the actions list in the main window from the Actions section', async () => {

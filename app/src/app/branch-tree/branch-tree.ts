@@ -6,6 +6,8 @@ import { PaneFocus } from '../keyboard/pane-focus';
 import { ViewSync } from '../refresh/view-sync';
 import { BranchTreeStore, TreeNode } from './branch-tree-store';
 import { Tooltip } from '../tooltip/tooltip';
+import { hasFolders } from './tree-folders';
+import { EyeState, FolderEyeState, LOCK_TOOLTIP } from './branch-visibility';
 
 /** A leaf row has no icon: its name sits where a group row's name does,
  * after the 16 px chevron and the 5 px gap. */
@@ -74,6 +76,19 @@ const LEAF_OFFSET = 16 + 5;
                 />
               }
               <span class="label">{{ row.node.label }}</span>
+              @if (row.node.kind === 'section' && hasFolders(row.node)) {
+                @let open = tree.allFoldersOpen(row.node);
+                <button
+                  type="button"
+                  class="add expand-all"
+                  [attr.aria-label]="open ? 'Collapse all folders' : 'Expand all folders'"
+                  [appTooltip]="open ? 'Collapse all folders' : 'Expand all folders'"
+                  (click)="$event.stopPropagation(); tree.toggleAllFolders(row.node)"
+                  (dblclick)="$event.stopPropagation()"
+                >
+                  <app-icon [name]="open ? 'chevrons-down-up' : 'chevrons-up-down'" />
+                </button>
+              }
               @if (isGroup(row.node)) {
                 <small>{{ row.node.count }}</small>
               }
@@ -109,6 +124,23 @@ const LEAF_OFFSET = 16 + 5;
                   name="folder-git-2"
                   [appTooltip]="'Checked out in ' + elsewhere.path"
                 />
+              }
+              @if (tree.eye(row.node); as eye) {
+                @let label = eyeLabel(eye);
+                <button
+                  type="button"
+                  class="add eye"
+                  [class.off]="eye.state === 'off'"
+                  [class.mixed]="eye.state === 'mixed'"
+                  [class.locked]="eye.state === 'locked'"
+                  [attr.aria-disabled]="eye.state === 'locked' ? 'true' : null"
+                  [attr.aria-label]="label"
+                  [appTooltip]="label"
+                  (click)="$event.stopPropagation(); tree.toggleVisibility(row.node)"
+                  (dblclick)="$event.stopPropagation()"
+                >
+                  <app-icon [name]="eyeIcon[eye.state]" />
+                </button>
               }
               @if (row.node.ref?.ahead) {
                 <small [appTooltip]="row.node.ref?.ahead + ' ahead of upstream'"
@@ -224,6 +256,28 @@ const LEAF_OFFSET = 16 + 5;
       color: var(--muted);
       cursor: pointer;
     }
+    /* The section row's expand/collapse-all button and a shown row's eye
+       show on hover only; a hidden or mixed row's eye always shows. */
+    .expand-all,
+    .eye {
+      visibility: hidden;
+    }
+    .row:hover .expand-all,
+    .expand-all:focus-visible,
+    .row:hover .eye,
+    .eye:focus-visible,
+    .eye.off,
+    .eye.mixed {
+      visibility: visible;
+    }
+    .eye.locked {
+      cursor: default;
+      opacity: 0.5;
+    }
+    .eye.locked:hover {
+      background: transparent;
+      color: var(--muted);
+    }
     .add:hover {
       background: var(--panel);
       color: var(--text);
@@ -297,6 +351,21 @@ export class BranchTree {
   }
   protected readonly isGroup = (node: TreeNode): boolean =>
     node.kind === 'section' || node.kind === 'folder';
+  protected readonly hasFolders = hasFolders;
+  protected readonly eyeIcon = {
+    on: 'eye',
+    locked: 'eye',
+    off: 'eye-off',
+    mixed: 'eye-dashed',
+  } as const;
+
+  /** The eye's label and tooltip: what a click does, or why it can't. A
+   * mixed folder shows them all. */
+  protected eyeLabel(eye: EyeState | FolderEyeState): string {
+    if (eye.state === 'locked') return LOCK_TOOLTIP[eye.reason];
+    if (eye.state === 'mixed') return 'Show all in history (V)';
+    return eye.state === 'off' ? 'Show in history (V)' : 'Hide from history (V)';
+  }
   protected readonly LEAF_OFFSET = LEAF_OFFSET;
   protected activeDomId(): string | null {
     const index = this.tree.rows().findIndex((row) => row.node.id === this.tree.active());

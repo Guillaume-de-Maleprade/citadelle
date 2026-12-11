@@ -59,7 +59,6 @@ fn missing_files_leave_the_built_ins_and_default_settings() {
             graph: true,
             graph_width: GraphWidth::PerRow,
             graph_glow: GraphGlow::Selected,
-            collapse_merges: true,
             branch_tree_per_repo: false,
             group_worktree_tabs: true,
         }
