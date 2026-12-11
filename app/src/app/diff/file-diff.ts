@@ -19,6 +19,7 @@ import { LinePoint, LineSide, lineKey } from '../zones/line-selection';
 import { binaryLabel } from './binary-label';
 import { DiffCollapse } from './collapse';
 import { DiffPane } from './diff-pane';
+import { HunkHeadingText, hunkHeading, wholeFile } from './hunk-heading';
 import { rowLine, showsSplit, splitRows } from './split-rows';
 import { highlight } from './syntax';
 import { WordToken, lineHighlights, markWords } from './word-highlights';
@@ -59,7 +60,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
  */
 @Component({
   selector: 'app-file-diff',
-  imports: [ConfirmButton, Icon, NgTemplateOutlet, Tooltip],
+  imports: [ConfirmButton, HunkHeadingText, Icon, NgTemplateOutlet, Tooltip],
   host: {
     'data-ui': 'file-diff',
     '[class.picked]': 'selected()',
@@ -265,7 +266,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
             [attr.data-focused-hunk]="focusedHunk() === h ? true : null"
             (pointerdown)="hunkFocus.emit(h)"
           >
-            <span class="hunk-text">{{ hunk.header }}</span>
+            <app-hunk-heading class="hunk-text" [heading]="hunk.heading" />
             @if (zone(); as zone) {
               <span class="hunk-acts">
                 @if (zone === 'unstaged') {
@@ -688,7 +689,7 @@ export class FileDiffCard {
       // Conflict diffs get no word highlights (spec §15).
       const words = conflicted ? [] : lineHighlights(hunk.lines);
       return {
-        header: hunk.header,
+        heading: hunkHeading(hunk, wholeFile(this.file(), this.untracked())),
         rows: hunk.lines.map((line, index): Row => ({
           line,
           tokens: markWords(highlight(line.text, path), words[index] ?? null),
