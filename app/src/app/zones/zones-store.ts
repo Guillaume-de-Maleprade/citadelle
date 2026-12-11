@@ -25,7 +25,15 @@ import {
   pickLine,
 } from './line-selection';
 import { predictMove } from './predict-move';
-import { FileSelection, HunkFocus, KeptZones, NO_FILES, NO_ZONES } from './zones-state';
+import {
+  FileSelection,
+  HunkFocus,
+  KeptZones,
+  NO_FILES,
+  NO_ZONES,
+  expandedZones,
+  shownZones,
+} from './zones-state';
 
 /**
  * The working-directory changes pane's state (spec §16): both zones, the
@@ -49,27 +57,12 @@ export class ZonesStore {
   readonly focused = signal(NO_ZONES.focused, { equal: deepEqual });
   /** Each zone's expanded flag (spec §16.1): kept per tab, in memory only. */
   readonly open = signal(NO_ZONES.open, { equal: deepEqual });
-  /** A zone with no files hides (spec §16.1); Unstaged counts conflicted
-   * files. Both show until the first read. */
-  readonly shown = computed((): Record<Zone, boolean> => {
-    const changes = this.changes();
-    if (!changes) return { unstaged: true, staged: true };
-    return {
-      unstaged: changes.conflicted.length + changes.unstaged.length > 0,
-      staged: changes.staged.length > 0,
-    };
-  }, { equal: deepEqual });
-  /** Whether each zone shows its files: a hidden zone never does, and the
-   * only shown zone always does, whatever its `open` flag says. */
-  readonly expanded = computed((): Record<Zone, boolean> => {
-    const shown = this.shown();
-    const open = this.open();
-    const both = shown.unstaged && shown.staged;
-    return {
-      unstaged: shown.unstaged && (open.unstaged || !both),
-      staged: shown.staged && (open.staged || !both),
-    };
-  }, { equal: deepEqual });
+  /** A zone with no files hides (spec §16.1). */
+  readonly shown = computed(() => shownZones(this.changes()), { equal: deepEqual });
+  /** Whether each zone shows its files (spec §16.1). */
+  readonly expanded = computed(() => expandedZones(this.shown(), this.open()), {
+    equal: deepEqual,
+  });
   /** The Unstaged | Staged divider shows only while both zones are expanded. */
   readonly dividerShown = computed(() => this.expanded().unstaged && this.expanded().staged);
   /** Every file the pane lists, conflicted ones included: what collapse all acts on. */
