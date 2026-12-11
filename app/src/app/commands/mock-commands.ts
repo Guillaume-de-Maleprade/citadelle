@@ -692,6 +692,9 @@ export class MockCommands implements Commands {
     return this.hiding.get(sha) ?? (this.history.some((commit) => commit.sha === sha) ? [] : null);
   }
 
+  /** When set, `historyPage` answers only once it resolves. */
+  pageGate: Promise<void> | null = null;
+
   async historyPage(
     scope: HistoryScope,
     order: HistoryOrder,
@@ -700,6 +703,7 @@ export class MockCommands implements Commands {
   ): Promise<Commit[]> {
     this.calls.push(`historyPage ${scopeLabel(scope)} ${skip}`);
     this.historyOrder = order;
+    await this.pageGate;
     if (this.historyError) throw this.historyError;
     const page = this.history.slice(skip, skip + HISTORY_PAGE_SIZE);
     return withoutFiles ? page.map((commit) => ({ ...commit, files: 0 })) : page;

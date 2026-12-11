@@ -75,6 +75,9 @@ export class RepoStore {
     fail: (message) => this.toast.set(String(message)),
     changeRows: (change) => this.changeRows(change),
     select: (selection) => this.select(selection),
+    idle: async () => {
+      while (this.loading) await this.loading;
+    },
   });
   /** The history list's rows (newest first): the pages, expanded merges' sides under them. */
   readonly commits = computed(() => this.merges.rows()?.commits ?? this.pages());
@@ -328,7 +331,13 @@ export class RepoStore {
     this.counts.set(counts);
     this.selection.set(keepBySha(this.selection(), before, this.commits()));
     if (this.currentSelection.source() === 'history') this.publishSelection();
+    this.merges.readAhead(true);
     await this.loadDetails();
+  }
+
+  /** Resolves once the loaded merges' sides are read ahead, or the read ahead stopped. */
+  sidesReadAhead(): Promise<void> {
+    return this.merges.readAheadDone();
   }
 
   /** Selects these rows and reads the commit details when one commit is selected. */
@@ -350,7 +359,7 @@ export class RepoStore {
     this.loading = null;
     this.scope.set(scope);
     this.pages.set([]);
-    this.merges.collapseAll();
+    this.merges.reset();
     this.historyComplete.set(false);
     this.externalDetailsSha.set(null);
     this.selection.set(click(WORKING_DIR));
@@ -481,7 +490,8 @@ export class RepoStore {
       this.toast.set(String(message));
       return;
     }
-    if (!first) return;
+    // The first page reads ahead once its exact version shows.
+    if (!first) return this.merges.readAhead();
     measureOpen('history');
     const exact = await this.commands.historyPage(this.scope(), this.order(), 0).catch(() => null);
     if (generation !== this.generation || refresh !== this.refreshes) return;
@@ -490,6 +500,7 @@ export class RepoStore {
     const selection = this.selection();
     this.changeRows(() => this.pages.set(exact));
     this.historyComplete.set(exact.length < HISTORY_PAGE_SIZE);
+    this.merges.readAhead();
     if (this.selection() === selection) return;
     if (this.currentSelection.source() === 'history') this.publishSelection();
     await this.loadDetails();

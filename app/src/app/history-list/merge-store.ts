@@ -21,7 +21,12 @@ export interface CollapsibleHistory {
   /** Changes the rows, the selection following its commits by SHA. */
   changeRows(change: () => void): void;
   select(selection: HistorySelection): Promise<void>;
+  /** Resolves once no history page is being read. */
+  idle(): Promise<void>;
 }
+
+/** How many side chain reads run at once while reading ahead. */
+const READS_AHEAD = 2;
 
 /** The merges a tab had expanded, kept while another tab shows (`docs/spec/tabs.md`). */
 export interface KeptMerges {
@@ -36,8 +41,17 @@ export interface KeptMerges {
  */
 export class MergeStore {
   private readonly open = signal<OpenMerges>(new Map());
-  /** Each merge's sides as read when it first expanded, for the open repo: commits never change. */
+  /**
+   * Each merge's sides as read ahead or when it first expanded, kept until
+   * the next refresh: commits never change.
+   */
   private sides = new Map<string, readonly SideChain[]>();
+  /** The side chain reads in flight, by merge, shared by reading ahead and expanding. */
+  private reading = new Map<string, Promise<readonly SideChain[]>>();
+  /** Bumped when a read ahead starts or the kept sides go, so an older one stops. */
+  private aheadRun = 0;
+  /** The read ahead running now. */
+  private ahead: Promise<void> = Promise.resolve();
 
   /** The rows and their graph with merges collapsed; `null` otherwise. */
   readonly rows = computed(() =>
@@ -75,7 +89,64 @@ export class MergeStore {
   /** Collapses every merge and forgets their sides, as another repo opens. */
   reset(): void {
     this.collapseAll();
+    this.forget();
+  }
+
+  /** Forgets the kept sides, as the history is read again; expanded merges stay. */
+  forget(): void {
     this.sides = new Map();
+    this.reading = new Map();
+    this.aheadRun++;
+  }
+
+  /**
+   * Reads, in the background, the sides of every collapsed merge the pages
+   * show and of the merges inside those sides, top rows first, so expanding
+   * is instant (spec §14). It starts once no page is being read and yields
+   * to every page read; a later call or a refresh stops it. `fresh`, as the
+   * history is read again, first forgets the sides kept so far.
+   */
+  readAhead(fresh = false): void {
+    if (fresh) this.forget();
+    if (this.history.order() !== 'firstParent') return;
+    const run = ++this.aheadRun;
+    this.ahead = this.runAhead(run);
+  }
+
+  /** Resolves once the latest read ahead has ended. */
+  async readAheadDone(): Promise<void> {
+    let ahead: Promise<void>;
+    do {
+      ahead = this.ahead;
+      await ahead;
+    } while (ahead !== this.ahead);
+  }
+
+  private async runAhead(run: number): Promise<void> {
+    // Let the page show first.
+    await new Promise((shown) => setTimeout(shown));
+    await this.history.idle();
+    if (run !== this.aheadRun) return;
+    const queue = this.history.pages().filter((commit) => commit.parents.length > 1);
+    const queued = new Set(queue.map((merge) => merge.sha));
+    const worker = async (): Promise<void> => {
+      for (let merge = queue.shift(); merge; merge = queue.shift()) {
+        await this.history.idle();
+        if (run !== this.aheadRun) return;
+        let sides: readonly SideChain[];
+        try {
+          sides = await this.readSides(merge);
+        } catch {
+          continue; // Expanding it reads it again and reports the failure.
+        }
+        for (const commit of sides.flatMap((side) => side.commits)) {
+          if (commit.parents.length < 2 || queued.has(commit.sha)) continue;
+          queued.add(commit.sha);
+          queue.push(commit);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: READS_AHEAD }, worker));
   }
 
   /**
@@ -101,13 +172,12 @@ export class MergeStore {
     if (!sides) {
       const generation = this.history.generation();
       try {
-        sides = await this.history.commands.mergeSides(merge);
+        sides = await this.readSides(merge);
       } catch (message) {
         if (generation === this.history.generation()) this.history.fail(message);
         return false;
       }
       if (generation !== this.history.generation()) return false;
-      this.sides.set(sha, sides);
     }
     const read = sides;
     if (!this.open().has(sha)) {
@@ -154,14 +224,28 @@ export class MergeStore {
     if (this.open().size) this.history.changeRows(() => this.collapseAll());
   }
 
-  /** A merge's sides, read once per repo: commits never change. */
-  private async readSides(merge: Commit): Promise<readonly SideChain[]> {
-    let sides = this.sides.get(merge.sha);
-    if (!sides) {
-      sides = await this.history.commands.mergeSides(merge);
-      this.sides.set(merge.sha, sides);
+  /** A merge's sides, read once until the next refresh; a read in flight is shared. */
+  private readSides(merge: Commit): Promise<readonly SideChain[]> {
+    const kept = this.sides.get(merge.sha);
+    if (kept) return Promise.resolve(kept);
+    const sides = this.sides;
+    const reading = this.reading;
+    let read = reading.get(merge.sha);
+    if (!read) {
+      read = this.history.commands.mergeSides(merge).then(
+        (chains) => {
+          sides.set(merge.sha, chains);
+          reading.delete(merge.sha);
+          return chains;
+        },
+        (message: unknown) => {
+          reading.delete(merge.sha);
+          throw message;
+        },
+      );
+      reading.set(merge.sha, read);
     }
-    return sides;
+    return read;
   }
 
   /**
