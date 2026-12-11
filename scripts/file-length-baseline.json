@@ -1,11 +1,11 @@
 {
-  "app/src/app/app.ts": 524,
+  "app/src/app/app.ts": 526,
   "app/src/app/branch-tree/branch-tree-store.ts": 505,
   "app/src/app/commands/commands.ts": 845,
   "app/src/app/commands/mock-commands.ts": 865,
   "app/src/app/commands/tauri-commands.ts": 522,
   "app/src/app/diff/file-diff.ts": 814,
-  "app/src/app/history-list/history-list.ts": 535,
+  "app/src/app/history-list/history-list.ts": 544,
   "app/src/app/repo-store.spec.ts": 569,
   "app/src/app/repo-store.ts": 522,
   "app/src/app/zones/zones-store.ts": 551,

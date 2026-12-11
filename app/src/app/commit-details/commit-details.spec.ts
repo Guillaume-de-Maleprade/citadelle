@@ -89,6 +89,31 @@ describe('commit details actions', () => {
     ]);
   });
 
+  it('shows no chip for a hidden ref, and no Refs line when none is left', async () => {
+    const chips = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('[data-ui~="ref-chip"]')].map(
+        (chip) => chip.textContent!.trim(),
+      );
+    fixture.componentRef.setInput('shownRefs', ['refs/tags/v1']);
+    fixture.componentRef.setInput('details', {
+      ...COMMIT,
+      refs: [
+        { kind: 'remote', name: 'origin/main' },
+        { kind: 'tag', name: 'v1' },
+      ],
+    });
+    await settle();
+    expect(chips()).toEqual(['v1']);
+
+    fixture.componentRef.setInput('details', {
+      ...COMMIT,
+      refs: [{ kind: 'remote', name: 'origin/main' }],
+    });
+    await settle();
+    expect(chips()).toEqual([]);
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Refs');
+  });
+
   it('starts commit actions for the displayed commit even after a file is selected', async () => {
     TestBed.inject(CurrentSelection).set({ kind: 'files', files: ['other.txt'], sha: 'xyz' });
     buttons()[0].click();

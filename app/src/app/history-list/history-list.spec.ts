@@ -35,6 +35,7 @@ describe('history list rows', () => {
       graph?: boolean;
       lanes?: LaneCommit[];
       scope?: HistoryScope;
+      shown?: string[];
       width?: GraphWidth;
     } = {},
   ): HTMLElement[] {
@@ -61,6 +62,7 @@ describe('history list rows', () => {
         : null,
     );
     if (options.scope) fixture.componentRef.setInput('scope', options.scope);
+    if (options.shown) fixture.componentRef.setInput('shownRefs', options.shown);
     fixture.componentRef.setInput('counts', counts);
     fixture.componentRef.setInput('selection', click(WORKING_DIR));
     fixture.componentRef.setInput('complete', true);
@@ -109,6 +111,26 @@ describe('history list rows', () => {
     expect(plain.querySelector('[data-ui~="ref-chip"]')).toBeNull();
     expect(plain.querySelector('.date')).not.toBeNull();
     expect(plain.querySelector('.subject.head')).toBeNull();
+  });
+
+  it('shows no chip for a hidden ref, and the date when no chip is left', () => {
+    const [, mixed, hidden] = render(
+      [
+        commit('a1', {
+          refs: [
+            { kind: 'remote', name: 'origin/main' },
+            { kind: 'tag', name: 'v1' },
+          ],
+        }),
+        commit('b2', { refs: [{ kind: 'local', name: 'topic', head: false }] }),
+      ],
+      undefined,
+      { shown: ['refs/tags/v1'] },
+    );
+
+    expect([...mixed.querySelectorAll('[data-ui~="ref-chip"]')].map(text)).toEqual(['v1']);
+    expect(hidden.querySelector('[data-ui~="ref-chip"]')).toBeNull();
+    expect(hidden.querySelector('.date')).not.toBeNull();
   });
 
   describe('with the graph on', () => {
