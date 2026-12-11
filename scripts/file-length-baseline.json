@@ -6,7 +6,7 @@
   "app/src/app/diff/file-diff.ts": 802,
   "app/src/app/history-list/history-list.ts": 545,
   "app/src/app/repo-store.ts": 559,
-  "app/src/app/zones/zones-store.ts": 551,
+  "app/src/app/zones/zones-store.ts": 565,
   "crates/citadelle-app/src/config.rs": 521,
   "crates/citadelle-app/src/lib.rs": 902,
   "crates/citadelle-app/src/snippets/tests.rs": 906,

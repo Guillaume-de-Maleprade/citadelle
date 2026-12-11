@@ -8,6 +8,7 @@ import { RunStore } from '../runs/run-store';
 import { ZonesStore } from './zones-store';
 import { DiffCollapse } from '../diff/collapse';
 import { CurrentSelection } from '../current-selection';
+import { RepoViews } from '../refresh/repo-views';
 
 const REPO = { root: 'C:/code/r', gitDir: 'C:/code/r/.git', commonDir: 'C:/code/r/.git' };
 
@@ -57,6 +58,58 @@ describe('ZonesStore', () => {
 
   it('reads both zones when a repo opens', () => {
     expect(zones.changes()?.unstaged.map((f) => f.path)).toEqual(['a.txt', 'b.txt', 'c.txt']);
+  });
+
+  describe('zone collapse', () => {
+    it('opens with Unstaged expanded and Staged collapsed', () => {
+      expect(zones.open()).toEqual({ unstaged: true, staged: false });
+    });
+
+    it('toggles a zone, and a refresh keeps the state', async () => {
+      zones.toggleZone('staged');
+      zones.toggleZone('unstaged');
+      expect(zones.open()).toEqual({ unstaged: false, staged: true });
+      await zones.load();
+      expect(zones.open()).toEqual({ unstaged: false, staged: true });
+    });
+
+    it('shows the divider only while both zones are expanded', () => {
+      expect(zones.dividerShown()).toBe(false);
+      zones.toggleZone('staged');
+      expect(zones.dividerShown()).toBe(true);
+      zones.toggleZone('unstaged');
+      expect(zones.dividerShown()).toBe(false);
+    });
+
+    it('keeps the state per tab, and a new tab starts from the defaults', () => {
+      const views = TestBed.inject(RepoViews);
+      zones.toggleZone('staged');
+      const kept = views.save();
+      views.switchTo('C:/code/other', null);
+      expect(zones.open()).toEqual({ unstaged: true, staged: false });
+      views.switchTo(REPO.root, kept);
+      expect(zones.open()).toEqual({ unstaged: true, staged: true });
+    });
+
+    it('expands the zone Tab moves to', () => {
+      zones.key('Tab');
+      expect(zones.activeZone()).toBe('staged');
+      expect(zones.open().staged).toBe(true);
+    });
+
+    it('moves between hunks only in an expanded zone', () => {
+      zones.toggleZone('unstaged');
+      expect(zones.key('ArrowDown')).toBe(false);
+      expect(zones.key('j')).toBe(false);
+      expect(zones.focused().unstaged).toBeNull();
+    });
+
+    it('does not move a hunk with Space in a collapsed zone', async () => {
+      zones.toggleZone('unstaged');
+      expect(zones.key(' ')).toBe(false);
+      await zones.moveFocused();
+      expect(mock.calls).toEqual([]);
+    });
   });
 
   it('keeps a focused hunk per zone, navigates with arrows/J/K, and collapses its file', () => {
