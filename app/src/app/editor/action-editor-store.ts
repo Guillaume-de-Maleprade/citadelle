@@ -52,6 +52,7 @@ export function canRemove(action: Action): boolean {
   return action.layer !== 'builtIn' && action.overriddenBy.length === 0;
 }
 
+/** The confirm's text. The file names are twins of Rust's `USER_FILE_NAME` and `REPO_FILE`. */
 function removeConfirm(action: Action): RemoveConfirm {
   const repo = action.layer === 'repo';
   const lines = [`This removes it from ${repo ? '.citadelle.toml' : 'config.toml'}.`];
@@ -220,7 +221,7 @@ export class ActionEditorStore {
   /** The editor footer's Remove, on the edited action. */
   remove(): void {
     const original = this.original();
-    if (original && this.removable()) this.askRemove(original.id);
+    if (original) this.askRemove(original.id);
   }
 
   cancelRemove(): void {

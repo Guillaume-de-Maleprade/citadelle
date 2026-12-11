@@ -103,6 +103,7 @@ Match with `[data-ui~="<name>"]`.
 | `action-dialog` | an action's inputs or confirm dialog |
 | `actions-list` | the actions list dialog |
 | `action-editor` | the action editor (stage 2) |
+| `remove-action-dialog` | the Remove action confirm |
 | `trust-review` | the repo file review dialog |
 | `run-log` | the Run log drawer |
 | `toasts`, `toast` | the notification stack and one notification |

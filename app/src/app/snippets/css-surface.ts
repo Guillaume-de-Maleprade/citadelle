@@ -99,6 +99,7 @@ export const PARTS: readonly SurfaceName[] = [
   { name: 'action-dialog', use: "an action's inputs or confirm dialog" },
   { name: 'actions-list', use: 'the actions list dialog' },
   { name: 'action-editor', use: 'the action editor' },
+  { name: 'remove-action-dialog', use: 'the Remove action confirm' },
   { name: 'trust-review', use: 'the repo file review dialog' },
   { name: 'run-log', use: 'the Run log drawer' },
   { name: 'toasts', use: 'the notification stack' },
