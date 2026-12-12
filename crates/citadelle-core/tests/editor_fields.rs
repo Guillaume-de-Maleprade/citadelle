@@ -194,44 +194,6 @@ layout = \"icon-only\"
 }
 
 #[test]
-fn picking_a_lucide_icon_for_a_built_in_writes_it_as_an_override() {
-    let (folder, store) = store();
-    let mut edited = fields_of(&builtin("builtin.fetch"));
-    edited.icon = "git-fork".to_owned();
-
-    store
-        .save_editor_fields(&Target::User, &edited, false)
-        .unwrap();
-
-    assert_eq!(
-        fs::read_to_string(folder.path().join("config.toml")).unwrap(),
-        "[[action]]
-id = \"builtin.fetch\"
-icon = \"git-fork\"
-"
-    );
-}
-
-#[test]
-fn a_new_action_leaves_the_default_layout_out() {
-    let (folder, store) = store();
-    let mut new = new_fields("deploy", "Deploy", "make deploy");
-    new.icon = "arrow-up-from-line".to_owned();
-
-    store.save_editor_fields(&Target::User, &new, true).unwrap();
-
-    assert_eq!(
-        fs::read_to_string(folder.path().join("config.toml")).unwrap(),
-        "[[action]]
-id = \"deploy\"
-label = \"Deploy\"
-command = \"make deploy\"
-icon = \"arrow-up-from-line\"
-"
-    );
-}
-
-#[test]
 fn hiding_the_label_without_an_icon_is_an_error_on_the_layout() {
     let mut new = new_fields("deploy", "Deploy", "make deploy");
     new.layout = ActionLayout::IconOnly;

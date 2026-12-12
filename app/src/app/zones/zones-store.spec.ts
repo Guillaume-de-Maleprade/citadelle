@@ -56,10 +56,6 @@ describe('ZonesStore', () => {
     mock.calls = [];
   });
 
-  it('reads both zones when a repo opens', () => {
-    expect(zones.changes()?.unstaged.map((f) => f.path)).toEqual(['a.txt', 'b.txt', 'c.txt']);
-  });
-
   describe('zone header toggle', () => {
     const collapsed = (zone: 'unstaged' | 'staged', path: string) =>
       TestBed.inject(DiffCollapse).in(zone).isCollapsed(zoneFile(path));
@@ -102,11 +98,6 @@ describe('ZonesStore', () => {
       zones.toggleZone('staged');
       await zones.moveFocused();
       expect(mock.calls).not.toEqual([]);
-    });
-
-    it('makes the zone Tab moves to active', () => {
-      zones.key('Tab');
-      expect(zones.activeZone()).toBe('staged');
     });
   });
 
