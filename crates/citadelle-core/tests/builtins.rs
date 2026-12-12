@@ -15,7 +15,7 @@ fn builtin(id: &str) -> Action {
 }
 
 #[test]
-fn the_27_built_ins_ship_in_order_with_draft_last() {
+fn the_28_built_ins_ship_in_order_with_draft_last() {
     let ids: Vec<String> = builtins().into_iter().map(|a| a.id).collect();
     assert_eq!(
         ids,
@@ -32,6 +32,7 @@ fn the_27_built_ins_ship_in_order_with_draft_last() {
             "builtin.open-folder",
             "builtin.new-branch",
             "builtin.switch-branch",
+            "builtin.switch-pull",
             "builtin.merge-branch",
             "builtin.rebase-onto-branch",
             "builtin.rename-branch",
@@ -253,7 +254,7 @@ fn the_user_file_can_switch_off_every_built_in() {
     let mut set = ConfigSet::new();
     set.load_user(USER, Some(&text)).unwrap();
 
-    assert_eq!(set.actions().len(), 27, "disabled actions stay listed");
+    assert_eq!(set.actions().len(), 28, "disabled actions stay listed");
     assert!(set.actions().iter().all(|a| !a.enabled));
     for place in [
         Place::Toolbar,

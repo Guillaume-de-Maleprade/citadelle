@@ -12,7 +12,7 @@ fn builtin(id: &str) -> Action {
 #[test]
 fn labels_commands_and_places_match_the_spec_table() {
     use Place::*;
-    let table: [(&str, &str, &str, &[Place]); 26] = [
+    let table: [(&str, &str, &str, &[Place]); 27] = [
         (
             "fetch",
             "Fetch",
@@ -78,6 +78,12 @@ fn labels_commands_and_places_match_the_spec_table() {
             "switch-branch",
             "Switch to branch",
             "git switch ${branch}",
+            &[Branch, Palette],
+        ),
+        (
+            "switch-pull",
+            "Switch and pull",
+            "git switch ${branch} && git pull --ff-only",
             &[Branch, Palette],
         ),
         (
@@ -175,7 +181,7 @@ fn labels_commands_and_places_match_the_spec_table() {
 
 #[test]
 fn every_built_in_has_its_icon_from_the_spec_table() {
-    let table: [(&str, &str); 27] = [
+    let table: [(&str, &str); 28] = [
         ("fetch", "refresh-cw"),
         ("pull", "arrow-down-to-line"),
         ("push", "arrow-up-from-line"),
@@ -188,6 +194,7 @@ fn every_built_in_has_its_icon_from_the_spec_table() {
         ("open-folder", "folder-open"),
         ("new-branch", "git-branch"),
         ("switch-branch", "git-commit-vertical"),
+        ("switch-pull", "cloud-sync"),
         ("merge-branch", "git-merge"),
         ("rebase-onto-branch", "git-pull-request-arrow"),
         ("rename-branch", "pencil"),

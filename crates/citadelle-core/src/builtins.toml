@@ -105,6 +105,14 @@ command = "git switch ${branch}"
 places = ["branch", "palette"]
 
 [[action]]
+id = "switch-pull"
+label = "Switch and pull"
+description = "Checks out this branch and fast-forwards it from its upstream"
+icon = "cloud-sync"
+command = "git switch ${branch} && git pull --ff-only"
+places = ["branch", "palette"]
+
+[[action]]
 id = "merge-branch"
 label = "Merge into current"
 description = "Merges this branch into the current branch"
