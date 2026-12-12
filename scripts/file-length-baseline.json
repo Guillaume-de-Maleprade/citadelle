@@ -1,7 +1,7 @@
 {
   "app/src/app/app.ts": 516,
-  "app/src/app/commands/commands.ts": 847,
-  "app/src/app/commands/mock-commands.ts": 867,
+  "app/src/app/commands/commands.ts": 849,
+  "app/src/app/commands/mock-commands.ts": 870,
   "app/src/app/commands/tauri-commands.ts": 522,
   "app/src/app/diff/file-diff.ts": 800,
   "app/src/app/history-list/history-list.ts": 545,

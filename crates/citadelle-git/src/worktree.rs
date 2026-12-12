@@ -35,6 +35,10 @@ pub struct NewWorktree {
     pub branch: String,
     /// Creates `branch` at the current commit instead of checking out an existing one.
     pub create: bool,
+    /// With `create`: the remote-tracking branch (`origin/feat/x`) the new
+    /// branch starts from and tracks, as Check out as… does, in place of HEAD.
+    #[serde(default)]
+    pub upstream: Option<String>,
 }
 
 /// How a remove went: a working tree with changes stays unless forced.
@@ -54,16 +58,33 @@ impl Repo {
         Ok(parse_worktrees(&text, &self.root))
     }
 
-    /// `git worktree add`: checks out `branch`, or creates it at HEAD, in a new folder.
+    /// `git worktree add`: checks out `branch`, or creates it at HEAD (or at
+    /// `upstream`, tracking it), in a new folder.
     pub fn add_worktree(&self, new: &NewWorktree) -> Result<(), GitError> {
         if new.path.trim().is_empty() || new.branch.trim().is_empty() {
             return Err(GitError::Failed(
                 "A worktree needs a folder and a branch".into(),
             ));
         }
+        if new.upstream.is_some() && !new.create {
+            return Err(GitError::Failed(
+                "A remote branch needs a new local branch".into(),
+            ));
+        }
         let mut command = git(self.root.as_ref());
         command.args(["worktree", "add", "--quiet"]);
-        if new.create {
+        if let (true, Some(upstream)) = (new.create, &new.upstream) {
+            let full = format!("refs/remotes/{upstream}");
+            run(git(self.root.as_ref()).args(["show-ref", "--verify", "--quiet", "--", &full]))?;
+            command.args([
+                "--track",
+                "-b",
+                &new.branch,
+                "--end-of-options",
+                &new.path,
+                &full,
+            ]);
+        } else if new.create {
             command.args(["-b", &new.branch, "--end-of-options", &new.path]);
         } else {
             command.args(["--end-of-options", &new.path, &new.branch]);

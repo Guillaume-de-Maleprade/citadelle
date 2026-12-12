@@ -74,7 +74,10 @@ export class MockCommands implements Commands {
   /** Paths `removeWorktree` answers `hasChanges` for, unless forced. */
   worktreesWithChanges = new Set<string>();
   async addWorktree(worktree: NewWorktree): Promise<void> {
-    this.calls.push(`addWorktree ${worktree.path} ${worktree.branch} ${worktree.create}`);
+    this.calls.push(
+      `addWorktree ${worktree.path} ${worktree.branch} ${worktree.create}` +
+        (worktree.upstream ? ` ${worktree.upstream}` : ''),
+    );
   }
   async removeWorktree(path: string, force: boolean): Promise<Removal> {
     this.calls.push(`removeWorktree ${path} ${force}`);

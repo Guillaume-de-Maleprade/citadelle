@@ -284,6 +284,8 @@ export interface NewWorktree {
   branch: string;
   /** Creates `branch` at the current commit instead of checking out an existing one. */
   create: boolean;
+  /** With `create`: the remote branch (`origin/feat/x`) it starts from and tracks. */
+  upstream?: string | null;
 }
 /** How a remove went (Rust: `citadelle_git::Removal`). */
 export type Removal = 'removed' | 'hasChanges';

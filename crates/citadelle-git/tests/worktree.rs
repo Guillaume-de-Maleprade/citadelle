@@ -27,6 +27,7 @@ fn adds_lists_and_removes_a_worktree_of_an_existing_branch() {
             path: path.clone(),
             branch: "feature".into(),
             create: false,
+            upstream: None,
         })
         .unwrap();
 
@@ -58,6 +59,7 @@ fn creates_a_new_branch_in_a_new_worktree() {
             path,
             branch: "fresh".into(),
             create: true,
+            upstream: None,
         })
         .unwrap();
 
@@ -84,6 +86,7 @@ fn a_worktree_with_untracked_files_stays_unless_forced() {
             path: slashed(&path),
             branch: "feature".into(),
             create: false,
+            upstream: None,
         })
         .unwrap();
     let linked = opened.worktrees().unwrap()[1].path.clone();
@@ -114,6 +117,7 @@ fn the_main_worktree_and_a_locked_one_are_not_removed() {
             path,
             branch: "feature".into(),
             create: false,
+            upstream: None,
         })
         .unwrap();
     let list = opened.worktrees().unwrap();
@@ -138,6 +142,7 @@ fn a_worktree_whose_folder_is_gone_is_missing_until_pruned() {
             path: slashed(&path),
             branch: "feature".into(),
             create: false,
+            upstream: None,
         })
         .unwrap();
     std::fs::remove_dir_all(&path).unwrap();
@@ -145,4 +150,36 @@ fn a_worktree_whose_folder_is_gone_is_missing_until_pruned() {
     assert!(opened.worktrees().unwrap()[1].missing);
     opened.prune_worktrees().unwrap();
     assert_eq!(opened.worktrees().unwrap().len(), 1);
+}
+
+#[test]
+fn a_remote_branch_gets_a_local_tracking_branch_in_the_new_worktree() {
+    let repo = repo();
+    repo.git(&["remote", "add", "origin", "https://example.com/app.git"]);
+    repo.git(&["update-ref", "refs/remotes/origin/feat/x", "HEAD"]);
+    let folder = tempfile::tempdir().unwrap();
+    let path = slashed(&folder.path().join("feat-x"));
+    let opened = Repo::open(repo.path()).unwrap();
+
+    opened
+        .add_worktree(&NewWorktree {
+            path,
+            branch: "feat/x".into(),
+            create: true,
+            upstream: Some("origin/feat/x".into()),
+        })
+        .unwrap();
+
+    assert_eq!(
+        opened.worktrees().unwrap()[1].branch.as_deref(),
+        Some("feat/x")
+    );
+    assert_eq!(
+        repo.git(&["config", "branch.feat/x.merge"]).trim(),
+        "refs/heads/feat/x"
+    );
+    assert_eq!(
+        repo.git(&["config", "branch.feat/x.remote"]).trim(),
+        "origin"
+    );
 }

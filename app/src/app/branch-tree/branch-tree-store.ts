@@ -20,6 +20,7 @@ import { RepoStore } from '../repo-store';
 import { span } from '../runs/fuzzy';
 import { RunStore } from '../runs/run-store';
 import { BranchCheckout } from '../branch-checkout';
+import { isRemoteHead, localName } from './branch-picker';
 import { WorktreeStore, checkedOutElsewhere } from './worktree-store';
 import { allFoldersOpen, toggleAllFolders } from './tree-folders';
 import { TreeNode, TreeRow, buildTree } from './tree-nodes';
@@ -300,6 +301,12 @@ export class BranchTreeStore {
     return checkedOutElsewhere(this.snapshot().worktrees, ref);
   }
 
+  /** The local branch of a remote branch's name without the remote, if there is one. */
+  private localTwin(remote: string): TreeRef | null {
+    const name = localName({ name: remote, remote: true });
+    return this.snapshot().refs.find((r) => r.kind === 'local' && r.name === name) ?? null;
+  }
+
   /** What double-clicking the ref's row does; also Switch to on a commit row (#135). */
   async checkoutRef(ref: Pick<TreeRef, 'kind' | 'name'>): Promise<void> {
     const elsewhere = this.worktreeOf(ref);
@@ -363,12 +370,16 @@ export class BranchTreeStore {
       const entries: MenuEntry[] = [];
       if (ref.kind === 'remote') entries.push(entry('Check out as…', 'checkoutRemote', ref.name));
       const elsewhere = this.worktreeOf(ref);
-      if (elsewhere)
-        entries.push({ label: 'Open worktree', run: () => void this.worktrees.open(elsewhere) });
-      else if (ref.kind === 'local' && !ref.current)
+      // A remote branch with a local twin offers the twin's worktree, or none when it is here.
+      const twin = ref.kind === 'remote' ? this.localTwin(ref.name) : null;
+      const twinAt = twin ? this.worktreeOf(twin) : null;
+      if (elsewhere ?? twinAt) {
+        const at = (elsewhere ?? twinAt)!;
+        entries.push({ label: 'Open worktree', run: () => void this.worktrees.open(at) });
+      } else if (ref.kind === 'remote' ? !isRemoteHead(ref.name) && !twin?.current : !ref.current)
         entries.push({
           label: 'Check out in new worktree…',
-          run: () => void this.worktrees.openCreate(ref.name),
+          run: () => void this.worktrees.openCreate(ref),
           greyed: () => this.worktrees.busyReason(),
         });
       entries.push({
