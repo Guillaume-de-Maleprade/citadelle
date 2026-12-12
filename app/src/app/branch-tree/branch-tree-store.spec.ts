@@ -41,6 +41,15 @@ describe('BranchTreeStore', () => {
     TestBed.tick();
     for (let i = 0; i < 12; i++) await Promise.resolve();
   };
+  const worktree = (path: string, branch: string, current = false) => ({
+    path,
+    branch,
+    sha: 'a'.repeat(40),
+    main: current,
+    current,
+    locked: false,
+    missing: false,
+  });
   const find = (name: string): TreeNode => {
     const visit = (nodes: TreeNode[]): TreeNode | undefined => {
       for (const node of nodes) {
@@ -338,15 +347,6 @@ describe('BranchTreeStore', () => {
       await tree.menu(find(name), { x: 0, y: 0 });
       return menus.menu()!.entries.map((entry) => entry.label);
     };
-    const worktree = (path: string, branch: string, current = false) => ({
-      path,
-      branch,
-      sha: 'a'.repeat(40),
-      main: current,
-      current,
-      locked: false,
-      missing: false,
-    });
     tree.snapshot.set({
       ...tree.snapshot(),
       refs: [
@@ -368,17 +368,7 @@ describe('BranchTreeStore', () => {
     );
     tree.snapshot.set({
       ...tree.snapshot(),
-      worktrees: [
-        {
-          path: 'C:/code/app-alpha',
-          branch: 'alpha',
-          sha: 'a'.repeat(40),
-          main: false,
-          current: false,
-          locked: false,
-          missing: false,
-        },
-      ],
+      worktrees: [worktree('C:/code/app-alpha', 'alpha')],
     });
     await tree.menu(find('alpha'), { x: 0, y: 0 });
     const menu = TestBed.inject(MenuStore).menu()!;
