@@ -1,91 +1,49 @@
+import DOMPurify from 'dompurify';
+import { Marked, type Tokens } from 'marked';
+
 /**
- * A small reader for release notes (#203): only the Markdown that GitHub's
- * generated notes use. Headings, bullet lists, paragraphs, bold, inline code,
- * Markdown links and bare URLs. Everything else stays as text.
+ * Release notes as safe HTML (#224): GitHub-flavored Markdown read by
+ * `marked`, then cleaned by DOMPurify.
  *
- * It returns data, not HTML, so the notes can never inject markup. The
- * `ReleaseNotes` view is the only user: a full Markdown library can replace
- * both files later.
+ * The notes can never inject markup or script. Raw HTML in the notes shows
+ * as text, links keep only http(s) targets, and DOMPurify keeps only the
+ * tags and attributes that Markdown makes. The `ReleaseNotes` view is the
+ * only user.
  */
-
-export type Inline =
-  | { kind: 'text'; text: string }
-  | { kind: 'strong'; text: string }
-  | { kind: 'code'; text: string }
-  | { kind: 'link'; text: string; href: string };
-
-export type Block =
-  | { kind: 'heading'; inlines: Inline[] }
-  | { kind: 'list'; items: Inline[][] }
-  | { kind: 'paragraph'; inlines: Inline[] };
-
-export function parseReleaseNotes(markdown: string): Block[] {
-  const blocks: Block[] = [];
-  let paragraph: string[] = [];
-  let list: Inline[][] | null = null;
-
-  const flush = () => {
-    if (paragraph.length) blocks.push({ kind: 'paragraph', inlines: inlines(paragraph.join(' ')) });
-    if (list) blocks.push({ kind: 'list', items: list });
-    paragraph = [];
-    list = null;
-  };
-
-  for (const raw of markdown.split(/\r?\n/)) {
-    const line = raw.trim();
-    const heading = /^#{1,6}\s+(.*)$/.exec(line);
-    const item = /^[*+-]\s+(.*)$/.exec(line);
-    if (!line) {
-      flush();
-    } else if (heading) {
-      flush();
-      blocks.push({ kind: 'heading', inlines: inlines(heading[1]) });
-    } else if (item) {
-      if (paragraph.length) flush();
-      (list ??= []).push(inlines(item[1]));
-    } else {
-      if (list) flush();
-      paragraph.push(line);
-    }
-  }
-  flush();
-  return blocks;
+export function renderReleaseNotes(markdown: string): string {
+  const html = marked.parse(markdown.replace(PR_CREDIT, ' ([#$2]($1))'), { async: false });
+  return DOMPurify.sanitize(html, {
+    ALLOWED_TAGS,
+    ALLOWED_ATTR: ['href', 'align', 'start', 'type', 'checked', 'disabled'],
+    ALLOWED_URI_REGEXP: /^https?:\/\//i,
+  });
 }
 
 /** GitHub's "by @user in <PR URL>" becomes "(#N)", linked. */
 const PR_CREDIT =
-  / by @[\w-]+(?:\[bot\])? in (https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/\d+)/g;
+  / by @[\w-]+(?:\[bot\])? in (https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/(\d+))/g;
 
-const INLINE =
-  /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^()\s]+(?:\([^()\s]*\))?)\)|(https?:\/\/[^\s<>()]+)/g;
+const ALLOWED_TAGS = [
+  ...['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'blockquote', 'hr', 'br'],
+  ...['ul', 'ol', 'li', 'input'],
+  ...['strong', 'em', 'del', 'code', 'pre', 'a'],
+  ...['table', 'thead', 'tbody', 'tr', 'th', 'td'],
+];
 
-function inlines(text: string): Inline[] {
-  const out: Inline[] = [];
-  const push = (inline: Inline) => {
-    const last = out.at(-1);
-    if (inline.kind === 'text' && last?.kind === 'text') last.text += inline.text;
-    else if (inline.kind !== 'text' || inline.text) out.push(inline);
-  };
-  const source = text.replace(PR_CREDIT, ' ([#PR]($1))');
-  let at = 0;
-  for (const match of source.matchAll(INLINE)) {
-    push({ kind: 'text', text: source.slice(at, match.index) });
-    const [, strong, code, label, target, bare] = match;
-    if (strong !== undefined) push({ kind: 'strong', text: strong });
-    else if (code !== undefined) push({ kind: 'code', text: code });
-    else if (label !== undefined) push(link(label === '#PR' ? null : label, target));
-    else push(link(null, bare));
-    at = match.index + match[0].length;
-  }
-  push({ kind: 'text', text: source.slice(at) });
-  return out;
-}
-
-/** A link to an http(s) URL; anything else keeps only its text. */
-function link(label: string | null, href: string): Inline {
-  const text = label ?? shortLabel(href);
-  return /^https?:\/\//i.test(href) ? { kind: 'link', text, href } : { kind: 'text', text };
-}
+const marked = new Marked({
+  gfm: true,
+  renderer: {
+    /** Raw HTML shows as the text it is. */
+    html({ text }: Tokens.HTML | Tokens.Tag): string {
+      return escape(text);
+    },
+    /** An http(s) link, with a short label for a bare GitHub URL; else its text only. */
+    link({ href, tokens, text }: Tokens.Link): string {
+      const label = text === href ? escape(shortLabel(href)) : this.parser.parseInline(tokens);
+      return /^https?:\/\//i.test(href) ? `<a href="${escape(href)}">${label}</a>` : label;
+    },
+  },
+});
 
 /** "#198" for a GitHub PR or issue, "a...b" for a compare URL, else the URL. */
 function shortLabel(href: string): string {
@@ -94,4 +52,12 @@ function shortLabel(href: string): string {
   );
   if (!github) return href;
   return github[1] === 'compare' ? github[2] : `#${github[2]}`;
+}
+
+function escape(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }

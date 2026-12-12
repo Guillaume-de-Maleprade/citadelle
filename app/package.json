@@ -23,6 +23,8 @@
     "@angular/router": "^22.2.0",
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-dialog": "^2.8.4",
+    "dompurify": "^3.5.1",
+    "marked": "^18.4.1",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },

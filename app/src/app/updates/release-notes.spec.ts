@@ -1,75 +1,83 @@
-import { parseReleaseNotes } from './release-notes';
+import { renderReleaseNotes } from './release-notes';
 
-describe('parseReleaseNotes', () => {
+/** The notes as a DOM tree, to query what the prompt will show. */
+function render(markdown: string): HTMLElement {
+  const root = document.createElement('div');
+  root.innerHTML = renderReleaseNotes(markdown);
+  return root;
+}
+
+describe('renderReleaseNotes', () => {
   it('reads headings, bullet lists and paragraphs', () => {
-    const notes = "## What's Changed\n* Faster history\n- Smaller installer\n\nThanks to everyone.";
-    expect(parseReleaseNotes(notes)).toEqual([
-      { kind: 'heading', inlines: [{ kind: 'text', text: "What's Changed" }] },
-      {
-        kind: 'list',
-        items: [
-          [{ kind: 'text', text: 'Faster history' }],
-          [{ kind: 'text', text: 'Smaller installer' }],
-        ],
-      },
-      { kind: 'paragraph', inlines: [{ kind: 'text', text: 'Thanks to everyone.' }] },
+    const root = render("## What's Changed\n* Faster history\n* Smaller installer\n\nThanks.");
+    expect(root.querySelector('h2')?.textContent).toBe("What's Changed");
+    expect([...root.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      'Faster history',
+      'Smaller installer',
     ]);
+    expect(root.querySelector('p')?.textContent).toBe('Thanks.');
   });
 
-  it('joins wrapped lines into one paragraph', () => {
-    expect(parseReleaseNotes('One line\r\nand the next')).toEqual([
-      { kind: 'paragraph', inlines: [{ kind: 'text', text: 'One line and the next' }] },
+  it('reads a GitHub table', () => {
+    const root = render('| Repo | 0.1.0 | 0.1.1 |\n|---|---|---|\n| git.git | 2000 ms | 385 ms |');
+    expect([...root.querySelectorAll('th')].map((th) => th.textContent)).toEqual([
+      'Repo',
+      '0.1.0',
+      '0.1.1',
     ]);
+    expect([...root.querySelectorAll('tbody td')].map((td) => td.textContent)).toEqual([
+      'git.git',
+      '2000 ms',
+      '385 ms',
+    ]);
+    expect(root.textContent).not.toContain('|');
+  });
+
+  it('reads nested and ordered lists', () => {
+    const root = render('1. First\n   - Inner\n2. Second');
+    expect(root.querySelectorAll('ol > li')).toHaveLength(2);
+    expect(root.querySelector('ol > li > ul > li')?.textContent).toBe('Inner');
+  });
+
+  it('reads code blocks, italic and strikethrough', () => {
+    const root = render('```\ngit gc\n```\n\n*soon* ~~never~~');
+    expect(root.querySelector('pre > code')?.textContent).toBe('git gc\n');
+    expect(root.querySelector('em')?.textContent).toBe('soon');
+    expect(root.querySelector('del')?.textContent).toBe('never');
   });
 
   it('shortens a generated PR line to its number, linked', () => {
-    const notes = '* Add the updater by @someone in https://github.com/owner/repo/pull/198';
-    expect(parseReleaseNotes(notes)).toEqual([
-      {
-        kind: 'list',
-        items: [
-          [
-            { kind: 'text', text: 'Add the updater (' },
-            { kind: 'link', text: '#198', href: 'https://github.com/owner/repo/pull/198' },
-            { kind: 'text', text: ')' },
-          ],
-        ],
-      },
-    ]);
+    const root = render('* Add the updater by @someone in https://github.com/owner/repo/pull/198');
+    expect(root.querySelector('li')?.textContent).toBe('Add the updater (#198)');
+    expect(root.querySelector('a')?.getAttribute('href')).toBe(
+      'https://github.com/owner/repo/pull/198',
+    );
   });
 
-  it('reads bold, inline code, Markdown links and bare URLs', () => {
-    const notes =
-      '**Full Changelog**: https://github.com/owner/repo/compare/v0.1.0...v0.2.0 and `cargo` [docs](https://example.com/a)';
-    expect(parseReleaseNotes(notes)).toEqual([
-      {
-        kind: 'paragraph',
-        inlines: [
-          { kind: 'strong', text: 'Full Changelog' },
-          { kind: 'text', text: ': ' },
-          {
-            kind: 'link',
-            text: 'v0.1.0...v0.2.0',
-            href: 'https://github.com/owner/repo/compare/v0.1.0...v0.2.0',
-          },
-          { kind: 'text', text: ' and ' },
-          { kind: 'code', text: 'cargo' },
-          { kind: 'text', text: ' ' },
-          { kind: 'link', text: 'docs', href: 'https://example.com/a' },
-        ],
-      },
-    ]);
+  it('shortens a bare compare URL to its range', () => {
+    const root = render(
+      '**Full Changelog**: https://github.com/owner/repo/compare/v0.1.0...v0.2.0',
+    );
+    expect(root.querySelector('strong')?.textContent).toBe('Full Changelog');
+    expect(root.querySelector('a')?.textContent).toBe('v0.1.0...v0.2.0');
+  });
+
+  it('keeps a Markdown link label', () => {
+    const link = render('[docs](https://example.com/a)').querySelector('a')!;
+    expect(link.textContent).toBe('docs');
+    expect(link.getAttribute('href')).toBe('https://example.com/a');
+  });
+
+  it('keeps raw HTML inert, as text', () => {
+    const root = render('<img src=x onerror=alert(1)>\n\nA <script>alert(1)</script> line');
+    expect(root.querySelector('img, script')).toBeNull();
+    expect(root.querySelector('[onerror]')).toBeNull();
+    expect(root.textContent).toContain('<img src=x onerror=alert(1)>');
   });
 
   it('keeps a link that is not http(s) as plain text', () => {
-    expect(parseReleaseNotes('[run](javascript:alert(1))')).toEqual([
-      { kind: 'paragraph', inlines: [{ kind: 'text', text: 'run' }] },
-    ]);
-  });
-
-  it('keeps HTML as text', () => {
-    expect(parseReleaseNotes('<img src=x onerror=alert(1)>')).toEqual([
-      { kind: 'paragraph', inlines: [{ kind: 'text', text: '<img src=x onerror=alert(1)>' }] },
-    ]);
+    const root = render('[run](javascript:alert(1)) and <javascript:alert(2)>');
+    expect(root.querySelector('a')).toBeNull();
+    expect(root.textContent).toContain('run');
   });
 });
