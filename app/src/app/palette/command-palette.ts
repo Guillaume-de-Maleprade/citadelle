@@ -8,7 +8,10 @@ import { PaletteStore } from './palette-store';
   imports: [Tooltip],
   template: `
     @if (store.isOpen()) {
-      <div class="backdrop" (pointerdown)="$event.target === $event.currentTarget && store.close()">
+      <div
+        class="backdrop"
+        (pointerdown)="$event.target === $event.currentTarget ? store.close() : undefined"
+      >
         <section
           class="palette"
           role="dialog"

@@ -202,7 +202,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
                     class="gutter"
                     [class.pickable]="!!zone() && row.line.kind !== 'context'"
                     (pointerdown)="press($event, h, l, null)"
-                    (pointerenter)="zone() && lineDrag.emit({ hunk: h, line: l })"
+                    (pointerenter)="zone() ? lineDrag.emit({ hunk: h, line: l }) : undefined"
                   >
                     <span class="num">{{ row.line.oldLine }}</span>
                     <span class="num">{{ row.line.newLine }}</span>
@@ -236,7 +236,7 @@ const SIGN: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remov
               class="gutter"
               [class.pickable]="!!zone() && row?.line?.kind === side"
               (pointerdown)="press($event, h, at, side)"
-              (pointerenter)="zone() && lineDrag.emit({ hunk: h, line: at })"
+              (pointerenter)="zone() ? lineDrag.emit({ hunk: h, line: at }) : undefined"
             >
               <span class="num">{{
                 side === 'removed' ? row?.line?.oldLine : row?.line?.newLine

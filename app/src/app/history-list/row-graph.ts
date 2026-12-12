@@ -56,7 +56,7 @@ export type Glow = 'all' | number | null;
         "
         [style.left.px]="dot.x"
         [style.color]="laneColor(dot.color)"
-        (click)="dot.collapse && onDot($event, dot.collapse)"
+        (click)="dot.collapse ? onDot($event, dot.collapse) : undefined"
       ></span>
     }
   `,
