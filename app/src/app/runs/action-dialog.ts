@@ -20,7 +20,7 @@ const BRANCHES_SHOWN = 8;
     @if (starter.dialog(); as dialog) {
       <div
         class="backdrop"
-        (pointerdown)="$event.target === $event.currentTarget && starter.cancel()"
+        (pointerdown)="$event.target === $event.currentTarget ? starter.cancel() : undefined"
       >
         <form
           class="dialog"

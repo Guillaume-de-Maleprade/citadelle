@@ -14,7 +14,8 @@ import { ActionEditorStore } from './action-editor-store';
       <div
         class="backdrop"
         (pointerdown)="
-          $event.stopPropagation(); $event.target === $event.currentTarget && editor.cancelRemove()
+          $event.stopPropagation();
+          $event.target === $event.currentTarget ? editor.cancelRemove() : undefined
         "
       >
         <section

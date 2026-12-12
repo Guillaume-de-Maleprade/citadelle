@@ -17,7 +17,9 @@ import { UpdateStore } from './update-store';
       <div
         class="backdrop"
         (pointerdown)="
-          $event.target === $event.currentTarget && prompt.kind !== 'available' && store.later()
+          $event.target === $event.currentTarget && prompt.kind !== 'available'
+            ? store.later()
+            : undefined
         "
         (keydown.escape)="store.later()"
       >
