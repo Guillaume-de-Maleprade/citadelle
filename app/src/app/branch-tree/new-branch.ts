@@ -26,8 +26,9 @@ export class NewBranch {
 
   /** The action as the palette places it; `null` when the config has none. */
   readonly action = signal<PlacedAction | null>(null);
-  private made: string | null = null;
-  private reads = 0;
+  /** The branch a successful run created, and the repo it ran in. */
+  private created: { name: string; repo: string } | null = null;
+  private generation = 0;
 
   constructor() {
     const config = inject(ConfigStore);
@@ -40,7 +41,7 @@ export class NewBranch {
     this.runs.succeeded.subscribe(({ id, repo, values }) => {
       const name = values['name'];
       if (id === NEW_BRANCH && repo === this.repos.repo()?.root && typeof name === 'string')
-        this.made = name;
+        this.created = { name, repo };
     });
   }
 
@@ -57,24 +58,24 @@ export class NewBranch {
     await this.starter.request(PLACE, action, { kind: 'nothing' }, { values: { name: prefix } });
   }
 
-  /** A folder's menu entry, with the folder path and a slash typed. */
+  /** A folder's menu entry, with its path typed: `feat/` or `feat/ui/`. */
   folderEntry(path: string): MenuEntry {
     return {
       label: 'New branch',
-      run: () => void this.start(`${path}/`),
+      run: () => void this.start(path),
       greyed: () => this.reason(),
     };
   }
 
-  /** The branch a run just made, once: the next tree refresh reveals it. */
-  takeMade(): string | null {
-    const made = this.made;
-    this.made = null;
-    return made;
+  /** The branch a run just created in the repo at `root`, once: the tree's next refresh reveals it. */
+  takeCreated(root: string | null): string | null {
+    const created = this.created;
+    this.created = null;
+    return created && created.repo === root ? created.name : null;
   }
 
   private async read(): Promise<void> {
-    const read = ++this.reads;
+    const generation = ++this.generation;
     let action: PlacedAction | null = null;
     if (this.repos.repo()) {
       try {
@@ -84,6 +85,6 @@ export class NewBranch {
         // No `+` and no folder entry.
       }
     }
-    if (read === this.reads) this.action.set(action);
+    if (generation === this.generation) this.action.set(action);
   }
 }

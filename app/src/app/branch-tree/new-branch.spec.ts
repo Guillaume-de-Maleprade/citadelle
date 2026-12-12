@@ -51,6 +51,7 @@ describe('New branch in the branch tree', () => {
       ref('main', 'local', true),
       ref('feature/a'),
       ref('feature/z'),
+      ref('feature/ui/b'),
       ref('origin/feature/x', 'remote'),
     ];
     mock.placed.palette = [NEW_BRANCH];
@@ -89,6 +90,12 @@ describe('New branch in the branch tree', () => {
       menus.chooseEntry(menu.entries[0]);
       await settle();
       expect(TestBed.inject(ActionStarter).dialog()?.values).toEqual({ name: 'feature/' });
+
+      TestBed.inject(ActionStarter).cancel();
+      await tree.menu(folder('local/folder/feature/ui'), { x: 0, y: 0 });
+      menus.chooseEntry(menus.menu()!.entries[0]);
+      await settle();
+      expect(TestBed.inject(ActionStarter).dialog()?.values).toEqual({ name: 'feature/ui/' });
 
       TestBed.inject(ActionStarter).cancel();
       menus.close();

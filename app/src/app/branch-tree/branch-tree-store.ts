@@ -24,10 +24,11 @@ import { isRemoteHead, localName } from './branch-picker';
 import { WorktreeStore, checkedOutElsewhere } from './worktree-store';
 import { NewBranch } from './new-branch';
 import { allFoldersOpen, toggleAllFolders } from './tree-folders';
-import { TreeNode, TreeRow, buildTree } from './tree-nodes';
+import { TreeNode, TreeRow, buildTree, folderNodeId, refNodeId } from './tree-nodes';
 import {
   EyeState,
   FolderEyeState,
+  REF_PREFIX,
   VisibilityInput,
   eyeState,
   folderEye,
@@ -49,7 +50,6 @@ interface KeptTree {
 
 const NO_SNAPSHOT: BranchTreeSnapshot = { refs: [], stashes: [], worktrees: [], main: null };
 const SWITCH_BRANCH = 'builtin.switch-branch';
-const LOCAL_FOLDER = 'local/folder/';
 const LOCAL_ONLY = ['switch-branch', 'rename-branch', 'delete-branch', 'force-delete-branch'].map(
   (id) => `builtin.${id}`,
 );
@@ -57,7 +57,7 @@ const LOCAL_ONLY = ['switch-branch', 'rename-branch', 'delete-branch', 'force-de
 /** The ids of the Local folders holding branch `name`: `feat/ui/x` gives `feat`, `feat/ui`. */
 function folderIds(name: string): string[] {
   const parts = name.split('/');
-  return parts.slice(1).map((_, i) => `${LOCAL_FOLDER}${parts.slice(0, i + 1).join('/')}`);
+  return parts.slice(1).map((_, i) => folderNodeId('local', parts.slice(0, i + 1).join('/')));
 }
 
 /** A branch, tag, stash or worktree row: no children, it selects and checks out. */
@@ -168,7 +168,7 @@ export class BranchTreeStore {
       const current = snapshot.refs.find((ref) => ref.current);
       if (current) {
         this.expanded.set(new Set(['local', 'pinned', ...folderIds(current.name)]));
-        this.active.set(`local/${current.fullName}`);
+        this.active.set(refNodeId('local', current.fullName));
       } else this.active.set('local');
     } catch (error) {
       if (generation === this.generation) this.repos.toast.set(String(error));
@@ -181,7 +181,7 @@ export class BranchTreeStore {
     const snapshot = await this.repos.treeScope.readTree();
     if (generation !== this.generation) return;
     this.snapshot.set(snapshot);
-    const name = this.newBranch.takeMade();
+    const name = this.newBranch.takeCreated(this.repos.repo()?.root ?? null);
     const made = snapshot.refs.find((ref) => ref.kind === 'local' && ref.name === name);
     if (made) this.revealRef(made);
     else if (!this.rows().some((row) => row.node.id === this.active()))
@@ -198,7 +198,7 @@ export class BranchTreeStore {
 
   /** Selects a new branch's row, opens its folders; the view scrolls to it. */
   private revealRef(ref: TreeRef): void {
-    const id = `local/${ref.fullName}`;
+    const id = refNodeId('local', ref.fullName);
     this.expanded.update((before) => new Set([...before, 'local', ...folderIds(ref.name)]));
     this.active.set(id);
     this.selected.set(id);
@@ -410,9 +410,10 @@ export class BranchTreeStore {
       await this.menus.open(at, 'commit', { kind: 'commits', shas: [ref.sha] }, [
         entry('Delete tag', 'deleteTag', ref.name),
       ]);
-    } else if (node.kind === 'folder' && node.id.startsWith(LOCAL_FOLDER)) {
+    } else if (node.kind === 'folder' && node.refPrefix?.startsWith(REF_PREFIX.local)) {
       if (!this.newBranch.action()) return;
-      const entry = this.newBranch.folderEntry(node.id.slice(LOCAL_FOLDER.length));
+      // `refs/heads/feat/ui/` types `feat/ui/`.
+      const entry = this.newBranch.folderEntry(node.refPrefix.slice(REF_PREFIX.local.length));
       await this.menus.open(at, 'branch', { kind: 'nothing' }, [entry], { uiOnly: true });
     } else if (node.worktree) {
       const entries = this.worktrees.menuEntries(node.worktree);

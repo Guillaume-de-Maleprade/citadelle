@@ -41,7 +41,7 @@ export interface DraftRun {
 /** What `ActionStarter.request` may add to a click. */
 export interface RequestOptions {
   /** The action editor's Test. */
-  test?: DraftRun | null;
+  test?: DraftRun;
   /** Start values over the inputs' own (a folder's `feat/` for New branch). */
   values?: InputValues;
 }
@@ -93,13 +93,13 @@ export class ActionStarter {
     place: LaunchPlace,
     action: PlacedAction,
     selection: Selection,
-    { test = null, values }: RequestOptions = {},
+    { test, values }: RequestOptions = {},
   ): Promise<void> {
     if (this.runs.reason(action) !== null) return;
     if (action.inputs.length === 0 && !action.confirm && !action.unreviewed) {
       return this.runs.run(action, { place, selection, values: {}, test });
     }
-    this.pending = { place, action, selection, test };
+    this.pending = { place, action, selection, test: test ?? null };
     const inputs = action.inputs.length > 0;
     this.dialog.set({
       kind: inputs ? 'inputs' : 'confirm',
