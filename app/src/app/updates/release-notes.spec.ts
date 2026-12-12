@@ -7,6 +7,32 @@ function render(markdown: string): HTMLElement {
   return root;
 }
 
+/** The body of the v0.1.1 release, as GitHub stores it. */
+const V0_1_1_NOTES = `Repos now open in under half a second.
+
+## Install
+
+- **Installer:** \`Citadelle_0.1.1_x64-setup.exe\`. Installed copies of 0.1.0 offer this update at their next launch.
+- **Portable:** \`Citadelle_0.1.1_x64-portable.zip\` holds the app, the \`citadelle\` CLI, the README and the licenses.
+
+Windows 11 only. Git 2.40 or later must be on PATH.
+
+## Faster repo open
+
+The time until the history shows, release build:
+
+| Repo | 0.1.0 | 0.1.1 |
+|---|---|---|
+| git.git (86k commits), first open | about 2000 ms | 385 ms |
+| git.git, later opens | about 2000 ms | 218 ms |
+| citadelle | about 2000 ms | 204 ms |
+
+## Fixes
+
+- The app no longer opens to an empty window when it starts on the repo of the tab that is already shown.
+
+**Full Changelog**: https://github.com/Guillaume-de-Maleprade/citadelle/compare/v0.1.0...v0.1.1`;
+
 describe('renderReleaseNotes', () => {
   it('reads headings, bullet lists and paragraphs', () => {
     const root = render("## What's Changed\n* Faster history\n* Smaller installer\n\nThanks.");
@@ -52,6 +78,31 @@ describe('renderReleaseNotes', () => {
     expect(root.querySelector('a')?.getAttribute('href')).toBe(
       'https://github.com/owner/repo/pull/198',
     );
+  });
+
+  it('keeps a PR credit inside code as it is', () => {
+    const credit = 'by @a in https://github.com/o/r/pull/3';
+    const root = render(`\`x ${credit}\`\n\n\`\`\`\nx ${credit}\n\`\`\``);
+    expect(root.querySelector('p > code')?.textContent).toBe(`x ${credit}`);
+    expect(root.querySelector('pre > code')?.textContent).toBe(`x ${credit}\n`);
+    expect(root.querySelector('a')).toBeNull();
+  });
+
+  it('shows an image as its alt text, and loads nothing', () => {
+    const root = render('![the logo](https://example.com/logo.png)');
+    expect(root.querySelector('img')).toBeNull();
+    expect(root.textContent?.trim()).toBe('the logo');
+  });
+
+  it('reads the v0.1.1 notes, table included', () => {
+    const root = render(V0_1_1_NOTES);
+    expect(root.querySelectorAll('h2')).toHaveLength(3);
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(root.querySelector('tbody td')?.textContent).toBe('git.git (86k commits), first open');
+    expect(root.querySelector('li strong')?.textContent).toBe('Installer:');
+    expect(root.querySelector('li code')?.textContent).toBe('Citadelle_0.1.1_x64-setup.exe');
+    expect([...root.querySelectorAll('a')].at(-1)?.textContent).toBe('v0.1.0...v0.1.1');
+    expect(root.textContent).not.toContain('|---');
   });
 
   it('shortens a bare compare URL to its range', () => {
