@@ -19,5 +19,5 @@
   "crates/citadelle-core/tests/editor_fields.rs": 722,
   "crates/citadelle-git/src/diff.rs": 518,
   "crates/citadelle-git/src/repo.rs": 835,
-  "crates/citadelle-git/tests/builtins.rs": 728
+  "crates/citadelle-git/tests/builtins.rs": 772
 }

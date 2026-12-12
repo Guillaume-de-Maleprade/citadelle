@@ -49,10 +49,15 @@ interface KeptTree {
 }
 
 const NO_SNAPSHOT: BranchTreeSnapshot = { refs: [], stashes: [], worktrees: [], main: null };
-const SWITCH_BRANCH = 'builtin.switch-branch';
-const LOCAL_ONLY = ['switch-branch', 'rename-branch', 'delete-branch', 'force-delete-branch'].map(
-  (id) => `builtin.${id}`,
-);
+/** Built-ins that check the branch out: **Open worktree** replaces them when another worktree has it. */
+const SWITCHES = ['builtin.switch-branch', 'builtin.switch-pull'];
+/** Built-ins a remote row skips (§19.4). */
+const LOCAL_ONLY = [
+  ...SWITCHES,
+  'builtin.rename-branch',
+  'builtin.delete-branch',
+  'builtin.force-delete-branch',
+];
 
 /** The ids of the Local folders holding branch `name`: `feat/ui/x` gives `feat`, `feat/ui`. */
 function folderIds(name: string): string[] {
@@ -404,7 +409,7 @@ export class BranchTreeStore {
         run: () => this.togglePin(ref),
       });
       await this.menus.open(at, 'branch', { kind: 'branch', branch: ref.name }, entries, {
-        omitActions: ref.kind === 'remote' ? LOCAL_ONLY : elsewhere ? [SWITCH_BRANCH] : [],
+        omitActions: ref.kind === 'remote' ? LOCAL_ONLY : elsewhere ? SWITCHES : [],
       });
     } else if (ref) {
       await this.menus.open(at, 'commit', { kind: 'commits', shas: [ref.sha] }, [

@@ -41,6 +41,15 @@ describe('BranchTreeStore', () => {
     TestBed.tick();
     for (let i = 0; i < 12; i++) await Promise.resolve();
   };
+  const worktree = (path: string, branch: string, current = false) => ({
+    path,
+    branch,
+    sha: 'a'.repeat(40),
+    main: current,
+    current,
+    locked: false,
+    missing: false,
+  });
   const find = (name: string): TreeNode => {
     const visit = (nodes: TreeNode[]): TreeNode | undefined => {
       for (const node of nodes) {
@@ -314,6 +323,7 @@ describe('BranchTreeStore', () => {
   it('shows UI entries and user actions while omitting local-only built-ins on remote rows', async () => {
     mock.placed.branch = [
       'switch-branch',
+      'switch-pull',
       'rename-branch',
       'delete-branch',
       'force-delete-branch',
@@ -337,15 +347,6 @@ describe('BranchTreeStore', () => {
       await tree.menu(find(name), { x: 0, y: 0 });
       return menus.menu()!.entries.map((entry) => entry.label);
     };
-    const worktree = (path: string, branch: string, current = false) => ({
-      path,
-      branch,
-      sha: 'a'.repeat(40),
-      main: current,
-      current,
-      locked: false,
-      missing: false,
-    });
     tree.snapshot.set({
       ...tree.snapshot(),
       refs: [
@@ -359,6 +360,20 @@ describe('BranchTreeStore', () => {
     // zebra is checked out in another worktree; feature/a in this one.
     expect(await labels('origin/zebra')).toEqual(['Check out as…', 'Open worktree', 'Pin']);
     expect(await labels('origin/feature/a')).toEqual(['Check out as…', 'Pin']);
+  });
+
+  it('hides Switch to branch and Switch and pull on a branch checked out in another worktree', async () => {
+    mock.placed.branch = ['switch-branch', 'switch-pull', 'merge-branch'].map((id) =>
+      placedAction({ id: `builtin.${id}` }),
+    );
+    tree.snapshot.set({
+      ...tree.snapshot(),
+      worktrees: [worktree('C:/code/app-alpha', 'alpha')],
+    });
+    await tree.menu(find('alpha'), { x: 0, y: 0 });
+    const menu = TestBed.inject(MenuStore).menu()!;
+    expect(menu.entries.map((entry) => entry.label)).toContain('Open worktree');
+    expect(menu.actions!.map((action) => action.id)).toEqual(['builtin.merge-branch']);
   });
 
   it('uses the tag commit menu and confirms stash Drop while Apply and Pop run directly', async () => {

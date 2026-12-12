@@ -468,6 +468,50 @@ fn switch_branch_checks_out_the_branch() {
     assert_eq!(current_branch(&repo).as_deref(), Some("other"));
 }
 
+/// `repo` on `main`, with `topic` pushed and tracked, and someone else's
+/// "from elsewhere" pushed on `topic` since.
+fn repo_with_topic_behind_its_upstream() -> (TestRepo, Remote) {
+    let repo = TestRepo::new();
+    repo.commit("base");
+    let remote = Remote::new(&repo);
+    repo.git(&["switch", "-q", "-c", "topic"]);
+    repo.git(&["push", "-q", "-u", "origin", "topic"]);
+    repo.git(&["switch", "-q", "main"]);
+    git_in(remote.other.path(), &["fetch", "-q", "origin"]);
+    git_in(remote.other.path(), &["switch", "-q", "topic"]);
+    git_in(
+        remote.other.path(),
+        &["commit", "-q", "--allow-empty", "-m", "from elsewhere"],
+    );
+    git_in(remote.other.path(), &["push", "-q", "origin", "topic"]);
+    (repo, remote)
+}
+
+#[test]
+fn switch_pull_checks_out_the_branch_and_fast_forwards_it() {
+    let (repo, remote) = repo_with_topic_behind_its_upstream();
+
+    run_ok(&repo, "switch-pull", &branch("topic"), &[]);
+
+    assert_eq!(current_branch(&repo).as_deref(), Some("topic"));
+    assert_eq!(rev(&repo, "HEAD"), remote.rev("refs/heads/topic"));
+    assert_eq!(subjects(&repo, "HEAD"), ["from elsewhere", "base"]);
+}
+
+#[test]
+fn switch_pull_switches_but_refuses_to_merge_diverged_history() {
+    let (repo, _remote) = repo_with_topic_behind_its_upstream();
+    repo.git(&["switch", "-q", "topic"]);
+    repo.commit("mine");
+    repo.git(&["switch", "-q", "main"]);
+
+    let end = run_builtin(&repo, "switch-pull", &branch("topic"), &[]);
+
+    assert!(!end.outcome.succeeded());
+    assert_eq!(current_branch(&repo).as_deref(), Some("topic"));
+    assert_eq!(subjects(&repo, "HEAD"), ["mine", "base"]);
+}
+
 #[test]
 fn merge_branch_merges_the_branch_into_the_current_one() {
     let repo = repo_with_other_branch();
