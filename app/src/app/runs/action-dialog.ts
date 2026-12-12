@@ -276,12 +276,17 @@ export class ActionDialog {
   });
 
   constructor() {
-    // The first field, or Run, takes focus when the dialog opens.
+    // The first field, or Run, takes focus when the dialog opens; the caret
+    // goes after a start value such as a folder's `feat/`.
     let shown = false;
     afterRenderEffect(() => {
       const open = this.starter.dialog() !== null;
       if (open && !shown) {
-        this.host.querySelector<HTMLElement>('input, button[type="submit"]')?.focus();
+        const first = this.host.querySelector<HTMLElement>('input, button[type="submit"]');
+        first?.focus();
+        if (first instanceof HTMLInputElement && first.type === 'text') {
+          first.setSelectionRange(first.value.length, first.value.length);
+        }
       }
       shown = open;
     });

@@ -351,8 +351,10 @@ export class ActionEditorStore {
     }
     this.error.set(null);
     await this.starter.request(null, action, copySelection(editing.selection), {
-      draft: { fields: structuredClone(editing.fields), toRepo: this.toRepo() },
-      onRun: (runId) => this.testRunId.set(runId),
+      test: {
+        draft: { fields: structuredClone(editing.fields), toRepo: this.toRepo() },
+        onRun: (runId) => this.testRunId.set(runId),
+      },
     });
   }
 

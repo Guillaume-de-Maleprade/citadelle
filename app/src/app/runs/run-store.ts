@@ -119,6 +119,10 @@ export class RunStore {
   readonly runEnded = new Subject<string>();
   /** Accepted action starts, including after an input/confirm dialog. */
   readonly actionStarted = new Subject<{ id: string; place: LaunchPlace }>();
+  /** An action's run that exited 0, with the input values it ran with. */
+  readonly succeeded = new Subject<{ id: string; repo: string; values: InputValues }>();
+  /** The action id and input values of each run going, for `succeeded`. */
+  private readonly launched = new Map<number, { id: string; values: InputValues }>();
   /** True between Cancel's first and second click. */
   private readonly cancelConfirm = new TwoClick();
   readonly cancelArmed = this.cancelConfirm.armed.asReadonly();
@@ -184,6 +188,7 @@ export class RunStore {
       action.label,
       shown,
       (runId) => {
+        this.launched.set(runId, { id: action.id, values });
         test?.onRun(runId);
         if (action.output === 'message') {
           this.commitText.started(runId, action.label);
@@ -391,6 +396,7 @@ export class RunStore {
     if (!entry) return;
     const end: RunEnd = { outcome: ended.outcome, durationMs: ended.durationMs, hint: ended.hint };
     this.updateEntry(ended.runId, (e) => ({ ...e, end }));
+    const launched = this.launched.get(ended.runId);
     this.finish(ended.runId);
     const outcome = ended.outcome;
     const fill = this.commitText.ended(ended.runId, outcome, ended.message);
@@ -408,6 +414,7 @@ export class RunStore {
       });
     } else if (outcome.kind === 'exited' && outcome.code === 0) {
       this.addToast({ kind: 'success', text: `${entry.label} done` });
+      if (launched) this.succeeded.next({ ...launched, repo: entry.repo });
     } else if (outcome.kind === 'started') {
       this.addToast({ kind: 'success', text: `${entry.label} started` });
     } else if (outcome.kind === 'cancelled') {
@@ -442,6 +449,7 @@ export class RunStore {
   }
 
   private finish(runId: number): void {
+    this.launched.delete(runId);
     const running = [...this.running()];
     const left = running.filter(([, run]) => run.runId !== runId);
     if (left.length === running.length) return;

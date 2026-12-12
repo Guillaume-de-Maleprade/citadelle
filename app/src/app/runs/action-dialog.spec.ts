@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { MockCommands, placedAction, provideMockCommands } from '../commands/mock-commands';
 import { RepoStore } from '../repo-store';
@@ -17,6 +17,7 @@ const BRANCH_HERE = placedAction({
 describe('ActionDialog', () => {
   let starter: ActionStarter;
   let host: HTMLElement;
+  let fixture: ComponentFixture<ActionDialog>;
 
   beforeEach(async () => {
     const mock = new MockCommands();
@@ -31,7 +32,7 @@ describe('ActionDialog', () => {
     await repos.start();
     await repos.openPath('C:/code/app');
     starter = TestBed.inject(ActionStarter);
-    const fixture = TestBed.createComponent(ActionDialog);
+    fixture = TestBed.createComponent(ActionDialog);
     host = fixture.nativeElement as HTMLElement;
     await starter.request('commit', BRANCH_HERE, { kind: 'commits', shas: ['abc'] });
     fixture.detectChanges();
@@ -54,5 +55,23 @@ describe('ActionDialog', () => {
     pointerdown(host.querySelector('.backdrop')!);
 
     expect(starter.dialog()).toBeNull();
+  });
+
+  it('puts the caret after the start value of a text field', async () => {
+    starter.cancel();
+    fixture.detectChanges();
+    await starter.request(
+      'commit',
+      BRANCH_HERE,
+      { kind: 'commits', shas: ['abc'] },
+      { values: { name: 'feat/' } },
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const input = host.querySelector<HTMLInputElement>('#input-name')!;
+    expect(input.value).toBe('feat/');
+    expect(document.activeElement).toBe(input);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([5, 5]);
   });
 });
