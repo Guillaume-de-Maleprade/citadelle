@@ -121,7 +121,7 @@ export const STATES: readonly SurfaceName[] = [
   { name: 'data-ui-conflicted', use: 'unresolved conflict: file-diff' },
   {
     name: 'data-ui-collapsed',
-    use: 'collapsed: a merge (graph-dot), a tab group (tab-group), a zone (zone)',
+    use: 'collapsed: a merge (graph-dot), a tab group (tab-group)',
   },
   { name: 'data-ui-running', use: 'run in progress: action in the commit box, tab' },
   { name: 'data-ui-changed', use: 'a background tab whose repo changed: tab' },

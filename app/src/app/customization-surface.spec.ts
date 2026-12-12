@@ -173,6 +173,7 @@ describe('customization surface', () => {
     expect(part('file-diff').map(label)).toEqual([
       expect.stringContaining('src/clash.ts'),
       expect.stringContaining('src/edited.ts'),
+      expect.stringContaining('src/staged.ts'),
     ]);
     expect(part('action').map(label)).toEqual(
       expect.arrayContaining([expect.stringContaining('Fetch'), expect.stringContaining('Push')]),
@@ -229,14 +230,6 @@ describe('customization surface', () => {
         .filter((diff) => diff.hasAttribute('data-ui-selected'))
         .map(label),
     ).toEqual([expect.stringContaining('src/edited.ts')]);
-
-    // A new tab opens Unstaged and collapses Staged (spec §16.1).
-    const collapsed = (zone: string) =>
-      part('zone')
-        .find((z) => z.dataset['zone'] === zone)!
-        .hasAttribute('data-ui-collapsed');
-    expect(collapsed('unstaged')).toBe(false);
-    expect(collapsed('staged')).toBe(true);
   });
 
   it('marks the branch row selected in the branch tree', async () => {

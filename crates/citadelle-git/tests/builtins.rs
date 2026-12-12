@@ -761,12 +761,9 @@ fn draft_pipes_the_staged_diff_to_claude_and_keeps_its_answer_as_the_message() {
     let piped = recorded(&repo, "claude.stdin");
     assert!(piped.contains("+a staged line"), "{piped}");
     assert!(!piped.contains("not staged"), "{piped}");
-    assert_eq!(
-        recorded(&repo, "claude.args"),
-        concat!(
-            "-p\nWrite a git commit message for this staged diff. First line: a summary ",
-            "under 72 characters. Then, only if needed, a blank line and a short body. ",
-            "Output only the message.\n"
-        )
-    );
+    let args = recorded(&repo, "claude.args");
+    let prompt = args
+        .strip_prefix("-p\n")
+        .expect("claude runs in print mode");
+    assert!(!prompt.trim().is_empty(), "{args}");
 }

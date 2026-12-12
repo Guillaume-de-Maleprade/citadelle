@@ -1,29 +1,14 @@
 //! `citadelle.exe` run as a user runs it (spec §28.1, §30): output and exit
 //! codes, with `%APPDATA%` pointed at a temp folder.
 
-use citadelle_core::USER_FOLDER_NAME;
+mod support;
+
 use std::fs;
-use std::path::Path;
 use std::process::{Command, Output};
 
-use tempfile::TempDir;
-
-/// A temp `%APPDATA%`, holding `Citadelle\config.toml` when given.
-struct Home {
-    appdata: TempDir,
-}
+use support::{Home, arg, repo, trust};
 
 impl Home {
-    fn new(user_file: Option<&str>) -> Self {
-        let appdata = tempfile::tempdir().unwrap();
-        if let Some(text) = user_file {
-            let folder = appdata.path().join(USER_FOLDER_NAME);
-            fs::create_dir_all(&folder).unwrap();
-            fs::write(folder.join("config.toml"), text).unwrap();
-        }
-        Self { appdata }
-    }
-
     fn run(&self, args: &[&str]) -> Output {
         Command::new(env!("CARGO_BIN_EXE_citadelle"))
             .args(args)
@@ -43,25 +28,6 @@ fn all_text(output: &Output) -> String {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     )
-}
-
-/// A fresh git repo holding `.citadelle.toml` when given.
-fn repo(repo_file: Option<&str>) -> TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    let status = Command::new("git")
-        .args(["init", "-q", "-b", "main"])
-        .current_dir(dir.path())
-        .status()
-        .unwrap();
-    assert!(status.success());
-    if let Some(text) = repo_file {
-        fs::write(dir.path().join(".citadelle.toml"), text).unwrap();
-    }
-    dir
-}
-
-fn arg(path: &Path) -> &str {
-    path.to_str().unwrap()
 }
 
 const GOOD_USER_FILE: &str = r#"
@@ -282,14 +248,6 @@ impl Home {
             .write_all(stdin.as_bytes())
             .unwrap();
         child.wait_with_output().unwrap()
-    }
-
-    fn user_text(&self) -> String {
-        fs::read_to_string(self.user_folder().join("config.toml")).unwrap_or_default()
-    }
-
-    fn user_folder(&self) -> std::path::PathBuf {
-        self.appdata.path().join(USER_FOLDER_NAME)
     }
 }
 
@@ -535,11 +493,7 @@ fn changes_list_and_undo_from_the_cli() {
 fn a_cli_write_to_a_trusted_repo_file_keeps_it_trusted() {
     let home = Home::new(None);
     let repo = repo(Some(DEPLOY));
-    let common_dir = citadelle_git::Repo::open(repo.path()).unwrap().common_dir;
-    let mut history = citadelle_core::TrustHistory::default();
-    history.trust(&citadelle_core::hash_repo_file(DEPLOY.as_bytes()), DEPLOY);
-    let state = home.user_folder().join("state.json");
-    citadelle_core::save_trust_history(&state, &common_dir, &history).unwrap();
+    trust(&home, repo.path(), DEPLOY);
 
     let output = home.run(&[
         "actions",

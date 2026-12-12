@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 
 import { ZoneFile } from '../commands/commands';
 import { MockCommands, provideMockCommands } from '../commands/mock-commands';
+import { DiffCollapse } from '../diff/collapse';
+import { iconMarkup } from '../icon/lucide';
 import { RepoStore } from '../repo-store';
 import { ZonesPane } from './zones-pane';
 import { ZonesStore } from './zones-store';
@@ -60,43 +62,54 @@ describe('ZonesPane', () => {
     expect(parts('staged')).toEqual(['Staged', '1', '+5', '−4', 'Unstage all']);
   });
 
-  it('shows Staged collapsed, with no files and no divider', () => {
-    expect(zone('staged').querySelector('app-file-diff')).toBeNull();
-    expect(zone('unstaged').querySelector('app-file-diff')).not.toBeNull();
-    expect(host.querySelector('app-divider')).toBeNull();
-  });
+  const cardsOpen = (name: string) =>
+    [...zone(name).querySelectorAll('app-file-diff')].map((card) => !!card.querySelector('.note'));
+  /** An icon's markup as the DOM serializes it. */
+  const svg = (name: string) => {
+    const element = document.createElement('span');
+    element.innerHTML = iconMarkup(name)!;
+    return element.innerHTML;
+  };
 
-  it('toggles a zone on a header click, and shows the divider with both expanded', () => {
-    head('staged').querySelector<HTMLElement>('.zone-name')!.click();
-    render();
-    expect(zone('staged').querySelector('app-file-diff')).not.toBeNull();
+  it('shows both zones open with the divider, Staged files collapsed and Unstaged files expanded', () => {
+    expect(cardsOpen('staged')).toEqual([false]);
+    expect(cardsOpen('unstaged')).toEqual([true, true, true]);
     expect(host.querySelector('app-divider')).not.toBeNull();
   });
 
-  it('shows Staged files collapsed and Unstaged files expanded', () => {
+  it('toggles every file of a zone on a header click, never the zone', () => {
+    head('staged').querySelector<HTMLElement>('.zone-name')!.click();
+    render();
+    expect(cardsOpen('staged')).toEqual([true]);
     head('staged').click();
     render();
-    const cardsOpen = (name: string) =>
-      [...zone(name).querySelectorAll('app-file-diff')].map(
-        (card) => !!card.querySelector('.note'),
-      );
     expect(cardsOpen('staged')).toEqual([false]);
-    expect(cardsOpen('unstaged')).toEqual([true, true, true]);
+    expect(zone('staged').querySelector('app-file-diff')).not.toBeNull();
+  });
+
+  it('shows chevrons-down-up while all files are expanded, else chevrons-up-down', () => {
+    expect(head('unstaged').querySelector('app-icon.chev')!.innerHTML).toBe(
+      svg('chevrons-down-up'),
+    );
+    expect(head('staged').querySelector('app-icon.chev')!.innerHTML).toBe(svg('chevrons-up-down'));
   });
 
   it('has no Collapse all button in the Changes header', () => {
     expect(host.querySelector('.pane-head app-collapse-all-toggle')).toBeNull();
   });
 
-  it('does not toggle the zone on a Stage all / Unstage all click', () => {
+  it('does not toggle the files on a Stage all / Unstage all click', () => {
     head('staged').querySelector<HTMLElement>('button')!.click();
     render();
-    expect(TestBed.inject(ZonesStore).open().staged).toBe(false);
+    expect(
+      TestBed.inject(DiffCollapse)
+        .in('staged')
+        .isCollapsed(zoneFile('s.txt', 5, 4)),
+    ).toBe(true);
   });
 
   it('hides a zone with no files, header and divider included', async () => {
     mock.changes = { ...mock.changes, staged: [] };
-    TestBed.inject(ZonesStore).toggleZone('staged');
     await TestBed.inject(ZonesStore).load();
     render();
     expect(host.querySelector('[data-zone="staged"]')).toBeNull();
