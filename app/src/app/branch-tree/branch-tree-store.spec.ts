@@ -331,6 +331,36 @@ describe('BranchTreeStore', () => {
     expect(menu.actions!.map((action) => action.id)).toEqual(['builtin.merge-branch', 'my-switch']);
   });
 
+  it("offers a remote branch's local twin worktree in place of a new one", async () => {
+    const menus = TestBed.inject(MenuStore);
+    const labels = async (name: string) => {
+      await tree.menu(find(name), { x: 0, y: 0 });
+      return menus.menu()!.entries.map((entry) => entry.label);
+    };
+    const worktree = (path: string, branch: string, current = false) => ({
+      path,
+      branch,
+      sha: 'a'.repeat(40),
+      main: current,
+      current,
+      locked: false,
+      missing: false,
+    });
+    tree.snapshot.set({
+      ...tree.snapshot(),
+      refs: [
+        ...tree.snapshot().refs,
+        ref('origin/zebra', 'remote'),
+        ref('origin/feature/a', 'remote'),
+      ],
+      worktrees: [worktree(ROOT, 'feature/a', true), worktree('C:/code/app-zebra', 'zebra')],
+    });
+
+    // zebra is checked out in another worktree; feature/a in this one.
+    expect(await labels('origin/zebra')).toEqual(['Check out as…', 'Open worktree', 'Pin']);
+    expect(await labels('origin/feature/a')).toEqual(['Check out as…', 'Pin']);
+  });
+
   it('uses the tag commit menu and confirms stash Drop while Apply and Pop run directly', async () => {
     const menus = TestBed.inject(MenuStore);
     await tree.menu(find('v1'), { x: 0, y: 0 });

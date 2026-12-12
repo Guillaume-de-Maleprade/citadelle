@@ -62,34 +62,31 @@ describe('WorktreeStore', () => {
     await tabs.start();
   });
 
-  it('lists local branches, then remote ones with no local twin, the checked-out ones disabled', async () => {
+  it('lists local branches, then remote ones with no local twin, the checked-out ones last and disabled', async () => {
     mock.tree.refs.push(
+      ref('local', 'alpha'),
       ref('remote', 'origin/HEAD'),
       ref('remote', 'origin/fix'),
       ref('remote', 'origin/feat/x'),
     );
+    mock.tree.worktrees.push(worktree('C:/code/app-alpha', { branch: 'alpha' }));
 
     await store.openCreate({ kind: 'local', name: 'fix' });
+    store.openList();
 
+    const option = (name: string, worktree: string | null = null, here = false) => ({
+      fullName: `refs/${name.startsWith('origin/') ? 'remotes' : 'heads'}/${name}`,
+      name,
+      remote: name.startsWith('origin/'),
+      worktree,
+      here,
+    });
     expect(store.pickerGroups()).toEqual([
       {
         title: 'Local',
-        options: [
-          { fullName: 'refs/heads/fix', name: 'fix', remote: false, worktree: null },
-          { fullName: 'refs/heads/main', name: 'main', remote: false, worktree: 'app' },
-        ],
+        options: [option('fix'), option('alpha', 'app-alpha'), option('main', 'app', true)],
       },
-      {
-        title: 'Remote',
-        options: [
-          {
-            fullName: 'refs/remotes/origin/feat/x',
-            name: 'origin/feat/x',
-            remote: true,
-            worktree: null,
-          },
-        ],
-      },
+      { title: 'Remote', options: [option('origin/feat/x')] },
     ]);
     expect(store.dialog()).toMatchObject({ create: false, picked: 'refs/heads/fix' });
   });
@@ -109,27 +106,28 @@ describe('WorktreeStore', () => {
     expect(tabs.shown()?.path).toBe('C:/code/app-fix');
   });
 
-  it('moves the highlight with the arrows and the filter, and picks it with Enter', async () => {
+  it('opens on Existing branch with the pick in the field, and its list like a combobox', async () => {
     mock.tree.refs.push(ref('local', 'feat/a'), ref('local', 'feat/b'));
-    await store.openCreate();
-    store.edit({ create: false });
-    expect(store.dialog()).toMatchObject({
-      picked: 'refs/heads/feat/a',
-      active: 'refs/heads/feat/a',
-    });
 
-    store.move(1);
+    await store.openCreate();
+
     expect(store.dialog()).toMatchObject({
+      create: false,
       picked: 'refs/heads/feat/a',
-      active: 'refs/heads/feat/b',
+      open: false,
       folder: 'C:/code/app-feat-a',
     });
+    expect(store.pickerGroups()).toEqual([]);
+
+    // Down opens the list on the pick; the highlight skips main (checked out) and wraps.
     store.move(1);
-    // main is checked out in app: the highlight skips it and wraps to feat/a.
+    expect(store.dialog()).toMatchObject({ open: true, active: 'refs/heads/feat/a' });
+    store.move(1);
+    store.move(1);
     store.move(1);
     expect(store.dialog()).toMatchObject({ active: 'refs/heads/feat/a' });
 
-    store.filter('fb');
+    store.type('fb');
     expect(store.pickerGroups().flatMap((g) => g.options.map((o) => o.name))).toEqual(['feat/b']);
     expect(store.dialog()).toMatchObject({
       picked: 'refs/heads/feat/a',
@@ -139,14 +137,67 @@ describe('WorktreeStore', () => {
     expect(store.enter()).toBe(true);
     expect(store.dialog()).toMatchObject({
       picked: 'refs/heads/feat/b',
+      open: false,
+      query: '',
       folder: 'C:/code/app-feat-b',
     });
-    // The highlight is already picked: Enter goes on to the form's Create.
+    // The list is closed: Enter goes on to the form's Create.
     expect(store.enter()).toBe(false);
+  });
 
-    store.filter('zzz');
-    expect(store.dialog()).toMatchObject({ picked: 'refs/heads/feat/b', active: null });
-    expect(store.enter()).toBe(false);
+  it('closes the list on Esc, keeping the pick, before Esc closes the dialog', async () => {
+    await store.openCreate({ kind: 'local', name: 'fix' });
+    store.type('zzz');
+    expect(store.enter()).toBe(true);
+    expect(store.dialog()).toMatchObject({ open: false, picked: 'refs/heads/fix' });
+
+    store.type('m');
+    expect(store.escape()).toBe(true);
+    expect(store.dialog()).toMatchObject({ open: false, query: '', picked: 'refs/heads/fix' });
+    expect(store.escape()).toBe(false);
+  });
+
+  it('highlights the row under the pointer, never a checked-out one', async () => {
+    await store.openCreate({ kind: 'local', name: 'fix' });
+    store.openList();
+    const [fix, main] = store.pickerGroups()[0].options;
+
+    store.hover(main);
+    expect(store.dialog()).toMatchObject({ active: fix.fullName });
+    store.closeList();
+    store.hover(fix);
+    expect(store.dialog()).toMatchObject({ open: false });
+  });
+
+  it('says what Create will do, and hides the reasons nothing was typed for yet', async () => {
+    mock.tree.refs.push(ref('remote', 'origin/feat/x'));
+    await store.openCreate({ kind: 'remote', name: 'origin/feat/x' });
+    const dialog = () => store.dialog() as never;
+    expect(store.summary(dialog())).toBe(
+      'Creates branch feat/x, tracking origin/feat/x, in folder app-feat-x',
+    );
+
+    await store.openCreate({ kind: 'local', name: 'fix' });
+    expect(store.summary(dialog())).toBe('Checks out fix in folder app-fix');
+
+    store.edit({ create: true });
+    expect(store.summary(dialog())).toBeNull();
+    expect(store.shownReason(dialog())).toBeNull();
+    store.edit({ branch: 'main' });
+    expect(store.shownReason(dialog())).toBe('That branch exists');
+    store.edit({ branch: 'topic' });
+    expect(store.summary(dialog())).toBe(
+      'Creates branch topic at the current commit, in folder app-topic',
+    );
+  });
+
+  it('makes a typed folder follow the branch again on Reset', async () => {
+    await store.openCreate({ kind: 'local', name: 'fix' });
+    store.edit({ folder: 'D:/elsewhere' });
+
+    store.resetFolder();
+
+    expect(store.dialog()).toMatchObject({ folder: 'C:/code/app-fix', folderEdited: false });
   });
 
   it("checks out a remote branch as a local tracking branch, in the local twin's folder", async () => {
@@ -182,7 +233,7 @@ describe('WorktreeStore', () => {
 
   it('keeps a typed folder when the branch changes, and refuses an existing new branch', async () => {
     await store.openCreate();
-    store.edit({ branch: 'main' });
+    store.edit({ create: true, branch: 'main' });
     const dialog = () => store.dialog() as Exclude<ReturnType<typeof store.dialog>, null>;
     expect(store.createReason(dialog() as never)).toBe('That branch exists');
 

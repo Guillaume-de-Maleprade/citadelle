@@ -1,40 +1,23 @@
 import { Service, computed, inject, signal } from '@angular/core';
 
-import {
-  BranchTreeSnapshot,
-  Commands,
-  Removal,
-  Repo,
-  TreeRef,
-  Worktree,
-} from '../commands/commands';
+import { Commands, Removal, Repo, TreeRef, Worktree } from '../commands/commands';
 import { MenuEntry } from '../menus/menu-store';
 import { NO_CHANGES } from '../refresh/repo-changes';
 import { ViewSync } from '../refresh/view-sync';
 import { RepoStore } from '../repo-store';
-import { fuzzyFilter } from '../runs/fuzzy';
 import { RunStore } from '../runs/run-store';
 import { moveActive } from '../switchers/switcher-list';
 import { TabStore, repoName } from '../tabs/tab-store';
+import {
+  BranchGroup,
+  BranchOption,
+  branchGroups,
+  branchOptions,
+  localName,
+  shownOptions,
+  worktreeFolder,
+} from './branch-picker';
 import type { TreeNode } from './branch-tree-store';
-
-/** A branch the Create worktree picker lists (#182). */
-export interface BranchOption {
-  /** The full ref name: `refs/heads/<name>` or `refs/remotes/<name>`. */
-  fullName: string;
-  /** The name shown: `feat/x`, or `origin/feat/x` for a remote branch. */
-  name: string;
-  /** A remote-tracking branch: picking it makes a local tracking branch. */
-  remote: boolean;
-  /** The folder name of the worktree it is checked out in; `null` when it can be picked. */
-  worktree: string | null;
-}
-
-/** One titled group of the picker's list: Local, then Remote. */
-export interface BranchGroup {
-  title: 'Local' | 'Remote';
-  options: BranchOption[];
-}
 
 /** The Create worktree dialog's fields. */
 export interface CreateWorktree {
@@ -45,9 +28,11 @@ export interface CreateWorktree {
   branch: string;
   /** The existing branch picked, by full ref name; `null` when none is. */
   picked: string | null;
-  /** The highlighted row the arrows move and Enter picks; `null` when none is shown. */
+  /** The branch field's list is open (a combobox: closed, the field shows the pick). */
+  open: boolean;
+  /** The open list's highlighted row, that Enter picks; `null` when none is shown. */
   active: string | null;
-  /** The picker's filter text. */
+  /** The text typed in the branch field while its list is open: the filter. */
   query: string;
   folder: string;
   /** True once the folder was typed: it no longer follows the branch. */
@@ -71,68 +56,6 @@ export function checkedOutElsewhere(
 ): Worktree | null {
   if (ref.kind !== 'local') return null;
   return worktrees.find((w) => !w.current && !w.missing && w.branch === ref.name) ?? null;
-}
-
-/** A worktree's folder name: the last part of its path. */
-export function worktreeFolder(path: string): string {
-  return (
-    path
-      .replace(/[\\/]+$/, '')
-      .split(/[\\/]/)
-      .at(-1) ?? path
-  );
-}
-
-/** The local branch an option checks out: a remote one's name without the remote. */
-export function localName(option: Pick<BranchOption, 'name' | 'remote'>): string {
-  return option.remote ? option.name.slice(option.name.indexOf('/') + 1) : option.name;
-}
-
-/**
- * The picker's branches: the local ones A to Z, each with the worktree it
- * is checked out in, then the remote ones with no local twin, never
- * `<remote>/HEAD`.
- */
-export function branchOptions(snapshot: BranchTreeSnapshot): BranchOption[] {
-  const byName = (a: TreeRef, b: TreeRef) => a.name.localeCompare(b.name);
-  const local = snapshot.refs.filter((ref) => ref.kind === 'local').sort(byName);
-  const names = new Set(local.map((ref) => ref.name));
-  const remote = snapshot.refs
-    .filter((ref) => ref.kind === 'remote' && !/^[^/]+\/HEAD$/.test(ref.name))
-    .filter((ref) => !names.has(localName({ name: ref.name, remote: true })))
-    .sort(byName);
-  return [
-    ...local.map((ref) => {
-      const at = snapshot.worktrees.find((w) => w.branch === ref.name);
-      return {
-        fullName: ref.fullName,
-        name: ref.name,
-        remote: false,
-        worktree: at ? worktreeFolder(at.path) : null,
-      };
-    }),
-    ...remote.map((ref) => ({
-      fullName: ref.fullName,
-      name: ref.name,
-      remote: true,
-      worktree: null,
-    })),
-  ];
-}
-
-/** The picker's shown rows, in list order: the groups of `branchGroups`, flattened. */
-function shownOptions(dialog: Pick<CreateWorktree, 'options' | 'query'>): BranchOption[] {
-  return branchGroups(dialog.options, dialog.query).flatMap((g) => g.options);
-}
-
-/** The picker's groups with `query` applied, tighter matches first in each; empty groups dropped. */
-export function branchGroups(options: readonly BranchOption[], query: string): BranchGroup[] {
-  const group = (title: BranchGroup['title'], remote: boolean): BranchGroup => {
-    const mine = options.filter((option) => option.remote === remote);
-    const byName = new Map(mine.map((option) => [option.name, option]));
-    return { title, options: fuzzyFilter(query, [...byName.keys()]).map((n) => byName.get(n)!) };
-  };
-  return [group('Local', false), group('Remote', true)].filter((g) => g.options.length > 0);
 }
 
 /**
@@ -161,12 +84,6 @@ export class WorktreeStore {
   readonly dialog = signal<WorktreeDialog | null>(null);
   readonly writing = signal(false);
 
-  /** The create dialog's picker list, filtered by its query. */
-  readonly pickerGroups = computed((): BranchGroup[] => {
-    const dialog = this.dialog();
-    return dialog?.kind === 'create' ? branchGroups(dialog.options, dialog.query) : [];
-  });
-
   /** Opens a worktree: its tab is shown, or a new tab opens. */
   async open(worktree: Pick<Worktree, 'path'>): Promise<void> {
     await this.tabs.open(worktree.path, 'new');
@@ -189,9 +106,10 @@ export class WorktreeStore {
   }
 
   /**
-   * Create worktree… and Check out in new worktree…: the dialog, on `ref`
-   * picked when given, else on a new branch. With no branch to pick, it
-   * opens on a new branch whatever `ref` is.
+   * Create worktree… and Check out in new worktree…: the dialog on
+   * Existing branch, `ref` picked when given, else the first branch that
+   * can be picked. A remote branch with a local twin picks the twin. With
+   * no branch to pick, it opens on New branch.
    */
   async openCreate(ref: Pick<TreeRef, 'kind' | 'name'> | null = null): Promise<void> {
     const repo = this.repos.repo();
@@ -203,25 +121,32 @@ export class WorktreeStore {
       this.repos.toast.set(String(error));
       return;
     }
-    // A remote branch the picker hides (it has a local twin) asks for that twin.
     const twin = ref?.kind === 'remote' ? localName({ name: ref.name, remote: true }) : null;
     const asked =
       options.find((o) => o.remote === (ref?.kind === 'remote') && o.name === ref?.name) ??
       options.find((o) => !o.remote && o.name === twin);
     const picked = (asked?.worktree === null ? asked : options.find((o) => !o.worktree)) ?? null;
-    const create = ref === null || picked === null;
     this.dialog.set({
       kind: 'create',
-      create,
+      create: picked === null,
       branch: '',
       picked: picked?.fullName ?? null,
-      active: picked?.fullName ?? null,
+      open: false,
+      active: null,
       query: '',
-      folder: create || !picked ? '' : defaultWorktreeFolder(repo, localName(picked)),
+      folder: picked ? defaultWorktreeFolder(repo, localName(picked)) : '',
       folderEdited: false,
       options,
     });
   }
+
+  /** The create dialog's branch list, filtered by its query; empty while it is closed. */
+  readonly pickerGroups = computed((): BranchGroup[] => {
+    const dialog = this.dialog();
+    return dialog?.kind === 'create' && dialog.open
+      ? branchGroups(dialog.options, dialog.query)
+      : [];
+  });
 
   /** Why Existing branch is greyed in `dialog`, `null` when a branch can be picked. */
   existingReason(dialog: CreateWorktree): string | null {
@@ -232,37 +157,42 @@ export class WorktreeStore {
 
   /** A change to the create dialog's fields; the folder follows the branch until typed. */
   edit(change: Partial<Pick<CreateWorktree, 'create' | 'branch' | 'folder'>>): void {
-    const dialog = this.dialog();
-    if (dialog?.kind !== 'create') return;
+    const dialog = this.createDialog();
+    if (!dialog) return;
     if (change.create === false && this.existingReason(dialog) !== null) return;
-    const next = { ...dialog, ...change };
+    const next = { ...dialog, ...change, open: false, query: '' };
     if (change.folder !== undefined) next.folderEdited = true;
-    if (!next.create && !this.pickedOption(next)) {
-      next.picked = this.firstPickable(next);
-      next.active = next.picked;
-    }
+    if (!next.create && !this.pickedOption(next))
+      next.picked = next.options.find((o) => o.worktree === null)?.fullName ?? null;
     this.follow(next);
   }
 
-  /**
-   * The picker's filter. The pick stays; the highlight stays on it while
-   * shown, else goes to the first match that can be picked.
-   */
-  filter(query: string): void {
-    const dialog = this.dialog();
-    if (dialog?.kind !== 'create') return;
-    const next = { ...dialog, query };
-    if (!shownOptions(next).some((o) => o.fullName === next.picked && o.worktree === null))
-      next.active = this.firstPickable(next);
-    else next.active = next.picked;
-    this.dialog.set(next);
+  /** Opens the branch list, unfiltered, on the pick. */
+  openList(): void {
+    const dialog = this.createDialog();
+    if (!dialog || dialog.open) return;
+    this.dialog.set({ ...dialog, open: true, query: '', active: this.highlight(dialog, '') });
   }
 
-  /** Up or Down in the picker: the highlight goes to the next shown branch that can be picked. */
+  /** Closes the branch list; the pick stays. */
+  closeList(): void {
+    const dialog = this.createDialog();
+    if (dialog?.open) this.dialog.set({ ...dialog, open: false, query: '', active: null });
+  }
+
+  /** Typing in the branch field: the list opens, filtered, the pick highlighted while shown. */
+  type(query: string): void {
+    const dialog = this.createDialog();
+    if (dialog)
+      this.dialog.set({ ...dialog, open: true, query, active: this.highlight(dialog, query) });
+  }
+
+  /** Up or Down: opens the list, or moves its highlight to the next shown branch that can be picked. */
   move(delta: number): void {
-    const dialog = this.dialog();
-    if (dialog?.kind !== 'create') return;
-    const shown = shownOptions(dialog);
+    const dialog = this.createDialog();
+    if (!dialog) return;
+    if (!dialog.open) return this.openList();
+    const shown = shownOptions(dialog.options, dialog.query);
     let at = shown.findIndex((o) => o.fullName === dialog.active);
     for (let step = 0; step < shown.length; step++) {
       at = moveActive(at < 0 && delta < 0 ? 0 : at, delta, shown.length);
@@ -273,30 +203,71 @@ export class WorktreeStore {
     }
   }
 
-  /**
-   * Enter in the filter: picks the highlighted branch and answers true. It
-   * answers false, for the form's Create to run, when the highlight is
-   * already picked or none is shown.
-   */
-  enter(): boolean {
-    const dialog = this.dialog();
-    if (dialog?.kind !== 'create' || dialog.active === null || dialog.active === dialog.picked)
-      return false;
-    const option = dialog.options.find((o) => o.fullName === dialog.active);
-    if (option) this.pick(option);
-    return option !== undefined;
+  /** The pointer over a row of the open list highlights it, unless it can't be picked. */
+  hover(option: BranchOption): void {
+    const dialog = this.createDialog();
+    if (dialog?.open && option.worktree === null)
+      this.dialog.set({ ...dialog, active: option.fullName });
   }
 
-  /** Picks an existing branch, and highlights it; one checked out in a worktree can't be picked. */
+  /**
+   * Enter in the branch field. With the list open it picks the highlighted
+   * branch (or just closes the list when none is shown) and answers true;
+   * with the list closed it answers false, for the form's Create to run.
+   */
+  enter(): boolean {
+    const dialog = this.createDialog();
+    if (!dialog?.open) return false;
+    const option = dialog.options.find((o) => o.fullName === dialog.active);
+    if (option) this.pick(option);
+    else this.closeList();
+    return true;
+  }
+
+  /** Esc in the branch field: closes the open list and answers true; false lets Esc close the dialog. */
+  escape(): boolean {
+    if (!this.createDialog()?.open) return false;
+    this.closeList();
+    return true;
+  }
+
+  /** Picks an existing branch and closes the list; one checked out in a worktree can't be picked. */
   pick(option: BranchOption): void {
-    const dialog = this.dialog();
-    if (dialog?.kind !== 'create' || option.worktree !== null) return;
-    this.follow({ ...dialog, picked: option.fullName, active: option.fullName });
+    const dialog = this.createDialog();
+    if (!dialog || option.worktree !== null) return;
+    this.follow({ ...dialog, picked: option.fullName, open: false, query: '', active: null });
+  }
+
+  /** The empty folder field's hint: where the default folder goes. */
+  folderHint(): string {
+    const repo = this.repos.repo();
+    return repo ? `../${repoName(repo)}-<branch>` : '';
+  }
+
+  /** Reset: the folder follows the branch again. */
+  resetFolder(): void {
+    const dialog = this.createDialog();
+    if (dialog) this.follow({ ...dialog, folderEdited: false });
   }
 
   /** The picked branch's option, `null` when none is picked. */
   pickedOption(dialog: CreateWorktree): BranchOption | null {
     return dialog.options.find((o) => o.fullName === dialog.picked) ?? null;
+  }
+
+  /** What Create will do, in one line; `null` until there is a branch and a folder. */
+  summary(dialog: CreateWorktree): string | null {
+    const folder = dialog.folder.trim() ? worktreeFolder(dialog.folder.trim()) : null;
+    if (!folder) return null;
+    if (dialog.create) {
+      const branch = dialog.branch.trim();
+      return branch ? `Creates branch ${branch} at the current commit, in folder ${folder}` : null;
+    }
+    const picked = this.pickedOption(dialog);
+    if (!picked) return null;
+    return picked.remote
+      ? `Creates branch ${localName(picked)}, tracking ${picked.name}, in folder ${folder}`
+      : `Checks out ${picked.name} in folder ${folder}`;
   }
 
   /** Why the create dialog's Create is greyed, `null` when it can run. */
@@ -312,6 +283,12 @@ export class WorktreeStore {
     }
     if (!dialog.folder.trim()) return 'Pick a folder';
     return this.busyReason();
+  }
+
+  /** The reason the dialog shows under its fields: not the ones for a field still untouched. */
+  shownReason(dialog: CreateWorktree): string | null {
+    const reason = this.createReason(dialog);
+    return reason === 'Name the new branch' || reason === 'Pick a branch' ? null : reason;
   }
 
   /**
@@ -331,6 +308,7 @@ export class WorktreeStore {
     // Git reads a relative folder from the repo root; the tab needs it whole.
     const absolute = /^([a-z]:)?[\\/]/i.test(typed);
     const path = absolute ? typed : `${this.repos.repo()?.root ?? '.'}/${typed}`;
+    // Shown when the write fails; the same three forms as `Repo::add_worktree`.
     const command = upstream
       ? `git worktree add --track -b ${branch} ${path} ${upstream}`
       : create
@@ -340,9 +318,16 @@ export class WorktreeStore {
     if (await this.write(command, work)) await this.open({ path });
   }
 
-  /** The first branch that can be picked, filter applied; `null` when none. */
-  private firstPickable(dialog: CreateWorktree): string | null {
-    return shownOptions(dialog).find((o) => o.worktree === null)?.fullName ?? null;
+  /** The create dialog, `null` when another dialog or none is shown. */
+  private createDialog(): CreateWorktree | null {
+    const dialog = this.dialog();
+    return dialog?.kind === 'create' ? dialog : null;
+  }
+
+  /** The row to highlight for `query`: the pick while shown, else the first that can be picked. */
+  private highlight(dialog: CreateWorktree, query: string): string | null {
+    const shown = shownOptions(dialog.options, query).filter((o) => o.worktree === null);
+    return (shown.find((o) => o.fullName === dialog.picked) ?? shown[0])?.fullName ?? null;
   }
 
   /** Sets the dialog, its folder following the branch until typed in. */
