@@ -41,6 +41,10 @@ export function isRemoteHead(name: string): boolean {
   return /^[^/]+\/HEAD$/.test(name);
 }
 
+function byAvailability(a: BranchOption, b: BranchOption): number {
+  return Number(a.worktree !== null) - Number(b.worktree !== null);
+}
+
 /**
  * The picker's branches: the local ones, then the remote ones with no local
  * twin (never `<remote>/HEAD`). In each, the ones that can be picked come
@@ -67,12 +71,7 @@ export function branchOptions(snapshot: BranchTreeSnapshot): BranchOption[] {
     };
   };
   const sorted = (refs: TreeRef[]) =>
-    refs
-      .map(option)
-      .sort(
-        (a, b) =>
-          Number(a.worktree !== null) - Number(b.worktree !== null) || a.name.localeCompare(b.name),
-      );
+    refs.map(option).sort((a, b) => byAvailability(a, b) || a.name.localeCompare(b.name));
   return [...sorted(local), ...sorted(remote)];
 }
 
@@ -81,7 +80,12 @@ export function branchGroups(options: readonly BranchOption[], query: string): B
   const group = (title: BranchGroup['title'], remote: boolean): BranchGroup => {
     const mine = options.filter((option) => option.remote === remote);
     const byName = new Map(mine.map((option) => [option.name, option]));
-    return { title, options: fuzzyFilter(query, [...byName.keys()]).map((n) => byName.get(n)!) };
+    return {
+      title,
+      options: fuzzyFilter(query, [...byName.keys()])
+        .map((n) => byName.get(n)!)
+        .sort(byAvailability),
+    };
   };
   return [group('Local', false), group('Remote', true)].filter((g) => g.options.length > 0);
 }

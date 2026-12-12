@@ -204,6 +204,7 @@ export class BranchTreeStore {
   /** Selects a new branch's row, opens its folders; the view scrolls to it. */
   private revealRef(ref: TreeRef): void {
     const id = refNodeId('local', ref.fullName);
+    if (this.query() && !this.rows().some((row) => row.node.id === id)) this.query.set('');
     this.expanded.update((before) => new Set([...before, 'local', ...folderIds(ref.name)]));
     this.active.set(id);
     this.selected.set(id);

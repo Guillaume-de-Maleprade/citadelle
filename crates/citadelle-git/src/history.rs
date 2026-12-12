@@ -95,7 +95,7 @@ impl Repo {
                 run_with_input(log.args(["--stdin", "--"]), from(&tips.recent))
             })
         } else {
-            run(log.args(scope.revisions()).arg("--"))
+            scope.run(&mut log)
         };
         match output {
             Ok(output) => Ok((log::parse_log(&output), provisional)),

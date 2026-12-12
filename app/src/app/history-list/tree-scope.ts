@@ -8,17 +8,18 @@ import { sharedRead } from '../shared-read';
  * pins and branch visibility rules (spec §14).
  */
 export class TreeScope {
-  /** The branch tree read in flight, shared by the history and the tree. */
-  private readonly reading = new Map<'tree', Promise<BranchTreeSnapshot>>();
+  /** The branch tree read in flight, shared only within one repo visit. */
+  private readonly reading = new Map<number, Promise<BranchTreeSnapshot>>();
 
   constructor(
     private readonly commands: Commands,
     private readonly saved: SavedTreeState,
+    private readonly generation: () => number,
   ) {}
 
   /** The branch tree; a read in flight is shared, so the tree and the history read it once. */
   readTree(): Promise<BranchTreeSnapshot> {
-    return sharedRead(this.reading, 'tree', () => this.commands.branchTree());
+    return sharedRead(this.reading, this.generation(), () => this.commands.branchTree());
   }
 
   /** The scope the branch tree resolves to now, once the saved state is read. */

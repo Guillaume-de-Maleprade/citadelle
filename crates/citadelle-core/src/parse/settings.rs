@@ -32,6 +32,10 @@ impl Parser<'_> {
                 "graph_glow" => {
                     settings.graph_glow = Some(setting.choice(&GraphGlow::ALL, GraphGlow::as_str)?);
                 }
+                // 0.1.1 wrote this toggle. Merge collapse is now always on.
+                "collapse_merges" => {
+                    setting.bool()?;
+                }
                 "branch_tree_per_repo" => settings.branch_tree_per_repo = Some(setting.bool()?),
                 "group_worktree_tabs" => settings.group_worktree_tabs = Some(setting.bool()?),
                 other => {

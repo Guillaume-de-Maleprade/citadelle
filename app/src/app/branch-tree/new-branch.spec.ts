@@ -122,7 +122,12 @@ describe('New branch in the branch tree', () => {
       expect(TestBed.inject(MenuStore).menu()).toBeNull();
     });
 
-    it('selects, opens and focuses the new branch once its run succeeded', async () => {
+    it.each([
+      ['main', ''],
+      ['feat', 'feat'],
+      ['', ''],
+    ])('reveals the new branch after success with filter "%s"', async (query, remaining) => {
+      tree.setQuery(query);
       const runs = TestBed.inject(RunStore);
       await runs.start();
       const starter = TestBed.inject(ActionStarter);
@@ -130,7 +135,7 @@ describe('New branch in the branch tree', () => {
       await starter.setValue('name', 'feat/x');
       await starter.confirm();
       const runId = runs.active()!.runId;
-      mock.tree.refs = [...mock.tree.refs, ref('feat/x')];
+      mock.tree = { ...mock.tree, refs: [...mock.tree.refs, ref('feat/x')] };
 
       mock.emitRunEnded({
         runId,
@@ -143,6 +148,8 @@ describe('New branch in the branch tree', () => {
       });
       await settle();
 
+      expect(tree.query()).toBe(remaining);
+      expect(tree.rows().some((row) => row.node.id === tree.selected())).toBe(true);
       expect(tree.active()).toBe('local/refs/heads/feat/x');
       expect(tree.selected()).toBe('local/refs/heads/feat/x');
       expect(tree.expanded().has('local/folder/feat')).toBe(true);
