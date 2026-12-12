@@ -229,7 +229,7 @@ export class ZonesStore {
   }
 
   /** Space uses all picked lines in their file, otherwise the focused hunk;
-   * binary and mode-only files move whole. */
+   * binary and mode-only files move whole. A collapsed file's hunks don't move. */
   async moveFocused(): Promise<void> {
     const zone = this.activeZone();
     if (this.runs.active() || !this.shown()[zone]) return;
@@ -241,7 +241,7 @@ export class ZonesStore {
     const file = this.listedFiles(zone).find((file) => file.path === focus?.path);
     if (!focus || !file) return;
     if (file.binary || !file.hunks.length) await this.moveFile(zone, file);
-    else await this.moveHunk(zone, file, focus.hunk);
+    else if (!this.collapse.in(zone).isCollapsed(file)) await this.moveHunk(zone, file, focus.hunk);
   }
 
   focusHunk(zone: Zone, focus: HunkFocus | null, expand = true): void {

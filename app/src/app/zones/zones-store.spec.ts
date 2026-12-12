@@ -95,6 +95,15 @@ describe('ZonesStore', () => {
       expect(zones.dividerShown()).toBe(true);
     });
 
+    it('does not move a hunk of a collapsed file with Space', async () => {
+      zones.activeZone.set('staged');
+      await zones.moveFocused();
+      expect(mock.calls).toEqual([]);
+      zones.toggleZone('staged');
+      await zones.moveFocused();
+      expect(mock.calls).not.toEqual([]);
+    });
+
     it('makes the zone Tab moves to active', () => {
       zones.key('Tab');
       expect(zones.activeZone()).toBe('staged');
