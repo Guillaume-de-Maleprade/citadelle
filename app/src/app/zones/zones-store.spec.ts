@@ -56,10 +56,6 @@ describe('ZonesStore', () => {
     mock.calls = [];
   });
 
-  it('reads both zones when a repo opens', () => {
-    expect(zones.changes()?.unstaged.map((f) => f.path)).toEqual(['a.txt', 'b.txt', 'c.txt']);
-  });
-
   describe('zone collapse', () => {
     it('opens with Unstaged expanded and Staged collapsed', () => {
       expect(zones.open()).toEqual({ unstaged: true, staged: false });

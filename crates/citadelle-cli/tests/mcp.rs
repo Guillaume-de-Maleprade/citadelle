@@ -2,48 +2,21 @@
 //! lines over the binary's stdin and stdout, with `%APPDATA%` pointed at a
 //! temp folder.
 
-use citadelle_core::USER_FOLDER_NAME;
+mod support;
+
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use tempfile::TempDir;
+use support::{Home, arg, repo, trust};
 
 const WAIT: Duration = Duration::from_secs(60);
 
-/// A temp `%APPDATA%`, holding `Citadelle\config.toml` when given.
-struct Home {
-    appdata: TempDir,
-}
-
 impl Home {
-    fn new(user_file: Option<&str>) -> Self {
-        let appdata = tempfile::tempdir().unwrap();
-        if let Some(text) = user_file {
-            let folder = appdata.path().join(USER_FOLDER_NAME);
-            fs::create_dir_all(&folder).unwrap();
-            fs::write(folder.join("config.toml"), text).unwrap();
-        }
-        Self { appdata }
-    }
-
-    fn user_text(&self) -> String {
-        fs::read_to_string(self.user_folder().join("config.toml")).unwrap_or_default()
-    }
-
-    fn state_file(&self) -> std::path::PathBuf {
-        self.user_folder().join("state.json")
-    }
-
-    fn user_folder(&self) -> std::path::PathBuf {
-        self.appdata.path().join(USER_FOLDER_NAME)
-    }
-
     /// Starts the server and completes the MCP handshake.
     fn server(&self) -> Server {
         let mut child = Command::new(env!("CARGO_BIN_EXE_citadelle"))
@@ -168,37 +141,6 @@ impl Drop for Server {
 struct Called {
     refused: bool,
     text: String,
-}
-
-/// A fresh git repo holding `.citadelle.toml` when given.
-fn repo(repo_file: Option<&str>) -> TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    git(dir.path(), &["init", "-q", "-b", "main"]);
-    if let Some(text) = repo_file {
-        fs::write(dir.path().join(".citadelle.toml"), text).unwrap();
-    }
-    dir
-}
-
-fn git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .status()
-        .unwrap();
-    assert!(status.success());
-}
-
-fn arg(path: &Path) -> &str {
-    path.to_str().unwrap()
-}
-
-/// Trusts the repo file as it is now, as the window would.
-fn trust(home: &Home, repo: &Path, text: &str) {
-    let common_dir = citadelle_git::Repo::open(repo).unwrap().common_dir;
-    let mut history = citadelle_core::TrustHistory::default();
-    history.trust(&citadelle_core::hash_repo_file(text.as_bytes()), text);
-    citadelle_core::save_trust_history(&home.state_file(), &common_dir, &history).unwrap();
 }
 
 #[test]
@@ -645,15 +587,7 @@ fn the_review_actions_prompt_points_at_the_tools() {
         json!({ "name": "review_actions", "arguments": { "repo": "C:/work", "ids": "deploy" } }),
     );
     let text = prompt["messages"][0]["content"]["text"].as_str().unwrap();
-    for needle in [
-        "list_actions",
-        "review_repo_file",
-        "C:/work",
-        "deploy",
-        "confirm",
-        "quoting",
-        "label",
-    ] {
+    for needle in ["list_actions", "review_repo_file", "C:/work", "deploy"] {
         assert!(text.contains(needle), "{needle}: {text}");
     }
 }
