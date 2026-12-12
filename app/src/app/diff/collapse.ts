@@ -65,6 +65,11 @@ export class ZoneCollapse {
     return !files.some((file) => !file.binary && !this.isCollapsed(file));
   }
 
+  /** Whether no listed file is collapsed. Binary files don't count. */
+  allExpanded(files: readonly CollapsibleFile[]): boolean {
+    return !files.some((file) => !file.binary && this.isCollapsed(file));
+  }
+
   /**
    * Collapse all / Expand all: one-shot, it sets the choice of every file
    * listed now, large ones included. Files listed later follow the default.

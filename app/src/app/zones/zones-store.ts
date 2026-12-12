@@ -25,7 +25,6 @@ import {
   KeptZones,
   NO_FILES,
   NO_ZONES,
-  expandedZones,
   otherZone,
   shownZones,
   zoneFiles,
@@ -51,16 +50,10 @@ export class ZonesStore {
   readonly lines = signal<LineSelection | null>(null);
   readonly activeZone = signal<Zone>('unstaged');
   readonly focused = signal(NO_ZONES.focused, { equal: deepEqual });
-  /** Each zone's expanded flag (spec §16.1): kept per tab, in memory only. */
-  readonly open = signal(NO_ZONES.open, { equal: deepEqual });
   /** A zone with no files hides (spec §16.1). */
   readonly shown = computed(() => shownZones(this.changes()), { equal: deepEqual });
-  /** Whether each zone shows its files (spec §16.1). */
-  readonly expanded = computed(() => expandedZones(this.shown(), this.open()), {
-    equal: deepEqual,
-  });
-  /** The Unstaged | Staged divider shows only while both zones are expanded. */
-  readonly dividerShown = computed(() => this.expanded().unstaged && this.expanded().staged);
+  /** The Unstaged | Staged divider shows only while both zones show. */
+  readonly dividerShown = computed(() => this.shown().unstaged && this.shown().staged);
   private caret: LinePoint | null = null;
 
   /** The writes so far, chained so each starts after the one before. */
@@ -83,7 +76,6 @@ export class ZonesStore {
         lines: this.lines(),
         focused: this.focused(),
         activeZone: this.activeZone(),
-        open: this.open(),
       }),
       restore: (kept) => this.restore(kept),
       reset: (root) => {
@@ -101,12 +93,20 @@ export class ZonesStore {
     this.lines.set(kept.lines);
     this.focused.set(kept.focused);
     this.activeZone.set(kept.activeZone);
-    this.open.set(kept.open);
   }
 
-  /** A click on a zone header: the zone collapses or expands. */
+  /**
+   * A click on a zone header (spec §16.1): every file of the zone expands
+   * while any is collapsed, else every file collapses. The zone stays open.
+   */
   toggleZone(zone: Zone): void {
-    this.open.update((open) => ({ ...open, [zone]: !open[zone] }));
+    const files = zoneFiles(this.changes(), zone);
+    this.collapse.in(zone).setAll(files, this.allExpanded(zone));
+  }
+
+  /** Whether no file of the zone is collapsed (binary files don't count). */
+  allExpanded(zone: Zone): boolean {
+    return this.collapse.in(zone).allExpanded(zoneFiles(this.changes(), zone));
   }
 
   /** Reads both zones from disk; a failure shows as a toast. */
@@ -232,7 +232,7 @@ export class ZonesStore {
    * binary and mode-only files move whole. */
   async moveFocused(): Promise<void> {
     const zone = this.activeZone();
-    if (this.runs.active() || !this.expanded()[zone]) return;
+    if (this.runs.active() || !this.shown()[zone]) return;
     const lines = this.lines();
     const focus =
       lines?.zone === zone

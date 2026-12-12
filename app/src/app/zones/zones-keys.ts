@@ -28,8 +28,8 @@ export function zonesKey(zones: ZonesStore, key: string, shift: boolean): boolea
     zones.extendByLine(key === 'ArrowDown' ? 1 : -1);
     return true;
   }
-  // Hunk keys act only on an expanded zone (spec §16.6).
-  if (!zones.expanded()[zone]) return false;
+  // Hunk keys act only on a shown zone (spec §16.6).
+  if (!zones.shown()[zone]) return false;
   if (DOWN.includes(key) || UP.includes(key)) {
     moveHunkFocus(zones, DOWN.includes(key) ? 1 : -1);
     return true;
@@ -49,13 +49,12 @@ export function zonesKey(zones: ZonesStore, key: string, shift: boolean): boolea
   return false;
 }
 
-/** Tab: the other zone becomes active and expands. It skips a hidden zone,
+/** Tab: the other zone becomes active. It skips a hidden zone,
  * so with one shown zone it does nothing (spec §16.6). */
 function tabToOtherZone(zones: ZonesStore): void {
   const next = otherZone(zones.activeZone());
   if (!zones.shown()[next]) return;
   zones.activeZone.set(next);
-  zones.open.update((open) => ({ ...open, [next]: true }));
   if (!zones.focused()[next]) zones.focusHunk(next, zones.hunkOrder(next)[0] ?? null);
 }
 
