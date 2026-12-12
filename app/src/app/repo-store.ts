@@ -118,7 +118,7 @@ export class RepoStore {
   /** The branch tree's saved state; its pins and branch visibility rules resolve the scope. */
   readonly treeState = new SavedTreeState(this.commands, (message) => this.toast.set(message));
   /** The branch tree read and the scope it resolves to. */
-  readonly treeScope = new TreeScope(this.commands, this.treeState);
+  readonly treeScope = new TreeScope(this.commands, this.treeState, () => this.generation);
   private readonly detailsLoader = new CommitDetailsLoader(
     this.commands,
     () => this.detailsSha(),

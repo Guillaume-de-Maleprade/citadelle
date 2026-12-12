@@ -89,9 +89,7 @@ impl Repo {
     /// what the tips reach that no tip's parent does is exactly the tips no
     /// other tip reaches. Fed on stdin, since git.git has about 1,000 tips.
     pub(crate) fn collapsed_starts(&self, scope: &HistoryScope) -> Result<Vec<String>, GitError> {
-        let output = run(git(self.root.as_ref())
-            .args(["rev-list", "--no-walk=unsorted"])
-            .args(scope.revisions()))?;
+        let output = scope.run(git(self.root.as_ref()).args(["rev-list", "--no-walk=unsorted"]))?;
         let tips = String::from_utf8_lossy(&output).into_owned();
         self.starts_of(tips, None)
     }
@@ -162,15 +160,12 @@ impl Repo {
     /// tips that stops at `since` skips the old history a full walk reads.
     pub(crate) fn recent_tips(&self, scope: &HistoryScope) -> Result<RecentTips, GitError> {
         const WINDOW: i64 = 90 * 24 * 60 * 60;
-        let output = run(git(self.root.as_ref())
-            .args([
-                "log",
-                "--no-walk=unsorted",
-                "--no-show-signature",
-                "--format=%H %ct",
-            ])
-            .args(scope.revisions())
-            .arg("--"))?;
+        let output = scope.run(git(self.root.as_ref()).args([
+            "log",
+            "--no-walk=unsorted",
+            "--no-show-signature",
+            "--format=%H %ct",
+        ]))?;
         let text = String::from_utf8_lossy(&output);
         let dated: Vec<(&str, i64)> = text
             .lines()
@@ -269,11 +264,12 @@ impl Repo {
         let (starts, descendants) = std::thread::scope(|threads| {
             let starts = threads.spawn(|| self.collapsed_starts(scope));
             let descendants = threads.spawn(|| {
-                run(git(self.root.as_ref())
-                    .args(["rev-list", "--parents"])
-                    .arg(format!("--ancestry-path={sha}"))
-                    .args(scope.revisions())
-                    .arg(format!("^{sha}^@")))
+                scope.run(
+                    git(self.root.as_ref())
+                        .args(["rev-list", "--parents"])
+                        .arg(format!("--ancestry-path={sha}"))
+                        .arg(format!("^{sha}^@")),
+                )
             });
             let panicked = "git read thread panicked";
             Ok::<_, GitError>((

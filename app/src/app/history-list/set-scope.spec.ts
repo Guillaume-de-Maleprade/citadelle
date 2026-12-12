@@ -75,6 +75,25 @@ describe('the history scope, a set of refs', () => {
     expect(mock.calls.filter((call) => call === 'branchTree')).toHaveLength(1);
   });
 
+  it('keeps an old repo refresh out of the next repo tree and history', async () => {
+    await store.openPath(ROOT);
+    const other = 'C:/code/other';
+    mock.repos.set(other, { root: other, gitDir: other + '/.git', commonDir: other + '/.git' });
+    const first = mock.tree;
+    let finish!: () => void;
+    mock.branchTree = () => new Promise((resolve) => (finish = () => resolve(first)));
+    const refresh = tree.refresh();
+    mock.branchTree = async () => ({ ...first, refs: [ref('local', 'other', true)] });
+    const opening = store.openPath(other);
+    await Promise.resolve();
+    finish();
+    await Promise.all([refresh, opening]);
+
+    expect(store.scope().tips).toEqual(['refs/heads/other']);
+    expect(node('other')?.ref?.current).toBe(true);
+    expect(node('topic')).toBeUndefined();
+  });
+
   it('follows a new branch on refresh', async () => {
     await store.openPath(ROOT);
     mock.tree = { ...mock.tree, refs: [...mock.tree.refs, ref('local', 'new')] };

@@ -1,6 +1,11 @@
 //! The history scope: the one value the history list is built from (spec §14).
 
+use std::process::Command;
+
 use serde::{Deserialize, Serialize};
+
+use crate::GitError;
+use crate::process::run_with_input;
 
 /// Which commits the history list shows: HEAD, always, plus the tips of
 /// the refs the visibility resolver leaves on (spec §14). A new scope is a
@@ -20,14 +25,22 @@ impl HistoryScope {
         }
     }
 
-    /// The `git log` revision arguments for this scope: HEAD first, so a
-    /// detached HEAD shows and starts the first lane, then the tips, never
-    /// read as options. A tip deleted since it was resolved is skipped.
-    pub(crate) fn revisions(&self) -> Vec<&str> {
-        ["--ignore-missing", "HEAD", "--end-of-options"]
-            .into_iter()
-            .chain(self.tips.iter().map(String::as_str))
-            .collect()
+    /// Feed revisions over stdin so large sets fit on Windows. HEAD starts
+    /// lane zero. A ref deleted since the tree read is skipped.
+    pub(crate) fn run(&self, command: &mut Command) -> Result<Vec<u8>, GitError> {
+        let mut input = String::from("HEAD\n");
+        for tip in &self.tips {
+            // Each line must be one full ref, never a revision directive.
+            if !tip.starts_with("refs/") || tip.contains(['\n', '\r', '\0']) {
+                return Err(GitError::Failed("Invalid history ref".into()));
+            }
+            input.push_str(tip);
+            input.push('\n');
+        }
+        run_with_input(
+            command.args(["--ignore-missing", "--stdin", "--"]),
+            input.into_bytes(),
+        )
     }
 }
 

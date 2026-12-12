@@ -84,18 +84,13 @@ graph = \"yes\"
 }
 
 #[test]
-fn refuses_collapse_merges_as_an_unknown_setting() {
-    let mut set = ConfigSet::with_builtins(Vec::new());
-    let error = set
-        .load_user(USER, Some("[settings]\ncollapse_merges = true\n"))
-        .unwrap_err();
-
-    assert!(
-        error
-            .to_string()
-            .contains("settings: unknown key \"collapse_merges\""),
-        "{error}"
-    );
+fn loads_v011_settings_with_either_value_of_the_retired_merge_toggle() {
+    for old in [true, false] {
+        let mut set = ConfigSet::new();
+        let text = format!("[settings]\ncollapse_merges = {old}\ntheme = \"light\"\n");
+        set.load_user(USER, Some(&text)).unwrap();
+        assert_eq!(set.settings().theme, Theme::Light);
+    }
 }
 
 #[test]

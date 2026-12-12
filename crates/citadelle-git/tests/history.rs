@@ -232,6 +232,37 @@ fn a_set_scope_shows_exactly_its_tips_plus_head_in_every_order() {
 }
 
 #[test]
+fn a_scope_larger_than_a_windows_command_line_keeps_its_last_tip() {
+    let fixture = TestRepo::new();
+    fixture.commit("base");
+    fixture.git(&["checkout", "-qb", "topic"]);
+    fixture.commit("tip");
+    fixture.git(&["checkout", "-q", "main"]);
+    let repo = Repo::open(fixture.path()).unwrap();
+    // Repeat one long ref to cross 32K without creating thousands of tags.
+    let tag = "v".repeat(160);
+    fixture.git(&["tag", &tag]);
+    let mut tips = vec![format!("refs/tags/{tag}"); 200];
+    tips.push("refs/heads/topic".into());
+    let scope = HistoryScope::of(tips);
+
+    for order in [HistoryOrder::Default, HistoryOrder::FirstParent] {
+        let mut subjects = subjects_in(&repo, &scope, order);
+        subjects.sort();
+        assert_eq!(subjects, ["base", "tip"]);
+        let (quick, _) = repo
+            .history_page_without_files(&scope, order, 0, 10)
+            .unwrap();
+        assert!(quick.iter().any(|c| c.subject == "tip"));
+    }
+    let tip = fixture.git(&["rev-parse", "topic"]);
+    assert_eq!(
+        repo.hiding_merges(&scope, tip.trim()).unwrap(),
+        Some(vec![])
+    );
+}
+
+#[test]
 fn a_set_scope_ignores_a_tip_deleted_since_it_was_resolved() {
     let fixture = TestRepo::new();
     fixture.commit("base");

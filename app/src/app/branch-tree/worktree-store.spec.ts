@@ -62,6 +62,15 @@ describe('WorktreeStore', () => {
     await tabs.start();
   });
 
+  it('keeps a checked-out exact match after a selectable fuzzy match', async () => {
+    mock.tree.refs.push(ref('local', 'ma-in'));
+    await store.openCreate();
+    store.type('main');
+
+    expect(store.pickerGroups()[0].options.map((option) => option.name)).toEqual(['ma-in', 'main']);
+    expect(store.dialog()).toMatchObject({ active: 'refs/heads/ma-in' });
+  });
+
   it('lists local branches, then remote ones with no local twin, the checked-out ones last and disabled', async () => {
     mock.tree.refs.push(
       ref('local', 'alpha'),
