@@ -85,7 +85,9 @@ describe('ActionStarter', () => {
     const draft = { fields: fieldsOf(RESET), toRepo: false };
     const runIds: number[] = [];
 
-    await starter.request(null, RESET, COMMIT, { draft, onRun: (runId) => runIds.push(runId) });
+    await starter.request(null, RESET, COMMIT, {
+      test: { draft, onRun: (runId) => runIds.push(runId) },
+    });
     expect(starter.dialog()?.kind).toBe('inputs');
     expect(mock.calls).toContain('resolveCommand null reset-to draft');
     await starter.confirm();
@@ -126,6 +128,12 @@ describe('ActionStarter', () => {
       await starter.request('commit', BRANCH_HERE, COMMIT);
 
       expect(starter.dialog()?.values).toEqual({ name: '' });
+    });
+
+    it('starts from the given values over the defaults', async () => {
+      await starter.request('commit', RESET, COMMIT, { values: { mode: 'hard' } });
+
+      expect(starter.dialog()?.values).toEqual({ mode: 'hard', keep: true });
     });
 
     it('resolves the command again as the user types', async () => {

@@ -92,6 +92,21 @@ const LEAF_OFFSET = 16 + 5;
               @if (isGroup(row.node)) {
                 <small>{{ row.node.count }}</small>
               }
+              @if (row.node.id === 'local' && tree.newBranch.action()) {
+                @let reason = tree.newBranch.reason();
+                <button
+                  type="button"
+                  class="add"
+                  aria-label="New branch"
+                  [class.greyed]="reason"
+                  [attr.aria-disabled]="reason ? 'true' : null"
+                  [appTooltip]="reason ?? 'New branch'"
+                  (click)="$event.stopPropagation(); reason || tree.newBranch.start()"
+                  (dblclick)="$event.stopPropagation()"
+                >
+                  <app-icon name="plus" />
+                </button>
+              }
               @if (row.node.id === 'worktrees') {
                 <button
                   type="button"
@@ -281,6 +296,14 @@ const LEAF_OFFSET = 16 + 5;
     .add:hover {
       background: var(--panel);
       color: var(--text);
+    }
+    .add.greyed {
+      cursor: default;
+      opacity: 0.5;
+    }
+    .add.greyed:hover {
+      background: transparent;
+      color: var(--muted);
     }
     .row.section {
       color: var(--muted);

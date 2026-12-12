@@ -20,6 +20,11 @@ export interface TreeRow {
   parent: string | null;
 }
 
+/** The row id of ref `fullName` in the section or Pinned group `prefix`. */
+export const refNodeId = (prefix: string, fullName: string) => `${prefix}/${fullName}`;
+/** The row id of folder `path` (`feat/ui`) in the section or Pinned group `prefix`. */
+export const folderNodeId = (prefix: string, path: string) => `${prefix}/folder/${path}`;
+
 /** Branches precede folders at every level; each group is alphabetic.
  * `refPrefix`, the refs' common full-name start, gives folders their eye. */
 function group(refs: TreeRef[], prefix: string, refPrefix?: string, path = ''): TreeNode[] {
@@ -30,7 +35,7 @@ function group(refs: TreeRef[], prefix: string, refPrefix?: string, path = ''): 
     const slash = relative.indexOf('/');
     if (slash < 0)
       leaves.push({
-        id: `${prefix}/${ref.fullName}`,
+        id: refNodeId(prefix, ref.fullName),
         label: relative,
         kind: 'ref',
         ref,
@@ -48,7 +53,7 @@ function group(refs: TreeRef[], prefix: string, refPrefix?: string, path = ''): 
     ...[...folders]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([label, refs]): TreeNode => ({
-        id: `${prefix}/folder/${path}${label}`,
+        id: folderNodeId(prefix, `${path}${label}`),
         label,
         kind: 'folder',
         count: refs.length,
