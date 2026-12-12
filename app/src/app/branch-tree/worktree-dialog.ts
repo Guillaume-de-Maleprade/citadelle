@@ -16,7 +16,7 @@ import { WorktreeStore } from './worktree-store';
     @if (store.dialog(); as dialog) {
       <div
         class="backdrop"
-        (pointerdown)="$event.target === $event.currentTarget && store.cancel()"
+        (pointerdown)="$event.target === $event.currentTarget ? store.cancel() : undefined"
         (keydown.escape)="store.cancel()"
       >
         @if (dialog.kind === 'create') {
