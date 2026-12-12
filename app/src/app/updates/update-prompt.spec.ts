@@ -29,7 +29,7 @@ describe('Update prompt', () => {
     await TestBed.inject(UpdateStore).checkAtStartup();
     await settle();
     expect(host.textContent).toContain('Citadelle 0.2.0 is available');
-    expect(host.querySelector('.notes h3')?.textContent).toBe('What changed');
+    expect(host.querySelector('.notes h2')?.textContent).toBe('What changed');
     expect(host.querySelector('.notes li')?.textContent?.trim()).toBe('Faster history');
     expect(button('Install and restart')).toBeDefined();
     button('Later')!.click();
